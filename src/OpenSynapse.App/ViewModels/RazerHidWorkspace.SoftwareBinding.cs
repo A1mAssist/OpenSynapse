@@ -9,6 +9,8 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidWorkspace
 {
+    internal Func<MacroSoftwareBinding, RazerKeyboardViewModel?>? FindMacroKeyboard { get; set; }
+
     internal async Task<SoftwareBindingRestoreTransaction?> BeginSoftwareBindingRestoreAsync(
         IReadOnlyList<MacroSoftwareBinding> bindings, CancellationToken cancellationToken)
     {
@@ -30,6 +32,12 @@ public sealed partial class RazerHidWorkspace
             foreach (var binding in bindings)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (RazerKeyboardExtraKeyCatalog.KeyTableMacroIds(binding.ProductId).Contains(binding.ButtonId))
+                {
+                    var keyboard = FindMacroKeyboard?.Invoke(binding) ?? throw new InvalidOperationException("Macro keyboard is offline.");
+                    await keyboard.RestoreMacroKeyAsync(binding, undo, cancellationToken);
+                    continue;
+                }
                 var legacyMouse = RazerLegacyMouseMappingCatalog.Find(binding.ProductId) is not null;
                 if (legacyMouse)
                 {
@@ -201,18 +209,13 @@ public sealed partial class RazerHidWorkspace
         }
         if (_deviceService is null)
         {
-            _diagnosticLog.TryWrite(
-                "mapping",
-                $"software binding restore skipped: no device service (pid=0x{binding.ProductId:X4})");
+            _diagnosticLog.TryWrite("mapping", $"software binding restore skipped: no device service (pid=0x{binding.ProductId:X4})");
             return false;
         }
 
-        var connection = FindBindingConnection(binding);
-        if (connection is null)
+        if (FindBindingConnection(binding) is not { } connection)
         {
-            _diagnosticLog.TryWrite(
-                "mapping",
-                $"software binding restore skipped: pid=0x{binding.ProductId:X4} is offline");
+            _diagnosticLog.TryWrite("mapping", $"software binding restore skipped: pid=0x{binding.ProductId:X4} is offline");
             return false;
         }
 

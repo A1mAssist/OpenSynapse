@@ -103,9 +103,9 @@ public sealed partial class MainViewModel
         {
             hidService.HostMappingInput -= Macros.HandleDeviceMappingInput;
         }
+        await CoolingPad.DisposeAsync().ConfigureAwait(true);
         Macros.Dispose();
         _hue?.Dispose();
-        CoolingPad.Dispose();
         Kiyo.Dispose();
 
         SelectedBlackShark = null;

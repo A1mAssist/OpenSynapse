@@ -273,6 +273,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         RazerHid.MigrateKeypadMacroTriggersAsync = Macros.MigrateKeypadMacroTriggersAsync;
         RazerHid.MouseHostInputHandler = Macros.TryHandleDeviceMacroInput;
         RazerHid.MousePrivateReaderCompletion = Macros.GetPrivateKeyReaderCompletionAsync;
+        CoolingPad.ButtonReaderCompletion = Macros.GetPrivateKeyReaderCompletionAsync;
         Macros.SetDeviceMacroResolver(RazerHid.ResolveDeviceMacros);
         Macros.SetMousePrivateInputHandler(RazerHid.TryHandleMousePrivateInput);
         Macros.SetMouseHostInputOwner(RazerHid.IsMouseHostInputOwned);
@@ -288,7 +289,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                     DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Laptop)
                     ? (input, hyperShift) => _ = RazerHid.HandleUnhandledRazerKeyAsync(input, hyperShift)
                     : null);
-        RazerHid.DeviceIoPauseChanged = Macros.SetDeviceIoPaused;
+        RazerHid.DeviceIoPauseChanged = async paused =>
+        {
+            // Release before closing the input channel. On resume the hook has
+            // to be running before the pad can be considered for takeover.
+            if (!paused) Macros.SetDeviceIoPaused(false);
+            try { return await CoolingPad.SetButtonsPausedAsync(paused); }
+            finally { if (paused) Macros.SetDeviceIoPaused(true); }
+        };
         Macros.SetTurboResolver(RazerHid.ResolveTurboBinding);
         Macros.MacrosChanged += () =>
         {
@@ -308,6 +316,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 RefreshDeviceOverviewVisibility();
             },
             performanceMonitor, () => CurrentPowerSource, gamepadSessionFactory, razerTransport);
+        RazerHid.FindMacroKeyboard = binding => Accessories.KeyboardDevices
+            .SingleOrDefault(row => row.Detail.OwnsMacroKey(binding))?.Detail;
         Accessories.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Accessories));
         Diagnostics = new DiagnosticsWorkspace(
             RazerHid,

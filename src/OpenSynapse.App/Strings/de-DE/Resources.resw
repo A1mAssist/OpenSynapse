@@ -3107,7 +3107,6 @@
   <data name="CoolingPadCurrentLabel/Text" xml:space="preserve"><value>Gerätezieldrehzahl</value></data>
   <data name="CoolingPadTargetLabel/Text" xml:space="preserve"><value>Zieldrehzahl</value></data>
   <data name="CoolingPadRefreshButton/Content" xml:space="preserve"><value>Aktualisieren</value></data>
-  <data name="CoolingPadSmartButtonCycleToggle.Header" xml:space="preserve"><value>Smart-Drehzahl-Tastenumschaltung (Alpha)</value></data>
   <data name="CoolingPadApplyButton/Content" xml:space="preserve"><value>Anwenden</value></data>  <data name="CoolingPadFixedModeTitle/Text" xml:space="preserve"><value>Feste Voreinstellungen</value></data>
   <data name="CoolingPadFixedModeDescription/Text" xml:space="preserve"><value>Niedrig, Mittel, Hoch und Aus sind Gerätevoreinstellungen; Schreibvorgänge werden durch Zurücklesen überprüft.</value></data>
   <data name="CoolingPadFixedModeLabel/Header" xml:space="preserve"><value>Voreinstellung</value></data>

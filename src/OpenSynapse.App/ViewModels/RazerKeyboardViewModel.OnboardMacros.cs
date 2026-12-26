@@ -1,6 +1,8 @@
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
-using OpenSynapse.Windows.Macros;
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
+using OpenSynapse.Windows.Macros;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -13,6 +15,58 @@ public sealed partial class RazerKeyboardViewModel
     private bool _isOnboardRecording;
     private byte _onboardRecordingMacroId;
     private string _onboardRecordStatusText = string.Empty;
+
+    internal Func<ushort, string, CancellationToken, Task<Task?>>? PrivateKeyReader { get; set; }
+
+    private async Task CheckMacroKeyReaderAsync(CancellationToken token)
+    {
+        if (PrivateKeyReader is null || string.IsNullOrWhiteSpace(_connection.PhysicalDeviceKey) ||
+            await PrivateKeyReader(_connection.DisplayProductId, _connection.PhysicalDeviceKey, token) is not { IsCompleted: false })
+            throw new InvalidOperationException(AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
+    }
+
+    internal bool OwnsMacroKey(MacroSoftwareBinding binding) =>
+        binding.ProductId == _connection.ProductId && binding.Layer <= 1 &&
+        !string.IsNullOrWhiteSpace(binding.InstanceId) &&
+        StringComparer.OrdinalIgnoreCase.Equals(binding.InstanceId, _connection.PhysicalDeviceKey) &&
+        RazerKeyboardExtraKeyCatalog.KeyTableMacroIds(_connection.DisplayProductId).Contains(binding.ButtonId);
+
+    internal async Task RestoreMacroKeyAsync(MacroSoftwareBinding binding, List<Func<Task>> undo, CancellationToken token)
+    {
+        // Remapping the same key already owns its write and rollback. Only a macro-editor removal restores here.
+        if (_mapping?.IsMappingOperationActive == true) return;
+        var button = binding.ButtonId;
+        var layer = binding.Layer;
+        var service = MappingService;
+        var current = await service.GetMappingAssignmentAsync(button, layer, token);
+        if (current is { FunctionId: RazerHidMappingFunctions.Off, Data.Count: 0 } &&
+            binding.OriginalFunctionId != RazerHidMappingFunctions.Off)
+        {
+            var data = RazerHidMappingActions.NormalizeKeyData(binding.OriginalFunctionId, binding.OriginalData, binding.ProductId);
+            await service.SetMappingAssignmentAsync(button, layer, binding.OriginalFunctionId, data, token);
+            undo.Add(async () =>
+            {
+                var live = await service.GetMappingAssignmentAsync(button, layer);
+                if (live.FunctionId == binding.OriginalFunctionId && live.Data.SequenceEqual(data))
+                    await service.SetMappingAssignmentAsync(button, layer, RazerHidMappingFunctions.Off, ReadOnlyMemory<byte>.Empty);
+            });
+            current = current with { FunctionId = binding.OriginalFunctionId, Data = data };
+        }
+
+        var rows = CurrentKeyboardProfile()?.Devices.GetValueOrDefault(ProfileDeviceKey)?.Keyboard.ButtonMappings;
+        if (rows is null) return;
+        var index = rows.FindIndex(row => row.ButtonId == button && (row.Mode ?? 0) == layer);
+        if (index < 0) return;
+        var previous = rows[index];
+        var restored = Mapping.ToProfileMapping(button, layer, new(current.FunctionId, current.Data));
+        rows[index] = restored;
+        undo.Add(() =>
+        {
+            var i = rows.IndexOf(restored);
+            if (i >= 0) rows[i] = previous;
+            return Task.CompletedTask;
+        });
+    }
 
     public OnboardMacroListViewModel Onboard =>
         _onboard ??= new OnboardMacroListViewModel(

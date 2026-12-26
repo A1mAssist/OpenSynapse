@@ -287,6 +287,14 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
                 effectId,
                 RazerCoolingPadProtocol.LightingDirectionIndexFor(effectId, flags));
         }
+        else if (effectId == 8 && flags == 0x0A && rate == 0 && colors.Length == 0)
+        {
+            // Older OpenSynapse builds saved Fire as 8/0A/0. Translate only that
+            // preset on replay; keep imported raw effects and the document intact.
+            effectId = 9;
+            flags = RazerCoolingPadProtocol.LightingFlagsFor(effectId);
+            rate = RazerCoolingPadProtocol.LightingRateFor(effectId);
+        }
 
         values = new LightingValues(brightness, effectId, flags, rate, colors);
         return true;

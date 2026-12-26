@@ -352,6 +352,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             new RazerKeyboardMappingTransport(MappingService),
             canWrite: true,
             macroServiceFactory: CreateService,
+            log: _diagnostic,
             localMacros: () => Onboard.LocalMacroProvider?.Invoke() ?? [],
             actionCatalog: new RazerKeyboardMappingActionCatalog(_connection.ProductId),
             mappingProfileSaver: PersistMappingProfileAsync,
@@ -360,13 +361,14 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             canWriteOnboardMacros:
                 RazerOnboardMacroDevices.Keyboards.Contains(_connection.ProductId),
             softwareTriggerResolver: buttonId =>
-                RazerKeyboardMacroTriggerResolver.Resolve(buttonId, _connection.ProductId),
+                RazerKeyboardMacroTriggerResolver.Resolve(buttonId, _connection.DisplayProductId),
             softwareTriggerBinder: SoftwareMacroBinder,
             softwareTriggerClearer: SoftwareMacroClearer,
+            softwareMappingPreflightAsync: CheckMacroKeyReaderAsync,
             softwareProfiles: () => _getProfile is null
                 ? []
                 : ProfileCatalog.GetNames(_getProfile()),
-            systemMacros: ActiveSystemMacros);
+            systemMacros: ActiveSystemMacros) { DeviceInstanceId = _connection.PhysicalDeviceKey };
 
     private IReadOnlyList<OpenSynapse.Core.Macros.MacroDefinition> ActiveSystemMacros()
     {

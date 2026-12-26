@@ -342,9 +342,12 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (IsJoroFn && !IsBusy && sender is RazerHidMappingRowViewModel edited &&
+        if ((IsJoroFn || HasDedicatedMacroKeys) && !IsBusy && sender is RazerHidMappingRowViewModel edited &&
             args.PropertyName is (nameof(RazerHidMappingRowViewModel.SelectedActionText) or
-                nameof(RazerHidMappingRowViewModel.SelectedMacroSlotIndex)) && _editedFnKeys.Add(edited.ButtonId))
+                nameof(RazerHidMappingRowViewModel.SoftwareTriggerModeIndex) or
+                nameof(RazerHidMappingRowViewModel.ExecutionModeIndex) or
+                nameof(RazerHidMappingRowViewModel.ExecutionRepeatCount) or
+                nameof(RazerHidMappingRowViewModel.SelectedMacroSlotIndex)) && _editedKeys.Add(edited.ButtonId))
             OnPropertyChanged(nameof(CanApply));
 
         if (args.PropertyName is nameof(RazerHidMappingRowViewModel.GroupIndex) or
@@ -368,6 +371,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     {
         if (row.Group != RazerHidMappingGroup.Macro || row.MacroTarget != MacroExecutionTarget.Software ||
             row.OptionIndex < 0 || row.OptionIndex >= _localMacros.Count) return;
+        // Refreshing options at save time raises OptionIndex even when the user only changed playback.
+        if (IsBusy && _editedKeys.Contains(row.ButtonId) && row.HasSoftwareModeChanges) return;
         var macro = _localMacros[row.OptionIndex];
         var input = ResolveSoftwareTrigger(row.ButtonId);
         var trigger = (input is null ? null : macro.FindTrigger(input, LayerIndex == 1)) ?? macro.Trigger;

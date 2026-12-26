@@ -95,7 +95,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         _transport = transport;
         _catalog = actionCatalog ?? RazerHidMappingActionCatalog.Instance;
         _canWrite = canWrite;
-        var noOnboardMacros = RazerProductAliases.Canonical(productId) is 0x00B4 or 0x0096 ||
+        var noOnboardMacros = RazerProductAliases.Canonical(productId) is 0x00B4 or 0x0096 or 0x02C4 ||
             RazerLegacyMouseMappingCatalog.Find(productId) is not null;
         _canWriteOnboardMacros = canWriteOnboardMacros && !noOnboardMacros;
         _softwareTriggerResolver = softwareTriggerResolver;
