@@ -158,8 +158,8 @@ public sealed partial class RazerHidProfileApplier
         }
         else if (profile.ButtonMappings is { Count: > 0 } mappings)
         {
-            await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken, transaction);
-            if (transaction is not null && results.Any(MappingFailed)) return;
+            await ApplyButtonMappingsAsync(connection, mappings, results, cancellationToken, transaction, context.IsAutomatic);
+            if (results.Contains(KeyboardDeferred) || transaction is not null && results.Any(MappingFailed)) return;
         }
 
         if (applyMappings && profile.GamepadRemapEnabled == true)
@@ -176,6 +176,7 @@ public sealed partial class RazerHidProfileApplier
         DeviceProfileApplyContext context, RazerHidDeviceConnection connection,
         List<ProfileSettingApplyResult> results, CancellationToken token)
     {
+        byte? originalSlot = null;
         try
         {
             if (context.Profile.Keyboard.MappingOnboardProfileId is not { } profileId)
@@ -183,10 +184,11 @@ public sealed partial class RazerHidProfileApplier
                     "The saved keyboard mappings are not assigned to an onboard profile. Save the mappings again before applying this profile.");
             var previous = await _service.ConfirmKeyboardMappingSlotsAsync(connection, profileId, token,
                 writesMappings: context.Profile.Keyboard.ButtonMappings is { Count: > 0 });
+            originalSlot = previous;
             await using var transaction = new RazerKeyboardMappingTransaction(_service, connection, previous);
             await transaction.ApplyAsync((byte)profileId, ct => ApplyKeyboardAsync(context, connection, results, true, ct, transaction), token);
             token.ThrowIfCancellationRequested();
-            if (results.Any(MappingFailed)) return false;
+            if (results.Any(MappingFailed) || results.Contains(KeyboardDeferred)) return false;
             transaction.Commit();
             if (previous != profileId) results.Add(Applied("mapping.onboard-profile"));
             await ApplyDynamicKeystrokeAsync(
@@ -205,6 +207,12 @@ public sealed partial class RazerHidProfileApplier
         {
             results.Add(Failed("mapping.onboard-profile", exception));
             return false;
+        }
+        finally
+        {
+            // Rollback writes also advance the mapping revision. Remember only the final state.
+            if (originalSlot.HasValue && results.Any(item => MappingFailed(item) && item.Key != "mapping.onboard-profile"))
+                RememberKeyboardMappings(connection, context.Profile.Keyboard, results, originalSlot);
         }
     }
 

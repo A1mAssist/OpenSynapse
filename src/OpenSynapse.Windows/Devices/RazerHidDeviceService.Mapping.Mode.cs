@@ -104,12 +104,16 @@ public sealed partial class RazerHidDeviceService
     /// Groups mapping operations so any required driver-mode switch happens once.
     /// Mouse reads preserve the current mode; only their writes need the switch.
     /// </summary>
-    public async Task RunMappingModeSessionAsync(
+    public Task RunMappingModeSessionAsync(
         RazerHidDeviceConnection connection,
         Func<CancellationToken, Task> action,
         CancellationToken cancellationToken = default,
         bool forWrite = false,
-        bool pinMappingSlot = false)
+        bool pinMappingSlot = false) =>
+        RunMappingModeSessionAsync(connection, action, cancellationToken, forWrite, pinMappingSlot, null);
+
+    internal async Task RunMappingModeSessionAsync(RazerHidDeviceConnection connection, Func<CancellationToken, Task> action,
+        CancellationToken cancellationToken, bool forWrite, bool pinMappingSlot, Action? beforeSwitch)
     {
         ArgumentNullException.ThrowIfNull(action);
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
@@ -128,9 +132,7 @@ public sealed partial class RazerHidDeviceService
             : _mouseMappingAccess.Value;
         var depth = _mappingModeSessions.AddOrUpdate(
             connection.InstanceId, 1, static (_, value) => value + 1);
-        // 02CF rejects the 00:84 mode read but still answers its OBM tables in
-        // normal mode. Switching it to driver mode makes the page read fail;
-        // writes keep the blind switch below.
+        // 02CF answers OBM reads only in normal mode and needs a blind switch for writes.
         var normalModeRead = !forWrite && connection.Definition.ProductId == 0x02CF;
         MappingSlotPin slotPin = default;
         Exception? failure = null;
@@ -138,19 +140,13 @@ public sealed partial class RazerHidDeviceService
         try
         {
             if (forWrite && (connection.Definition.Category == DeviceCategory.Mouse || pinMappingSlot))
-            {
                 slotPin = await PinMappingSlotAsync(connection, cancellationToken).ConfigureAwait(false);
-            }
-            if (connection.Definition.Category == DeviceCategory.Mouse
-                ? forWrite
-                : !normalModeRead)
+            if (connection.Definition.Category == DeviceCategory.Mouse ? forWrite : !normalModeRead)
             {
                 await WithMappingModeAsync(
                     connection,
                     () => RunOnContextAsync(context, () => action(cancellationToken)),
-                    cancellationToken,
-                    bypassSession: true)
-                    .ConfigureAwait(false);
+                    cancellationToken, bypassSession: true, beforeSwitch: beforeSwitch).ConfigureAwait(false);
             }
             else
             {
@@ -255,34 +251,27 @@ public sealed partial class RazerHidDeviceService
         return task!;
     }
 
-    /// <summary>
-    /// Some OBM devices answer status 0x05 ("command not supported in this device mode")
-    /// to every OBM read until the firmware is switched to driver mode. Synapse switches
-    /// mode before its mapping page and restores normal mode on unload; each operation here
-    /// does the same so the keypad is never left in driver mode.
-    /// </summary>
+    // Some OBM devices reject all mapping reads in normal mode. Restore it after the last user.
     private async Task WithMappingModeAsync(
         RazerHidDeviceConnection connection,
         Func<Task> action,
         CancellationToken cancellationToken,
-        bool bypassSession = false) =>
+        bool bypassSession = false, Action? beforeSwitch = null) =>
         await WithMappingModeAsync(connection, async () =>
         {
             await action().ConfigureAwait(false);
             return true;
-        }, cancellationToken, bypassSession).ConfigureAwait(false);
+        }, cancellationToken, bypassSession, beforeSwitch: beforeSwitch).ConfigureAwait(false);
 
     private async Task<T> WithMappingModeAsync<T>(
         RazerHidDeviceConnection connection,
         Func<Task<T>> action,
         CancellationToken cancellationToken,
         bool bypassSession = false,
-        bool forWrite = true)
+        bool forWrite = true, Action? beforeSwitch = null)
     {
         if (UsesHostKeypadMapping(connection) || RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null)
-        {
             return await action().ConfigureAwait(false);
-        }
 
         if (!RequiresMappingDriverMode(connection) || _mappingModeUnavailable.ContainsKey(connection.InstanceId))
         {
@@ -304,12 +293,12 @@ public sealed partial class RazerHidDeviceService
         }
 
         return await WithSharedMappingModeAsync(connection,
-            () => WithKeypadKeymapAsync(connection, action, cancellationToken), cancellationToken)
+            () => WithKeypadKeymapAsync(connection, action, cancellationToken), cancellationToken, beforeSwitch)
             .ConfigureAwait(false);
     }
 
     private async Task<T> WithSharedMappingModeAsync<T>(
-        RazerHidDeviceConnection connection, Func<Task<T>> action, CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, Func<Task<T>> action, CancellationToken cancellationToken, Action? beforeSwitch = null)
     {
         var mode = _mappingModes.GetOrAdd(connection.InstanceId, static _ => new MappingModeState());
         // Wait for entry before sharing the mode, and restore only after the last operation.
@@ -317,7 +306,7 @@ public sealed partial class RazerHidDeviceService
         try
         {
             if (mode.Users == 0)
-                mode.OnExit = await EnterMappingDriverModeAsync(connection, cancellationToken).ConfigureAwait(false);
+                mode.OnExit = await EnterMappingDriverModeAsync(connection, cancellationToken, beforeSwitch).ConfigureAwait(false);
             mode.Users++;
         }
         finally { mode.Transition.Release(); }
@@ -339,7 +328,7 @@ public sealed partial class RazerHidDeviceService
     }
 
     private async Task<(bool Restore, bool Verify)> EnterMappingDriverModeAsync(
-        RazerHidDeviceConnection connection, CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, CancellationToken cancellationToken, Action? beforeSwitch)
     {
         var blind = _mappingModeBlind.ContainsKey(connection.InstanceId);
         var original = RazerHidStandardProtocol.NormalDeviceMode;
@@ -375,6 +364,8 @@ public sealed partial class RazerHidDeviceService
         }
 
         var switched = blind || original == RazerHidStandardProtocol.NormalDeviceMode;
+        // The mode read may have spent its entire retry budget waiting on firmware.
+        if (switched) beforeSwitch?.Invoke();
         // A device left in driver mode by an earlier crash must be restored, but a
         // mode the private-key runtime is holding must stay in driver mode.
         var onExit = (Restore: switched || original == RazerHidStandardProtocol.DriverDeviceMode, Verify: !blind);
@@ -450,10 +441,12 @@ public sealed partial class RazerHidDeviceService
         bool timeoutIsSuccess = true)
     {
         var request = RazerHidStandardProtocol.SetDeviceMode(connection.Definition, mode, parameter);
+        WriteDiagnostic(connection.Definition.ProductId, $"mapping device mode 0x{mode:X2} sending");
         var writeFailed = false;
         try
         {
             await ExecuteWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
+            WriteDiagnostic(connection.Definition.ProductId, $"mapping device mode 0x{mode:X2} acknowledged");
         }
         catch (Exception exception) when (exception is RazerDeviceTimeoutException or NotSupportedException)
         {

@@ -283,6 +283,9 @@ public sealed partial class MacroInputHook
         return bits;
     }
 
+    // A held key need not autorepeat. Skip mouse buttons and check the down bit, not recent presses.
+    internal static bool AnyKeyboardKeyDown() => Enumerable.Range(0x08, 0xFF - 0x08).Any(IsKeyDown);
+
     private static bool IsKeyDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
 
     private static int GetXButton(uint mouseData) =>

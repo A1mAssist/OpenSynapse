@@ -1,13 +1,35 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Input;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidProfileApplier
 {
-    private sealed record KeyboardMappingReplay(string? DevicePath, string Settings,
-        (long Epoch, long Revision, long LinkGeneration) Version);
+    internal sealed class KeyboardReplayDeferredException : Exception;
+    internal static readonly ProfileSettingApplyResult KeyboardDeferred =
+        new("mapping.deferred", ProfileSettingApplyStatus.Skipped) { Changed = false };
+    internal Func<bool> KeyboardBusy { get; init; } = () =>
+        WindowsFullscreenState.IsFullscreen() || PhysicalInputTracker.KeyboardBusy;
+
+    internal static bool HasMappingSettings(KeyboardProfileSettings keyboard) =>
+        keyboard.ButtonMappings is { Count: > 0 } || keyboard.MappingOnboardProfileId.HasValue ||
+        keyboard.AnalogKeyEnabled.HasValue || keyboard.ModTapEnabled.HasValue || keyboard.SnapTapEnabled.HasValue;
+
+    internal bool DeferKeyboard(RazerHidDeviceConnection connection) =>
+        connection.Definition.Category == DeviceCategory.Keyboard &&
+        !connection.UsesHostKeyboard && RazerHidDeviceService.RequiresMappingDriverMode(connection) && KeyboardBusy();
+
+    internal void CheckKeyboardInput(RazerHidDeviceConnection connection)
+    {
+        if (DeferKeyboard(connection)) throw new KeyboardReplayDeferredException();
+    }
+
+    private sealed record KeyboardMappingReplay(string? DevicePath, string Settings, int? Slot,
+        (long Epoch, long Revision, long LinkGeneration) Version, ProfileSettingApplyResult? Failure);
     private readonly ConcurrentDictionary<string, KeyboardMappingReplay> _keyboardMappingReplays =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -18,10 +40,26 @@ public sealed partial class RazerHidProfileApplier
         profile.GamepadRemapEnabled,
     });
 
+    // The caller has pinned the preset. A partial normal-mode read cannot prove
+    // equality; the actual write still takes fresh assignment backups.
+    private async Task<bool> AssignmentsMatchAsync(RazerHidDeviceConnection connection,
+        List<RazerHidButtonAssignment> assignments, CancellationToken token)
+    {
+        foreach (var layer in assignments.GroupBy(item => item.Mode))
+        {
+            var current = await _service.GetButtonAssignmentsCoreAsync(connection,
+                layer.Select(item => item.ButtonId).ToArray(), layer.Key, token, probeOnly: true).ConfigureAwait(false);
+            if (layer.Any(item => !current.TryGetValue(item.ButtonId, out var actual) ||
+                actual.FunctionId != item.FunctionId || !actual.Data.SequenceEqual(item.Data))) return false;
+        }
+        return true;
+    }
+
     private async Task<bool> KeyboardMappingsUnchangedAsync(
         RazerHidDeviceConnection connection,
         KeyboardProfileSettings profile,
         IReadOnlyDictionary<string, DeviceSettingValue>? extras,
+        List<ProfileSettingApplyResult> results,
         CancellationToken token)
     {
         if (RazerHidDeviceService.UsesHostKeypadMapping(connection))
@@ -45,9 +83,11 @@ public sealed partial class RazerHidProfileApplier
         {
             var sameSlot = !RazerHidDeviceService.SupportsKeyboardMappingSlots(connection) ||
                 await _service.GetActiveOnboardProfileIdAsync(connection, token).ConfigureAwait(false) ==
-                    profile.MappingOnboardProfileId;
+                    previous.Slot;
             // The slot query can itself be the first successful command after wireless wake.
-            return sameSlot && version == _service.KeyboardMappingRevision(connection);
+            if (!sameSlot || version != _service.KeyboardMappingRevision(connection)) return false;
+            if (previous.Failure is not null) results.Add(previous.Failure);
+            return true;
         }
         catch
         {
@@ -57,15 +97,17 @@ public sealed partial class RazerHidProfileApplier
     }
 
     private void RememberKeyboardMappings(RazerHidDeviceConnection connection, KeyboardProfileSettings profile,
-        IReadOnlyList<ProfileSettingApplyResult> results)
+        IReadOnlyList<ProfileSettingApplyResult> results, byte? restoredSlot = null)
     {
-        if (!KeyboardMappingsApplied(results))
-        {
-            _keyboardMappingReplays.TryRemove(connection.InstanceId, out _);
-            return;
-        }
+        // Only suppress a failed mode session after rollback. Normal-mode probes can safely retry.
+        var failure = restoredSlot.HasValue && RazerHidDeviceService.RequiresMappingDriverMode(connection)
+            ? results.LastOrDefault(item => MappingFailed(item) && item.Changed) : null;
+        // The old entry was removed before attempting this replay.
+        if (failure is null && !KeyboardMappingsApplied(results)) return;
         _keyboardMappingReplays[connection.InstanceId] =
-            new(connection.DevicePath, KeyboardMappingSettings(profile), _service.KeyboardMappingRevision(connection));
+            new(connection.DevicePath, KeyboardMappingSettings(profile), restoredSlot ?? profile.MappingOnboardProfileId,
+                _service.KeyboardMappingRevision(connection),
+                failure is null ? null : failure with { Changed = false });
     }
 
     private static bool KeyboardMappingsApplied(IReadOnlyList<ProfileSettingApplyResult> results)
@@ -75,13 +117,10 @@ public sealed partial class RazerHidProfileApplier
         // Unsupported optional controls or saved keys absent from this model's firmware
         // table are deterministic. Replaying mappings cannot fix them and must not throw
         // away a successful replay cache, or every refresh re-enters driver mode.
-        var failed = results.Any(item => item.Status == ProfileSettingApplyStatus.Failed &&
-            (item.Key == "mapping" || item.Key.StartsWith("mapping.", StringComparison.Ordinal) ||
-             item.Key == "keyboard.gamepad-remap"));
         var requiredMappingNotApplied = mappingResults.Any(item =>
-            (item.Key is "mapping" or "mapping.onboard-profile") &&
+            (item.Key is "mapping" or "mapping.onboard-profile" or "mapping.deferred") &&
             item.Status != ProfileSettingApplyStatus.Applied);
-        return mappingResults.Length > 0 && !failed && !requiredMappingNotApplied;
+        return mappingResults.Length > 0 && !results.Any(MappingFailed) && !requiredMappingNotApplied;
     }
 
     private static bool SameKeymapSet(RazerKeypadKeymapSet left, RazerKeypadKeymapSet right)

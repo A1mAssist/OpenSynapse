@@ -224,28 +224,40 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
         else if (context.Device.Category == DeviceCategory.Keyboard)
         {
-            var applyMappings = connection.UsesHostKeyboard || context.Profile.Keyboard.ButtonMappings is not { Count: > 0 } ||
+            var keyboard = context.Profile.Keyboard;
+            if (context.IsAutomatic && HasMappingSettings(keyboard) && DeferKeyboard(connection))
+            {
+                await ApplyLightingAsync(context, connection, results, cancellationToken);
+                return new(context.Device.Id, results.Any(item => item.Status == ProfileSettingApplyStatus.Failed)
+                    ? ProfileDeviceApplyStatus.Failed : ProfileDeviceApplyStatus.Skipped, [.. results, KeyboardDeferred]);
+            }
+            var hasMappings = keyboard.ButtonMappings is { Count: > 0 };
+            var applyMappings = connection.UsesHostKeyboard || !hasMappings ||
                 !context.IsAutomatic || _keyboardMappingPolicy?.TryBegin(connection.InstanceId) != false;
             var unchangedMappings = !connection.UsesHostKeyboard && applyMappings && context.IsAutomatic &&
-                (context.Profile.Keyboard.ButtonMappings is { Count: > 0 } ||
-                 RazerHidDeviceService.UsesHostKeypadMapping(connection)) &&
-                await KeyboardMappingsUnchangedAsync(connection, context.Profile.Keyboard,
+                (hasMappings || RazerHidDeviceService.UsesHostKeypadMapping(connection)) &&
+                await KeyboardMappingsUnchangedAsync(connection, keyboard,
                     ProfileResolver.ResolveDeviceExtras(
                         context.Document, context.Device, context.Document.ActiveProfileName),
-                    cancellationToken);
+                    results, cancellationToken);
+            if (results.Any(MappingFailed)) return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
             if (unchangedMappings) applyMappings = false;
             if (applyMappings) _keyboardMappingReplays.TryRemove(connection.InstanceId, out _);
             if (applyMappings && RazerHidDeviceService.SupportsKeyboardMappingSlots(connection) &&
-                (context.Profile.Keyboard.ButtonMappings is { Count: > 0 } || context.Profile.Keyboard.MappingOnboardProfileId.HasValue))
+                (hasMappings || keyboard.MappingOnboardProfileId.HasValue))
             {
                 if (!await ApplySlottedKeyboardAsync(context, connection, results, cancellationToken))
-                    return new(context.Device.Id, ProfileDeviceApplyStatus.Failed, results);
+                    return new(context.Device.Id, results.Contains(KeyboardDeferred) && !results.Any(MappingFailed)
+                        ? ProfileDeviceApplyStatus.Skipped : ProfileDeviceApplyStatus.Failed, results);
             }
             else
+            {
                 await ApplyKeyboardAsync(context, connection, results, applyMappings, cancellationToken);
+                if (results.Contains(KeyboardDeferred)) return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped, results);
+            }
             if (!results.Any(MappingFailed))
-                await ApplyKeyboardTriggersAsync(connection, context.Profile.Keyboard, results, cancellationToken);
-            if (applyMappings && !connection.UsesHostKeyboard) RememberKeyboardMappings(connection, context.Profile.Keyboard, results);
+                await ApplyKeyboardTriggersAsync(connection, keyboard, results, cancellationToken);
+            if (applyMappings && !connection.UsesHostKeyboard) RememberKeyboardMappings(connection, keyboard, results);
             else if (unchangedMappings)
             {
                 var index = results.FindIndex(item => item.Key == "mapping");
@@ -630,7 +642,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         IReadOnlyCollection<ButtonMappingProfile> mappings,
         List<ProfileSettingApplyResult> results,
         CancellationToken cancellationToken,
-        RazerKeyboardMappingTransaction? transaction = null)
+        RazerKeyboardMappingTransaction? transaction = null,
+        bool automatic = false)
     {
         if (!Has(connection, RazerHidBackendCapability.MappingRead))
         {
@@ -643,10 +656,10 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             return;
         }
 
+        var sessionStarted = false;
         try
         {
-            var resolved = new List<(byte ButtonId, byte Mode, string Key,
-                byte FunctionId, byte[] Data, RazerAnalogActuation? Actuation)>();
+            var resolved = new List<RazerHidButtonAssignment>();
             foreach (var mapping in mappings)
             {
                 if (!RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(
@@ -663,11 +676,10 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 }
 
                 var mode = mapping.Mode ?? 0;
-                var key = $"mapping.{mode}.{buttonId}";
                 if (mapping.FunctionId is not { } functionId)
                 {
                     results.Add(new ProfileSettingApplyResult(
-                        key, ProfileSettingApplyStatus.Skipped,
+                        $"mapping.{mode}.{buttonId}", ProfileSettingApplyStatus.Skipped,
                         "The mapping has no raw assignment to apply."));
                     continue;
                 }
@@ -678,19 +690,31 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 {
                     actuation = new RazerAnalogActuation(press, release);
                 }
-                resolved.Add((buttonId, mode, key, functionId,
-                    mapping.FunctionData?.ToArray() ?? [], actuation));
+                resolved.Add(new(buttonId, mode, functionId, mapping.FunctionData?.ToArray() ?? []) { Actuation = actuation });
             }
 
-            // Do not enter driver mode just to discover that no saved entry has
-            // a writable firmware assignment. The keyboard drops keys while in
-            // mapping mode, so a no-op replay must remain a true no-op.
             if (resolved.Count == 0) return;
             if (transaction is not null && resolved.DistinctBy(item => (item.Mode, item.ButtonId)).Count() != resolved.Count)
                 throw new InvalidDataException("The saved mappings contain duplicate keyboard keys.");
 
-            // A profile sync writes several keys; one mode transition for the
-            // whole set keeps the wheel from clicking after every assignment.
+            // On pointer keyboards 0x99 works in normal mode. Entering 0x03 releases held keys.
+            var buttons = resolved.Where(item => item.Actuation.HasValue).Select(item => item.ButtonId).Distinct().ToArray();
+            IReadOnlyDictionary<byte, RazerAnalogActuation>? bands = null;
+            if (automatic && transaction is not null && RazerHidDeviceService.UsesOnboardProfilePointer(connection.Definition.ProductId))
+            {
+                bands = await _service.GetMappingActuationsAsync(connection, buttons, cancellationToken);
+                foreach (var button in buttons)
+                    if (!bands.ContainsKey(button))
+                        throw new InvalidDataException($"Missing actuation backup for key 0x{button:X2}.");
+                if (resolved.All(item => item.Actuation is null || bands[item.ButtonId] == item.Actuation) &&
+                    await AssignmentsMatchAsync(connection, resolved, cancellationToken))
+                {
+                    results.AddRange(resolved.Select(item => Applied($"mapping.{item.Mode}.{item.ButtonId}") with { Changed = false }));
+                    return;
+                }
+            }
+
+            sessionStarted = true;
             await _service.RunMappingModeSessionAsync(
                 connection,
                 async token =>
@@ -698,14 +722,12 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     var currentAssignments = await ReadCurrentAssignmentsAsync(
                         connection, resolved.Select(item => (item.Mode, item.ButtonId)).ToArray(), token)
                         .ConfigureAwait(false);
-                    var currentActuations = await ReadCurrentActuationsAsync(
-                        connection,
-                        resolved.Where(item => item.Actuation.HasValue)
-                            .Select(item => item.ButtonId).ToArray(),
-                        token).ConfigureAwait(false);
+                    var currentActuations = bands ?? await _service.GetMappingActuationsAsync(connection, buttons, token)
+                        .ConfigureAwait(false);
 
                     foreach (var item in resolved)
                     {
+                        var key = $"mapping.{item.Mode}.{item.ButtonId}";
                         try
                         {
                             var current = currentAssignments.TryGetValue(
@@ -743,9 +765,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                                     .ConfigureAwait(false);
                             }
 
-                            results.Add(actionChanged || actuationChanged
-                                ? Applied(item.Key)
-                                : Applied(item.Key) with { Changed = false });
+                            results.Add(Applied(key) with { Changed = actionChanged || actuationChanged });
                         }
                         catch (OperationCanceledException) when (token.IsCancellationRequested)
                         {
@@ -753,13 +773,18 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                         }
                         catch (Exception exception)
                         {
-                            results.Add(Failed(item.Key, exception));
+                            results.Add(Failed(key, exception));
                             if (transaction is not null) return;
                         }
                     }
                 },
                 cancellationToken,
-                forWrite: true).ConfigureAwait(false);
+                forWrite: true, pinMappingSlot: false,
+                beforeSwitch: automatic ? () => CheckKeyboardInput(connection) : null).ConfigureAwait(false);
+        }
+        catch (KeyboardReplayDeferredException)
+        {
+            results.Add(KeyboardDeferred);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -767,7 +792,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
         catch (Exception exception)
         {
-            results.Add(Failed("mapping", exception));
+            results.Add(Failed("mapping", exception) with { Changed = sessionStarted });
         }
     }
 
@@ -808,33 +833,6 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         }
 
         return assignments;
-    }
-
-    private async Task<Dictionary<byte, RazerAnalogActuation>> ReadCurrentActuationsAsync(
-        RazerHidDeviceConnection connection,
-        IReadOnlyList<byte> buttons,
-        CancellationToken cancellationToken)
-    {
-        if (buttons.Count == 0) return [];
-
-        try
-        {
-            var actuations = await _service.GetMappingActuationsAsync(
-                connection, buttons.Distinct().ToArray(), cancellationToken).ConfigureAwait(false);
-            return actuations.ToDictionary(pair => pair.Key, pair => pair.Value);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (
-            exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
-                RazerReportMismatchException or NotSupportedException or
-                InvalidOperationException or IOException or InvalidDataException)
-        {
-            // Without a read-back the safe choice is to write the requested band.
-            return [];
-        }
     }
 
     private async Task ApplyHapticScrollAsync(

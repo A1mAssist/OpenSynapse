@@ -97,10 +97,10 @@ public sealed partial class RazerHidWorkspace
     }
 
     internal Task<bool> CaptureMappingProfileAsync(RazerHidDeviceConnection connection,
-        string profileName, CancellationToken token, PowerSourceKind? power = null) =>
+        string profileName, CancellationToken token, PowerSourceKind? power = null, Action? beforeSwitch = null) =>
         _deviceService is null ? Task.FromResult(false) : RazerHidMappingProfileSnapshot.CaptureAsync(
             _getProfile(), profileName, connection, power ?? _currentPowerSource(),
-            new RazerHidMappingTransport(_deviceService, connection), _saveProfileAsync, token,
+            new RazerHidMappingTransport(_deviceService, connection) { BeforeSwitch = beforeSwitch }, _saveProfileAsync, token,
             multipleKeyboards: connection.Definition.Category == DeviceCategory.Keyboard &&
                 CurrentConnections.Any(other => other.IsReady && !other.IsSameEndpoint(connection) &&
                     RazerHidDeviceService.SupportsKeyboardMappingSlots(other)));

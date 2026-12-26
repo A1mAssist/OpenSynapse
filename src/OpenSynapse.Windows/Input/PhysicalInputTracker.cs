@@ -13,6 +13,8 @@ internal static class PhysicalInputTracker
     private static int _activeHooks;
 
     internal static bool IsTracking => Volatile.Read(ref _activeHooks) > 0;
+    internal static bool KeyboardBusy => IsTracking && Environment.TickCount64 - Volatile.Read(ref _lastKeyboardTick) < 500 ||
+        MacroInputHook.AnyKeyboardKeyDown();
     internal static event Action? ActivityResumed;
 
     // RawInputRouter filters out motionless mouse reports. Generic HID reports

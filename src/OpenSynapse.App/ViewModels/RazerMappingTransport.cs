@@ -135,6 +135,8 @@ public sealed class RazerHidMappingTransport(
     RazerHidDeviceService service,
     RazerHidDeviceConnection connection) : IRazerMappingTransport
 {
+    internal Action? BeforeSwitch { get; init; }
+
     public bool SupportsHyperShift =>
         OpenSynapse.Windows.Protocols.RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is null;
 
@@ -202,7 +204,7 @@ public sealed class RazerHidMappingTransport(
         !forWrite && service.IsMappingUnavailable(connection)
             ? action(cancellationToken)
             : service.RunMappingModeSessionAsync(
-                connection, action, cancellationToken, forWrite, pinMappingSlot: forWrite);
+                connection, action, cancellationToken, forWrite, pinMappingSlot: forWrite, beforeSwitch: BeforeSwitch);
 
     public void MarkMappingUnavailable() => service.MarkMappingUnavailable(connection);
 

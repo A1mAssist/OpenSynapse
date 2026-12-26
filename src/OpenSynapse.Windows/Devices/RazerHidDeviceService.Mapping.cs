@@ -442,11 +442,12 @@ public sealed partial class RazerHidDeviceService
             .ConfigureAwait(false);
     }
 
-    private async Task<IReadOnlyDictionary<byte, RazerHidButtonAssignment>> GetButtonAssignmentsCoreAsync(
+    internal async Task<IReadOnlyDictionary<byte, RazerHidButtonAssignment>> GetButtonAssignmentsCoreAsync(
         RazerHidDeviceConnection connection,
         IReadOnlyList<byte> buttonIds,
         byte mode,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool probeOnly = false)
     {
         var profileId = await ResolveMappingProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
         var requested = buttonIds.Where(id => id != 0).Distinct().ToArray();
@@ -455,14 +456,15 @@ public sealed partial class RazerHidDeviceService
         // the per-key pass below reads them through their own command.
         var batchable = requested.Where(id =>
             !RazerKeyboardExtraKeyCatalog.TryGetDialProtocolId(connection.Definition.ProductId, id, out _)).ToArray();
-        for (var start = 0; start < batchable.Length; start += 8)
+        foreach (var batch in batchable.Chunk(RazerAnalogKeyProtocol.MaxKeyAssignments))
         {
-            var batch = batchable.Skip(start).Take(8).ToArray();
             try
             {
                 var response = await ExecuteAsync(connection,
                     RazerHidMappingProtocol.GetMultiKeyAssignments(profileId, batch, mode),
                     cancellationToken).ConfigureAwait(false);
+                if (probeOnly && RazerHidStandardProtocol.Arguments(response, 10)[0] != profileId)
+                    throw new InvalidDataException("Unexpected mapping profile.");
                 foreach (var assignment in
                     RazerHidMappingProtocol.ParseMultiKeyAssignments(response, batch, mode))
                 {
@@ -472,6 +474,7 @@ public sealed partial class RazerHidDeviceService
             catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or
                 InvalidOperationException)
             {
+                if (probeOnly) return assignments;
                 // A rejected batch is retried as single-key reads below; one key the
                 // firmware refuses must not hide the other seven.
                 WriteDiagnostic(connection.Definition.ProductId,
@@ -479,6 +482,7 @@ public sealed partial class RazerHidDeviceService
             }
         }
 
+        if (probeOnly) return assignments;
         foreach (var id in requested.Where(id => !assignments.ContainsKey(id)))
         {
             try
@@ -590,7 +594,7 @@ public sealed partial class RazerHidDeviceService
     // Synapse switches these keyboards to driver mode before its mapping page. In normal
     // mode the 02EB answers 0x05 and the Huntsman V3 Pro family answers
     // 0x01 busy for the OBM tables, which looks like a dead device.
-    private static bool RequiresMappingDriverMode(RazerHidDeviceConnection connection) =>
+    internal static bool RequiresMappingDriverMode(RazerHidDeviceConnection connection) =>
         // The Basilisk V3 Pro pair accepts an OBM write in normal mode but keeps
         // applying the old assignment until the host switches to driver mode.
         connection.Definition.ProductId is 0x00AA or 0x00AB or
