@@ -147,17 +147,26 @@ public static class RazerHuntsmanV3ProKeys
         0x02D8, 0x02E3, 0x02E4, 0x02E5, 0x02E6, 0x02EA, 0x02F0, 0x02F4,
     ];
 
-    // Joro's OBM engine builds this list from main.js button list normal-mode
-    // entries mapped through InputIDToMapping_Lotus. Its 0x8F reply is not a key list.
+    // Joro's Lotus table is a union of regional layouts. The Copilot position
+    // is not an assignable Menu key (0x81 is rejected on both layers).
     private static readonly byte[] JoroMappingButtonIds =
     [
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16,
         17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
-        33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49,
-        50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 64, 75, 76, 79,
+        33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 46, 47, 48, 49,
+        50, 51, 52, 53, 54, 55, 57, 58, 60, 61, 62, 64, 75, 76, 79,
         80, 81, 83, 84, 85, 86, 89, 110, 112, 113, 114, 115, 116, 117, 118, 119,
-        120, 121, 122, 124, 125, 129, 150, 151, 152, 153, 154,
+        120, 121, 122, 124, 125,
     ];
+
+    // The high bit identifies the Mac variant of the same physical layout.
+    private static IReadOnlyList<byte> JoroKeys(byte? layoutId) => (layoutId & 0x7F) switch
+    {
+        3 or 4 or 6 or 7 or 10 or 15 or 16 or 17 or 18 => [.. JoroMappingButtonIds, 45],
+        9 => [.. JoroMappingButtonIds, 152, 153],
+        12 => [.. JoroMappingButtonIds, 14, 56, 150, 151, 154],
+        _ => JoroMappingButtonIds,
+    };
 
     // Huntsman V2 Tenkeyless (026B) builds its button list from main.js BUTTON_LIST
     // normal-mode entries mapped through the generic OBM firmware table.
@@ -174,11 +183,11 @@ public static class RazerHuntsmanV3ProKeys
     public static bool UsesFirmwareKeyIds(ushort productId) =>
         KnownFirmwareKeyIdProducts.Contains(RazerProductAliases.Canonical(productId));
 
-    public static bool TryGetMappingButtonIds(ushort productId, out IReadOnlyList<byte> buttonIds)
+    public static bool TryGetMappingButtonIds(ushort productId, out IReadOnlyList<byte> buttonIds, byte? layoutId = null)
     {
         buttonIds = RazerProductAliases.Canonical(productId) switch
         {
-            0x02CD => JoroMappingButtonIds,
+            0x02CD => JoroKeys(layoutId),
             0x026B => HuntsmanV2TenkeylessMappingButtonIds,
             0x02EB => RazerKeypadKeyCatalog.TartarusV2ProMappingIds,
             _ => [],
@@ -202,16 +211,12 @@ public static class RazerHuntsmanV3ProKeys
         out byte resolved)
     {
         resolved = buttonId;
-        if (!UsesFirmwareKeyIds(productId) ||
-            RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId).Contains(buttonId) ||
-            (extra is not null &&
-             extra.TryGetValue(ProfileKeyIdMarker, out var marker) &&
-             string.Equals(marker, ProfileFirmwareKeyIds, StringComparison.OrdinalIgnoreCase)))
-        {
+        if (!UsesFirmwareKeyIds(productId) || RazerKeyboardExtraKeyCatalog.ExtraButtonIds(productId).Contains(buttonId))
             return true;
-        }
-
-        return TryGetFirmwareKeyId(buttonId, out resolved);
+        var firmwareIds = extra is not null && extra.TryGetValue(ProfileKeyIdMarker, out var marker) &&
+            string.Equals(marker, ProfileFirmwareKeyIds, StringComparison.OrdinalIgnoreCase);
+        if (!firmwareIds && !TryGetFirmwareKeyId(buttonId, out resolved)) return false;
+        return resolved != 129 || RazerProductAliases.Canonical(productId) != 0x02CD;
     }
 
     internal static IReadOnlyDictionary<byte, byte> All => FirmwareKeyIdsByHid;

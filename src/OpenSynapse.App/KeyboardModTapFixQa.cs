@@ -32,6 +32,22 @@ internal static class KeyboardModTapFixQa
         Check("non-pointer board is not working-copy synced",
             !RazerHidDeviceService.UsesOnboardProfilePointer(0x029F));
 
+        RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(0x02CD, out var joro);
+        Check("Joro unknown layout reads only the 82 common keys including A and right Alt",
+            joro.Distinct().Count() == 82 && joro.Count == 82 && joro.Contains((byte)31) && joro.Contains((byte)62) &&
+            !joro.Intersect(new byte[] { 14, 45, 56, 129, 150, 151, 152, 153, 154 }).Any());
+        foreach (var (layout, extra) in new (byte, byte[])[]
+            { (1, []), (6, [45]), (9, [152, 153]), (12, [14, 56, 150, 151, 154]), (140, [14, 56, 150, 151, 154]) })
+            Check($"Joro layout {layout} includes only its regional keys",
+                RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(0x02CD, out var ids, layout) &&
+                ids.ToHashSet().SetEquals(joro.Concat(extra)));
+        var firmware = new Dictionary<string, string>
+            { [RazerHuntsmanV3ProKeys.ProfileKeyIdMarker] = RazerHuntsmanV3ProKeys.ProfileFirmwareKeyIds };
+        Check("Joro never replays the phantom Menu in HID or firmware-id profiles",
+            !RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(0x02CD, 101, null, out _) &&
+            !RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(0x02CD, 129, firmware, out _) &&
+            RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(0x026B, 129, firmware, out _));
+
         var winRightShift = SoftwareChordShortcutCatalog.ActionFor(0x08, 229);
         var rightShift = winRightShift?.Steps.FirstOrDefault(step => step.Input?.VirtualKey == 0xA1);
         Check("Win+RightShift chord resolves", rightShift is not null);

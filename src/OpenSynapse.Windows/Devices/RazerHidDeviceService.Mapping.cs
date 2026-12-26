@@ -899,7 +899,9 @@ public sealed partial class RazerHidDeviceService
             // button ids from the product mapping (getButtonIdFromUIMappingList). On these
             // products 0x8F answers with something that is not a key list, so sending it
             // only burns retries and logs a false failure. The bundle layout is the list.
-            if (RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(connection.Definition.ProductId, out var productKeyIds))
+            var layout = RazerProductAliases.Canonical(connection.Definition.ProductId) == 0x02CD
+                ? await GetKeyboardLayoutIdAsync(connection, cancellationToken).ConfigureAwait(false) : null;
+            if (RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(connection.Definition.ProductId, out var productKeyIds, layout))
                 return productKeyIds;
             if (RazerHuntsmanV3ProKeys.UsesFirmwareKeyIds(connection.Definition.ProductId))
             {

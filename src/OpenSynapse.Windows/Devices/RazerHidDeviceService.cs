@@ -419,7 +419,9 @@ public sealed partial class RazerHidDeviceService
             var response = await ExecuteAsync(connection,
                 RazerHidStandardProtocol.GetEditionInformation(connection.Definition), cancellationToken)
                 .ConfigureAwait(false);
-            var edition = RazerHidStandardProtocol.ParseEdition(response).EditionId;
+            var (layout, edition, _) = RazerHidStandardProtocol.ParseEdition(response);
+            if (connection.Definition.Category == DeviceCategory.Keyboard)
+                (connection.LayoutId, connection.LayoutIdProbed) = (layout, true);
             if (RazerProductEditions.HasEditions(pid) && connection.DevicePath is { } path)
                 _editions[connection.InstanceId] = (pid, path, edition);
             return edition;
