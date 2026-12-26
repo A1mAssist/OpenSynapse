@@ -44,7 +44,7 @@ public sealed partial class RazerHidDeviceViewModel
         // An independent sensitivity can legitimately differ from the active row.
         var old = _confirmedMouseDpiStages is { } previous ? previous.Stages[previous.ActiveStage - 1] : null;
         var changed = old is not null && (old.Number, old.X, old.Y) != (active.Number, active.X, active.Y);
-        if (!_freshDeviceDpi && (changed || _currentDpi is null or { Source: DpiSource.Stage }))
+        if (!_freshDeviceDpi && (changed || _currentDpi is null))
             SetCurrentDpi(new(active.X, active.Y, DpiSource.Stage));
         _freshDeviceDpi = false;
         if (_confirmedMouseDpiStages is { } table && table.Stages.SequenceEqual(state.Stages) &&

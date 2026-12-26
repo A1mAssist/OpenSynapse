@@ -9,6 +9,21 @@ public sealed partial class RazerHidDeviceService
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly AsyncLocal<HashSet<string>?> HeldTransactions = new();
 
+    // A view-only tick never reserves the mouse mapping channel or waits ahead of user edits.
+    internal async Task TryReadDpiAsync(RazerHidDeviceConnection connection,
+        Func<CancellationToken, Task> read, CancellationToken token)
+    {
+        if (connection.DevicePath is not { } path || !connection.IsReady) return;
+        var gate = TransactionGates.GetOrAdd(path, static _ => new SemaphoreSlim(1, 1));
+        if (!gate.Wait(0)) return;
+        try
+        {
+            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(connection.Definition.ProductId, connection.InstanceId);
+            await read(token);
+        }
+        finally { gate.Release(); }
+    }
+
     /// <summary>
     /// Serializes a read/write sequence for one physical device. The periodic refresh,
     /// mapping reads and a user write otherwise interleave between a write and its

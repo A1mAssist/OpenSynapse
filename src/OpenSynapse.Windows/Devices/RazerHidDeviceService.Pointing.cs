@@ -119,6 +119,8 @@ public sealed partial class RazerHidDeviceService
         {
             return null;
         }
+        if (SingleOnboardProfileProducts.Contains(connection.Definition.ProductId) && !UsesAltProfileClass(connection))
+            return RazerHidMappingProtocol.ProfileId;
 
         try
         {
@@ -134,12 +136,13 @@ public sealed partial class RazerHidDeviceService
     }
 
     public async Task<(int X, int Y)> GetDpiAsync(
-        RazerHidDeviceConnection connection, CancellationToken cancellationToken = default, byte? profileId = null)
+        RazerHidDeviceConnection connection, CancellationToken cancellationToken = default, byte? profileId = null,
+        bool log = true)
     {
         var definition = connection.Definition;
         var storage = await ResolveDpiStorageAsync(
             connection, cancellationToken, profileId).ConfigureAwait(false);
-        WriteDiagnostic(connection.Definition.ProductId, $"dpi read storage=0x{storage:X2}");
+        if (log) WriteDiagnostic(connection.Definition.ProductId, $"dpi read storage=0x{storage:X2}");
         return await GetDpiAsync(connection, definition, storage, cancellationToken).ConfigureAwait(false);
     }
 

@@ -61,7 +61,7 @@ public sealed partial class DevicesPage : UserControl
             _deviceSections[panel] = sections;
             sections.SelectionChanged += key =>
             {
-                if (key == "DeviceGroupKeys" && (panel == KeyboardPanel || panel == RazerHidDevicePanel)) QueueTriggerRefresh();
+                if (key == "DeviceGroupDpi" || key == "DeviceGroupKeys" && (panel == KeyboardPanel || panel == RazerHidDevicePanel)) QueueTriggerRefresh();
                 if (key == "DeviceGroupThx" && panel == BladeDevicePanel) _ = ViewModel.ThxAudio.EnsureLoadedAsync();
             };
         }

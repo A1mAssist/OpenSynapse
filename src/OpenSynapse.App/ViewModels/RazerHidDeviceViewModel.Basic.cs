@@ -46,7 +46,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             if (state.PollingRate is { } polling) SelectedPollingRate = polling;
             LoadFullscreenPollingState();
             LoadInGamePollingState();
-            _freshDeviceDpi = state is { DpiX: > 0, DpiY: > 0 };
+            _freshDeviceDpi = state is { DpiX: > 0, DpiY: > 0 } && !HasDpiDraft();
             if (state is { DpiX: { } x, DpiY: { } y } && _freshDeviceDpi)
                 SetCurrentDpi(new(x, y, DpiSource.Device));
             if (state.IdleTimeoutSeconds is { } idle) IdleTimeoutSeconds = idle;

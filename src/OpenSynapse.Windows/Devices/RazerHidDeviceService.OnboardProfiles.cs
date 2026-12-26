@@ -150,14 +150,14 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection, CancellationToken cancellationToken)
     {
         RequireReady(connection);
-        // Pro Click V2 has one fixed slot and rejects the active-slot query (05:84).
-        // Other single-slot mice may still support a hardware read.
-        if (RazerProductAliases.Canonical(connection.Definition.ProductId) is 0x00C7 or 0x00D0)
+        // Fixed-slot mice always use profile 1 for mappings and DPI; some reject 05:84 even after a valid 05:8A.
+        var alternate = UsesAltProfileClass(connection);
+        if (!alternate && SingleOnboardProfileProducts.Contains(connection.Definition.ProductId))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return RazerHidMappingProtocol.ProfileId;
         }
-        var request = UsesAltProfileClass(connection)
+        var request = alternate
             ? RazerOnboardProfileProtocol.CreateAltGetActiveProfileIdRequest(MiddlewareTransactionId)
             : RazerOnboardProfileProtocol.CreateGetActiveProfileIdRequest(MiddlewareTransactionId);
         var response = await ExecuteAsync(connection,
