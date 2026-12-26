@@ -9,6 +9,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
   <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     <DataTemplate x:Key="MappingEditorTemplate">
       <StackPanel Spacing="6">
         <TextBlock local:Localized.Uid="RazerHidMappingHelp" Visibility="{Binding OnboardHelpVisibility}" Foreground="{StaticResource MutedBrush}"
@@ -258,64 +259,64 @@
                Visibility="{Binding SoftwareMappingAvailabilityVisibility}"
                AutomationProperties.AutomationId="RazerMappingSoftwareAvailability"
                Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-      <StackPanel x:Name="KeyModes" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8" Visibility="Collapsed">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <StackPanel x:Name="KeyModes" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
         <ToggleButton x:Name="MappingMode" local:Localized.Uid="RazerMappingTitle" Click="KeyModeClick" IsChecked="True" AutomationProperties.AutomationId="MappingMode" />
         <ToggleButton x:Name="TriggerMode" local:Localized.Uid="AnalogKeyPerKey" Click="KeyModeClick" AutomationProperties.AutomationId="TriggerMode" />
       </StackPanel>
-      <StackPanel Grid.Row="1" Spacing="3">
-        <TextBlock x:Name="MappingTitle" local:Localized.Uid="RazerMappingTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-        <TextBlock x:Name="MappingStatus" Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-        <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding BusyVisibility}">
-          <ProgressRing Width="16" Height="16" IsActive="{Binding IsBusy}" />
-          <TextBlock local:Localized.Uid="RazerMappingBusy" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+      <Grid x:Name="MappingBar" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <StackPanel Spacing="3" VerticalAlignment="Center">
+          <TextBlock x:Name="MappingTitle" local:Localized.Uid="RazerMappingTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+          <TextBlock x:Name="MappingStatus" Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding BusyVisibility}">
+            <ProgressRing Width="16" Height="16" IsActive="{Binding IsBusy}" />
+            <TextBlock local:Localized.Uid="RazerMappingBusy" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+          </StackPanel>
         </StackPanel>
+        <StackPanel x:Name="MappingActions" Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom">
+          <Button local:Localized.Uid="RazerMappingRead" Click="ReadClick" IsEnabled="{Binding CanRead}" Style="{StaticResource SecondaryButtonStyle}" />
+          <Button local:Localized.Uid="RazerMappingRestoreDefaults" Click="RestoreDefaultsClick" IsEnabled="{Binding CanRestoreDefaults}" ToolTipService.ToolTip="{Binding RestoreDefaultsHint}" AutomationProperties.AutomationId="RazerMappingRestoreDefaults" Style="{StaticResource SecondaryButtonStyle}" />
+          <Button local:Localized.Uid="RazerMappingSave" Click="ApplyClick" IsEnabled="{Binding CanApply}" Style="{StaticResource PrimaryButtonStyle}" />
+        </StackPanel>
+      </Grid>
+      <Button x:Name="CollapseButton" Grid.Column="1" local:Localized.Uid="RazerMappingCollapse" Click="CollapseClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Bottom" />
+      <StackPanel x:Name="MappingNotes" Grid.Row="1" Grid.ColumnSpan="2">
+        <TextBlock Margin="0,8,0,0" local:Localized.Uid="RazerMappingTklInputCountHint" Visibility="{Binding TklInputCountHintVisibility}"
+                   Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        <TextBlock Margin="0,8,0,0" Text="{Binding HyperShiftSoftwareUnavailableText}" Visibility="{Binding HyperShiftSoftwareUnavailableVisibility}"
+                   Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+        <Border Margin="0,14,0,0" Visibility="{Binding MappingOwnerVisibility}"
+                Tag="MappingOwner" Padding="12,10" CornerRadius="6" Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Text="{Binding MappingOwnerText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                         AutomationProperties.AutomationId="RazerMappingOwnerText" />
+              <Button Grid.Column="1"
+                      local:Localized.Uid="RazerMappingRestoreNormalMode"
+                      Click="RestoreNormalModeClick"
+                      IsEnabled="{Binding CanRestoreNormalMode}"
+                      Visibility="{Binding OnboardIgnoredVisibility}"
+                      AutomationProperties.AutomationId="RazerMappingRestoreNormalMode"
+                      Style="{StaticResource SecondaryButtonStyle}" />
+            </Grid>
+            <TextBlock local:Localized.Uid="RazerMappingOwnerHostHint"
+                       Visibility="{Binding OnboardIgnoredVisibility}"
+                       Foreground="{StaticResource MutedBrush}"
+                       FontSize="12"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <InfoBar Margin="0,8,0,0" IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}"
+                 Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}" />
       </StackPanel>
-      <StackPanel x:Name="MappingActions" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom">
-        <Button local:Localized.Uid="RazerMappingRead" Click="ReadClick" IsEnabled="{Binding CanRead}" Style="{StaticResource SecondaryButtonStyle}" />
-        <Button local:Localized.Uid="RazerMappingRestoreDefaults" Click="RestoreDefaultsClick" IsEnabled="{Binding CanRestoreDefaults}" ToolTipService.ToolTip="{Binding RestoreDefaultsHint}" AutomationProperties.AutomationId="RazerMappingRestoreDefaults" Style="{StaticResource SecondaryButtonStyle}" />
-        <Button local:Localized.Uid="RazerMappingSave" Click="ApplyClick" IsEnabled="{Binding CanApply}" Style="{StaticResource PrimaryButtonStyle}" />
-      </StackPanel>
-      <Button x:Name="CollapseButton" Grid.RowSpan="2" Grid.Column="2" local:Localized.Uid="RazerMappingCollapse" Click="CollapseClick" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Bottom" />
-    </Grid>
-    <StackPanel x:Name="MappingNotes" Spacing="10">
-    <TextBlock local:Localized.Uid="RazerMappingTklInputCountHint"
-               Visibility="{Binding TklInputCountHintVisibility}"
-               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
 
-    <Border Visibility="{Binding MappingOwnerVisibility}"
-            Tag="MappingOwner"
-            Padding="12,10"
-            CornerRadius="6"
-            Background="{StaticResource SurfaceBrush}"
-            BorderBrush="{StaticResource LineBrush}"
-            BorderThickness="1">
-      <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock Text="{Binding MappingOwnerText}" VerticalAlignment="Center" TextWrapping="Wrap"
-                     AutomationProperties.AutomationId="RazerMappingOwnerText" />
-          <Button Grid.Column="1"
-                  local:Localized.Uid="RazerMappingRestoreNormalMode"
-                  Click="RestoreNormalModeClick"
-                  IsEnabled="{Binding CanRestoreNormalMode}"
-                  Visibility="{Binding OnboardIgnoredVisibility}"
-                  AutomationProperties.AutomationId="RazerMappingRestoreNormalMode"
-                  Style="{StaticResource SecondaryButtonStyle}" />
-        </Grid>
-        <TextBlock local:Localized.Uid="RazerMappingOwnerHostHint"
-                   Visibility="{Binding OnboardIgnoredVisibility}"
-                   Foreground="{StaticResource MutedBrush}"
-                   FontSize="12"
-                   TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
-
-    </StackPanel>
-    <StackPanel x:Name="MappingBody" Spacing="14">
-    <Grid x:Name="TriggerHint" Visibility="Collapsed" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-      <ToggleButton x:Name="TriggerMultiSelect" local:Localized.Uid="AnalogMultiSelect" AutomationProperties.AutomationId="TriggerMultiSelect" />
-      <TextBlock x:Name="TriggerSelection" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
-      <ScrollViewer x:Name="MissingTriggerKeys" Grid.Column="2" Visibility="Collapsed" MaxWidth="280" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="MappingBody" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,14,0,0" Spacing="14">
+    <Grid x:Name="TriggerHint" Visibility="Collapsed" MinHeight="40" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+      <ToggleButton x:Name="TriggerMultiSelect" VerticalAlignment="Center" local:Localized.Uid="AnalogMultiSelect" AutomationProperties.AutomationId="TriggerMultiSelect" />
+      <TextBlock x:Name="TriggerSelection" Grid.Column="1" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                 TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, ElementName=TriggerSelection}" />
+      <ScrollViewer x:Name="MissingTriggerKeys" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center" MaxWidth="280" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
         <ItemsControl x:Name="TriggerFallback">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
@@ -374,14 +375,7 @@
         </Grid>
       </StackPanel>
     </Border>
-    <RadioButtons local:Localized.Uid="A11yMappingLayer" ItemsSource="{Binding LayerNames}" SelectedIndex="{Binding LayerIndex, Mode=TwoWay}" MaxColumns="2" IsEnabled="{Binding CanRead}" />
-    <TextBlock Text="{Binding HyperShiftSoftwareUnavailableText}"
-               Visibility="{Binding HyperShiftSoftwareUnavailableVisibility}"
-               Foreground="{StaticResource MutedBrush}"
-               FontSize="11"
-               TextWrapping="Wrap" />
-
-    <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
+    <RadioButtons local:Localized.Uid="A11yMappingLayer" MinHeight="40" ItemsSource="{Binding LayerNames}" SelectedIndex="{Binding LayerIndex, Mode=TwoWay}" MaxColumns="2" IsEnabled="{Binding CanRead}" />
     </StackPanel>
 
     <StackPanel x:Name="NagaViewsPanel" Visibility="Collapsed" Spacing="10"
@@ -606,6 +600,8 @@
       </Viewbox>
       <TextBlock x:Name="MappingHint" local:Localized.Uid="RazerMappingKeyboardHint" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
     </StackPanel>
+    </StackPanel>
+    </Grid>
     <StackPanel x:Name="MappingDetails" Spacing="14">
     <TextBlock local:Localized.Uid="RazerMappingCalloutHint" Foreground="{StaticResource MutedBrush}"
                HorizontalAlignment="Center" Visibility="{Binding StageVisibility}" />
@@ -675,7 +671,6 @@
         </ItemsControl>
       </StackPanel>
     </Grid>
-    </StackPanel>
     </StackPanel>
   </StackPanel>
 </UserControl>

@@ -140,17 +140,22 @@ public sealed partial class RazerMappingView
         _editingTriggers = shared && triggers;
         KeyModes.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
         CollapseButton.VerticalAlignment = shared ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-        MappingTitle.Visibility = shared ? Visibility.Collapsed : Visibility.Visible;
+        MappingTitle.Visibility = MappingHint.Visibility = shared ? Visibility.Collapsed : Visibility.Visible;
+        // Only the dual-mode editor puts mapping feedback and commands below the shared diagram.
+        Grid.SetRow(MappingBar, shared ? 3 : 0);
+        Grid.SetRow(MappingNotes, shared ? 4 : 1);
+        Grid.SetColumnSpan(MappingBar, shared ? 2 : 1);
+        MappingBar.Margin = shared ? new Thickness(0, 10, 0, 0) : default;
         MappingMode.IsChecked = !_editingTriggers;
         TriggerMode.IsChecked = _editingTriggers;
-        MappingActions.Visibility = MappingStatus.Visibility = MappingNotes.Visibility = MappingLayers.Visibility =
-            MappingDetails.Visibility = MappingHint.Visibility = _editingTriggers ? Visibility.Collapsed : Visibility.Visible;
+        MappingBar.Visibility = MappingNotes.Visibility = MappingLayers.Visibility = _editingTriggers ? Visibility.Collapsed : Visibility.Visible;
         UpdateTriggerPanel();
         UpdateKeyboardSelection();
     }
 
     private void UpdateTriggerPanel()
     {
+        MappingDetails.Visibility = _editingTriggers ? Visibility.Collapsed : MappingBody.Visibility;
         if (_triggerEditor is null || _triggerDiagram is null) return;
         var shared = _triggerKeys.Count > 0;
         _triggerEditor.Visibility = !shared || (_editingTriggers && MappingBody.Visibility == Visibility.Visible)
@@ -325,7 +330,17 @@ public sealed partial class RazerMappingView
         var layer = mapping.LayerIndex;
         w.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
         var draft = w.GroupIndex;
+        global::Windows.Foundation.Rect DiagramBounds()
+        {
+            UpdateLayout();
+            return KeyboardSurface.TransformToVisual(this).TransformBounds(new(0, 0, KeyboardSurface.ActualWidth, KeyboardSurface.ActualHeight));
+        }
+        var bounds = DiagramBounds();
+        var actions = MappingActions.TransformToVisual(this).TransformPoint(new(0, 0));
+        Require(bounds.Width > 0 && actions.Y >= bounds.Bottom - 1 &&
+            Math.Abs(actions.X + MappingActions.ActualWidth - ActualWidth) < 1, "Mapping actions must follow the diagram on the right.");
         SwitchKeyMode(true);
+        Require(MappingBar.Visibility == Visibility.Collapsed && DiagramBounds() == bounds, "Switching editors moved the keyboard.");
         Require(_triggerEditor?.Visibility == Visibility.Visible && _triggerDiagram?.Visibility == Visibility.Collapsed &&
             MappingDetails.Visibility == Visibility.Collapsed && _triggerKeys[18].IsSelected, "Trigger target did not follow W.");
         SelectKeyboardKey("A");

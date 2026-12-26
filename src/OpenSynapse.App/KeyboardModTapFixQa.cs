@@ -23,6 +23,10 @@ internal static class KeyboardModTapFixQa
 
         Check("02B0 uses the onboard-profile pointer",
             RazerHidDeviceService.UsesOnboardProfilePointer(0x02B0));
+        Check("02B0 profile replay reads the Esc switch, not its shifted tilde output",
+            RazerHuntsmanV3ProKeys.TryGetFirmwareKeyId(0x29, out var esc) && esc == 0x6E &&
+            RazerHidDeviceService.IsAnalogMappingKey(0x02B0, esc) &&
+            !RazerHidDeviceService.IsAnalogMappingKey(0x02B0, 0x01));
         Check("02A7 uses the onboard-profile pointer",
             RazerHidDeviceService.UsesOnboardProfilePointer(0x02A7));
         Check("non-pointer board is not working-copy synced",

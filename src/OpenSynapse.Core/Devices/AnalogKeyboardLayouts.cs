@@ -58,7 +58,7 @@ public static class AnalogKeyboardLayouts
             layout.Keys.FirstOrDefault();
     }
 
-    private enum Shape { Full, Tkl, MediaTkl, LegacyMini, Mini, Mini65, Reclusa }
+    private enum Shape { Full, Tkl, MediaTkl, Mini, Mini65, Reclusa }
 
     private static IReadOnlyDictionary<ushort, AnalogKeyboardLayout> Build()
     {
@@ -66,7 +66,7 @@ public static class AnalogKeyboardLayouts
         [
             Create(0x02A6, "Huntsman V3 Pro", Shape.Full),
             Create(0x02A7, "Huntsman V3 Pro TKL", Shape.Tkl),
-            Create(0x02B0, "Huntsman V3 Pro Mini", Shape.LegacyMini),
+            Create(0x02B0, "Huntsman V3 Pro Mini", Shape.Mini),
             Create(0x02CC, "BlackWidow V4 Low-profile HyperSpeed", Shape.Full),
             Create(0x02CF, "Huntsman V3 Pro 8KHz", Shape.Full, true),
             Create(0x02D0, "Huntsman V3 Pro Tenkeyless 8KHz", Shape.MediaTkl, true),
