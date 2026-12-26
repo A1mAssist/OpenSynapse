@@ -60,8 +60,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private bool _isLedStateBusy;
     private bool _isMatrixBusy;
     private int _selectedPollingRate;
-    private int _dpiX = 800;
-    private int _dpiY = 800;
+    private int _dpiX;
+    private int _dpiY;
     private int _idleTimeoutSeconds = 300;
     private int _lowBatteryThresholdPercent = 15;
     private bool _autoSleepEnabled = true;
@@ -211,6 +211,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             return;
         }
 
+        _dpiLifetime.Cancel();
+        _dpiLifetime.Dispose();
         _firmware?.Dispose();
         DisposeMatrixEditor(); CancelRotationCalibration(); CancelDpiMatcherRuntimeOnly();
         // A dynamic-keystroke session holds host key injections and an open analog
@@ -414,7 +416,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Connection.Capabilities.Contains(RazerHidBackendCapability.DpiRead) ||
         Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite) ||
         Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead));
-    public Visibility DpiReadVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiRead));
+    public Visibility DpiReadVisibility => DpiVisibility;
     public Visibility DpiWriteVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiWrite));
     public int DpiX
     {
@@ -423,6 +425,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (SetField(ref _dpiX, value))
             {
+                OnPropertyChanged(nameof(DpiInputX));
+                if (!Connection.Definition.SupportsIndependentDpi) DpiY = value;
                 OnPropertyChanged(nameof(CanEditDpi));
                 NotifyDpiStageModeChanged();
             }
@@ -435,14 +439,14 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (SetField(ref _dpiY, value))
             {
+                OnPropertyChanged(nameof(DpiInputY));
                 OnPropertyChanged(nameof(CanEditDpi));
                 NotifyDpiStageModeChanged();
             }
         }
     }
     public int DpiStep => Connection.Definition.DpiStep;
-    public int MaximumDpi => Connection.Definition.MaximumDpi ?? ushort.MaxValue;
-    public string DpiText => _basicState?.DpiX is { } x && _basicState.DpiY is { } y ? $"{x} x {y} DPI" : "--";
+    public int MaximumDpi => Connection.Definition.MaximumDpi ?? 45_000;
     public bool IsDpiBusy
     {
         get => _isDpiBusy;
@@ -452,10 +456,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             NotifyDpiStageModeChanged();
         }
     }
-    public bool CanWriteDpi => CanUse(RazerHidBackendCapability.DpiWrite) && !IsDpiBusy;
-    public bool CanEditDpi => CanUse(RazerHidBackendCapability.DpiWrite) &&
-        DpiX is >= 100 && DpiY is >= 100 && DpiX <= MaximumDpi && DpiY <= MaximumDpi;
-
     public Visibility DpiStagesVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead));
     public Visibility DpiStagesWriteVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead) &&
         Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesWrite));
@@ -490,13 +490,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (!SetField(ref _isDpiStagesBusy, value)) return;
             OnPropertyChanged(nameof(CanEditDpiStages));
-            OnPropertyChanged(nameof(CanWriteDpiStages));
             NotifyDpiStageModeChanged();
-            foreach (var row in DpiStages) row.SetEditable(CanWriteDpiStages);
         }
     }
     public bool CanWriteDpiStages => CanUse(RazerHidBackendCapability.DpiStagesRead) &&
-        CanUse(RazerHidBackendCapability.DpiStagesWrite) && !IsDpiStagesBusy;
+        CanUse(RazerHidBackendCapability.DpiStagesWrite) && DpiIdle && _confirmedMouseDpiStages is not null;
     public bool CanEditDpiStages => CanUse(RazerHidBackendCapability.DpiStagesRead) &&
         CanUse(RazerHidBackendCapability.DpiStagesWrite) &&
         DpiStages.Count is >= 1 and <= 5 &&
@@ -969,6 +967,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
                 nameof(CanDeleteOnboardProfile),
                 nameof(CanResetOnboardProfile));
             OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
+            NotifyDpiStageModeChanged();
         }
     }
     public bool CanEditOnboardProfile =>

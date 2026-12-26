@@ -51,10 +51,20 @@ public sealed partial class RazerHidDeviceViewModel
     public byte ActiveOnboardProfileId
     {
         get => _activeOnboardProfileId;
-        set => SetOnboardProfileField(ref _activeOnboardProfileId, value, nameof(ActiveOnboardProfileId),
-            nameof(ActiveOnboardProfileText), nameof(CanApplyOnboardProfile),
-            nameof(IsOnboardProfileActiveSelected), nameof(CanDeleteOnboardProfile),
-            nameof(OnboardProfileDeleteBlockedVisibility));
+        set
+        {
+            if (_activeOnboardProfileId != 0 && value != _activeOnboardProfileId && DpiVisibility == Visibility.Visible)
+            {
+                _confirmedMouseDpiStages = _rememberedMouseDpiStages = null;
+                _freshDeviceDpi = false;
+                DpiStages.Clear();
+                SetCurrentDpi(null);
+            }
+            SetOnboardProfileField(ref _activeOnboardProfileId, value, nameof(ActiveOnboardProfileId),
+                nameof(ActiveOnboardProfileText), nameof(CanApplyOnboardProfile),
+                nameof(IsOnboardProfileActiveSelected), nameof(CanDeleteOnboardProfile),
+                nameof(OnboardProfileDeleteBlockedVisibility));
+        }
     }
     /// <summary>
     /// The device's exact profile ids. Empty until the first read; the fallback range is

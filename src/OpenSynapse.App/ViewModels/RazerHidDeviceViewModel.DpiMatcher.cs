@@ -37,11 +37,10 @@ public sealed partial class RazerHidDeviceViewModel
         HasAny(RazerHidBackendCapability.DpiWrite, RazerHidBackendCapability.DpiStagesWrite));
     public string DpiMatcherTargetText => Connection.DisplayName;
     private bool UsesDpiStagesForMatcher =>
-        Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesWrite);
+        Has(RazerHidBackendCapability.DpiStagesRead) && Has(RazerHidBackendCapability.DpiStagesWrite);
     private bool CanWriteDpiMatcherTarget =>
         UsesDpiStagesForMatcher
-            ? CanWriteDpiStages && DpiStages.Count is >= 1 and <= 5 &&
-                ActiveDpiStage >= 1 && ActiveDpiStage <= DpiStages.Count
+            ? CanSwitchDpiStage
             : CanWriteDpi;
     public int SelectedDpiMatcherSourceIndex
     {
@@ -154,7 +153,12 @@ public sealed partial class RazerHidDeviceViewModel
         IsDpiMatcherApplying = true;
         try
         {
-            var currentDpi = await ReadDpiMatcherCurrentDpiAsync(connection, cancellationToken);
+            await RefreshDpiStageAsync(cancellationToken);
+            if (_currentDpi is not { X: var currentDpi })
+            {
+                DpiMatcherStatus = AppStrings.Text("DiagnosticProtocolUnavailable");
+                return;
+            }
 
             if (_disposed != 0 || !ReferenceEquals(connection, Connection))
             {
@@ -299,47 +303,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
     }
 
-    private async Task<int> ReadDpiMatcherCurrentDpiAsync(
-        RazerHidDeviceConnection connection,
-        CancellationToken cancellationToken)
-    {
-        if (connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead))
-        {
-            try
-            {
-                var stages = await _service.GetDpiStagesAsync(
-                    connection, cancellationToken, log: false);
-                if (stages.ActiveStage >= 1 && stages.ActiveStage <= stages.Stages.Count)
-                {
-                    var x = stages.Stages[stages.ActiveStage - 1].X;
-                    return x > 0 ? x : 100;
-                }
-                return 100;
-            }
-            catch (Exception exception) when (
-                exception is not OperationCanceledException &&
-                exception is IOException or InvalidOperationException or NotSupportedException or
-                    RazerDeviceTimeoutException or RazerCommandRejectedException or
-                    RazerReportMismatchException or InvalidDataException)
-            {
-                // Fall through to the live read; a missing stage table defaults to 100.
-            }
-        }
 
-        try
-        {
-            var dpi = await _service.GetDpiAsync(connection, cancellationToken);
-            return dpi.X > 0 ? dpi.X : 100;
-        }
-        catch (Exception exception) when (
-            exception is not OperationCanceledException &&
-            exception is IOException or InvalidOperationException or NotSupportedException or
-                RazerDeviceTimeoutException or RazerCommandRejectedException or
-                RazerReportMismatchException or InvalidDataException)
-        {
-            return 100;
-        }
-    }
 
     private void FinishDpiMatcherConfirm(int suggested)
     {

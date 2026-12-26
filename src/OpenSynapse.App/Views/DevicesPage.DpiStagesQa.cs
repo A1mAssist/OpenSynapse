@@ -152,13 +152,8 @@ public sealed partial class DevicesPage
         Button("QaDpiRegression", "运行回归", async () =>
         {
             status.Text = "RUNNING";
-            foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 })
-            {
-                await VerifyDpiStageEditsAsync(pid);
-                await VerifyDpiStagesAsync(pid);
-            }
-            await RazerBleDeviceViewModel.VerifyDpiStageEditsAsync();
-            status.Text = "PASS HID 00A5 / 00A6 / 00D7 + BLE: add/remove, active DPI, metadata, memory, isolation, rollback, retry";
+            await VerifyDpiRegressionAsync();
+            status.Text = "PASS HID + BLE: editing, active DPI, metadata, memory, isolation, rollback, retry";
         });
         Button("QaDpiTransport", "切换 HID / BLE", async () =>
         {
@@ -190,6 +185,52 @@ public sealed partial class DevicesPage
             };
             buttons.Children.Add(button);
         }
+    }
+
+    internal static async Task VerifyDpiRegressionAsync()
+    {
+        foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 })
+        {
+            await VerifyDpiStageEditsAsync(pid);
+            await VerifyDpiStagesAsync(pid);
+        }
+        await VerifyStageOnlyReadAsync();
+        await RazerBleDeviceViewModel.VerifyDpiStageEditsAsync();
+    }
+
+    private static async Task VerifyStageOnlyReadAsync()
+    {
+        var fixture = new DpiStagesQaFixture(0x00E6);
+        var hid = fixture.Transport;
+        hid.Stages = new(3, [new(1, 400, 400), new(2, 800, 800), new(3, 1250, 1250), new(4, 3200, 3200), new(5, 6400, 6400)]);
+        var capabilities = new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.DpiWrite,
+            RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite };
+        await fixture.OpenAsync(capabilities);
+        var vm = fixture.Vm;
+        Check(vm.DpiX == 1250 && vm.DpiY == 1250 && vm.ActiveDpiStage == 3 && vm.CanToggleDpiStages &&
+            vm.DpiStages.All(row => row.IsSelectable) && vm.PrepareDpiAutoApply(default) is null && hid.Writes == 0,
+            "stage-derived sensitivity must be usable without a legacy read: " + vm.ErrorText);
+        for (byte number = 1; number <= 5; number++)
+        {
+            await vm.SwitchDpiStageAsync(number);
+            Check(hid.Stages.ActiveStage == number && vm.ActiveDpiStage == number && fixture.Saved.ActiveStage == number &&
+                hid.X == vm.DpiX && hid.X == hid.Stages.Stages[number - 1].X, "active stage write " + number + ": " + vm.ErrorText);
+        }
+        var table = hid.Stages;
+        (vm.DpiX, vm.DpiY) = (1350, 1450);
+        Check(await vm.PrepareDpiAutoApply(default)!() is null && hid.X == 1350 && hid.Y == 1450 &&
+            !fixture.Saved.SynchronizeActiveDpi && hid.Stages == table, "independent write must not change the stage table");
+        await vm.LoadDpiStagesAsync();
+        Check(vm.DpiX == 1350 && vm.DpiY == 1450 && hid.LiveReads == 0, "unchanged stages overrode independent DPI");
+        hid.FailNext = "live-write";
+        await vm.SwitchDpiStageAsync(2);
+        Check(vm.ActiveDpiStage == 5 && hid.Stages.ActiveStage == 5 && hid.X == 1350 && vm.ErrorText.Length > 0,
+            "partial write must restore the table and the separate live DPI");
+        capabilities.Remove(RazerHidBackendCapability.DpiWrite);
+        await fixture.OpenAsync(capabilities);
+        Check(fixture.Vm.DpiStages.All(row => row.IsEditable && !row.IsSelectable) && !fixture.Vm.CanWriteDpi,
+            "stage editing alone must not enable an unproven switch command");
+        await fixture.Vm.DisposeAsync();
     }
 
     private static async Task VerifyDpiStageEditsAsync(ushort pid)
@@ -349,13 +390,13 @@ public sealed partial class DevicesPage
         internal bool FailRollback;
         internal ViperDpiStagesProfile Saved => Document.Profiles[Document.ActiveProfileName].Devices.Values.Single().Viper.DpiStages!;
 
-        internal async Task OpenAsync()
+        internal async Task OpenAsync(IReadOnlySet<RazerHidBackendCapability>? capabilities = null)
         {
             if (Vm is not null) await Vm.DisposeAsync();
             var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, Transport);
             var connection = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!,
                 "qa-only", "dpi-qa", RazerHidEndpointState.Resolved,
-                new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.DpiRead, RazerHidBackendCapability.DpiWrite,
+                capabilities ?? new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.DpiRead, RazerHidBackendCapability.DpiWrite,
                     RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite },
                 new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
             Vm = new RazerHidDeviceViewModel(service, connection,
@@ -372,7 +413,7 @@ public sealed partial class DevicesPage
                 });
             await Vm.LoadBasicStateAsync();
             await Vm.LoadDpiStagesAsync();
-            Check(Vm.CanToggleDpiStages, "DPI toggle unavailable: " + Vm.ErrorText);
+            if (capabilities is null) Check(Vm.CanToggleDpiStages, "DPI toggle unavailable: " + Vm.ErrorText);
         }
 
         internal async Task ReloadAsync()
@@ -382,10 +423,10 @@ public sealed partial class DevicesPage
         }
     }
 
-    private sealed class DpiStagesQaTransport : IRazerFeatureTransport
+    internal sealed class DpiStagesQaTransport : IRazerFeatureTransport
     {
         internal RazerHidDpiStages Stages = new(1, [new(1, 400, 400, 71)]);
-        internal int X = 400, Y = 400, Writes;
+        internal int X = 400, Y = 400, Writes, LiveReads;
         internal string? FailNext;
         public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,
             byte commandId, ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, CancellationToken cancellationToken,
@@ -410,7 +451,8 @@ public sealed partial class DevicesPage
                             for (var i = 0; i < rows.Length; i++)
                             {
                                 var offset = 3 + i * 7;
-                                rows[i] = new(args[offset], (args[offset + 1] << 8) | args[offset + 2],
+                                Check(args[offset] == i, "expected zero-based wire indices");
+                                rows[i] = new((byte)(i + 1), (args[offset + 1] << 8) | args[offset + 2],
                                     (args[offset + 3] << 8) | args[offset + 4], (args[offset + 5] << 8) | args[offset + 6]);
                             }
                             Stages = new(args[1], rows);
@@ -435,6 +477,7 @@ public sealed partial class DevicesPage
                         if (Consume("live-readback")) X += 50;
                         break;
                     case 0x85:
+                        LiveReads++;
                         Put(args, 1, X); Put(args, 3, Y);
                         break;
                     default: throw new InvalidOperationException($"Unexpected QA DPI command {response[8]:X2}");

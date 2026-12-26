@@ -1131,15 +1131,15 @@
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                           <StackPanel Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="DPI" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
-                            <TextBlock Text="{Binding DpiText}" Visibility="{Binding DpiReadVisibility}" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="{Binding DpiText}" Visibility="{Binding DpiReadVisibility}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                           </StackPanel>
-                          <NumberBox Grid.Column="1" Header="X" Width="170" Value="{Binding DpiX, Mode=OneWay}"
+                          <NumberBox Grid.Column="1" Header="X" Width="170" Value="{Binding DpiInputX, Mode=OneWay}"
                                      ValueChanged="RazerHidDpiXChanged" Minimum="100" Maximum="{Binding MaximumDpi}"
                                      SmallChange="{Binding DpiStep}" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanWriteDpi}"
                                      Visibility="{Binding DpiWriteVisibility}" />
-                          <NumberBox Grid.Column="2" Header="Y" Width="170" Value="{Binding DpiY, Mode=OneWay}"
+                          <NumberBox Grid.Column="2" Header="Y" Width="170" Value="{Binding DpiInputY, Mode=OneWay}"
                                      ValueChanged="RazerHidDpiYChanged" Minimum="100" Maximum="{Binding MaximumDpi}"
-                                     SmallChange="{Binding DpiStep}" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanWriteDpi}"
+                                     SmallChange="{Binding DpiStep}" SpinButtonPlacementMode="Compact" IsEnabled="{Binding CanWriteDpiY}"
                                      Visibility="{Binding DpiWriteVisibility}" />
                         </Grid>
                       </StackPanel>
@@ -1201,6 +1201,7 @@
                         <Button Grid.Column="1" local:Localized.Uid="RazerHidDpiStageAdd" AutomationProperties.AutomationId="HidDpiStageAdd" Click="RazerHidAddDpiStageClick" IsEnabled="{Binding CanAddDpiStage}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                       </Grid>
                       <ProgressRing Width="20" Height="20" HorizontalAlignment="Left" IsActive="{Binding IsDpiStagesLoading}" Visibility="{Binding DpiStagesLoadingVisibility}" />
+                      <TextBlock local:Localized.Uid="RazerHidDpiSwitchUnavailable" Visibility="{Binding DpiSwitchUnavailableVisibility}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                       <StackPanel Spacing="12" Visibility="{Binding DpiStageRowsVisibility}">
                       <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding DpiStagesWriteVisibility}">
                         <ItemsControl ItemsSource="{Binding DpiStages}" VerticalAlignment="Center">
@@ -1209,7 +1210,7 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <RadioButton Content="{Binding Number}" GroupName="RazerHidDpiStagePick" IsChecked="{Binding IsActive, Mode=OneWay}" IsEnabled="{Binding IsEditable}" Click="RazerHidSwitchDpiStageClick" MinWidth="44" ToolTipService.ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" AutomationProperties.AutomationId="{Binding SelectAutomationId}" />
+                              <RadioButton Content="{Binding Number}" GroupName="RazerHidDpiStagePick" IsChecked="{Binding IsActive, Mode=OneWay}" IsEnabled="{Binding IsSelectable}" Click="RazerHidSwitchDpiStageClick" MinWidth="44" ToolTipService.ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" AutomationProperties.AutomationId="{Binding SelectAutomationId}" />
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -1228,8 +1229,8 @@
                                   <Border Width="10" Height="10" CornerRadius="5" Background="{Binding StageBrush}" />
                                   <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
                                 </StackPanel>
-                                 <NumberBox Grid.Column="1" Width="200" Minimum="100" Maximum="100000" SmallChange="{Binding Step}" SpinButtonPlacementMode="Inline" Value="{Binding X, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsEditable}" />
-                                 <NumberBox Grid.Column="2" Width="200" Minimum="100" Maximum="100000" SmallChange="{Binding Step}" SpinButtonPlacementMode="Inline" Value="{Binding Y, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsEditable}" />
+                                 <NumberBox Grid.Column="1" Width="200" Minimum="100" Maximum="{Binding Maximum}" SmallChange="{Binding Step}" SpinButtonPlacementMode="Inline" Value="{Binding X, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsEditable}" />
+                                 <NumberBox Grid.Column="2" Width="200" Minimum="100" Maximum="{Binding Maximum}" SmallChange="{Binding Step}" SpinButtonPlacementMode="Inline" Value="{Binding Y, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsYEditable}" />
                                  <Button Grid.Column="3" Click="RazerHidRemoveDpiStageClick" IsEnabled="{Binding CanRemove}" AutomationProperties.AutomationId="{Binding RemoveAutomationId}" AutomationProperties.Name="{Binding RemoveLabel}" ToolTipService.ToolTip="{Binding RemoveLabel}" Style="{StaticResource SecondaryButtonStyle}"><FontIcon Glyph="&#xE74D;" FontSize="14" /></Button>
                               </Grid>
                             </DataTemplate>

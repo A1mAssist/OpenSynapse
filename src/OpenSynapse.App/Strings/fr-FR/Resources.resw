@@ -1707,6 +1707,7 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Pas en charge</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>Paliers de DPI</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>Activer les paliers de DPI</value></data>
+  <data name="RazerHidDpiSwitchUnavailable.Text" xml:space="preserve"><value>Pour changer de palier, la connexion doit permettre de régler le palier actif et la valeur DPI actuelle.</value></data>
   <data name="RazerModTapTitle.Text" xml:space="preserve"><value>Mod-Tap</value></data>
   <data name="RazerModTapDescription.Text" xml:space="preserve"><value>Activé : appuyez brièvement sur Alt droite, Menu, Ctrl droite ou Maj droite pour les flèches ; maintenez pour le modificateur d’origine. Désactivé : maintenez Fn avec ces touches pour les flèches.</value></data>
   <data name="RazerModTapToggle.Header" xml:space="preserve"><value>Activer Mod-Tap</value></data>

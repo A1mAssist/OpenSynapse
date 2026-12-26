@@ -29,7 +29,7 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
         int y,
         int z,
         bool isEditable,
-        int step)
+        int step, int maximum = 45_000, bool independent = true)
     {
         Number = number;
         _x = x;
@@ -37,6 +37,8 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
         Z = z;
         _isEditable = isEditable;
         Step = step;
+        Maximum = maximum;
+        Independent = independent;
         StageBrush = new SolidColorBrush(StageColor(number));
     }
 
@@ -44,6 +46,10 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
     public byte Number { get; }
     public int Z { get; }
     public int Step { get; }
+    public int Maximum { get; }
+    private bool Independent { get; }
+    public bool IsYEditable => Independent && IsEditable;
+    public bool IsSelectable { get; private set; }
     public bool IsEditable => _isEditable;
     public bool IsActive => _isActive;
     public bool CanRemove => _canRemove;
@@ -53,7 +59,16 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
     public string SelectAutomationId => $"HidDpiStageSelect{Number}";
     // Synapse marks stages 1..5 red, green, blue, cyan and yellow.
     public SolidColorBrush StageBrush { get; }
-    public int X { get => _x; set => SetField(ref _x, value); }
+    public int X
+    {
+        get => _x;
+        set
+        {
+            if (_x == value) return;
+            SetField(ref _x, value);
+            if (!Independent) Y = value;
+        }
+    }
     public int Y { get => _y; set => SetField(ref _y, value); }
 
     public void RefreshLocalization() => PropertyChanged?.Invoke(this, new(string.Empty));
@@ -63,6 +78,14 @@ public sealed class RazerHidDpiStageRowViewModel : INotifyPropertyChanged
         if (_isEditable == value) return;
         _isEditable = value;
         PropertyChanged?.Invoke(this, new(nameof(IsEditable)));
+        PropertyChanged?.Invoke(this, new(nameof(IsYEditable)));
+    }
+
+    public void SetSelectable(bool value)
+    {
+        if (IsSelectable == value) return;
+        IsSelectable = value;
+        PropertyChanged?.Invoke(this, new(nameof(IsSelectable)));
     }
 
     public void SetActive(bool value)

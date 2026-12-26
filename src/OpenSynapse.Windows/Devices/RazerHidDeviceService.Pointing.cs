@@ -177,7 +177,7 @@ public sealed partial class RazerHidDeviceService
         await ExecuteWithoutResultAsync(connection,
             RazerHidMouseProtocol.SetDpi(connection.Definition, x, y, storage), cancellationToken).ConfigureAwait(false);
 
-        if (!connection.Capabilities.Contains(RazerHidBackendCapability.DpiRead))
+        if (!connection.EffectiveCapabilities.Contains(RazerHidBackendCapability.DpiRead))
         {
             return null;
         }
@@ -185,6 +185,11 @@ public sealed partial class RazerHidDeviceService
         try
         {
             return await GetDpiAsync(connection, connection.Definition, storage, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RazerCommandUnsupportedException)
+        {
+            connection.ExcludeUnsupportedRead(RazerHidBackendCapability.DpiRead);
+            return null;
         }
         catch (Exception exception) when (exception is RazerDeviceTimeoutException or InvalidDataException)
         {

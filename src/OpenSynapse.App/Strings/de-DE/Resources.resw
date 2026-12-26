@@ -1707,6 +1707,7 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>Wird nicht geladen</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI-Stufen</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>DPI-Stufen aktivieren</value></data>
+  <data name="RazerHidDpiSwitchUnavailable.Text" xml:space="preserve"><value>Zum Wechseln der Stufe muss die Verbindung das Einstellen der aktiven Stufe und des aktuellen DPI-Werts unterstützen.</value></data>
   <data name="RazerModTapTitle.Text" xml:space="preserve"><value>Mod-Tap</value></data>
   <data name="RazerModTapDescription.Text" xml:space="preserve"><value>Aktiviert: Rechte Alt-, Menü-, rechte Strg- oder rechte Umschalttaste kurz drücken für Pfeiltasten, gedrückt halten für die ursprüngliche Modifikatortaste. Deaktiviert: Fn zusammen mit diesen Tasten drücken.</value></data>
   <data name="RazerModTapToggle.Header" xml:space="preserve"><value>Mod-Tap aktivieren</value></data>

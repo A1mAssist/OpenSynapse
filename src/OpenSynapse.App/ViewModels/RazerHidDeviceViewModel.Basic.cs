@@ -32,6 +32,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         try
         {
             var state = await _service.ReadBasicStateAsync(Connection, cancellationToken, _unsupported);
+            if (_disposed != 0 || cancellationToken.IsCancellationRequested) return;
             _basicState = state;
             if (state.UnsupportedCapabilities.Count > 0)
             {
@@ -45,8 +46,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             if (state.PollingRate is { } polling) SelectedPollingRate = polling;
             LoadFullscreenPollingState();
             LoadInGamePollingState();
-            if (state.DpiX is { } x) DpiX = x;
-            if (state.DpiY is { } y) DpiY = y;
+            _freshDeviceDpi = state is { DpiX: > 0, DpiY: > 0 };
+            if (state is { DpiX: { } x, DpiY: { } y } && _freshDeviceDpi)
+                SetCurrentDpi(new(x, y, DpiSource.Device));
             if (state.IdleTimeoutSeconds is { } idle) IdleTimeoutSeconds = idle;
             if (state.LowBatteryThresholdPercent is { } threshold) LowBatteryThresholdPercent = threshold;
             if (state.AutoSleepEnabled is { } autoSleep) AutoSleepEnabled = autoSleep;

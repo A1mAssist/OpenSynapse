@@ -41,7 +41,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 stage.Y,
                 stage.Z,
                 CanWriteDpiStages,
-                DpiStep);
+                DpiStep, MaximumDpi, Connection.Definition.SupportsIndependentDpi);
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName is not (nameof(row.X) or nameof(row.Y))) return;
@@ -478,7 +478,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private void OnCapabilityChanged()
     {
-        foreach (var row in DpiStages) row.SetEditable(CanWriteDpiStages);
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(ProtocolTotalCount));

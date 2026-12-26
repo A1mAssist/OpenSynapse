@@ -1707,6 +1707,7 @@
   <data name="Text_EC17E7E7" xml:space="preserve"><value>충전 중 아님</value></data>
   <data name="RazerHidDpiStagesTitle.Text" xml:space="preserve"><value>DPI 단계</value></data>
   <data name="RazerHidDpiStagesEnabled.Header" xml:space="preserve"><value>DPI 단계 활성화</value></data>
+  <data name="RazerHidDpiSwitchUnavailable.Text" xml:space="preserve"><value>단계를 전환하려면 활성 단계와 현재 DPI를 모두 설정할 수 있는 연결이 필요합니다.</value></data>
   <data name="RazerModTapTitle.Text" xml:space="preserve"><value>모드 탭</value></data>
   <data name="RazerModTapDescription.Text" xml:space="preserve"><value>사용 시 오른쪽 Alt, Menu, 오른쪽 Ctrl 또는 오른쪽 Shift를 짧게 누르면 방향 키, 길게 누르면 원래 보조 키입니다. 사용 안 함 시 Fn과 함께 누르면 방향 키입니다.</value></data>
   <data name="RazerModTapToggle.Header" xml:space="preserve"><value>모드 탭 사용</value></data>

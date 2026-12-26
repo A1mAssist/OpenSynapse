@@ -13,6 +13,20 @@ public partial class App
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_DPI_STAGES_QA") != "1") return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("DPI QA requires an isolated instance.");
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_DPI_QA_RESULT") is { Length: > 0 } result)
+        {
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(async () =>
+            {
+                try
+                {
+                    await DevicesPage.VerifyDpiRegressionAsync();
+                    await File.WriteAllTextAsync(result, "PASS DPI stages");
+                }
+                catch (Exception error) { await File.WriteAllTextAsync(result, "FAIL " + error); }
+                finally { Exit(); }
+            });
+            return true;
+        }
         UnhandledException += (_, args) =>
         {
             Directory.CreateDirectory(OpenSynapse.Core.Storage.AppDataPaths.Root);
