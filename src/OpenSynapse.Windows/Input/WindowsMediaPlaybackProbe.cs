@@ -4,22 +4,18 @@ using Windows.Media.Control;
 namespace OpenSynapse.Windows.Input;
 
 /// <summary>
-/// Reports whether Windows currently sees media playback: a System Media
-/// Transport Controls session is playing, or an application holds an active
-/// audio session on the default playback endpoint. Watching a video produces
-/// no keyboard or mouse input, so this is the signal that the machine is
-/// still in use while the input idle timer says otherwise.
+/// Keep lighting alive for explicit media playback (including muted video).
+/// For players without transport controls, require a signal on the default
+/// output. Background apps can keep a silent audio session active indefinitely.
 /// </summary>
 internal sealed class WindowsMediaPlaybackProbe
 {
     private const uint ClsctxAll = 23;
     private const int AudioRender = 0;
     private const int AudioConsole = 0;
-    private const int AudioSessionStateActive = 1;
     private const int RpcChangedMode = unchecked((int)0x80010106);
     private const long RetryMilliseconds = 30_000;
     private static readonly Guid DeviceEnumeratorClassId = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
-    private static readonly Guid AudioSessionManager2Id = new("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
 
     private readonly Action<string>? _diagnostic;
     private readonly object _gate = new();
@@ -52,7 +48,7 @@ internal sealed class WindowsMediaPlaybackProbe
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            ReportFailure($"audio session probe failed: {exception.Message}");
+            ReportFailure($"audio output meter failed: {exception.Message}");
             return false;
         }
     }
@@ -104,6 +100,9 @@ internal sealed class WindowsMediaPlaybackProbe
         return false;
     }
 
+    // Ignore the noise floor below -80 dBFS. The activity window bridges quiet passages.
+    internal static bool HasOutputSignal(float peak) => peak is >= 0.0001f and <= 1f;
+
     private static bool IsAudioSessionActive()
     {
         var comResult = CoInitializeEx(0, 0);
@@ -115,8 +114,7 @@ internal sealed class WindowsMediaPlaybackProbe
 
         IMMDeviceEnumerator? enumerator = null;
         IMMDevice? device = null;
-        IAudioSessionManager2? manager = null;
-        IAudioSessionEnumerator? sessions = null;
+        object? meter = null;
         try
         {
             var enumeratorType = Type.GetTypeFromCLSID(DeviceEnumeratorClassId, throwOnError: true)!;
@@ -125,40 +123,14 @@ internal sealed class WindowsMediaPlaybackProbe
             {
                 return false;
             }
-            var audioSessionManagerId = AudioSessionManager2Id;
-            if (device.Activate(ref audioSessionManagerId, ClsctxAll, 0, out var sessionManager) < 0)
-            {
-                return false;
-            }
-            manager = (IAudioSessionManager2)sessionManager;
-            if (manager.GetSessionEnumerator(out sessions) < 0 || sessions.GetCount(out var count) < 0)
-            {
-                return false;
-            }
-            for (var index = 0; index < count; index++)
-            {
-                if (sessions.GetSession(index, out var control) < 0)
-                {
-                    continue;
-                }
-                try
-                {
-                    if (control.GetState(out var state) >= 0 && state == AudioSessionStateActive)
-                    {
-                        return true;
-                    }
-                }
-                finally
-                {
-                    Release(control);
-                }
-            }
-            return false;
+            var meterId = typeof(IAudioMeterInformation).GUID;
+            Marshal.ThrowExceptionForHR(device.Activate(ref meterId, ClsctxAll, 0, out meter));
+            Marshal.ThrowExceptionForHR(((IAudioMeterInformation)meter).GetPeakValue(out var peak));
+            return HasOutputSignal(peak);
         }
         finally
         {
-            Release(sessions);
-            Release(manager);
+            Release(meter);
             Release(device);
             Release(enumerator);
             if (uninitializeCom)
@@ -211,30 +183,11 @@ internal sealed class WindowsMediaPlaybackProbe
     }
 
     [ComImport]
-    [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")]
+    [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioSessionManager2
+    private interface IAudioMeterInformation
     {
-        [PreserveSig] int GetAudioSessionControl(ref Guid sessionGuid, uint streamFlags, out nint sessionControl);
-        [PreserveSig] int GetSimpleAudioVolume(ref Guid sessionGuid, uint streamFlags, out nint audioVolume);
-        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessionEnumerator);
-    }
-
-    [ComImport]
-    [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioSessionEnumerator
-    {
-        [PreserveSig] int GetCount(out int count);
-        [PreserveSig] int GetSession(int index, out IAudioSessionControl session);
-    }
-
-    [ComImport]
-    [Guid("F4B1A599-7266-4319-A8CA-E70ACB11E8CD")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioSessionControl
-    {
-        [PreserveSig] int GetState(out int state);
+        [PreserveSig] int GetPeakValue(out float peak);
     }
 
     [DllImport("ole32.dll")]
