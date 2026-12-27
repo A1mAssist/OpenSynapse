@@ -6,10 +6,8 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class FanWorkspace
 {
     /// <summary>Build and validate inside the existing device-operation error boundary.</summary>
-    public async Task ApplyBladeFanCurveEditorAsync(CancellationToken cancellationToken = default)
-    {
-        await ApplyBladeFanCurveCoreAsync(() => BladeFanCurveEditor.BuildCurve(), cancellationToken);
-    }
+    public Task ApplyBladeFanCurveEditorAsync(CancellationToken cancellationToken = default) =>
+        ApplyBladeFanControlAsync(BladeFanControlMode.Curve, cancellationToken, createCurve: () => BladeFanCurveEditor.BuildCurve());
 
     private BladeFanCurve? TryCreateCurve(BladeProfileSettings resolved)
     {

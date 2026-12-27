@@ -41,7 +41,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     private long _bladeFanEditVersion;
     private long _bladeFanSettledVersion;
     private long _bladeFanHoldUntil;
-    private readonly LatestWriteQueue _bladeFanFixedWrites = new();
+    private readonly LatestWriteQueue _bladeFanWrites = new();
     private string _bladeFanControlFingerprint = string.Empty;
     private Task? _bladeFanControlCompletion;
 
@@ -259,58 +259,28 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         }
     }
 
-    public async Task ApplyBladeFixedFanAsync(
+    public Task ApplyBladeFixedFanAsync(
         BladeFanMode mode,
         int? targetRpm,
         CancellationToken cancellationToken = default) =>
-        await ApplyBladeFanFixedAsync(mode, targetRpm, cancellationToken);
+        ApplyBladeFanControlAsync(mode switch
+        {
+            BladeFanMode.Automatic => BladeFanControlMode.Automatic,
+            BladeFanMode.Manual => BladeFanControlMode.Fixed,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+        }, cancellationToken, targetRpm);
 
     public Task ApplyBladeFanCurveAsync(
         BladeFanCurve curve,
-        CancellationToken cancellationToken = default) => ApplyBladeFanCurveCoreAsync(
-            () => curve ?? throw new ArgumentNullException(nameof(curve)), cancellationToken);
+        CancellationToken cancellationToken = default) => ApplyBladeFanControlAsync(
+            BladeFanControlMode.Curve, cancellationToken, createCurve: () => curve ?? throw new ArgumentNullException(nameof(curve)));
 
-    private async Task ApplyBladeFanCurveCoreAsync(Func<BladeFanCurve> createCurve, CancellationToken cancellationToken)
+    private BladeProfileSettings ResolvedFanProfile()
     {
-        if (_waitForPerformanceWrites is not null)
-        {
-            await _waitForPerformanceWrites(cancellationToken);
-        }
-        await _runDeviceOperation(AppStrings.Text("Text_0982EC10"), async () =>
-        {
-            if (IsHyperBoostFanControlLocked)
-            {
-                throw new InvalidOperationException(
-                    AppStrings.Text("BladeFanUnavailableInHyperBoost"));
-            }
-
-            BladeFanCurve curve;
-            try { curve = ClampBladeFanCurve(createCurve()); }
-            catch (ArgumentException exception) { throw new InvalidOperationException(exception.Message, exception); }
-            // The curve lives in the same card as Max Fan, so it follows the performance
-            // power profile. Writing the global slot would drop a per-power-source curve.
-            var document = _getProfile();
-            var profileName = FanProfileName();
-            var power = _selectedPerformancePowerState();
-            var target = EditableFanProfile();
-            var edit = new BladeFanProfileEdit(target);
-            await DisableMaxFanForManualControlAsync(target, cancellationToken);
-            target.FanControlMode = BladeFanControlMode.Curve;
-            target.FanCurve = BladeFanCurveProfile.FromCurve(curve);
-            target.FanMode = (byte)BladeFanMode.Manual;
-            target.FanTargetRpm = null;
-
-            var blade = _deviceDescriptors().FirstOrDefault(device =>
-                DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) && device.Access == DeviceAccessState.Available);
-            _diagnosticLog.TryWrite("blade-fan",
-                $"Curve apply: mode={curve.TemperatureMode}, points={curve.CpuPoints.Count}/{curve.GpuPoints.Count}, " +
-                $"power={_currentPowerSource()}, active={_isSelectedPerformancePowerActive()}, blade={blade?.Id ?? "none"}.");
-            await PersistBladeFanEditAsync(edit, blade, document, profileName, power,
-                cancellationToken, AppStrings.Text("Text_BA5FB914"));
-            _bladeFanCurveBaseline = curve;
-            ClearPendingMode();
-            _refreshBladePerformanceEditor();
-        }, cancellationToken, null);
+        var blade = _deviceDescriptors().FirstOrDefault(device =>
+            DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+        return blade is null ? EditableFanProfile()
+            : ProfileResolver.Resolve(SelectedFanDocument(), blade, _selectedPerformancePowerState()).Blade;
     }
 
     public Task StopBladeFanControlAsync() =>
@@ -319,11 +289,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
     /// <summary>Loads the resolved curve into the editor so the UI shows the configured tiers.</summary>
     public void RefreshBladeFanCurveEditor()
     {
-        var blade = _deviceDescriptors().FirstOrDefault(device =>
-            DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
-        var resolved = blade is null
-            ? EditableFanProfile()
-            : ProfileResolver.Resolve(SelectedFanDocument(), blade, _selectedPerformancePowerState()).Blade;
+        var resolved = ResolvedFanProfile();
 
         // The editor owns the value until Apply. Seeding it from the stored profile must
         // not override a target the user is currently typing.
@@ -368,19 +334,16 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         OnPropertyChanged(nameof(BladeFanCurveModeIndex));
     }
 
-    /// <summary>
-    /// Shows the curve surface. Choosing the mode only reveals the editor; the tiers still
-    /// need Apply, so the radio holds a pending selection the profile does not know about yet.
-    /// </summary>
-    public void ShowBladeFanCurveMode()
+    /// <summary>Activate the saved curve without committing an open editor's draft.</summary>
+    public Task SelectBladeFanCurveModeAsync(CancellationToken cancellationToken = default)
     {
         if (BladeFanCurveVisibility != Visibility.Visible)
         {
-            return;
+            RaiseBladeFanModeSelection();
+            return Task.CompletedTask;
         }
 
-        _pendingMode = BladeFanControlMode.Curve;
-        RaiseBladeFanModeSelection();
+        return ApplyBladeFanControlAsync(BladeFanControlMode.Curve, cancellationToken);
     }
 
     /// <summary>Shows the fixed-speed surface without committing a speed yet.</summary>
@@ -404,7 +367,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             return;
         }
 
-        await ApplyBladeFanFixedAsync(BladeFanMode.Automatic, null, cancellationToken);
+        await ApplyBladeFanControlAsync(BladeFanControlMode.Automatic, cancellationToken);
     }
 
     /// <summary>
@@ -419,7 +382,7 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
             return;
         }
 
-        await ApplyBladeFanFixedAsync(BladeFanMode.Manual, BladeFanFixedRpm, cancellationToken);
+        await ApplyBladeFanControlAsync(BladeFanControlMode.Fixed, cancellationToken, BladeFanFixedRpm);
     }
 
     /// <summary>Drops a pending radio selection after the stored profile cleared the curve.</summary>
@@ -641,30 +604,35 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
         }
     }
 
-    private async Task ApplyBladeFanFixedAsync(
-        BladeFanMode mode,
-        int? targetRpm,
-        CancellationToken cancellationToken)
+    private async Task ApplyBladeFanControlAsync(
+        BladeFanControlMode controlMode,
+        CancellationToken cancellationToken,
+        int? targetRpm = null,
+        Func<BladeFanCurve>? createCurve = null)
     {
+        var document = _getProfile();
+        var profileName = FanProfileName();
+        var power = _selectedPerformancePowerState();
         var version = Interlocked.Increment(ref _bladeFanEditVersion);
-        _pendingMode = mode == BladeFanMode.Automatic
-            ? BladeFanControlMode.Automatic
-            : BladeFanControlMode.Fixed;
+        var mode = controlMode == BladeFanControlMode.Automatic ? BladeFanMode.Automatic : BladeFanMode.Manual;
+        _pendingMode = controlMode;
         Volatile.Write(ref _bladeFanHoldUntil, 0);
         RaiseBladeFanModeSelection();
         OnPropertyChanged(nameof(BladeFanCurveActive));
         var applied = false;
         try
         {
-            await _bladeFanFixedWrites.Enqueue(async token =>
+            await _bladeFanWrites.Enqueue(async token =>
             {
                 if (_waitForPerformanceWrites is not null)
                 {
                     await _waitForPerformanceWrites(token);
                 }
-                await _runDeviceOperation(AppStrings.Text("Text_B436A1F2"), async () =>
+                var operation = AppStrings.Text(controlMode == BladeFanControlMode.Curve ? "Text_0982EC10" : "Text_B436A1F2");
+                await _runDeviceOperation(operation, async () =>
                 {
-                    if (version != Volatile.Read(ref _bladeFanEditVersion))
+                    if (version != Volatile.Read(ref _bladeFanEditVersion) || !ReferenceEquals(document, _getProfile()) ||
+                        profileName != FanProfileName() || power != _selectedPerformancePowerState())
                     {
                         return;
                     }
@@ -674,20 +642,28 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
                             AppStrings.Text("BladeFanUnavailableInHyperBoost"));
                     }
 
-                    var document = _getProfile();
-                    var profileName = FanProfileName();
-                    var power = _selectedPerformancePowerState();
+                    // Selecting a mode must not overwrite inherited tiers with a clamped copy.
+                    var saved = controlMode == BladeFanControlMode.Curve && createCurve is null
+                        ? ResolvedFanProfile().FanCurve : null;
+                    BladeFanCurve? curve = null;
+                    if (controlMode == BladeFanControlMode.Curve)
+                    {
+                        try
+                        {
+                            curve = ClampBladeFanCurve(createCurve?.Invoke() ?? saved?.CreateCurve() ?? BladeFanCurve.CreateDefault());
+                        }
+                        catch (ArgumentException exception) { throw new InvalidOperationException(exception.Message, exception); }
+                    }
                     var target = EditableFanProfile();
-                    var requiresCustom = mode == BladeFanMode.Manual &&
+                    var requiresCustom = controlMode == BladeFanControlMode.Fixed &&
                         BladeModelCapabilities.FixedFanRequiresCustomMode(_blade._bladeProductId);
                     var edit = new BladeFanProfileEdit(target, restorePerformance: requiresCustom);
                     if (mode == BladeFanMode.Manual)
                     {
                         await DisableMaxFanForManualControlAsync(target, token);
                     }
-                    target.FanControlMode = mode == BladeFanMode.Automatic
-                        ? BladeFanControlMode.Automatic
-                        : BladeFanControlMode.Fixed;
+                    target.FanControlMode = controlMode;
+                    if (saved is null && curve is not null) target.FanCurve = BladeFanCurveProfile.FromCurve(curve);
                     target.FanMode = (byte)mode;
                     target.FanTargetRpm = targetRpm;
 
@@ -702,16 +678,18 @@ public sealed partial class FanWorkspace : INotifyPropertyChanged, IAsyncDisposa
 
                     var blade = _deviceDescriptors().FirstOrDefault(device =>
                         DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) && device.Access == DeviceAccessState.Available);
-                    _diagnosticLog.TryWrite(
-                        "blade-fan",
-                        $"Fixed fan apply: mode={mode}, target={targetRpm?.ToString() ?? "automatic"}, " +
+                    var details = curve is null
+                        ? $"Fixed fan apply: mode={mode}, target={targetRpm?.ToString() ?? "automatic"}"
+                        : $"Curve apply: mode={curve.TemperatureMode}, points={curve.CpuPoints.Count}/{curve.GpuPoints.Count}";
+                    _diagnosticLog.TryWrite("blade-fan", $"{details}, " +
                         $"power={_currentPowerSource()}, active={_isSelectedPerformancePowerActive()}, " +
                         $"blade={blade?.Id ?? "none"}.");
                     await PersistBladeFanEditAsync(edit, blade, document, profileName, power,
-                        token, AppStrings.Text("Text_3D32CBBD"));
+                        token, AppStrings.Text(curve is null ? "Text_3D32CBBD" : "Text_BA5FB914"));
                     applied = version == Volatile.Read(ref _bladeFanEditVersion);
                     if (applied)
                     {
+                        if (createCurve is not null) _bladeFanCurveBaseline = curve;
                         _refreshBladePerformanceEditor();
                     }
                 }, token, null);

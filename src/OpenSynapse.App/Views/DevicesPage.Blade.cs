@@ -388,8 +388,8 @@ public sealed partial class DevicesPage : UserControl
         }
     }
 
-    private void BladeFanCurveModeClick(object sender, RoutedEventArgs e) =>
-        ViewModel.Fan.ShowBladeFanCurveMode();
+    private async void BladeFanCurveModeClick(object sender, RoutedEventArgs e) =>
+        await ViewModel.Fan.SelectBladeFanCurveModeAsync(Lifetime);
 
     private async void BladeFanFixedRpmSliderPointerReleased(object sender, PointerRoutedEventArgs e) =>
         await ApplyBladeFanFixedRpmFromSliderAsync();
