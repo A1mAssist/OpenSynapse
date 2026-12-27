@@ -6,18 +6,55 @@ namespace OpenSynapse.Windows.Devices;
 
 internal static partial class RazerIntelXtu
 {
+    // CpuPowerLimitApplication serializes these probes with writes and rollbacks.
+    private static readonly ReadBackoff Backoff = new();
+
+    internal sealed class ReadBackoff
+    {
+        private readonly Dictionary<ushort, (long RetryAt, int Seconds, string Reason)> _timeouts = new();
+
+        internal string? Reason(ushort pid, long now) =>
+            _timeouts.TryGetValue(pid, out var last) && now < last.RetryAt ? last.Reason : null;
+
+        internal int TimedOut(ushort pid, long now, string reason)
+        {
+            var seconds = _timeouts.TryGetValue(pid, out var last) ? Math.Min(300, last.Seconds * 2) : 60;
+            _timeouts[pid] = (now + seconds * 1000, seconds, reason);
+            return seconds;
+        }
+
+        internal bool Recovered(ushort pid) => _timeouts.Remove(pid);
+    }
+
     internal static async Task<CpuPowerLimitReport> ReadAsync(ushort productId, CancellationToken token)
     {
         var platform = IntelXtuPlatform.For(productId);
         if (platform is null || !IsIntel) return await CpuPowerLimitBroker.ReadAsync(token).ConfigureAwait(false);
 
         var install = false;
-        string? reason = null;
+        var reason = Backoff.Reason(productId, Environment.TickCount64);
+        var skipped = reason is not null;
+        var retrySeconds = 0;
         try
         {
             install = await Task.Run(() => Components(platform), token).ConfigureAwait(false) != (true, true);
-            if (!install)
-                return await RunAsync(new IntelXtuRequest { ProductId = productId }, token).ConfigureAwait(false);
+            if (install)
+            {
+                Backoff.Recovered(productId);
+                reason = null;
+            }
+            else if (!skipped)
+            {
+                var report = await RunAsync(new IntelXtuRequest { ProductId = productId }, token).ConfigureAwait(false);
+                if (Backoff.Recovered(productId))
+                    LocalDiagnosticLog.Default.TryWrite("cpu-power", $"pid={productId:X4} Intel XTU read recovered.");
+                return report;
+            }
+        }
+        catch (TimeoutException error)
+        {
+            reason = $"Intel XTU: {error.Message}";
+            retrySeconds = Backoff.TimedOut(productId, Environment.TickCount64, reason);
         }
         catch (Exception error) when (IsComponentFailure(error))
         {
@@ -26,8 +63,9 @@ internal static partial class RazerIntelXtu
 
         // Only a probe may fall back. A failed/uncertain SDK write is never retried over MSR.
         var fallback = await CpuPowerLimitBroker.ReadAsync(token).ConfigureAwait(false);
-        if (reason is not null)
-            LocalDiagnosticLog.Default.TryWrite("cpu-power", $"pid={productId:X4} {reason} fallback={fallback.Backend}/{fallback.Availability}");
+        if (!skipped && reason is not null)
+            LocalDiagnosticLog.Default.TryWrite("cpu-power",
+                $"pid={productId:X4} sdk={platform.SdkVersion} {reason} retrySeconds={retrySeconds} fallback={fallback.Backend}/{fallback.Availability}");
         return fallback with
         {
             BladeProductId = productId,
@@ -58,11 +96,20 @@ internal static partial class RazerIntelXtu
     {
         using var process = await Task.Run(() => StartHost(request, token), token).ConfigureAwait(false);
         var output = process.StandardOutput.ReadToEndAsync();
-        var errors = process.StandardError.ReadToEndAsync();
+        string stage = "stage=host-start";
+        string? error = null;
+        process.ErrorDataReceived += (_, line) =>
+        {
+            if (line.Data is not { Length: > 0 } message) return;
+            if (message.StartsWith("stage=", StringComparison.Ordinal)) Volatile.Write(ref stage, message);
+            else error = message;
+        };
+        process.BeginErrorReadLine();
         // After dispatch, let a write verify or roll back even if the page was closed.
         var writing = request.Pl1.HasValue;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(writing ? CancellationToken.None : token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(writing ? 25 : 12));
+        var seconds = writing ? 25 : 3;
+        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
         try
         {
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request)).ConfigureAwait(false);
@@ -71,7 +118,9 @@ internal static partial class RazerIntelXtu
         }
         catch (OperationCanceledException) when (writing || !token.IsCancellationRequested)
         {
-            throw new IOException(writing ? "XTU write timed out; hardware state unknown." : "XTU read timed out.");
+            var detail = $"{Volatile.Read(ref stage)} timeout={seconds}s";
+            if (writing) throw new IOException($"XTU write timed out; hardware state unknown. {detail}");
+            throw new TimeoutException($"XTU read timed out. {detail}");
         }
         finally
         {
@@ -80,8 +129,7 @@ internal static partial class RazerIntelXtu
         }
         if (process.ExitCode != 0)
         {
-            var detail = (await errors.ConfigureAwait(false)).Trim();
-            throw new IOException(detail.Length == 0 ? $"XTU host exited ({process.ExitCode})." : detail);
+            throw new IOException(error ?? $"XTU host exited ({process.ExitCode}). {stage}");
         }
         var state = JsonSerializer.Deserialize<IntelXtuState>(await output.ConfigureAwait(false))
             ?? throw new InvalidDataException("Empty XTU response.");

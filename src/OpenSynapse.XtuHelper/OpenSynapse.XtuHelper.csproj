@@ -13,6 +13,7 @@
     <Compile Include="..\OpenSynapse.Core\Devices\IntelXtu.cs" Link="IntelXtu.cs" />
     <Compile Include="..\OpenSynapse.Core\Sensors\CpuSensorData.cs" Link="CpuSensorData.cs" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.ServiceModel" />
     <Reference Include="Microsoft.CSharp" />
   </ItemGroup>
 </Project>

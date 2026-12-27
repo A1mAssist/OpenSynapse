@@ -50,7 +50,9 @@ internal static class CpuPowerLimitApplication
         CpuPowerLimitProfileIntent intent,
         CancellationToken cancellationToken = default)
     {
+        var started = Environment.TickCount64;
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var acquired = Environment.TickCount64;
         try
         {
             if (mode is null)
@@ -60,6 +62,10 @@ internal static class CpuPowerLimitApplication
             }
 
             var previous = await RazerIntelXtu.ReadAsync(productId, cancellationToken).ConfigureAwait(false);
+            var elapsed = Environment.TickCount64 - acquired;
+            if (acquired - started + elapsed >= 500)
+                LocalDiagnosticLog.Default.TryWrite("cpu-power",
+                    $"apply pid={productId:X4} mode={mode} queueMs={acquired - started} readMs={elapsed} backend={previous.Backend}");
             Validate(previous, intent);
             var baseline = CpuPowerBaselineStore.ForReport(mode.Value, previous);
             baseline.Capture(previous);

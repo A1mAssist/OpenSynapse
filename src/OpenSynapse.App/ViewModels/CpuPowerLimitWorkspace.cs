@@ -29,6 +29,8 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     private readonly Func<ushort> _getProductId;
     private bool _installing;
     private string _installStatus = string.Empty;
+    private Task _refresh = Task.CompletedTask;
+    private (ushort ProductId, BladePerformanceMode? Mode, bool Capture) _requestedRead;
     private int _refreshVersion;
     private readonly Func<BladePerformanceMode?> _getPerformanceMode;
     private readonly Func<string, Func<Task>, CancellationToken, Action?, Task> _runOperation;
@@ -258,50 +260,45 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
 
     public CpuPowerLimitReport? CurrentReport => _cpuPowerLimitReport;
 
-    private async Task RefreshCpuPowerLimitAsync(CancellationToken cancellationToken = default)
-    {
-        var version = ++_refreshVersion;
-        var productId = _getProductId();
-        var mode = _getPerformanceMode();
-        var configured = CpuPowerLimitProfile.Read(_getProfileSettings());
-        CpuPowerLimitReport report;
-        try
-        {
-            report = await CpuPowerLimitApplication.ReadAsync(
-                productId,
-                mode,
-                captureBaseline: configured is null or { IsAuto: true },
-                cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
-        catch (Exception exception)
-        {
-            report = CpuPowerLimitReport.Unavailable(
-                CpuPowerLimitAvailability.Failed,
-                exception.Message);
-        }
-
-        if (version == _refreshVersion && productId == _getProductId() && mode == _getPerformanceMode())
-        {
-            PublishCpuPowerLimit(report);
-        }
-    }
-
-    /// <summary>Startup path: a failed read must explain itself, not fault the window.</summary>
+    // Device discovery and mode notifications can arrive together. Keep only the
+    // latest pending read outside the hardware gate so profile writes get a turn.
     internal async Task RefreshCpuPowerLimitSafelyAsync()
     {
         try
         {
-            await RefreshCpuPowerLimitAsync();
+            var next = (_getProductId(), _getPerformanceMode(),
+                CpuPowerLimitProfile.Read(_getProfileSettings()) is null or { IsAuto: true });
+            if (next != _requestedRead) _refreshVersion++;
+            _requestedRead = next;
+            if (_refresh.IsCompleted) _refresh = RefreshCpuPowerLimitAsync();
+            await _refresh;
         }
         catch (Exception exception)
         {
-            PublishCpuPowerLimit(CpuPowerLimitReport.Unavailable(
-                CpuPowerLimitAvailability.Failed,
-                exception.Message));
+            PublishCpuPowerLimit(CpuPowerLimitReport.Unavailable(CpuPowerLimitAvailability.Failed, exception.Message));
+        }
+    }
+
+    private async Task RefreshCpuPowerLimitAsync()
+    {
+        while (true)
+        {
+            var version = _refreshVersion;
+            var request = _requestedRead;
+            CpuPowerLimitReport report;
+            try
+            {
+                report = await CpuPowerLimitApplication.ReadAsync(request.ProductId, request.Mode, request.Capture);
+            }
+            catch (Exception exception)
+            {
+                report = CpuPowerLimitReport.Unavailable(CpuPowerLimitAvailability.Failed, exception.Message);
+            }
+
+            if (version != _refreshVersion) continue;
+            if (request.ProductId == _getProductId() && request.Mode == _getPerformanceMode())
+                PublishCpuPowerLimit(report);
+            return;
         }
     }
 

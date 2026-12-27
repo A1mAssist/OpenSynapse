@@ -4,7 +4,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
+using System.ServiceModel;
 using System.Text;
+using System.Threading;
 using System.Web.Script.Serialization;
 using OpenSynapse.Core.Devices;
 
@@ -31,10 +34,12 @@ internal static class Program
                 BitConverter.ToString(name.GetPublicKeyToken()) != "69-2E-2E-AD-06-42-4A-D0")
                 throw new InvalidDataException("Unexpected Intel XTU SDK version or publisher.");
 
+            Console.Error.WriteLine("stage=sdk-load");
             var sdk = Assembly.LoadFrom(path);
             dynamic library = Activator.CreateInstance(sdk.GetType(
                 "Intel.Overclocking.SDK.IntelOverclockingLibrary", true));
             var info = Initialize(sdk, "ServiceInfo.IServiceInfoLibrary", (object)library.SystemInfoLib);
+            Console.Error.WriteLine("stage=platform-check");
             if (!library.PlatformCompatibilityCheck())
                 throw new InvalidOperationException("Intel XTU: " + string.Join(", ",
                     (IEnumerable<string>)info.GetMethod("ListPlatformCompatibilityIssues").Invoke((object)library.SystemInfoLib, null)));
@@ -50,6 +55,7 @@ internal static class Program
             var tuning = new XtuTuning(platform, session.Read, session.Submit);
             session.Uses = tuning.Uses;
             var result = tuning.Execute(request);
+            Console.Error.WriteLine("stage=serialize");
             Console.WriteLine(json.Serialize(result));
             GC.KeepAlive(library);
             Environment.Exit(0);
@@ -65,10 +71,25 @@ internal static class Program
     {
         // SDK 7 returns void; in SDK 10 the obsolete InitializeCheck calls Initialize again.
         var type = sdk.GetType("Intel.Overclocking.SDK." + contract, true);
-        var result = type.GetMethod("Initialize").Invoke(component, null);
-        if ((result ?? type.GetMethod("InitializeCheck").Invoke(component, null)) is not true)
-            throw new InvalidOperationException($"XTU {contract} initialization failed.");
-        return type;
+        Console.Error.WriteLine("stage=" + contract);
+        // SDK 10 swallows pipe errors and retries for 55 s. Report only the first failure per stage.
+        int reported = 0;
+        void OnFailure(object sender, FirstChanceExceptionEventArgs args)
+        {
+            if (args.Exception is not (CommunicationException or TimeoutException) ||
+                Interlocked.Exchange(ref reported, 1) != 0) return;
+            try { Console.Error.WriteLine($"stage={contract} wcf={args.Exception.GetType().Name}"); }
+            catch (IOException) { }
+        }
+        AppDomain.CurrentDomain.FirstChanceException += OnFailure;
+        try
+        {
+            var result = type.GetMethod("Initialize").Invoke(component, null);
+            if ((result ?? type.GetMethod("InitializeCheck").Invoke(component, null)) is not true)
+                throw new InvalidOperationException($"XTU {contract} initialization failed.");
+            return type;
+        }
+        finally { AppDomain.CurrentDomain.FirstChanceException -= OnFailure; }
     }
 }
 
@@ -79,7 +100,9 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
 
     public Dictionary<uint, XtuControl> Read()
     {
+        Console.Error.WriteLine("stage=hardware-refresh");
         tuning.RefreshActiveValuesFromHardwareAccess(false);
+        Console.Error.WriteLine("stage=controls");
         var controls = new Dictionary<uint, XtuControl>();
         // Both SDK generations implement this member explicitly on ITuningLibrary.
         foreach (dynamic item in (IEnumerable)_contract.GetMethod("GetAvailableControls").Invoke((object)tuning, null))
@@ -111,6 +134,7 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
         object?[] args = [proposals, null, false, false, false];
         try
         {
+            Console.Error.WriteLine("stage=propose");
             dynamic result = _contract.GetMethod("ProposeChange").Invoke((object)tuning, args);
             if (!(bool)result || args[2] is not false || args[1] is not IEnumerable delta)
                 throw new InvalidOperationException($"Intel XTU rejected the proposal: {result}");
@@ -123,6 +147,7 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
             }
             if (pending.Count != 0)
                 throw new InvalidOperationException($"Intel XTU omitted control {pending.First()}.");
+            Console.Error.WriteLine("stage=apply");
             result = tuning.ApplyChanges(false);
             if (!(bool)result) throw new InvalidOperationException($"Intel XTU: {result}");
         }
