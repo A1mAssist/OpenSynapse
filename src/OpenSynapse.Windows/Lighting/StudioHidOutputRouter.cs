@@ -285,7 +285,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var writes = new List<Task<bool>>();
+        List<Task<bool>>? writes = waitForWrites ? [] : null;
         await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -375,7 +375,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         Connection = target,
                         WorldGeneration = worldGeneration,
                         Queue = new DeviceLightingFrameQueue(DeviceLightingFrameQueue.IntervalFor(target.Definition),
-                            exception => WriteFailed?.Invoke(target.Definition.DisplayName, exception)),
+                            exception => WriteFailed?.Invoke(target.Definition.DisplayName, exception),
+                            diagnostic: stats => _service.WriteDiagnostic(target.Definition.ProductId, $"Studio {stats}")),
                     };
                     var brightnessZone = target.Definition.DefaultLedZone;
                     var hardwareBrightness = !UsesSoftwareBrightness(target) &&
@@ -442,8 +443,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                             (byte)(color.Blue * brightness / byte.MaxValue));
                 }
                 _service.CapsLockOverlay.Apply(target, frameBuffer, brightness);
-                // Compare after overlays so lock changes also refresh static layers.
-                if (output.Frame is { } previous &&
+                // A pending B can still replace A, even when the newest frame is A again.
+                if (output.LastWrite is { IsCompleted: true } && output.Frame is { } previous &&
                     previous.AsSpan().SequenceEqual(frameBuffer) &&
                     Environment.TickCount64 - output.LastWriteTimestamp < KeepAliveIntervalMilliseconds &&
                     !NeedsEffectReArm(output, target, Environment.TickCount64))
@@ -455,7 +456,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 var frame = frameBuffer.ToArray();
 
                 var currentOutput = output;
-                writes.Add(output.Queue!.Publish(async token =>
+                output.LastWrite = output.Queue!.Publish(async token =>
                 {
                     if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target) || _service.IsFrameSuspended(target.InstanceId) ||
                         IsOutputSuspended?.Invoke(target.InstanceId) == true) return false;
@@ -511,14 +512,15 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         currentOutput.ResetFrameState();
                         throw;
                     }
-                }, cancellationToken));
+                }, cancellationToken);
+                writes?.Add(output.LastWrite);
             }
         }
         finally
         {
             _applyGate.Release();
         }
-        if (waitForWrites) await Task.WhenAll(writes).ConfigureAwait(false);
+        if (writes is not null) await Task.WhenAll(writes).ConfigureAwait(false);
         return true;
     }
 
@@ -735,6 +737,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         internal RazerHidDeviceConnection? Connection { get; set; }
         internal RazerHidColor[]? Frame { get; set; }
         internal RazerHidColor[]? FrameBuffer { get; set; }
+        internal Task<bool>? LastWrite { get; set; }
         internal long LastWriteTimestamp { get; set; }
         internal int Brightness = byte.MaxValue;
         internal long LayersVersion { get; set; } = -1;
