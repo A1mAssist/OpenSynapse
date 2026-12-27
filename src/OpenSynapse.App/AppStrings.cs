@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace OpenSynapse.App;
@@ -7,14 +8,19 @@ internal static class AppStrings
     private static ResourceManager? _manager;
     private static ResourceMap? _resources;
     private static ResourceContext? _context;
-    private static readonly Dictionary<string, string> ResolvedKeys = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string> ResolvedKeys = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string?> Values = new(StringComparer.Ordinal);
 
     public static void Enable(ResourceManager manager) => _manager = manager;
 
     public static void Reset()
     {
-        _resources = null;
-        _context = null;
+        lock (Values)
+        {
+            Values.Clear();
+            _resources = null;
+            _context = null;
+        }
     }
 
     public static string Get(string source)
@@ -61,14 +67,19 @@ internal static class AppStrings
 
         try
         {
-            _resources ??= _manager.MainResourceMap.GetSubtree("Resources");
-            if (_context is null)
+            lock (Values)
             {
-                var context = _manager.CreateResourceContext();
-                context.QualifierValues["Language"] = AppLanguageSettings.Effective;
-                _context = context;
+                // Missing optional XAML properties are stable for this language too.
+                if (Values.TryGetValue(key, out var value)) return value;
+                _resources ??= _manager.MainResourceMap.GetSubtree("Resources");
+                if (_context is null)
+                {
+                    var context = _manager.CreateResourceContext();
+                    context.QualifierValues["Language"] = AppLanguageSettings.Effective;
+                    _context = context;
+                }
+                return Values[key] = _resources.TryGetValue(key, _context)?.ValueAsString;
             }
-            return _resources.TryGetValue(key, _context)?.ValueAsString;
         }
         catch
         {
