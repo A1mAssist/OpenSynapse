@@ -62,8 +62,12 @@ internal static class AppStrings
         try
         {
             _resources ??= _manager.MainResourceMap.GetSubtree("Resources");
-            _context ??= _manager.CreateResourceContext();
-            _context.QualifierValues["Language"] = AppLanguageSettings.Effective;
+            if (_context is null)
+            {
+                var context = _manager.CreateResourceContext();
+                context.QualifierValues["Language"] = AppLanguageSettings.Effective;
+                _context = context;
+            }
             return _resources.TryGetValue(key, _context)?.ValueAsString;
         }
         catch

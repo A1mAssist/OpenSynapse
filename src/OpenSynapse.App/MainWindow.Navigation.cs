@@ -241,7 +241,7 @@ public sealed partial class MainWindow
     }
 #endif
 
-    private void NavigationChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private async void NavigationChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (_suppressDeviceNavigationInvoke) return;
         if (_syncingDeviceNavigation) return;
@@ -251,6 +251,15 @@ public sealed partial class MainWindow
         if (string.IsNullOrWhiteSpace(page) || PageHost is null)
         {
             return;
+        }
+
+        if (device is not null && _devicesPage is null && RootLayout.IsLoaded && IsMainWindowVisible)
+        {
+            // Paint the selection before building the device controls for the first time.
+            await WaitForNextRenderAsync();
+            if (_lifetime.IsCancellationRequested || !ReferenceEquals(sender.SelectedItem, selected) ||
+                selected?.Tag is not ConnectedDeviceRowViewModel current) return;
+            device = current;
         }
 
         ShowPage(page);

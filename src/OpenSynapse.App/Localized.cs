@@ -2,12 +2,13 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using System.Runtime.CompilerServices;
 
 namespace OpenSynapse.App;
 
 public sealed class Localized : DependencyObject
 {
-    private static readonly List<WeakReference<DependencyObject>> Elements = [];
+    private static readonly ConditionalWeakTable<DependencyObject, string> Elements = new();
 
     public static readonly DependencyProperty UidProperty = DependencyProperty.RegisterAttached(
         "Uid",
@@ -21,44 +22,33 @@ public sealed class Localized : DependencyObject
     public static string GetUid(DependencyObject element) =>
         (string)element.GetValue(UidProperty);
 
+    // Only a language change needs to reach other pages and off-tree flyouts.
     public static void Refresh()
     {
-        for (var index = Elements.Count - 1; index >= 0; index--)
+        foreach (var (element, uid) in Elements)
         {
-            if (Elements[index].TryGetTarget(out var element))
+            try
             {
-                try
-                {
-                    Apply(element, GetUid(element));
-                }
-                catch
-                {
-                    // A stale template element must not prevent the rest of the window from updating.
-                }
+                Apply(element, uid);
             }
-            else
+            catch
             {
-                Elements.RemoveAt(index);
+                // A stale template element must not prevent the rest of the window from updating.
             }
         }
     }
 
     public static void Refresh(DependencyObject element) => Apply(element, GetUid(element));
 
-    public static void RefreshTree(DependencyObject root)
-    {
-        Refresh();
-        RefreshDescendants(root);
-    }
-
     private static void UidChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
     {
         if (args.NewValue is not string uid)
         {
+            Elements.Remove(element);
             return;
         }
 
-        Elements.Add(new(element));
+        Elements.AddOrUpdate(element, uid);
         Apply(element, uid);
     }
 
@@ -129,7 +119,7 @@ public sealed class Localized : DependencyObject
         }
     }
 
-    private static void RefreshDescendants(DependencyObject element)
+    public static void RefreshTree(DependencyObject element)
     {
         try
         {
@@ -147,9 +137,16 @@ public sealed class Localized : DependencyObject
             // Its children are still visited below.
         }
 
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
+        // A new page and its ScrollViewer can still be untemplated. Reapply the
+        // language after XAML has assigned any literal Text/Content fallbacks.
+        var count = VisualTreeHelper.GetChildrenCount(element);
+        if (count == 0 && element is UserControl { Content: { } root })
+            RefreshTree(root);
+        if (count == 0 && element is ScrollViewer { Content: UIElement content })
+            RefreshTree(content);
+        for (var index = 0; index < count; index++)
         {
-            RefreshDescendants(VisualTreeHelper.GetChild(element, index));
+            RefreshTree(VisualTreeHelper.GetChild(element, index));
         }
     }
 }

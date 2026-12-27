@@ -9,9 +9,8 @@ public static class LiteModePolicy
     public static bool ShouldCreateBladeLighting(bool liteMode) => !liteMode;
     public static bool ShouldStartPerformanceSampling(bool liteMode) => !liteMode;
     public static bool ShouldStartChromaRest(bool liteMode) => !liteMode;
-    // Lite navigation walks device hub -> diagnostics -> studio; keeping three
-    // pages stops the return leg from rebuilding the 1500-line device tree.
-    public static int PageCacheLimit(bool liteMode) => liteMode ? 3 : 2;
+    // The pinned device tree must leave room for the current page and a return visit.
+    public static int PageCacheLimit(bool liteMode, bool devicesLoaded = false) => liteMode || devicesLoaded ? 3 : 2;
     public static TimeSpan DeviceReadoutInterval(bool liteMode) =>
         TimeSpan.FromSeconds(liteMode ? 3 : 1);
 }

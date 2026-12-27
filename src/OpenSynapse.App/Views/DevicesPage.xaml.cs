@@ -505,6 +505,11 @@ public sealed partial class DevicesPage : UserControl
 
     internal void RestoreScrollOffset(double offset)
     {
+        if (offset <= 0)
+        {
+            ScrollToTop();
+            return;
+        }
         PageScrollViewer.UpdateLayout();
         PageScrollViewer.ChangeView(0, Math.Clamp(offset, 0, PageScrollViewer.ScrollableHeight),
             null, disableAnimation: true);

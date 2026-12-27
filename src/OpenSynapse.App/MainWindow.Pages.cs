@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     private string _currentPage = "overview";
     private readonly List<string> _pageUseOrder = [];
 
-    private int PageCacheLimit => LiteModePolicy.PageCacheLimit(_viewModel.IsLiteMode);
+    private int PageCacheLimit => LiteModePolicy.PageCacheLimit(_viewModel.IsLiteMode, _devicesPage is not null);
 
     private bool OverviewLoadFailed => _overviewPage is not null and not OverviewPage;
     private FrameworkElement OverviewContent => EnsureCachedPage("overview", ref _overviewPage, CreateOverviewPage);

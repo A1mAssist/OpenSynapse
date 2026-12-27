@@ -170,6 +170,7 @@ public sealed partial class MainWindow : Window
 
     internal void RefreshLocalizationAfterLanguageChange()
     {
+        Localized.Refresh();
         Localized.RefreshTree(RootLayout);
         _lightingStudioPage?.RefreshLocalization();
         _devicesPage?.RefreshLightingPresetOptions();
