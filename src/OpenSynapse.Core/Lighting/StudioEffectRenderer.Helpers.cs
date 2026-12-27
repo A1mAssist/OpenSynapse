@@ -146,10 +146,13 @@ public static partial class StudioEffectRenderer
         return Math.Max(Math.Max(PaletteStopCount(parameters), 2), frames);
     }
 
+    // Exact ticks such as 1.16 s can round to 28.999999999999996 instead of 29.
+    private static int NativeTick(double time) => (int)Math.Floor(time * NativeFramesPerSecond + 1e-8);
+
     /// <summary>Native render writes palette[0] on its first 25 fps tick.</summary>
     private static int PaletteCursor(double time, int frames)
     {
-        var tick = (int)Math.Floor(time * NativeFramesPerSecond);
+        var tick = NativeTick(time);
         return tick <= 1 ? 0 : (tick - 1) % frames;
     }
 

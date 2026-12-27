@@ -397,12 +397,11 @@ public sealed partial class LightingStudioViewModel
         _outputCancellation?.Dispose();
         _outputCancellation = new CancellationTokenSource();
         var token = _outputCancellation.Token;
-        _outputClock.Restart();
         _outputTask = Task.Run(async () =>
         {
             // Razer's Studio engine and its native effects tick at 25 fps. The
             // matrix HID endpoints cannot sustain the old 60 fps pump.
-            var frameInterval = TimeSpan.FromSeconds(1d / StudioEffectRenderer.NativeFramesPerSecond);
+            var frameInterval = StudioWorldRenderer.FrameInterval;
             // A Chroma Static write reads and writes back, and the router already spaces
             // writes 200 ms apart. Pumping it at 25 fps only queues work that is dropped
             // while it holds the shared feature endpoint.
@@ -445,13 +444,17 @@ public sealed partial class LightingStudioViewModel
         CancellationToken cancellationToken)
     {
         System.Diagnostics.Debug.Assert(route.Interval > TimeSpan.Zero);
+        var origin = _outputWorld.OutputElapsed;
         using var timer = new PeriodicTimer(route.Interval);
         var failures = 0;
         try
         {
             do
             {
-                var elapsed = _outputClock.Elapsed;
+                var elapsed = _outputWorld.OutputElapsed;
+                // Anchor timer jitter to this pump's start, even after a slow Blade takeover.
+                if (route.Interval == StudioWorldRenderer.FrameInterval)
+                    elapsed = origin + StudioWorldRenderer.FrameTime(elapsed - origin);
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 try
                 {

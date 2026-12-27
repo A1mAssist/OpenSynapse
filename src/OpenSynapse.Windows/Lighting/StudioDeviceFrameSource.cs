@@ -116,6 +116,11 @@ public class StudioDeviceFrameSource : ISoftwareLightingFrameSource
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<IReadOnlyList<RazerRgb>>(RenderFrame(elapsed));
+    }
+
+    internal RazerRgb[] RenderFrame(TimeSpan elapsed)
+    {
         var now = Math.Max(0, elapsed.TotalSeconds);
         (StudioLayerRender Layer, double Seconds)[] timed;
         StudioKeyState keys;
@@ -166,7 +171,7 @@ public class StudioDeviceFrameSource : ISoftwareLightingFrameSource
             }
         }
 
-        return ValueTask.FromResult<IReadOnlyList<RazerRgb>>(colors);
+        return colors;
     }
 
     // Caller holds _gate so elapsed time is applied before a new press is recorded.

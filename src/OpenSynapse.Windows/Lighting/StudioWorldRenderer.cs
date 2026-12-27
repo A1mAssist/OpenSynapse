@@ -19,17 +19,27 @@ public sealed partial class StudioWorldRenderer
     private StudioDeviceFrameSource? _previewSource;
     private LayerPlayback? _outputPlayback;
     private LayerPlayback? _previewPlayback;
-    private IReadOnlyDictionary<string, StudioDeviceFrame>? _outputDevices;
-    private IReadOnlyDictionary<string, StudioDeviceFrame>? _previewDevices;
-    private (TimeSpan Elapsed, RazerRgb[] Frame)? _outputCache;
-    private (TimeSpan Elapsed, RazerRgb[] Frame)? _previewCache;
-    private long _outputFrameSlot = -1;
+    private sealed record Snapshot(TimeSpan Elapsed, RazerRgb[]? World,
+        IReadOnlyDictionary<string, StudioDeviceFrame>? Devices);
+    private Snapshot? _outputCache;
+    private Snapshot? _previousOutput;
+    private Snapshot? _previewCache;
     private string _signature = string.Empty;
     private long _generation;
 
     public StudioWorldRenderer(Func<int, int, StudioEffectInput>? inputProvider = null)
     {
         _inputProvider = inputProvider;
+    }
+
+    internal TimeSpan OutputElapsed => _outputClock.Elapsed;
+    internal static readonly TimeSpan FrameInterval = TimeSpan.FromSeconds(1d / StudioEffectRenderer.NativeFramesPerSecond);
+
+    // Use the closest native tick: a slightly early timer must not replay the previous frame.
+    internal static TimeSpan FrameTime(TimeSpan elapsed)
+    {
+        var ticks = FrameInterval.Ticks;
+        return TimeSpan.FromTicks((Math.Max(0, elapsed.Ticks) + ticks / 2) / ticks * ticks);
     }
 
     public bool Active
@@ -71,17 +81,14 @@ public sealed partial class StudioWorldRenderer
                 _generation++;
             }
 
+            _outputCache = _previousOutput = _previewCache = null;
             if (canvas is not { Active: true })
             {
                 _canvas = null;
                 _outputSource = null;
                 _previewSource = null;
-                _outputCache = null;
-                _previewCache = null;
                 _outputPlayback = null;
                 _previewPlayback = null;
-                _outputDevices = null;
-                _previewDevices = null;
                 return;
             }
 
@@ -105,10 +112,6 @@ public sealed partial class StudioWorldRenderer
                 _outputPlayback = null;
                 _previewPlayback = null;
             }
-            _outputCache = null;
-            _previewCache = null;
-            _outputDevices = null;
-            _previewDevices = null;
         }
     }
 
@@ -118,8 +121,7 @@ public sealed partial class StudioWorldRenderer
         lock (_gate)
         {
             _outputClock.Restart();
-            _outputFrameSlot = -1;
-            _outputCache = null;
+            _outputCache = _previousOutput = null;
         }
     }
 
@@ -151,39 +153,15 @@ public sealed partial class StudioWorldRenderer
         }
     }
 
-    /// <summary>
-    /// Hardware frame at the shared world clock. Blade's runtime and the HID
-    /// pump have independent timebases, so the world owns one 25 fps timeline.
-    /// </summary>
-    public RazerRgb[] RenderOutputFrame(TimeSpan _)
+    /// <summary>All targets in a hardware batch use the same world timestamp.</summary>
+    public RazerRgb[] RenderOutputFrame(TimeSpan elapsed)
     {
-        lock (_gate)
-        {
-            var frameSeconds = 1d / StudioEffectRenderer.NativeFramesPerSecond;
-            var now = _outputClock.Elapsed;
-            var slot = (long)Math.Floor(now.TotalSeconds / frameSeconds);
-            if (_outputCache is { } cached)
-            {
-                // Four routers plus Blade's runtime hit the same tick. Hold the
-                // previous slot briefly after a boundary so one tick cannot split.
-                var sinceSlotStart = now.TotalSeconds - slot * frameSeconds;
-                if (slot == _outputFrameSlot ||
-                    (slot == _outputFrameSlot + 1 && sinceSlotStart < 0.015))
-                {
-                    return cached.Frame;
-                }
-            }
-
-            var elapsed = TimeSpan.FromSeconds(slot * frameSeconds);
-            var frame = RenderFrameLocked(elapsed, preview: false);
-            _outputFrameSlot = slot;
-            return frame;
-        }
+        lock (_gate) return Project(RenderFrameLocked(elapsed, preview: false));
     }
 
     public RazerRgb[] RenderPreviewFrame(TimeSpan elapsed)
     {
-        lock (_gate) return RenderFrameLocked(elapsed, preview: true);
+        lock (_gate) return Project(RenderFrameLocked(elapsed, preview: true));
     }
 
     /// <summary>Preview frames in each device's logical matrix dimensions.</summary>
@@ -191,10 +169,11 @@ public sealed partial class StudioWorldRenderer
     {
         lock (_gate)
         {
+            var snapshot = RenderFrameLocked(elapsed, preview: true);
+            if (snapshot.Devices is { } mapped) return mapped;
             var frames = new Dictionary<string, StudioDeviceFrame>(StringComparer.OrdinalIgnoreCase);
             if (_canvas is not { } canvas) return frames;
-            var world = RenderFrameLocked(elapsed, preview: true);
-            if (canvas.UsesLayerMapping) return _previewDevices!;
+            var world = snapshot.World!;
             foreach (var device in canvas.Devices)
             {
                 var colors = new StudioRgb[device.MatrixRows * device.MatrixColumns];
@@ -299,40 +278,53 @@ public sealed partial class StudioWorldRenderer
         }
     }
 
-    private RazerRgb[] RenderFrameLocked(TimeSpan elapsed, bool preview)
+    private Snapshot RenderFrameLocked(TimeSpan elapsed, bool preview)
     {
         var source = preview ? _previewSource : _outputSource;
-        if (source is null) return [];
+        if (source is null) return new(elapsed, [], null);
+        if (preview)
+        {
+            if (_previewCache is { } cached && cached.Elapsed == elapsed) return cached;
+        }
+        else
+        {
+            elapsed = FrameTime(elapsed);
+            // Blade or another route can advance between two targets of one HID batch.
+            if (_previousOutput is { } last && last.Elapsed == elapsed) return last;
+            if (_outputCache is { } current && current.Elapsed >= elapsed) return current;
+        }
 
-        var cache = preview ? _previewCache : _outputCache;
-        if (cache is { } cached && cached.Elapsed == elapsed) return cached.Frame;
-
-        RazerRgb[] frame;
+        Snapshot frame;
         if (_canvas is { UsesLayerMapping: true } canvas)
         {
             var input = _inputProvider?.Invoke(canvas.Rows, canvas.Columns) ?? default;
             var devices = (preview ? _previewPlayback : _outputPlayback)!.Render(elapsed.TotalSeconds, input);
-            if (preview) _previewDevices = devices;
-            else _outputDevices = devices;
-            // Compatibility world preview only. Device output never samples this projection.
-            frame = new RazerRgb[canvas.Rows * canvas.Columns];
-            foreach (var device in canvas.Devices)
-            {
-                var colors = devices[device.InstanceId].Frame;
-                for (var index = 0; index < colors.Length; index++)
-                {
-                    var color = colors[index];
-                    frame[device.WorldIndices[index]] = new(color.R, color.G, color.B);
-                }
-            }
+            frame = new(elapsed, null, devices);
         }
         else
         {
-            frame = source.RenderAsync(elapsed, CancellationToken.None)
-                .AsTask().GetAwaiter().GetResult().ToArray();
+            frame = new(elapsed, source.RenderFrame(elapsed), null);
         }
-        if (preview) _previewCache = (elapsed, frame);
-        else _outputCache = (elapsed, frame);
+        if (preview) _previewCache = frame;
+        else (_previousOutput, _outputCache) = (_outputCache, frame);
+        return frame;
+    }
+
+    // Only whole-canvas callers need the compatibility projection of device-local layers.
+    private RazerRgb[] Project(Snapshot snapshot)
+    {
+        if (snapshot.World is { } world) return world;
+        var canvas = _canvas!;
+        var frame = new RazerRgb[canvas.Rows * canvas.Columns];
+        foreach (var device in canvas.Devices)
+        {
+            var colors = snapshot.Devices![device.InstanceId].Frame;
+            for (var index = 0; index < colors.Length; index++)
+            {
+                var color = colors[index];
+                frame[device.WorldIndices[index]] = new(color.R, color.G, color.B);
+            }
+        }
         return frame;
     }
 
@@ -343,16 +335,16 @@ public sealed partial class StudioWorldRenderer
         lock (_gate)
         {
             var result = new RazerRgb[rows * columns];
-            var world = RenderOutputFrame(elapsed);
             if (_canvas is not { } canvas) return result;
-            if (!canvas.UsesLayerMapping)
+            var snapshot = RenderFrameLocked(elapsed, preview: false);
+            if (snapshot.World is { } world)
             {
                 if (!canvas.TryGetSampleMap(instanceId, rows, columns, rowOffset ?? 0, out var map)) return result;
                 for (var index = 0; index < result.Length; index++)
                     if ((uint)map.WorldIndices[index] < (uint)world.Length) result[index] = world[map.WorldIndices[index]];
                 return result;
             }
-            if (_outputDevices is null || !_outputDevices.TryGetValue(instanceId, out var frame)) return result;
+            if (!snapshot.Devices!.TryGetValue(instanceId, out var frame)) return result;
             for (var row = 0; row < rows; row++)
             {
                 for (var column = 0; column < columns; column++)
@@ -461,15 +453,13 @@ internal sealed class StudioWorldDeviceFrameSource : StudioDeviceFrameSource
     internal override void RestoreHeldKeys(IEnumerable<(int Row, int Column)> keys) =>
         _world.RestoreOutputHeldKeys(_instanceId, keys, _rowOffset ?? 0);
 
-    private RazerRgb[] Sample(IReadOnlyList<RazerRgb> logical)
+    private RazerRgb[] Sample(RazerRgb[] logical)
     {
+        if (_layout is null && logical.Length == _deviceRows * _deviceColumns) return logical;
         var colors = new RazerRgb[_deviceRows * _deviceColumns];
         if (_layout is null)
         {
-            var count = Math.Min(logical.Count, colors.Length);
-            for (var index = 0; index < count; index++)
-                colors[index] = logical[index];
-
+            Array.Copy(logical, colors, Math.Min(logical.Length, colors.Length));
             return colors;
         }
 

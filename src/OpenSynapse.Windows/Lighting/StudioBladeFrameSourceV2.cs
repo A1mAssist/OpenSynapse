@@ -298,7 +298,7 @@ public sealed class StudioBladeFrameSourceV2 : ISoftwareLightingFrameSource
         cancellationToken.ThrowIfCancellationRequested();
         if (UsesWorld)
         {
-            var sampled = _world!.RenderOutputDeviceFrame(_worldInstanceId!, _rows, _columns, 0, elapsed);
+            var sampled = _world!.RenderOutputDeviceFrame(_worldInstanceId!, _rows, _columns, 0, _world.OutputElapsed);
             return ValueTask.FromResult(MapToDevice(sampled));
         }
 

@@ -200,7 +200,7 @@ public static partial class StudioEffectRenderer
         var timing = MeasureWave(parameters, rows, columns);
         var palette = GradientTable(parameters, timing.ActiveFrames);
 
-        var tick = (int)Math.Floor(time * NativeFramesPerSecond);
+        var tick = NativeTick(time);
         var cursor = timing.Speed <= 0 || tick <= 0
             ? 0
             : (tick - 1) % timing.CycleFrames;

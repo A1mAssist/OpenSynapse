@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
@@ -56,7 +55,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     private CancellationTokenSource? _outputCancellation;
     private Task? _outputTask;
     private readonly SemaphoreSlim _outputUpdateGate = new(1, 1);
-    private readonly Stopwatch _outputClock = new();
     private StudioProject _project;
     private StudioHistory? _history;
     private StudioLayerItem? _selectedLayer;
@@ -426,7 +424,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             _hidRouter.TriggerPlayback(
                 target.InstanceId,
                 new StudioTriggerInput(0, 0),
-                _outputClock.Elapsed.TotalSeconds);
+                _outputWorld.OutputElapsed.TotalSeconds);
         }
     }
 

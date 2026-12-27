@@ -58,7 +58,7 @@ public static partial class StudioEffectRenderer
         var paletteLength = Math.Max(4, maxSide) + geometry.Thickness;
         var palette = GradientTable(parameters, paletteLength);
 
-        var tick = (int)Math.Floor(time * NativeFramesPerSecond);
+        var tick = NativeTick(time);
         if (tick <= 0) return frame;
 
         var radius = (tick - 1) * geometry.Velocity;
@@ -178,7 +178,7 @@ public static partial class StudioEffectRenderer
         // 0x66b40: one 1024-entry wheel, advanced one tick per 40 ms frame.
         // Speed 0 keeps the initial phase instead of blanking the effect.
         var steps = MeasureWheelSteps(parameters);
-        var ticks = Math.Max(0, (int)Math.Floor(time * 25) - 1);
+        var ticks = Math.Max(0, NativeTick(time) - 1);
         var phase = speed <= 0 || steps <= 0
             ? 0
             : parameters.Counterclockwise
@@ -227,7 +227,7 @@ public static partial class StudioEffectRenderer
         // 0x673b0: three wave slices offset by one palette width, advancing
         // one unit per 25 fps tick and recycling before the oldest slot.
         var offsets = new[] { 0d, -width, -2d * width };
-        var ticks = (int)Math.Floor(time * NativeFramesPerSecond) % (3 * width + 1);
+        var ticks = NativeTick(time) % (3 * width + 1);
         for (var tick = 0; tick < ticks; tick++)
         {
             for (var wave = 0; wave < offsets.Length; wave++)
