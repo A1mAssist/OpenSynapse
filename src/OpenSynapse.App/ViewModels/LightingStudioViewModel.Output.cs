@@ -4,6 +4,7 @@ using OpenSynapse.Core.Lighting;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -408,7 +409,7 @@ public sealed partial class LightingStudioViewModel
             var chromaInterval = TimeSpan.FromMilliseconds(250);
             // Each route owns its own cadence; a slow endpoint can no longer delay HID.
             var asRockInterval = TimeSpan.FromMilliseconds(50);
-            (string Name, TimeSpan Interval, Func<TimeSpan, CancellationToken, Task>? Apply)[] routes =
+            (string Name, TimeSpan Interval, Func<TimeSpan, CancellationToken, Task<bool>>? Apply)[] routes =
             [
                 ("hid", frameInterval,
                     _hidRouter is null ? null : (elapsed, ct) => _hidRouter.ApplyAsync(elapsed, ct, waitForWrites: false)),
@@ -440,26 +441,23 @@ public sealed partial class LightingStudioViewModel
     }
 
     private async Task RunOutputRouteAsync(
-        (string Name, TimeSpan Interval, Func<TimeSpan, CancellationToken, Task>? Apply) route,
+        (string Name, TimeSpan Interval, Func<TimeSpan, CancellationToken, Task<bool>>? Apply) route,
         CancellationToken cancellationToken)
     {
         System.Diagnostics.Debug.Assert(route.Interval > TimeSpan.Zero);
-        var origin = _outputWorld.OutputElapsed;
-        using var timer = new PeriodicTimer(route.Interval);
+        using var nativeTimer = route.Interval == StudioWorldRenderer.FrameInterval ? new HighResolutionTimer() : null;
+        using var timer = nativeTimer is null ? new PeriodicTimer(route.Interval) : null;
         var failures = 0;
         try
         {
-            do
+            while (!cancellationToken.IsCancellationRequested)
             {
-                var elapsed = _outputWorld.OutputElapsed;
-                // Anchor timer jitter to this pump's start, even after a slow Blade takeover.
-                if (route.Interval == StudioWorldRenderer.FrameInterval)
-                    elapsed = origin + StudioWorldRenderer.FrameTime(elapsed - origin);
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                var active = false;
                 try
                 {
-                    await ApplyRouteAsync(
-                        (route.Name, route.Apply), elapsed, cancellationToken).ConfigureAwait(false);
+                    active = await ApplyRouteAsync(
+                        (route.Name, route.Apply), _outputWorld.OutputElapsed, cancellationToken).ConfigureAwait(false);
                     failures = 0;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -477,14 +475,23 @@ public sealed partial class LightingStudioViewModel
                     }
                 }
 
-                var total = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                if (total > route.Interval.TotalMilliseconds * 2 && failures == 0)
+                var total = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                if (total > route.Interval * 2 && failures == 0)
                 {
                     System.Diagnostics.Debug.WriteLine(
-                        $"studio {route.Name} route took {total:F0} ms; newer frames will be dropped");
+                        $"studio {route.Name} route took {total.TotalMilliseconds:F0} ms; newer frames will be dropped");
                 }
+                if (timer is not null)
+                {
+                    if (!await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false)) break;
+                    continue;
+                }
+                // Pace by the actual start: a fixed timer can issue two batches inside the keyboard's 40 ms floor.
+                var remaining = route.Interval - total;
+                if (remaining <= TimeSpan.Zero) await Task.Yield();
+                else if (!active || !await nativeTimer!.TryDelayAsync(remaining, cancellationToken).ConfigureAwait(false))
+                    await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
             }
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -493,15 +500,14 @@ public sealed partial class LightingStudioViewModel
 
     [NotProfileScoped]
     private static async Task<bool> ApplyRouteAsync(
-        (string Name, Func<TimeSpan, CancellationToken, Task>? Apply) route,
+        (string Name, Func<TimeSpan, CancellationToken, Task<bool>>? Apply) route,
         TimeSpan elapsed,
         CancellationToken cancellationToken)
     {
         if (route.Apply is null) return false;
         try
         {
-            await route.Apply(elapsed, cancellationToken).ConfigureAwait(false);
-            return true;
+            return await route.Apply(elapsed, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

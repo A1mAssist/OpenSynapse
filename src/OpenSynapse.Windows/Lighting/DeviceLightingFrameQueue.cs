@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Lighting;
 
@@ -11,6 +12,7 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private HighResolutionTimer? _timer;
     private TimeSpan _interval = interval;
     private Frame? _pending;
     private Frame? _latest;
@@ -117,6 +119,7 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
             worker = _worker;
         }
         if (worker is not null) await worker.ConfigureAwait(false);
+        _timer?.Dispose();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         _writeGate.Release();
         ReportStatistics(force: true);
@@ -127,23 +130,9 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
         var failures = 0;
         while (true)
         {
+            Frame? frame = null;
             TimeSpan delay;
-            lock (_gate) delay = _lastStarted == 0 ? TimeSpan.Zero :
-                _interval - Stopwatch.GetElapsedTime(_lastStarted);
             var retryDelay = TimeSpan.FromMilliseconds(Interlocked.Read(ref _retryAfter) - Environment.TickCount64);
-            if (retryDelay > delay) delay = retryDelay;
-            if (delay > TimeSpan.Zero && _lastStarted != 0)
-            {
-                try
-                {
-                    await _wake.WaitAsync(TimeSpan.FromMilliseconds(Math.Ceiling(delay.TotalMilliseconds)), _stop.Token)
-                        .ConfigureAwait(false);
-                    continue;
-                }
-                catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
-            }
-
-            Frame frame;
             lock (_gate)
             {
                 if (_stopped || _pending is null)
@@ -151,8 +140,27 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
                     _worker = null;
                     return;
                 }
-                frame = _pending;
-                _pending = null;
+                delay = _lastStarted == 0 ? TimeSpan.Zero : _interval - Stopwatch.GetElapsedTime(_lastStarted);
+                if (retryDelay > delay) delay = retryDelay;
+                if (delay <= TimeSpan.Zero)
+                {
+                    frame = _pending;
+                    _pending = null;
+                }
+            }
+            if (frame is null)
+            {
+                try
+                {
+                    // A normal timer rounds a 40 ms frame up to ~47 ms. Keep retry backoff interruptible.
+                    if (retryDelay <= TimeSpan.Zero && OperatingSystem.IsWindows() &&
+                        await (_timer ??= new HighResolutionTimer()).TryDelayAsync(delay, _stop.Token).ConfigureAwait(false))
+                        continue;
+                    await _wake.WaitAsync(TimeSpan.FromMilliseconds(Math.Ceiling(delay.TotalMilliseconds)), _stop.Token)
+                        .ConfigureAwait(false);
+                    continue;
+                }
+                catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
             }
             // Stop discards pending work but lets the complete in-flight frame finish.
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(frame.Token);
@@ -160,11 +168,11 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
             try
             {
                 cancellation.Token.ThrowIfCancellationRequested();
-                _lastStarted = Stopwatch.GetTimestamp();
                 await _writeGate.WaitAsync(cancellation.Token).ConfigureAwait(false);
                 bool written;
                 try
                 {
+                    _lastStarted = Stopwatch.GetTimestamp();
                     written = await frame.Write(cancellation.Token).ConfigureAwait(false);
                 }
                 finally

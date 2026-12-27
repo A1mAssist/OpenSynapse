@@ -36,7 +36,7 @@ public sealed partial class StudioWorldRenderer
     internal static readonly TimeSpan FrameInterval = TimeSpan.FromSeconds(1d / StudioEffectRenderer.NativeFramesPerSecond);
 
     // Use the closest native tick: a slightly early timer must not replay the previous frame.
-    internal static TimeSpan FrameTime(TimeSpan elapsed)
+    private static TimeSpan FrameTime(TimeSpan elapsed)
     {
         var ticks = FrameInterval.Ticks;
         return TimeSpan.FromTicks((Math.Max(0, elapsed.Ticks) + ticks / 2) / ticks * ticks);
