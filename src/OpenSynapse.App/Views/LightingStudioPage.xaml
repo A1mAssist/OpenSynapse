@@ -181,7 +181,7 @@
 
           <TextBlock local:Localized.Uid="LightingStudioDeviceLabel"
                      FontSize="11" Foreground="{StaticResource MutedBrush}" />
-          <ComboBox ItemsSource="{Binding Devices}" DisplayMemberPath="Name"
+          <ComboBox x:Name="StudioDeviceSelector" ItemsSource="{Binding Devices}" DisplayMemberPath="Name"
                     AutomationProperties.AutomationId="StudioDeviceSelector"
                     SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
                     HorizontalAlignment="Stretch" />

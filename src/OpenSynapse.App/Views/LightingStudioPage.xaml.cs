@@ -63,6 +63,7 @@ public sealed partial class LightingStudioPage : UserControl
     {
         InitializeComponent();
         SetIconButtonLabels();
+        DeviceCanvas.DeviceInvoked += SelectCanvasDevice;
         // ListViewBase has its own drag plumbing, so keep receiving these even if it handles them.
         LayerList.AddHandler(DragOverEvent, new DragEventHandler(LayerDragOver), true);
         LayerList.AddHandler(DropEvent, new DragEventHandler(LayerDrop), true);
@@ -150,9 +151,10 @@ public sealed partial class LightingStudioPage : UserControl
         _viewModel.PropertyChanged += (_, args) =>
         {
             StudioTimingOnPropertyChanged(args.PropertyName);
-            if (args.PropertyName == nameof(LightingStudioViewModel.DeviceVisual) ||
-                args.PropertyName == nameof(LightingStudioViewModel.DeviceVisuals) ||
-                args.PropertyName == nameof(LightingStudioViewModel.Profile)) RefreshCanvas();
+            if (args.PropertyName == nameof(LightingStudioViewModel.SelectedDevice))
+                DeviceCanvas.SetActiveDevice(_viewModel.SelectedDevice?.EffectiveInstanceId);
+            else if (args.PropertyName is nameof(LightingStudioViewModel.DeviceVisuals) or
+                     nameof(LightingStudioViewModel.Profile)) RefreshCanvas();
             else if (args.PropertyName is nameof(LightingStudioViewModel.SelectedRegionChoice) or
                      nameof(LightingStudioViewModel.RegionChoices)) ApplyRegionHighlight();
             else if (args.PropertyName == nameof(LightingStudioViewModel.SelectedParams)) BindInspector();
@@ -169,8 +171,6 @@ public sealed partial class LightingStudioPage : UserControl
                 }
                 _viewModel?.TriggerPreviewEffect(_clock.Elapsed.TotalSeconds);
             }
-            else if (args.PropertyName == nameof(LightingStudioViewModel.PreviewRows) ||
-                     args.PropertyName == nameof(LightingStudioViewModel.PreviewColumns)) BuildPreview();
             else if (args.PropertyName == nameof(LightingStudioViewModel.IsEditing)) ApplyEditingState();
             else if (args.PropertyName == nameof(LightingStudioViewModel.CanRemoveProfile))
                 UpdateProfileMenuState();
