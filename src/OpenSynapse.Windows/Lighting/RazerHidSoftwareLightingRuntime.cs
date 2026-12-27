@@ -263,7 +263,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                 }
                 writes.Add(queue.Publish(async token =>
                 {
-                    if (!_isEnabled(target) || !_isOverrideEnabled(target)) return false;
+                    if (!_isEnabled(target) || !_isOverrideEnabled(target) || _service.CapsLockOverlay.FnHeld(target.InstanceId)) return false;
                     if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
                     _lastFrames.TryGetValue(target.InstanceId, out var previous);
                     var now = Environment.TickCount64;
@@ -289,6 +289,11 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                             _customEffectPreparedAt[target.InstanceId] = now;
                         }
                         await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false).ConfigureAwait(false);
+                        if (_service.CapsLockOverlay.FnHeld(target.InstanceId))
+                        {
+                            _lastFrames.TryRemove(target.InstanceId, out _);
+                            return false;
+                        }
                         _lastFrames[target.InstanceId] = new AppliedFrame(target, frame, Environment.TickCount64);
                         return true;
                     }

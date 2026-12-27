@@ -175,7 +175,7 @@ internal sealed class RazerHidChromaFrameSink
                 {
                     using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
                         target.Definition.ProductId, target.InstanceId);
-                    if (maintenance is null) return false;
+                    if (maintenance is null || _service.CapsLockOverlay.FnHeld(target.InstanceId)) return false;
                     if (!_lightingEnabled(target) || !_chromaOverrideEnabled(target)) return false;
                     if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
                     if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
@@ -197,6 +197,12 @@ internal sealed class RazerHidChromaFrameSink
                             _customEffectPrepared[target.InstanceId] = target;
                         }
                         await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false).ConfigureAwait(false);
+                        if (_service.CapsLockOverlay.FnHeld(target.InstanceId))
+                        {
+                            _customEffectPrepared.TryRemove(target.InstanceId, out _);
+                            _lastFrames.TryRemove(target.InstanceId, out _);
+                            return false;
+                        }
                         _lastFrames[target.InstanceId] = new FrameState(target, frame, Environment.TickCount64);
                         return true;
                     }

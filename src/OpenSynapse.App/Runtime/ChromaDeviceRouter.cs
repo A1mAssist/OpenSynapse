@@ -233,13 +233,7 @@ internal sealed partial class ChromaDeviceRouter
         timeout.CancelAfter(TargetTimeoutMilliseconds);
         try
         {
-            var applied = await ApplyTargetAsync(target, frame, rows, columns, timeout.Token)
-                .ConfigureAwait(false);
-            if (!applied)
-            {
-                return false;
-            }
-            return true;
+            return await ApplyTargetAsync(target, frame, rows, columns, timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -316,7 +310,7 @@ internal sealed partial class ChromaDeviceRouter
         if (target.Transport == ChromaTargetTransport.HidMatrix)
         {
             var connection = FindHid(target.InstanceId);
-            if (connection is null || _hid is null) return false;
+            if (connection is null || _hid is null || _hid.CapsLockOverlay.FnHeld(connection.InstanceId)) return false;
             var resized = Resize(frame, rows, columns, target.Rows, target.Columns);
             _hid.CapsLockOverlay.Apply(connection, resized);
             var now = Environment.TickCount64;
@@ -336,6 +330,11 @@ internal sealed partial class ChromaDeviceRouter
                 _customEffectPrepared[target.InstanceId] = connection;
             }
             await _hid.SetCustomFrameAsync(connection, colors, cancellationToken, prepareEffect: false).ConfigureAwait(false);
+            if (_hid.CapsLockOverlay.FnHeld(connection.InstanceId))
+            {
+                _customEffectPrepared.TryRemove(target.InstanceId, out _);
+                return false;
+            }
             _lastFrames[target.InstanceId] = resized;
             _lastFrameAt[target.InstanceId] = now;
             return true;

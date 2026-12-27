@@ -271,6 +271,7 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         ArgumentNullException.ThrowIfNull(connection);
+        if (CapsLockOverlay.FnHeld(connection.InstanceId)) return;
         if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
         {
             var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);

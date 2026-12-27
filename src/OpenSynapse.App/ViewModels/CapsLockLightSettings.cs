@@ -1,6 +1,9 @@
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Macros;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Windows.Protocols;
 using Windows.System;
@@ -33,11 +36,29 @@ internal sealed class CapsLockLightSettings(CapsLockOverlay? overlay, Func<Machi
         }
         if (_timer is null)
         {
+            RazerPrivateKeyInput.Observed += ObserveFn;
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
             _timer.Tick += (_, _) => UpdateLock(IsLocked());
         }
         if (!_timer.IsEnabled) { _locked = IsLocked(); _timer.Start(); }
         overlay.ActiveColor = ActiveColor;
+    }
+
+    // Some firmware keeps Fn entirely local. Only yield on a reported keyboard Fn edge,
+    // never infer it from Caps Lock, a mouse HyperShift binding or the frame's colors.
+    internal void ObserveFn(MacroInput input, bool down)
+    {
+        if (overlay is null || input is not { Kind: MacroInputKind.RazerKey, RazerKeyCode: 1,
+            InstanceId: { Length: > 0 } physical, DeviceId: > 0 and <= ushort.MaxValue } ||
+            !CapsLockOverlay.Supports((ushort)input.DeviceId)) return;
+        foreach (var (id, light) in _saved)
+        {
+            if (down && light.Mode is not (CapsLockLightMode.Dark or CapsLockLightMode.Solid)) continue;
+            // Studio-only keyboards keep their HID path as the settings key.
+            var instance = RazerPeripheralFirmwareMaintenance.GetInstanceId((ushort)input.DeviceId, id);
+            if (!StringComparer.OrdinalIgnoreCase.Equals(instance, physical)) continue;
+            if (overlay.SetFnHeld(id, down) && !down) _ = Repaint?.Invoke(id);
+        }
     }
 
     // Read the OS toggle on the UI message thread, not raw key edges or a render worker.
@@ -49,7 +70,8 @@ internal sealed class CapsLockLightSettings(CapsLockOverlay? overlay, Func<Machi
         if (locked == _locked) return;
         _locked = locked;
         foreach (var (id, light) in _saved)
-            if (light.Mode is CapsLockLightMode.Solid or CapsLockLightMode.Dark) _ = Repaint?.Invoke(id);
+            if (light.Mode is CapsLockLightMode.Solid or CapsLockLightMode.Dark && overlay?.FnHeld(id) != true)
+                _ = Repaint?.Invoke(id);
     }
 
     private RazerHidColor? ActiveColor(string id)
@@ -79,15 +101,20 @@ internal sealed class CapsLockLightSettings(CapsLockOverlay? overlay, Func<Machi
         }
         if (!saved) return false;
         Initialize();
-        _ = Repaint?.Invoke(id);
+        if (overlay?.FnHeld(id) != true) _ = Repaint?.Invoke(id);
         return true;
     }
 
     public void Dispose()
     {
         _disposed = true;
+        RazerPrivateKeyInput.Observed -= ObserveFn;
         _timer?.Stop();
-        if (overlay is not null) overlay.ActiveColor = null;
+        if (overlay is not null)
+        {
+            overlay.ActiveColor = null;
+            foreach (var id in _saved.Keys) overlay.SetFnHeld(id, false);
+        }
         Repaint = null;
     }
 }

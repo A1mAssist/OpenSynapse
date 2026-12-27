@@ -20,7 +20,7 @@ public sealed partial class RazerHidDeviceService
     }
 
     internal bool IsFrameSuspended(string instanceId) => LightingHardwareControlDisabled || HostMappingsPaused ||
-        LightingPowerSuspended?.Invoke(instanceId) == true;
+        CapsLockOverlay.FnHeld(instanceId) || LightingPowerSuspended?.Invoke(instanceId) == true;
 
     public async Task SetCustomFrameAsync(
         RazerHidDeviceConnection connection,
@@ -109,6 +109,7 @@ public sealed partial class RazerHidDeviceService
             await SetCustomFrameEffectAsync(connection, cancellationToken).ConfigureAwait(false);
         for (var row = 0; row < dimensions.Rows; row++)
         {
+            if (CapsLockOverlay.FnHeld(connection.InstanceId)) return;
             var rowOffset = row * dimensions.Columns;
             for (var column = 0; column < dimensions.Columns; column++)
                 rowBuffer[column] = frame[rowOffset + column];
@@ -145,6 +146,7 @@ public sealed partial class RazerHidDeviceService
                 sessionState.Session = session;
                 sessionState.ProductId = connection.Definition.ProductId;
             }
+            if (CapsLockOverlay.FnHeld(connection.InstanceId)) return true;
             if (RazerHidLightingProtocol.IsBasiliskV3Pro(connection.Definition.ProductId))
                 await session.SendAsync(reports.Single(), cancellationToken).ConfigureAwait(false);
             else
