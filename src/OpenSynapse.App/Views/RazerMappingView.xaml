@@ -283,11 +283,6 @@
       <StackPanel x:Name="MappingNotes" Grid.Row="1" Grid.ColumnSpan="2">
         <TextBlock Margin="0,8,0,0" local:Localized.Uid="RazerMappingTklInputCountHint" Visibility="{Binding TklInputCountHintVisibility}"
                    Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-        <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" ColumnSpacing="12" Visibility="{Binding HyperShiftSoftwareUnavailableVisibility}">
-          <TextBlock Text="{Binding HyperShiftSoftwareUnavailableText}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-          <Button Grid.Column="1" Content="{Binding ProfileCycleText}" Visibility="{Binding ProfileCycleVisibility}" IsEnabled="{Binding CanRestoreDefaults}"
-                  AutomationProperties.AutomationId="MappingFnCycle" Click="ProfileCycleClick" Style="{StaticResource SecondaryButtonStyle}" />
-        </Grid>
         <Border Margin="0,14,0,0" Visibility="{Binding MappingOwnerVisibility}"
                 Tag="MappingOwner" Padding="12,10" CornerRadius="6" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
@@ -378,7 +373,8 @@
         </Grid>
       </StackPanel>
     </Border>
-    <RadioButtons local:Localized.Uid="A11yMappingLayer" MinHeight="40" ItemsSource="{Binding LayerNames}" SelectedIndex="{Binding LayerIndex, Mode=TwoWay}" MaxColumns="2" IsEnabled="{Binding CanRead}" />
+    <views:MappingLayerCapsule x:Name="LayerSelector" local:Localized.Uid="A11yMappingLayer"
+                               HorizontalAlignment="Left" IsEnabled="{Binding CanRead}" />
     </StackPanel>
 
     <StackPanel x:Name="NagaViewsPanel" Visibility="Collapsed" Spacing="10"
@@ -606,6 +602,11 @@
     </StackPanel>
     </Grid>
     <StackPanel x:Name="MappingDetails" Spacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Visibility="{Binding HyperShiftSoftwareUnavailableVisibility}">
+      <TextBlock Text="{Binding HyperShiftSoftwareUnavailableText}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+      <Button Grid.Column="1" Content="{Binding ProfileCycleText}" Visibility="{Binding ProfileCycleVisibility}" IsEnabled="{Binding CanRestoreDefaults}"
+              AutomationProperties.AutomationId="MappingFnCycle" Click="ProfileCycleClick" Style="{StaticResource SecondaryButtonStyle}" />
+    </Grid>
     <TextBlock local:Localized.Uid="RazerMappingCalloutHint" Foreground="{StaticResource MutedBrush}"
                HorizontalAlignment="Center" Visibility="{Binding StageVisibility}" />
 

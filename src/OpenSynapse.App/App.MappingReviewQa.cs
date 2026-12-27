@@ -122,6 +122,12 @@ public partial class App
         var mappingView = new RazerMappingView { DataContext = mapping };
         root.Children.Add(mappingView);
         var scroll = new ScrollViewer { Content = root };
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_LAYER_PREVIEW") is { Length: > 0 } preview)
+        {
+            toolbar.Visibility = status.Visibility = Visibility.Collapsed;
+            _ = PreviewMappingLayersAsync(preview, mappingView, mapping, scroll);
+            return true;
+        }
 
         void Add(string id, string label, Func<Task> action)
         {
