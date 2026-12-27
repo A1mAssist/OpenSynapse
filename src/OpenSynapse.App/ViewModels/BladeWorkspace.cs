@@ -610,22 +610,14 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public Visibility CpuPowerBoostVisibility =>
         CanSetCpuPowerBoost ? Visibility.Visible : Visibility.Collapsed;
     public string OneTimeFullChargeText { get => _blade._bladeOneTimeFullChargeText; private set => SetField(ref _blade._bladeOneTimeFullChargeText, value); }
-    public bool OneTimeFullChargeEnabled
-    {
-        get => _blade._bladeOneTimeFullChargeSelection;
-        set
-        {
-            if (SetField(ref _blade._bladeOneTimeFullChargeSelection, value))
-            {
-                OnPropertyChanged(nameof(CanApplyOneTimeFullCharge));
-            }
-        }
-    }
+    private bool? _pendingOneTimeFullCharge;
+    public bool OneTimeFullChargeEnabled => _pendingOneTimeFullCharge ?? ConfirmedOneTimeFullCharge == true;
     public bool CanSetOneTimeFullCharge =>
-        ConfirmedOneTimeFullCharge is not null && _blade._confirmedBladeChargeLimitIndex >= 0 &&
-        BladeChargeLimits[_blade._confirmedBladeChargeLimitIndex] < 100;
+        ConfirmedOneTimeFullCharge == true ||
+        (ConfirmedOneTimeFullCharge == false && _blade._confirmedBladeChargeLimitIndex >= 0 &&
+         BladeChargeLimits[_blade._confirmedBladeChargeLimitIndex] < 100);
     public bool CanApplyOneTimeFullCharge =>
-        CanSetOneTimeFullCharge && OneTimeFullChargeEnabled != ConfirmedOneTimeFullCharge;
+        CanSetOneTimeFullCharge && _pendingOneTimeFullCharge is null;
     public string ChargeLimitText { get => _blade._bladeChargeLimitText; private set => SetField(ref _blade._bladeChargeLimitText, value); }
     public IReadOnlyList<string> ChargeLimitOptions => AppStrings.Texts("50%", "55%", "60%", "65%", "70%", "75%", "80%", "Text_0E45FC12");
     public int ChargeLimitIndex { get => _blade._bladeChargeLimitIndex; set => SetField(ref _blade._bladeChargeLimitIndex, value); }

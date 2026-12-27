@@ -465,7 +465,7 @@ public sealed partial class DevicesPage : UserControl
                 await ViewModel.Blade.ApplyStartupAnimationAsync(Lifetime);
                 break;
             case "oneTimeFullCharge":
-                await ViewModel.Blade.ApplyOneTimeFullChargeAsync(Lifetime);
+                await ViewModel.Blade.ApplyOneTimeFullChargeAsync(toggle.IsOn, Lifetime);
                 break;
             case "localDimming":
                 await ViewModel.Blade.ApplyLocalDimmingAsync(Lifetime);

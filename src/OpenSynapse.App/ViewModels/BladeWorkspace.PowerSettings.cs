@@ -449,37 +449,52 @@ public sealed partial class BladeWorkspace
         {
             var current = ConfirmedOneTimeFullCharge ??
                 throw new InvalidOperationException(AppStrings.Text("Text_8F0D00AE"));
-            var actual = await _deviceTelemetryReader.SetBladeOneTimeFullChargeAsync(
-                ActiveDescriptors,
-                !current,
-                cancellationToken);
-            _blade._bladeOneTimeFullChargeEnabled = actual;
-            OneTimeFullChargeEnabled = actual;
-            OneTimeFullChargeText = FormatOptionalState(actual);
-            RequestDeviceRefresh();
-            OneTimeFullChargeChangedByUser?.Invoke(actual);
+            await WriteOneTimeFullChargeAsync(!current, cancellationToken);
         }, cancellationToken);
     }
 
     [NotProfileScoped]
-    public async Task ApplyOneTimeFullChargeAsync(CancellationToken cancellationToken = default)
+    public async Task ApplyOneTimeFullChargeAsync(bool enabled, CancellationToken cancellationToken = default)
     {
-        if (!CanApplyOneTimeFullCharge)
+        if (!CanApplyOneTimeFullCharge || enabled == ConfirmedOneTimeFullCharge)
         {
             return;
         }
 
-        await RunDeviceOperationAsync(AppStrings.Text("Text_6F8CB285"), async () =>
+        // A scan can report the old value while the click waits for the device gate.
+        _pendingOneTimeFullCharge = enabled;
+        OnPropertyChanged(nameof(CanApplyOneTimeFullCharge));
+        try
         {
-            var actual = await _deviceTelemetryReader.SetBladeOneTimeFullChargeAsync(
-                ActiveDescriptors, OneTimeFullChargeEnabled, cancellationToken);
-            _blade._bladeOneTimeFullChargeEnabled = actual;
-            OneTimeFullChargeText = FormatOptionalState(actual);
-            OneTimeFullChargeEnabled = actual;
-            RequestDeviceRefresh();
-            OneTimeFullChargeChangedByUser?.Invoke(actual);
-        }, cancellationToken, () =>
-            OneTimeFullChargeEnabled = _blade._bladeOneTimeFullChargeEnabled ?? false);
+            await RunDeviceOperationAsync(AppStrings.Text("Text_6F8CB285"),
+                () => WriteOneTimeFullChargeAsync(enabled, cancellationToken), cancellationToken);
+        }
+        finally
+        {
+            _pendingOneTimeFullCharge = null;
+            OnPropertyChanged(nameof(OneTimeFullChargeEnabled));
+            OnPropertyChanged(nameof(CanApplyOneTimeFullCharge));
+        }
+    }
+
+    private async Task WriteOneTimeFullChargeAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        var actual = await _deviceTelemetryReader.SetBladeOneTimeFullChargeAsync(
+            ActiveDescriptors, enabled, cancellationToken);
+        _diagnosticLog.TryWrite("device-operation",
+            $"one-time-full-charge requested={enabled} readback={actual}");
+        SetOneTimeFullChargeState(actual);
+        RequestDeviceRefresh();
+        OneTimeFullChargeChangedByUser?.Invoke(actual);
+    }
+
+    private void SetOneTimeFullChargeState(bool? enabled)
+    {
+        _blade._bladeOneTimeFullChargeEnabled = enabled;
+        OneTimeFullChargeText = enabled is bool value ? FormatOptionalState(value) : "--";
+        OnPropertyChanged(nameof(OneTimeFullChargeEnabled));
+        OnPropertyChanged(nameof(CanSetOneTimeFullCharge));
+        OnPropertyChanged(nameof(CanApplyOneTimeFullCharge));
     }
 
     private PowerSourceKind SelectedPowerSource(int index) => index switch

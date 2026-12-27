@@ -54,7 +54,6 @@ internal sealed class BladeViewModel
     internal bool _bladeCpuPowerBoostSelection;
     internal string _bladeOneTimeFullChargeText = "--";
     internal bool? _bladeOneTimeFullChargeEnabled;
-    internal bool _bladeOneTimeFullChargeSelection;
     internal string _bladeChargeLimitText = "--";
     internal int _bladeChargeLimitIndex = -1;
     internal int _confirmedBladeChargeLimitIndex = -1;

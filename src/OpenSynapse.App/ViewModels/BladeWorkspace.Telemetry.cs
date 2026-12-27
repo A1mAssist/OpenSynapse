@@ -251,11 +251,7 @@ public sealed partial class BladeWorkspace
         }
         if (telemetry.BladeOneTimeFullChargeEnabled is bool oneTimeFullChargeEnabled)
         {
-            _blade._bladeOneTimeFullChargeEnabled = oneTimeFullChargeEnabled;
-            OneTimeFullChargeEnabled = oneTimeFullChargeEnabled;
-            OneTimeFullChargeText = FormatOptionalState(oneTimeFullChargeEnabled);
-            OnPropertyChanged(nameof(CanSetOneTimeFullCharge));
-            OnPropertyChanged(nameof(CanApplyOneTimeFullCharge));
+            SetOneTimeFullChargeState(oneTimeFullChargeEnabled);
         }
         if (telemetry.BladeChargeLimitPercent is int chargeLimit)
         {
@@ -508,9 +504,7 @@ public sealed partial class BladeWorkspace
         OnPropertyChanged(nameof(CanSetCpuPowerBoost));
         OnPropertyChanged(nameof(CanApplyCpuPowerBoost));
         OnPropertyChanged(nameof(CpuPowerBoostVisibility));
-        _blade._bladeOneTimeFullChargeEnabled = null;
-        OneTimeFullChargeEnabled = false;
-        OneTimeFullChargeText = "--";
+        SetOneTimeFullChargeState(null);
         ChargeLimitText = "--";
         ChargeLimitIndex = -1;
         _blade._confirmedBladeChargeLimitIndex = -1;

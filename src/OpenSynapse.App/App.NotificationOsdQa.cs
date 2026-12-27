@@ -259,6 +259,7 @@ public partial class App
 
     private async Task CheckShortcutFeedbackAsync(Action<bool, string> check)
     {
+        await CheckOneTimeChargeAsync(check);
         await using var model = new MainViewModel(
             DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),
             DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileSwitchQaNoIo>(),
@@ -325,6 +326,56 @@ public partial class App
         await _gamingFeedback.Begin(this, Toggling(false), default).RunAsync(() => Task.CompletedTask);
         _behaviorSettings.ModeChangeNotificationsEnabled = true;
         check(before.SequenceEqual(rows), "Disabled shortcuts stay silent for pending, confirmed and failed writes");
+    }
+
+    private static async Task CheckOneTimeChargeAsync(Action<bool, string> check)
+    {
+        var reader = DispatchProxy.Create<IRazerDeviceTelemetryReader, ChargeQaReader>();
+        var hardware = (ChargeQaReader)reader;
+        await using var model = new MainViewModel(
+            DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(), reader,
+            DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(), liteMode: true);
+        var blade = model.Blade;
+        var on = new RazerDeviceTelemetry(null, null, null, null, 80, null, null, null, null, null,
+            [], DateTimeOffset.Now, BladeOneTimeFullChargeEnabled: true);
+        blade.ApplyTelemetry(on);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scan = model.Refresh.RunDeviceOperationAsync(_ => release.Task, default);
+        var turnOff = blade.ApplyOneTimeFullChargeAsync(false);
+        blade.ApplyTelemetry(on);
+        release.SetResult();
+        check(!blade.OneTimeFullChargeEnabled && !blade.CanApplyOneTimeFullCharge && !turnOff.IsCompleted,
+            "A refresh cannot overwrite a pending charge switch");
+        await Task.WhenAll(scan, turnOff);
+        await blade.ApplyOneTimeFullChargeAsync(false);
+        check(hardware.Writes is [false] && blade.ConfirmedOneTimeFullCharge == false,
+            "One click clears the override exactly once, even when a scan owns the gate");
+        await blade.ToggleOneTimeFullChargeAsync();
+        blade.ApplyTelemetry(on with { BladeChargeLimitPercent = 100 });
+        check(blade.CanApplyOneTimeFullCharge, "An active override can still be cleared without a limit");
+        hardware.Fail = true;
+        await blade.ApplyOneTimeFullChargeAsync(false);
+        check(model.HasDeviceError && blade.OneTimeFullChargeEnabled && blade.CanApplyOneTimeFullCharge,
+            "A failed charge change restores the confirmed state and allows retry");
+        hardware.Fail = false;
+        await blade.ApplyOneTimeFullChargeAsync(false);
+        check(hardware.Writes is [false, true, false, false] && !blade.CanSetOneTimeFullCharge,
+            "The shortcut and UI agree; a disabled limiter blocks re-enabling the override");
+    }
+
+    public class ChargeQaReader : ProfileSwitchQaNoIo
+    {
+        internal List<bool> Writes { get; } = [];
+        internal bool Fail;
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name != nameof(IRazerDeviceTelemetryReader.SetBladeOneTimeFullChargeAsync))
+                return base.Invoke(targetMethod, args);
+            var enabled = (bool)args![1]!;
+            Writes.Add(enabled);
+            if (Fail) throw new InvalidOperationException("QA charge write failed");
+            return ValueTask.FromResult(enabled);
+        }
     }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]

@@ -1996,7 +1996,7 @@
                       <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="BladeOneTimeFullChargeLabel" local:Localized.Uid="Loc_E426750AB6" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                          <ToggleSwitch Tag="oneTimeFullCharge" IsOn="{Binding Blade.OneTimeFullChargeEnabled, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetOneTimeFullCharge}" Toggled="AutoApplyPlatformToggleToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" AutomationProperties.LabeledBy="{Binding ElementName=BladeOneTimeFullChargeLabel}" />
+                          <ToggleSwitch Tag="oneTimeFullCharge" IsOn="{Binding Blade.OneTimeFullChargeEnabled, Mode=OneWay}" IsEnabled="{Binding Blade.CanApplyOneTimeFullCharge}" Toggled="AutoApplyPlatformToggleToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" AutomationProperties.LabeledBy="{Binding ElementName=BladeOneTimeFullChargeLabel}" />
                           <TextBlock Grid.Column="1" Text="{Binding Blade.OneTimeFullChargeText}" FontFamily="Cascadia Mono,Consolas" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </Grid>
                       </StackPanel>
