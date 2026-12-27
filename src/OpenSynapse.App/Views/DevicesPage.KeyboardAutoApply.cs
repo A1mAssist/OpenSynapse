@@ -7,6 +7,9 @@ public sealed partial class DevicesPage : UserControl
 {
     private void InitializeKeyboardAutoApply()
     {
+        foreach (var picker in new[] { KeyboardCapsLock, HidCapsLock })
+            picker.Attach(_mouseApplyQueue, () => (DataContext as MainViewModel)?.CapsLockLights,
+                () => Host?.LifetimeToken ?? default);
         AttachKeyboard(KeyboardGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
         AttachKeyboard(KeyboardGameModeOptionsAutoApply, device => device.PrepareGameModeOptionsAutoApply(Lifetime));
         AttachKeyboard(KeyboardPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));

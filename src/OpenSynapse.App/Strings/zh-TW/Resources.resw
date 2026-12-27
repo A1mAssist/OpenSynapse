@@ -6543,4 +6543,10 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>請在裝置頁的「Razer 驅動程式」中安裝或修復驅動程式，然後重新插拔鍵盤並重新整理。</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>鍵盤保留鍵</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>缺少按鍵復原元件。請修復 OpenSynapse 安裝後再試一次。</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>大寫鎖定指示燈</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>跟隨原有燈效</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>大寫時熄滅</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>大寫時恆亮</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>僅在燈光工作室、軟體燈效或 Chroma 連動逐鍵控制時生效。關閉大寫鎖定後，Caps Lock 鍵會恢復原燈效。不會接管板載燈效。</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>無法儲存指示燈設定，已還原原設定。</value></data>
 </root>

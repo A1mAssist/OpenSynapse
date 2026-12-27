@@ -87,6 +87,7 @@ public sealed partial class MainViewModel
             return;
         }
 
+        CapsLockLights.Dispose();
         WindowsGipHeadsetDiscovery.DevicesChanged -= OnGipHeadsetsChanged;
         Macros.WirelessConnectionChanged -= OnRazerWirelessConnectionChanged;
         PhysicalInputTracker.ActivityResumed -= OnPhysicalInputActivityResumed;

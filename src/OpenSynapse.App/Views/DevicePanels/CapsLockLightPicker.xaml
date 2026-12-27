@@ -1,0 +1,36 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.CapsLockLightPicker"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+    <Border Style="{StaticResource CardStyle}" Padding="16">
+        <StackPanel x:Name="CapsLight" Spacing="8">
+            <TextBlock x:Name="Title" local:Localized.Uid="CapsLockLightTitle" FontSize="18" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" HorizontalAlignment="Left">
+                <ComboBox x:Name="Mode" MinWidth="208" SelectionChanged="ModeChanged"
+                    AutomationProperties.AutomationId="CapsLockLightMode" AutomationProperties.LabeledBy="{Binding ElementName=Title}" />
+                <Button x:Name="ColorButton" Grid.Column="1" Visibility="Collapsed" Padding="8,4"
+                    AutomationProperties.AutomationId="CapsLockLightColor" Style="{StaticResource SecondaryButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Width="20" Height="20" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource MutedBrush}">
+                            <Border.Background><SolidColorBrush x:Name="Swatch" /></Border.Background>
+                        </Border>
+                        <TextBlock x:Name="Hex" FontFamily="Consolas" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="Colors" Opened="ColorOpened" Closed="ColorClosed">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Spacing="8">
+                                    <ColorPicker x:Name="Picker" IsAlphaEnabled="False" IsMoreButtonVisible="False"
+                                        IsColorChannelTextInputVisible="False" IsHexInputVisible="True" />
+                                    <Button x:Name="Done" HorizontalAlignment="Right" Style="{StaticResource PrimaryButtonStyle}"
+                                        AutomationProperties.AutomationId="CapsLockColorDone" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+            <TextBlock local:Localized.Uid="CapsLockLightHint" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+        </StackPanel>
+    </Border>
+</UserControl>

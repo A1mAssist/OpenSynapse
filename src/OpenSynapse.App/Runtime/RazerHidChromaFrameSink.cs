@@ -147,6 +147,7 @@ internal sealed class RazerHidChromaFrameSink
                 }
                 ResizeInto(sourceFrame, sourceRows, sourceColumns,
                     dimensions.Rows, dimensions.Columns, buffer);
+                _service.CapsLockOverlay.Apply(target, buffer);
                 if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
                     previous.Connection.IsSameEndpoint(target) &&
                     previous.Frame.AsSpan().SequenceEqual(buffer) &&

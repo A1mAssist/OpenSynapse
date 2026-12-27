@@ -112,6 +112,7 @@ public partial class App
         }
 
         _chromaDeviceRouter ??= CreateChromaDeviceRouter(viewModel);
+        viewModel.CapsLockLights.Repaint = id => _chromaDeviceRouter?.RepaintKeyboardAsync(id) ?? Task.CompletedTask;
         viewModel.RazerHid.ChromaLightingSettingsApplier = (instanceId, apply, token) =>
             _chromaDeviceRouter?.ApplyHidLightingSettingsAsync(instanceId, apply, token) ?? apply();
         viewModel.RazerHid.ChromaOutputRetry = (instanceId, token) =>

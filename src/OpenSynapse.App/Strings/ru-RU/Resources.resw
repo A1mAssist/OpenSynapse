@@ -11767,4 +11767,10 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Установите или восстановите драйвер в разделе «Драйверы Razer» на странице устройств. Подключите клавиатуру заново и обновите список.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Клавиша зарезервирована</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Компонент восстановления клавиатуры отсутствует. Восстановите установку OpenSynapse и повторите попытку.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Индикатор Caps Lock</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>Сохранить эффект подсветки</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>Гасить при включении</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>Постоянный цвет при включении</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Только для поклавишной подсветки в Студии, программных эффектах и Chroma. При отключении Caps Lock подсветка клавиши восстанавливается. Встроенные эффекты не меняются.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройку индикатора. Восстановлена предыдущая настройка.</value></data>
 </root>

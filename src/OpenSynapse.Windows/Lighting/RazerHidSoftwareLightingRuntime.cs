@@ -248,6 +248,7 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
             {
                 var dimensions = target.Definition.MatrixDimensions!;
                 var frame = Resize(source, dimensions.Rows, dimensions.Columns);
+                _service.CapsLockOverlay.Apply(target, frame);
                 if (!_frameQueues.TryGetValue(target.InstanceId, out var queue))
                 {
                     Action<string>? log = _diagnostic is null ? null :

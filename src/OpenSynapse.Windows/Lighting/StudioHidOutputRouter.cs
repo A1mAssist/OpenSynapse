@@ -441,8 +441,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                             (byte)(color.Green * brightness / byte.MaxValue),
                             (byte)(color.Blue * brightness / byte.MaxValue));
                 }
-                // The queue already keeps one in-flight and one latest frame. Skip identical
-                // work before it is queued; the keepalive still re-sends a static frame.
+                _service.CapsLockOverlay.Apply(target, frameBuffer, brightness);
+                // Compare after overlays so lock changes also refresh static layers.
                 if (output.Frame is { } previous &&
                     previous.AsSpan().SequenceEqual(frameBuffer) &&
                     Environment.TickCount64 - output.LastWriteTimestamp < KeepAliveIntervalMilliseconds &&

@@ -58,6 +58,15 @@ internal sealed class DeviceLightingFrameQueue(TimeSpan interval, Action<Excepti
         return frame.Completion.Task;
     }
 
+    internal void RepaintLatest()
+    {
+        lock (_gate)
+        {
+            if (!_stopped && _pending is null && _latest is { } latest)
+                _ = Publish(latest.Write, CancellationToken.None);
+        }
+    }
+
     internal Task<bool> RetryAsync(CancellationToken token, Action beforeRetry)
     {
         lock (_gate)

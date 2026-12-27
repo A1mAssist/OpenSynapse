@@ -236,6 +236,7 @@
                       <StackPanel Spacing="4" Visibility="{Binding SecondaryColorVisibility}"><TextBlock local:Localized.Uid="RazerLightingSecondaryColor" Style="{StaticResource MetricLabelStyle}" /><ColorPicker x:Name="KeyboardSecondaryColor" IsEnabled="{Binding CanEdit}" Color="{Binding SecondaryColor, Mode=TwoWay}" IsAlphaEnabled="False" IsColorChannelTextInputVisible="False" IsColorSpectrumVisible="True" IsHexInputVisible="True" IsMoreButtonVisible="False" Width="280" HorizontalAlignment="Left" /></StackPanel>
                     </StackPanel>
                   </Border>
+                  <DevicePanels:CapsLockLightPicker x:Name="KeyboardCapsLock" Tag="DeviceGroupLighting" Visibility="Collapsed" />
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding OledVisibility}" Tag="DeviceGroupKeys">
                     <StackPanel Spacing="12">
                       <TextBlock local:Localized.Uid="OledTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -1311,6 +1312,7 @@
                       <TextBlock Text="{Binding MacroStorageText}" FontFamily="Cascadia Mono,Consolas" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
+                  <DevicePanels:CapsLockLightPicker x:Name="HidCapsLock" Tag="DeviceGroupLighting" Visibility="Collapsed" />
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding LightingVisibility}" Tag="DeviceGroupLighting">
                     <StackPanel x:Name="RazerHidLightingSettingsGroup" Spacing="14"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidLightingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
                       <Grid x:Name="HidLightingControlRow" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24" HorizontalAlignment="Left" Visibility="{Binding LightingControlsVisibility}">

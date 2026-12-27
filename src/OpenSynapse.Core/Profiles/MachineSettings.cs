@@ -9,6 +9,10 @@ namespace OpenSynapse.Core.Profiles;
 public sealed record LeviathanV2XPreferences(
     string? EqPreset = null, Dictionary<string, int>? EqBands = null, int? Bass = null, bool? AutoSleepEnabled = null);
 
+public enum CapsLockLightMode { Follow, Dark, Solid }
+public sealed record CapsLockLight(CapsLockLightMode Mode = CapsLockLightMode.Follow,
+    byte Red = 255, byte Green = 255, byte Blue = 255);
+
 /// <summary>
 /// Machine-level values that must not move with a profile: GPU routing, the Fn
 /// key row, startup, overlay and language/update preferences.
@@ -35,6 +39,7 @@ public sealed class MachineSettings
         new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, int> RazerHidChromaFrameRateLimits { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, CapsLockLight> CapsLockLights { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> RazerHidKeyboardStartupMappingDevices { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> RazerHidKeyboardMappingLogons { get; set; } =
@@ -76,6 +81,7 @@ public sealed class MachineSettings
             }
         }
         RazerHidChromaFrameRateLimits = frameRates;
+        CapsLockLights = ProfileDictionary.Normalize(CapsLockLights);
         RazerHidKeyboardStartupMappingDevices = new(
             (RazerHidKeyboardStartupMappingDevices ?? []).Where(id => !string.IsNullOrWhiteSpace(id)),
             StringComparer.OrdinalIgnoreCase);

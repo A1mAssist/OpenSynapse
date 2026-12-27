@@ -7,6 +7,7 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
+    internal Lighting.CapsLockOverlay CapsLockOverlay { get; } = new();
     private readonly ConcurrentDictionary<string, FrameSession> _frameSessions =
         new(StringComparer.OrdinalIgnoreCase);
     private int _leviathanFrameTransaction;

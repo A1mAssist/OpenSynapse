@@ -5,6 +5,20 @@ namespace OpenSynapse.App.Runtime;
 
 internal sealed partial class ChromaDeviceRouter
 {
+    // A static SDK effect may be sent only once. Reuse its queue, never start a new owner.
+    internal async Task RepaintKeyboardAsync(string instanceId)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            foreach (var (id, queue) in _frameQueues)
+                if (FindHid(id) is { } target &&
+                    StringComparer.OrdinalIgnoreCase.Equals(target.InstanceId, instanceId))
+                    queue.RepaintLatest();
+        }
+        finally { _gate.Release(); }
+    }
+
     // Keep the user's hardware write behind any in-flight frame and retire only its baseline.
     internal async Task ApplyHidLightingSettingsAsync(
         string instanceId, Func<Task> apply, CancellationToken cancellationToken)

@@ -318,15 +318,14 @@ internal sealed partial class ChromaDeviceRouter
             var connection = FindHid(target.InstanceId);
             if (connection is null || _hid is null) return false;
             var resized = Resize(frame, rows, columns, target.Rows, target.Columns);
+            _hid.CapsLockOverlay.Apply(connection, resized);
             var now = Environment.TickCount64;
             if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
                 _customEffectPrepared.TryGetValue(target.InstanceId, out var lastConnection) &&
                 lastConnection.IsSameEndpoint(connection) &&
                 previous.AsSpan().SequenceEqual(resized) &&
                 now - _lastFrameAt.GetValueOrDefault(target.InstanceId) < DuplicateFrameWindowMilliseconds)
-            {
                 return false;
-            }
 
             var colors = resized.Select(color => new RazerHidColor(color.Red, color.Green, color.Blue)).ToArray();
             if (!_customEffectPrepared.TryGetValue(target.InstanceId, out var prepared) ||

@@ -6113,4 +6113,10 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>デバイスページの「Razer ドライバー」でドライバーをインストールまたは修復し、キーボードを接続し直してから更新してください。</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>キーボードの予約キー</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>キーの復元コンポーネントがありません。OpenSynapse のインストールを修復して再試行してください。</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock インジケーター</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>元のライティングに従う</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>ロック中は消灯</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>ロック中は点灯</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>スタジオ、ソフトウェア効果、Chroma でキーごとに制御している場合のみ有効です。Caps Lock を解除すると元の効果に戻ります。オンボード効果は変更されません。</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>インジケーターの設定を保存できなかったため、元の設定に戻しました。</value></data>
 </root>

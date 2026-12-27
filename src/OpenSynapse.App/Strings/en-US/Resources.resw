@@ -7064,4 +7064,10 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Install or repair the driver under Razer drivers on the Devices page. Reconnect the keyboard, then refresh.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Reserved by the keyboard</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Keyboard recovery is missing. Repair the OpenSynapse installation and try again.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock indicator</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>Follow lighting effect</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>Turn off when locked</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>Solid color when locked</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Applies only to per-key lighting from Studio, software effects or Chroma. Turning Caps Lock off restores the key’s effect. Onboard effects stay in control otherwise.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Couldn’t save the indicator setting. The previous setting was restored.</value></data>
 </root>

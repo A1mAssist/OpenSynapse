@@ -33,6 +33,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private readonly DeviceOperationGate _deviceOperationGate = new();
     private ProfileDocument _profile = ProfileDocument.CreateDefault();
     private MachineSettings _machineSettings = new();
+    internal CapsLockLightSettings CapsLockLights { get; }
     private string _deviceTelemetryTimeText = AppStrings.Text("Text_CF8B06AA");
     private string _deviceErrorText = string.Empty;
     private string _deviceQueryErrorText = string.Empty;
@@ -277,10 +278,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Macros.SetDeviceMacroResolver(RazerHid.ResolveDeviceMacros);
         Macros.SetMousePrivateInputHandler(RazerHid.TryHandleMousePrivateInput);
         Macros.SetMouseHostInputOwner(RazerHid.IsMouseHostInputOwned);
+        CapsLockLights = new(razerHidDeviceService?.CapsLockOverlay, () => _machineSettings, SaveMachineSettingsAsync);
         if (razerHidDeviceService is not null)
-        {
             razerHidDeviceService.HostMappingInput += Macros.HandleDeviceMappingInput;
-        }
         Macros.SoftwareTriggerBinder = RazerHid.BindSoftwareMacroTriggerAsync;
         Macros.TriggerChanged += (_, _) => RazerHid.InvalidateMappings();
         RazerHid.ConnectionsChanged += () =>
@@ -721,6 +721,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         await Profiles.LoadAsync(cancellationToken);
         await InitializeDeviceHomeAsync(cancellationToken);
         _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken);
+        CapsLockLights.Initialize();
         Macros.InitializeMacroRuntime();
         if (!IsLiteMode) Firmware.RefreshVersions();
     }

@@ -6113,4 +6113,10 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Installieren oder reparieren Sie den Treiber auf der Geräteseite unter „Razer-Treiber“. Schließen Sie die Tastatur erneut an und aktualisieren Sie die Ansicht.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Von der Tastatur reserviert</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Die Tastaturwiederherstellung fehlt. Reparieren Sie die OpenSynapse-Installation und versuchen Sie es erneut.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Feststelltastenanzeige</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>Lichteffekt beibehalten</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>Bei Feststellung aus</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>Bei Feststellung einfarbig</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Nur bei Einzeltastenbeleuchtung über Studio, Softwareeffekte oder Chroma. Beim Deaktivieren der Feststelltaste kehrt der ursprüngliche Effekt zurück. Onboard-Effekte bleiben unverändert.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Die Einstellung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.</value></data>
 </root>

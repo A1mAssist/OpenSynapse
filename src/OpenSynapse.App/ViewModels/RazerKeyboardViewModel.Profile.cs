@@ -41,8 +41,8 @@ public sealed partial class RazerKeyboardViewModel
         return (errors.Count == 0, errors.Count == 0 ? null : string.Join("; ", errors.Distinct()));
     }
 
-    internal string RuleInstanceId =>
-        StudioKeyboardCatalog.CreateConnection(_connection)?.InstanceId ?? _connection.DevicePath;
+    internal RazerHidDeviceConnection? StudioConnection => StudioKeyboardCatalog.CreateConnection(_connection);
+    internal string RuleInstanceId => StudioConnection?.InstanceId ?? _connection.DevicePath;
 
     internal DeviceDescriptor CreateProfileDescriptor() => new(
         RuleInstanceId,
