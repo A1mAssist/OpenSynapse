@@ -87,6 +87,24 @@ public partial class App
         coordinator.MarkManualOverride(binding);
         Require(main.Refresh.GetDeviceProfileName(binding) == "Daily", "Manual selection still edits Game.");
 
+        var thx = new BlackSharkEqQaThx();
+        thx.State = thx.State with { SpatialEnabled = false };
+        headset.ThxBands[0].Level = 3;
+        headset.AcceptSpatialReadback(thx.State);
+        Require(!headset.ThxSpatialEnabled && headset.PrepareAutoApply(HeadsetAudioSetting.ThxSpatial) is null,
+            "A spatial-only change was missed or scheduled a write back.");
+        var live = await thx.ReadAsync(ThxAudioEndpoint.Headphones);
+        var recovered = await HeadsetAudioProfileApplier.RecoverSpatialAsync(live, true,
+            (enabled, _) => { thx.Writes.Add($"firmware:{enabled}"); return Task.CompletedTask; },
+            (enabled, token) => thx.SetSpatialAsync(ThxAudioEndpoint.Headphones, enabled, token), null, default);
+        headset.AcceptSpatialReadback(recovered.State!);
+        Require(thx.Writes.SequenceEqual(["firmware:False", "spatial"]) && headset.ThxSpatialEnabled &&
+            headset.ThxBands[0].Level == 3 && saves == 0, "THX recovery changed drafts or used the wrong EQ route.");
+        headset.ThxSpatialEnabled = false;
+        headset.AcceptSpatialReadback(thx.State);
+        Require(!headset.ThxSpatialEnabled && headset.PrepareAutoApply(HeadsetAudioSetting.ThxSpatial) is not null,
+            "A live read replaced a pending spatial edit.");
+
         async Task Switch(string executable, bool expectedOn)
         {
             foreground.ExecutablePath = executable;

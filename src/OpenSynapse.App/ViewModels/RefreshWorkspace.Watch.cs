@@ -141,10 +141,7 @@ public sealed partial class RefreshWorkspace
                         powerState, applyProfile: true, cancellationToken);
             }
 
-            if (await UpdateDeviceIoPauseAsync(cancellationToken))
-            {
-                return;
-            }
+            if (await UpdateDeviceIoPauseAsync(cancellationToken)) return;
             var active = Volatile.Read(ref _deviceWatchActive) != 0;
             var readyRazerHidIds = CaptureReadyRazerHidIds();
             var availableDevices = CaptureAvailableDeviceIds(readyRazerHidIds);
@@ -205,10 +202,8 @@ public sealed partial class RefreshWorkspace
                 // live numbers such as fan speed, so they still need a periodic read.
                 // Calibration recovery has its own slow, page-independent pass below.
                 await RestorePendingLightingAsync(cancellationToken);
-                if (active)
-                {
-                    await _pollHeadsetPower(cancellationToken);
-                }
+                if (active) await _pollHeadsetPower(cancellationToken);
+                else if (_accessories is not null) await _accessories.PollHeadsetPowerAsync(cancellationToken, thxOnly: true);
                 await RefreshDeviceReadoutsAsync(cancellationToken);
                 if (_accessories is not null)
                 {

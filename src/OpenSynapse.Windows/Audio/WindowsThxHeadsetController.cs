@@ -42,11 +42,22 @@ public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDis
         CancellationToken cancellationToken = default) =>
         SendAsync("read", endpoint, cancellationToken, requireAdmission: false);
 
-    public Task<ThxAudioStatus> SetSpatialAsync(
+    internal Task ResetEndpointAsync() => _helper.ResetAsync();
+
+    public async Task<ThxAudioStatus> SetSpatialAsync(
         ThxAudioEndpoint endpoint,
         bool enabled,
-        CancellationToken cancellationToken = default) =>
-        SendAsync("setSpatial", endpoint, cancellationToken, enabled: enabled);
+        CancellationToken cancellationToken = default)
+    {
+        var status = await SendAsync("setSpatial", endpoint, cancellationToken, enabled: enabled).ConfigureAwait(false);
+        return VerifySpatial(status, enabled);
+    }
+
+    internal static ThxAudioStatus VerifySpatial(ThxAudioStatus status, bool enabled) =>
+        status.IsAvailable && (status.Availability == ThxAudioAvailability.AvailableReadOnly ||
+            status.State is not { CanEdit: true } state || state.SpatialEnabled != enabled)
+            ? status with { Availability = ThxAudioAvailability.OperationRejected, Error = "ThxOperationRejected:setSpatial" }
+            : status;
 
     public Task<ThxAudioStatus> SetEqualizerAsync(
         ThxAudioEndpoint endpoint,

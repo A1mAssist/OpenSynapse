@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Sensors;
+
 namespace OpenSynapse.App.ViewModels;
 
 // The connection owns its runtime, so changing pages cannot stop a software effect.
@@ -7,8 +9,28 @@ internal sealed class HeadsetAudioSession(RazerHeadsetAudioViewModel viewModel)
     private readonly SemaphoreSlim _operations = new(1, 1);
     private readonly object _stopGate = new();
     private Task? _stopTask;
+    private const int RecoveryAttempts = 3;
+    private int _thxAttempts = RecoveryAttempts;
 
     internal RazerHeadsetAudioViewModel ViewModel { get; } = viewModel;
+
+    internal void RequestThxRecovery() => Interlocked.Exchange(ref _thxAttempts, RecoveryAttempts);
+
+    internal Task RecoverThxIfPendingAsync(Func<PowerSourceKind>? power, CancellationToken cancellationToken)
+    {
+        if (Volatile.Read(ref _thxAttempts) == 0) return Task.CompletedTask;
+        return RunAsync(async (vm, token) =>
+        {
+            if (_thxAttempts == 0 || vm.IsBusy) return;
+            var remaining = Interlocked.Decrement(ref _thxAttempts);
+            if (await vm.RecoverThxAsync(power?.Invoke() ?? PowerSourceKind.Unknown,
+                    remaining == RecoveryAttempts - 1, token))
+            {
+                // A second wake during this read still needs its own fresh endpoint.
+                Interlocked.CompareExchange(ref _thxAttempts, 0, remaining);
+            }
+        }, cancellationToken);
+    }
 
     internal async Task<bool> RunAsync(
         Func<RazerHeadsetAudioViewModel, CancellationToken, Task> action,

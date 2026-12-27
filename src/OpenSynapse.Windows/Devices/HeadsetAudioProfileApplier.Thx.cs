@@ -185,7 +185,7 @@ public sealed partial class HeadsetAudioProfileApplier
             profile.ThxCaptureVoiceGateEnabled, profile.ThxCaptureVoiceGateLevel,
             results, cancellationToken);
 
-        if (connection.ProductId is 0x0565 or 0x056E)
+        if (FirmwareEqSwitch(connection, _diagnostic) is { } setFirmwareEq)
         {
             // Keep the firmware EQ switch tied to the live THX spatial route even
             // when the profile did not request a spatial change (or older profiles
@@ -198,10 +198,7 @@ public sealed partial class HeadsetAudioProfileApplier
                         ThxAudioEndpoint.Headphones, token).ConfigureAwait(false);
                     if (live.State is not { } route)
                         throw new IOException(live.Error ?? "THX state is unavailable.");
-                    await using var service = new RazerValkyrieHeadsetService(
-                        connection.ProductId, connection.DevicePath, _diagnostic);
-                    await service.SetHardwareEqEnabledAsync(
-                        !route.SpatialEnabled, token).ConfigureAwait(false);
+                    await setFirmwareEq(!route.SpatialEnabled, token).ConfigureAwait(false);
                 },
                 results,
                 cancellationToken);
@@ -274,38 +271,62 @@ public sealed partial class HeadsetAudioProfileApplier
         }
     }
 
-    internal static async Task<ThxAudioStatus> ApplySpatialWithOdessaFirmwareEqAsync(
+    private static Func<bool, CancellationToken, Task>? FirmwareEqSwitch(
+        RazerHeadsetAudioConnection connection, Action<string>? diagnostic)
+    {
+        if (connection.ProductId is not (0x0565 or 0x056E)) return null;
+        return async (enabled, token) =>
+        {
+            await using var service = new RazerValkyrieHeadsetService(connection.ProductId, connection.DevicePath, diagnostic);
+            await service.SetHardwareEqEnabledAsync(enabled, token).ConfigureAwait(false);
+        };
+    }
+
+    internal static Task<ThxAudioStatus> RecoverSpatialAsync(
+        WindowsThxHeadsetController controller, RazerHeadsetAudioConnection connection,
+        ThxAudioStatus live, bool? desired, Action<string>? diagnostic, CancellationToken token) =>
+        RecoverSpatialAsync(live, desired, FirmwareEqSwitch(connection, diagnostic),
+            (enabled, ct) => controller.SetSpatialAsync(ThxAudioEndpoint.Headphones, enabled, ct),
+            diagnostic, token);
+
+    internal static async Task<ThxAudioStatus> RecoverSpatialAsync(
+        ThxAudioStatus live, bool? desired,
+        Func<bool, CancellationToken, Task>? setFirmwareEq,
+        Func<bool, CancellationToken, Task<ThxAudioStatus>> setSpatial,
+        Action<string>? diagnostic, CancellationToken token)
+    {
+        if (desired is not bool target || live.Availability != ThxAudioAvailability.Available ||
+            live.State is not { CanEdit: true } state)
+            return live;
+        token.ThrowIfCancellationRequested();
+        if (state.SpatialEnabled != target)
+            return await ApplySpatialRouteAsync(setFirmwareEq, setSpatial, target, diagnostic, token).ConfigureAwait(false);
+
+        // The receiver can retain THX while a power-cycled headset resets its own EQ switch.
+        if (setFirmwareEq is not null) await setFirmwareEq(!target, token).ConfigureAwait(false);
+        return live;
+    }
+
+    internal static Task<ThxAudioStatus> ApplySpatialWithOdessaFirmwareEqAsync(
         WindowsThxHeadsetController controller,
         RazerHeadsetAudioConnection connection,
         bool enabled,
         Action<string>? diagnostic,
-        CancellationToken cancellationToken)
-    {
-        if (connection.ProductId is not (0x0565 or 0x056E))
-            return await controller.SetSpatialAsync(
-                ThxAudioEndpoint.Headphones, enabled, cancellationToken).ConfigureAwait(false);
-
-        return await ApplySpatialRouteAsync(
-            async (value, token) =>
-            {
-                await using var service = new RazerValkyrieHeadsetService(
-                    connection.ProductId, connection.DevicePath, diagnostic);
-                await service.SetHardwareEqEnabledAsync(value, token).ConfigureAwait(false);
-            },
+        CancellationToken cancellationToken) =>
+        ApplySpatialRouteAsync(FirmwareEqSwitch(connection, diagnostic),
             (value, token) => controller.SetSpatialAsync(
                 ThxAudioEndpoint.Headphones, value, token),
-            enabled,
-            diagnostic,
-            cancellationToken).ConfigureAwait(false);
-    }
+            enabled, diagnostic, cancellationToken);
 
     internal static async Task<ThxAudioStatus> ApplySpatialRouteAsync(
-        Func<bool, CancellationToken, Task> setFirmwareEq,
+        Func<bool, CancellationToken, Task>? setFirmwareEq,
         Func<bool, CancellationToken, Task<ThxAudioStatus>> setSpatial,
         bool enabled,
         Action<string>? diagnostic,
         CancellationToken cancellationToken)
     {
+        if (setFirmwareEq is null) return await setSpatial(enabled, cancellationToken).ConfigureAwait(false);
+
         async Task RestoreFirmwareAsync(bool value)
         {
             try { await setFirmwareEq(value, CancellationToken.None).ConfigureAwait(false); }

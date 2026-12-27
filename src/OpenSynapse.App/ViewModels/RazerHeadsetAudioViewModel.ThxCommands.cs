@@ -1,6 +1,7 @@
 using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Audio;
 using OpenSynapse.Windows.Devices;
 
@@ -31,16 +32,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             cancellationToken);
     }
 
-    private void SetThxSpatialDraft(bool value)
-    {
-        if (_thxSpatialEnabled == value)
-        {
-            return;
-        }
-
-        _thxSpatialEnabled = value;
-        OnPropertyChanged(nameof(ThxSpatialEnabled));
-    }
+    private void SetThxSpatialDraft(bool value) => ThxSpatialEnabled = value;
 
     [ProfileSetting("headset.thx.preset", DeviceCategory.Headset, powerScoped: true)]
     public async Task ApplyThxPresetAsync(CancellationToken cancellationToken = default)
@@ -372,26 +364,9 @@ public sealed partial class RazerHeadsetAudioViewModel
             : controller.SelectPresetOnlyAsync(
                 ThxAudioEndpoint.Headphones, presetId, cancellationToken);
 
-    private double[]? ReadStoredThxBands(string presetId)
-    {
-        if (ResolveHeadsetProfileSettings()?.ThxBandsByPreset is not { } map ||
-            !map.TryGetValue(presetId, out var bands) ||
-            bands.Count == 0)
-        {
-            return null;
-        }
-
-        var gains = new double[bands.Count];
-        for (var index = 0; index < gains.Length; index++)
-        {
-            if (!bands.TryGetValue(index.ToString(), out var value))
-            {
-                return null;
-            }
-            gains[index] = value;
-        }
-        return gains;
-    }
+    private double[]? ReadStoredThxBands(string presetId) =>
+        ResolveHeadsetProfileSettings()?.ThxBandsByPreset?.TryGetValue(presetId, out var bands) == true &&
+        bands.Count > 0 ? HeadsetAudioProfileApplier.ReadThxBands(bands) : null;
 
     private bool SupportsThxRenderEqBridge =>
         ThxRenderEqBridge.SupportsFirmwareSync(_connection.ProductId);
@@ -512,60 +487,73 @@ public sealed partial class RazerHeadsetAudioViewModel
         return bands.ToArray();
     }
 
-    /// <summary>
-    /// Reads the live preset while the THX card is visible. The headset's own
-    /// controls change the preset outside this app, so a single page-load read
-    /// leaves the combo showing the old value.
-    /// </summary>
-    private async Task PollThxAsync(Func<bool> isCurrent, CancellationToken cancellationToken)
+    internal async Task<bool> RecoverThxAsync(PowerSourceKind power, bool reset, CancellationToken token)
     {
-        if (!CanApplyThx || _thxState is not { } current ||
-            _thxReadback.Begin(ThxDraftPreset, ThxBands.Select(band => band.Level)) is not { } revision)
-        {
-            return;
-        }
-
+        if (_thxStatus.RebootRequired || _thxStatus.ErrorCode == "ThxNativeMissing") return true;
+        // V3 caches its initialized container; V4 caches the registered endpoint.
+        if (reset) await ThxController.ResetEndpointAsync();
+        var live = await ThxController.ReadAsync(ThxAudioEndpoint.Headphones, token);
+        token.ThrowIfCancellationRequested();
+        if (_thxState is { } previous && previous.SpatialEnabled != ThxSpatialEnabled) return false;
+        var desired = CurrentHeadsetProfile() is { } document
+            ? ProfileResolver.Resolve(document, CreateProfileDescriptor(_connection), power).Headset.ThxSpatialEnabled : null;
+        ThxAudioStatus status;
         try
         {
-            var status = await ThxController.ReadAsync(
-                ThxAudioEndpoint.Headphones,
-                cancellationToken).ConfigureAwait(true);
-            if (!isCurrent() || !CanApplyThx ||
-                !_thxReadback.CanApply(revision, ThxDraftPreset, ThxBands.Select(band => band.Level)) ||
-                status.State is not { } state ||
-                (StringComparer.Ordinal.Equals(state.SelectedPresetId, current.SelectedPresetId) &&
-                    state.EqualizerBands.SequenceEqual(current.EqualizerBands)))
-            {
-                return;
-            }
+            status = await HeadsetAudioProfileApplier.RecoverSpatialAsync(
+                ThxController, _connection, live, desired, _diagnostic, token);
+        }
+        catch when (!token.IsCancellationRequested && live.State is { } actual)
+        {
+            AcceptSpatialReadback(actual);
+            throw;
+        }
+        token.ThrowIfCancellationRequested();
+        _diagnostic?.Invoke($"thx recovery pid={_connection.ProductId:X4} target={desired} before={live.State?.SpatialEnabled} after={status.State?.SpatialEnabled} error={status.Error}");
+        if (_thxState is null || status.State is null) ApplyThxStatus(status);
+        else AcceptSpatialReadback(status.State);
+        return status.Error is "ThxNativeMissing" or "ThxServiceMissing" ||
+            status.IsAvailable && status.State is { } state && (desired is null || desired == state.SpatialEnabled);
+    }
 
-            _diagnostic?.Invoke(
-                $"thx EQ changed externally: {current.SelectedPresetId ?? "-"} -> " +
-                $"{state.SelectedPresetId ?? "-"}");
-            // An EQ read must not replace drafts in the other THX controls.
-            if (!current.Presets.Any(preset => preset.Id == state.SelectedPresetId)) return;
-            _thxState = current with { SelectedPresetId = state.SelectedPresetId, EqualizerBands = state.EqualizerBands };
+    internal void AcceptSpatialReadback(ThxAudioState state)
+    {
+        if (_thxState is not { } old || old.SpatialEnabled == state.SpatialEnabled ||
+            old.SpatialEnabled != ThxSpatialEnabled) return;
+        _thxState = old with { SpatialEnabled = state.SpatialEnabled };
+        ConfirmAudioSetting(HeadsetAudioSetting.ThxSpatial, state.SpatialEnabled);
+        SetThxSpatialDraft(state.SpatialEnabled);
+    }
+
+    private async Task PollThxAsync(Func<bool> isCurrent, CancellationToken cancellationToken)
+    {
+        if (!CanApplyThx || _thxState is not { } current) return;
+        var revision = _thxReadback.Begin(ThxDraftPreset, ThxBands.Select(band => band.Level));
+        try
+        {
+            var status = await ThxController.ReadAsync(ThxAudioEndpoint.Headphones, cancellationToken);
+            if (!isCurrent() || !CanApplyThx || !ReferenceEquals(current, _thxState) ||
+                !status.IsAvailable || status.State is not { } state) return;
+            AcceptSpatialReadback(state);
+            if (revision is not long id || !_thxReadback.CanApply(id, ThxDraftPreset, ThxBands.Select(band => band.Level)) ||
+                state.EqualizerBands.Count != 10 || !state.Presets.Any(preset => preset.Id == state.SelectedPresetId) ||
+                (state.SelectedPresetId == current.SelectedPresetId && state.Presets.SequenceEqual(current.Presets) &&
+                    state.EqualizerBands.SequenceEqual(current.EqualizerBands))) return;
+            _thxState = _thxState with { Presets = state.Presets, SelectedPresetId = state.SelectedPresetId, EqualizerBands = state.EqualizerBands };
+            SyncThxPresetOptions(notify: true);
             ApplyThxEqualizerState(_thxState);
             OnPropertyChanged(nameof(SelectedThxPresetIndex));
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            // Polling must not replace the last good card with a transient error.
-            _diagnostic?.Invoke(
-                $"thx preset poll failed: {exception.GetType().Name}: {exception.Message}");
+            _diagnostic?.Invoke($"thx poll failed: {exception.GetType().Name}: {exception.Message}");
         }
     }
 
     private async Task RefreshThxAsync(CancellationToken cancellationToken)
     {
-        if (!ThxHeadsetAdmission.IsSupported(_connection.ProductId))
-        {
-            return;
-        }
+        if (!ThxHeadsetAdmission.IsSupported(_connection.ProductId)) return;
 
         if (ThxHeadsetAdmission.Check(_connection.ProductId) is
             { RebootRequired: true } rebootStatus)
@@ -717,15 +705,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 {
                     "ThxServiceMissing" or "ThxServiceBroken" =>
                         ThxHeadsetAvailability.ServiceMissing,
-                    "ThxServiceStopped" => ThxHeadsetAvailability.InstalledButInactive,
                     "ThxNativeMissing" => ThxHeadsetAvailability.NativeMissing,
-                    // File checks cannot confirm the model APO is bound to this audio endpoint.
-                    "ThxNativeFailure" or "ThxOperationRejected" =>
-                        ThxHeadsetAvailability.InstalledButInactive,
-                    _ when status.Error?.StartsWith(
-                        "ThxOperationRejected:",
-                        StringComparison.Ordinal) == true =>
-                        ThxHeadsetAvailability.InstalledButInactive,
                     _ => ThxHeadsetAvailability.InstalledButInactive,
                 },
                 status.Error);

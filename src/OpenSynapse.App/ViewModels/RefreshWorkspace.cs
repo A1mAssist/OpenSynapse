@@ -405,10 +405,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         {
             await _razerHid.ResumeDeviceIoAsync(
                 cancellationToken, () => IsDisplayAvailable && !IsDeviceIoIdle()).ConfigureAwait(false);
-            if (_razerHid.IsDeviceIoPaused)
-            {
-                return true;
-            }
+            if (_razerHid.IsDeviceIoPaused) return true;
+            _accessories?.RequestThxRecovery();
             Volatile.Write(ref _deviceIoPausedForIdle, 0);
             RequestDeviceRefresh("device-io-resumed");
         }
@@ -428,7 +426,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     internal void RequestProfileApply(bool resuming = false)
     {
-        if (resuming) _resumeProfileRequested = true;
+        if (resuming)
+        {
+            _resumeProfileRequested = true;
+            _accessories?.RequestThxRecovery();
+        }
         else
         {
             _razerHid.DeviceService?.ClearManualOnboardSelections();
@@ -478,14 +480,12 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         {
             Interlocked.Increment(ref _deviceIoWakeEpoch);
             _telemetry.NotifySamplingStateChanged();
+            if (available) _accessories?.RequestThxRecovery();
         }
         var lightingHardwareControlDisabled =
             OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
         _deviceQueryStatus.SetLightingSuspended(!available || lightingHardwareControlDisabled);
-        if (available && !lightingHardwareControlDisabled)
-        {
-            _deviceQueryStatus.ClearLightingErrors();
-        }
+        if (available && !lightingHardwareControlDisabled) _deviceQueryStatus.ClearLightingErrors();
         UpdateDeviceQueryError();
         Interlocked.Exchange(ref _displayBrightnessRestorePending, 1);
         if (!available && !_liteMode)
