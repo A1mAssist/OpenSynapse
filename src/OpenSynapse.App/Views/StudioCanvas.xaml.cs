@@ -40,8 +40,7 @@ public sealed partial class StudioCanvas : UserControl
     private readonly SolidColorBrush _selectionBrush = new(Color.FromArgb(255, 0xB6, 0xFF, 0x6B));
     private readonly SolidColorBrush _regionHighlightBrush = new(Color.FromArgb(255, 0xFF, 0xB8, 0x4D));
     private readonly SolidColorBrush _marqueeFill = new(Color.FromArgb(56, 0xB6, 0xFF, 0x6B));
-    private int _topZIndex;
-    private int _moveOriginalZIndex;
+    private string? _marqueeDeviceId;
     private StudioCanvasTool _tool;
     private double _zoom = 100;
     private bool _marqueeActive;
@@ -84,6 +83,7 @@ public sealed partial class StudioCanvas : UserControl
     /// <summary>Bucket click: the page resolves the region/device cells and calls SelectLeds.</summary>
     public event Action<string, int, int>? BucketClicked;
     public event DeviceMovedEventHandler? DeviceMoved;
+    internal event Action<string>? DeviceInvoked;
     public event EventHandler? ZoomChanged;
     public event EventHandler? ViewPanned;
     public StudioCanvasTool Tool
@@ -113,7 +113,6 @@ public sealed partial class StudioCanvas : UserControl
         _hosts.Clear();
         _ledEntries.Clear();
         var devices = Devices;
-        _topZIndex = devices.Count;
         var placements = new Dictionary<string, StudioDevicePlacement>(StringComparer.OrdinalIgnoreCase);
         if (Profile is { } profile)
         {
@@ -267,16 +266,19 @@ public sealed partial class StudioCanvas : UserControl
         switch (_tool)
         {
             case StudioCanvasTool.Pen:
+                if (!erase) DeviceInvoked?.Invoke(host.InstanceId);
                 _penActive = true;
                 _penVisited.Clear();
                 PenToggle(host.Device, led, erase);
                 Surface.CapturePointer(e.Pointer);
                 break;
             case StudioCanvasTool.Bucket:
+                if (!erase) DeviceInvoked?.Invoke(host.InstanceId);
                 BucketClicked?.Invoke(host.InstanceId, led.MatrixRow, led.MatrixCol);
                 break;
             case StudioCanvasTool.Move:
-                BeginMove(host, e);
+                BeginMove(host, e.GetCurrentPoint(Surface).Position);
+                Surface.CapturePointer(e.Pointer);
                 break;
             default:
                 SelectLed(host, led, erase);
@@ -285,8 +287,11 @@ public sealed partial class StudioCanvas : UserControl
     }
     private static StudioLedRef Cell(StudioDeviceVisual device, StudioVisualLed led) =>
         StudioLedSelection.CellFor(device, led.MatrixRow, led.MatrixCol);
-    private void SelectLed(HostState host, StudioVisualLed led, bool additive) =>
+    private void SelectLed(HostState host, StudioVisualLed led, bool additive)
+    {
+        if (!additive) DeviceInvoked?.Invoke(host.InstanceId);
         ApplySelection(SelectCell(_selection, Cell(host.Device, led), additive));
+    }
     private void PenToggle(StudioDeviceVisual device, StudioVisualLed led, bool erase)
     {
         if (_penVisited.Add((device.InstanceId, led.MatrixRow, led.MatrixCol)))
@@ -295,43 +300,6 @@ public sealed partial class StudioCanvas : UserControl
     private void PenAt(Point point, bool erase)
     {
         if (LedAt(point) is { } entry) PenToggle(entry.Host.Device, entry.Led, erase);
-    }
-    private LedEntry? LedAt(Point point)
-    {
-        var factor = _zoom / 100;
-        return _ledEntries.Find(entry => Contains(entry.AbsoluteBounds(), point.X / factor, point.Y / factor));
-    }
-
-    private void BeginMove(HostState host, PointerRoutedEventArgs e)
-    {
-        _moveHost = host;
-        _moveOriginalZIndex = Canvas.GetZIndex(host.Element);
-        Canvas.SetZIndex(host.Element, ++_topZIndex);
-        var factor = _zoom / 100;
-        var point = e.GetCurrentPoint(Surface).Position;
-        _moveStart = new Point(point.X / factor, point.Y / factor);
-        _moveX = host.BaseX;
-        _moveY = host.BaseY;
-        Surface.CapturePointer(e.Pointer);
-    }
-    private void MoveTo(Point point)
-    {
-        if (_moveHost is not { } host) return;
-        var factor = _zoom / 100;
-        host.BaseX = StudioCanvasPlacement.Snap(
-            _moveX + point.X / factor - _moveStart.X, host.VisualWidth);
-        host.BaseY = StudioCanvasPlacement.Snap(
-            _moveY + point.Y / factor - _moveStart.Y, host.VisualHeight);
-        PositionHost(host, factor);
-    }
-    private void EndMove()
-    {
-        if (_moveHost is not { } host) return;
-        _moveHost = null;
-        Canvas.SetZIndex(host.Element, _moveOriginalZIndex);
-        host.BaseX = StudioCanvasPlacement.Snap(host.BaseX, host.VisualWidth);
-        host.BaseY = StudioCanvasPlacement.Snap(host.BaseY, host.VisualHeight);
-        DeviceMoved?.Invoke(host.InstanceId, host.BaseX, host.BaseY);
     }
 
     private void HostPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -342,12 +310,18 @@ public sealed partial class StudioCanvas : UserControl
         if (!e.GetCurrentPoint(canvas).Properties.IsLeftButtonPressed) return;
         if (_tool == StudioCanvasTool.Move)
         {
-            BeginMove(host, e);
+            BeginMove(host, e.GetCurrentPoint(Surface).Position);
+            Surface.CapturePointer(e.Pointer);
             e.Handled = true;
         }
         else if (_tool == StudioCanvasTool.Select)
         {
-            BeginMarquee(e.GetCurrentPoint(Surface).Position, e);
+            BeginMarquee(e.GetCurrentPoint(Surface).Position, e, host.InstanceId);
+            e.Handled = true;
+        }
+        else if (e.KeyModifiers == VirtualKeyModifiers.None)
+        {
+            DeviceInvoked?.Invoke(host.InstanceId);
             e.Handled = true;
         }
     }
@@ -369,8 +343,9 @@ public sealed partial class StudioCanvas : UserControl
         BeginMarquee(point.Position, e);
         e.Handled = true;
     }
-    private void BeginMarquee(Point start, PointerRoutedEventArgs e)
+    private void BeginMarquee(Point start, PointerRoutedEventArgs e, string? instanceId = null)
     {
+        _marqueeDeviceId = e.KeyModifiers == VirtualKeyModifiers.None ? instanceId : null;
         _marqueeStart = start;
         _marqueeActive = true;
         Surface.CapturePointer(e.Pointer);
@@ -415,16 +390,25 @@ public sealed partial class StudioCanvas : UserControl
         }
         if (!_marqueeActive) return;
         _marqueeActive = false;
+        var pressedDevice = _marqueeDeviceId;
         var rect = NormalizeRect(_marqueeStart, ClampToSurface(point));
         RemoveMarquee();
         Surface.ReleasePointerCapture(e.Pointer);
         e.Handled = true;
-        if (rect.Width < MarqueeThreshold || rect.Height < MarqueeThreshold) return;
+        FinishMarquee(rect, pressedDevice, e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control));
+    }
+
+    private void FinishMarquee(Rect rect, string? pressedDevice, bool additive)
+    {
+        if (rect.Width < MarqueeThreshold || rect.Height < MarqueeThreshold)
+        {
+            if (!additive && pressedDevice is not null && Math.Max(rect.Width, rect.Height) < MarqueeThreshold)
+                DeviceInvoked?.Invoke(pressedDevice);
+            return;
+        }
         var factor = _zoom / 100;
         var marquee = new Rect(rect.X / factor, rect.Y / factor, rect.Width / factor, rect.Height / factor);
-        var next = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control)
-            ? new List<StudioLedRef>(_selection)
-            : new List<StudioLedRef>();
+        var next = additive ? new List<StudioLedRef>(_selection) : new List<StudioLedRef>();
         foreach (var entry in _ledEntries)
         {
             if (Intersects(entry.AbsoluteBounds(), marquee))
@@ -432,6 +416,9 @@ public sealed partial class StudioCanvas : UserControl
                 AddCell(next, Cell(entry.Host.Device, entry.Led));
             }
         }
+        if (!additive && next.Count > 0 &&
+            next[0].InstanceId is { } id && next.All(cell => SameInstance(cell.InstanceId, id)))
+            DeviceInvoked?.Invoke(id);
         ApplySelection(next);
     }
     private void SurfacePointerCaptureLost(object sender, PointerRoutedEventArgs e) => ResetGesture();
@@ -447,7 +434,8 @@ public sealed partial class StudioCanvas : UserControl
     {
         _marqueeActive = false;
         _penActive = false;
-        if (_moveHost is { } host) Canvas.SetZIndex(host.Element, _moveOriginalZIndex);
+        _marqueeDeviceId = null;
+        if (_moveHost is not null) MoveTo(_moveStart);
         _moveHost = null;
         _panActive = false;
         _penVisited.Clear();
@@ -466,8 +454,7 @@ public sealed partial class StudioCanvas : UserControl
         if (_marquee.Parent is null)
         {
             Surface.Children.Add(_marquee);
-            // WinUI rejects int.MaxValue here; keep the marquee above hosts with the same counter.
-            Canvas.SetZIndex(_marquee, ++_topZIndex);
+            Canvas.SetZIndex(_marquee, _hosts.Count + 1);
         }
         _marquee.StrokeThickness = SelectionStrokePixels / Math.Max(_zoom / 100, 0.1);
         var rect = NormalizeRect(start, end);
@@ -568,7 +555,8 @@ public sealed partial class StudioCanvas : UserControl
         double visualHeight,
         int rotation,
         double baseX,
-        double baseY)
+        double baseY,
+        int defaultZIndex)
     {
         public readonly Canvas Element = element;
         public readonly string InstanceId = instanceId;
@@ -578,6 +566,7 @@ public sealed partial class StudioCanvas : UserControl
         public readonly double VisualWidth = visualWidth;
         public readonly double VisualHeight = visualHeight;
         public readonly int Rotation = rotation;
+        public readonly int DefaultZIndex = defaultZIndex;
         public double BaseX = baseX;
         public double BaseY = baseY;
     }

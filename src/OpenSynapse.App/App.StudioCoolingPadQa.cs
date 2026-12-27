@@ -1,6 +1,9 @@
 #if DEBUG
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views;
 using OpenSynapse.Core.Diagnostics;
@@ -177,6 +180,81 @@ public partial class App
             y * zoom >= offset.Y && (y + visual.Height) * zoom <= offset.Y + canvas.ActualHeight,
             "Entire cooling pad fits the Studio viewport");
         await CaptureElementAsync(canvas, Path.ChangeExtension(output, ".png"), (int)canvas.ActualWidth, (int)canvas.ActualHeight);
+        await CheckStudioDeviceFocusAsync(option, output, check);
+    }
+
+    private async Task CheckStudioDeviceFocusAsync(StudioDeviceOption pad, string output, Action<bool, string> check)
+    {
+        var blade = new StudioDeviceOption("Blade 16", null, "blade", 0x029F, 6, 16, IsBlade: true);
+        var keyboard = new StudioDeviceOption("BlackWidow V4 Mini", null, "keys", 0x02BA, 6, 16);
+        var page = new LightingStudioPage { RequestedTheme = ElementTheme.Dark };
+        page.Initialize(new StudioScopeQaController(), () => [], () => [pad, blade, keyboard]);
+        using var vm = page.ViewModel!;
+        _studioScopeQaWindow!.Content = page;
+        _studioScopeQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1600, 1000));
+        page.OnNavigatedTo();
+        vm.ToggleEditing();
+        await Task.Delay(200);
+        var canvas = (StudioCanvas)page.FindName("DeviceCanvas");
+        var selector = (ComboBox)page.FindName("StudioDeviceSelector");
+        var button = (Button)page.FindName("RotateDeviceButton");
+        var rotate = (IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke);
+        var padId = pad.EffectiveInstanceId!;
+        selector.SelectedItem = blade;
+        canvas.DebugMoveDevice("keys", 0, 0);
+        check(selector.SelectedItem == keyboard && canvas.DebugFrontDevice == "keys" && vm.Profile!.Devices.Count == 0,
+            "Move-tool click selects without snapping or saving a placement");
+        canvas.DebugPickLed("blade");
+        canvas.DebugPickLed("keys", additive: true);
+        check(canvas.Selection.Count == 2 && vm.SelectedDevice == blade && canvas.DebugFrontDevice == "blade",
+            "Additive selection preserves the active device");
+        canvas.DebugMoveDevice(padId, 160, 0);
+        check(vm.SelectedDevice == pad && canvas.DebugFrontDevice == padId && vm.Profile!.Devices.Single().InstanceId == padId,
+            "The dragged pad stays selected and in front after release");
+        foreach (var device in new[] { keyboard, pad, blade })
+        {
+            var id = device.EffectiveInstanceId!;
+            if (device == pad) canvas.DebugClickBody(id);
+            else canvas.DebugPickLed(id);
+            check(selector.SelectedItem == device && vm.DeviceVisual?.InstanceId == id, $"Canvas selects {id} in the picker");
+            rotate.Invoke();
+            await Task.Delay(60);
+            check(canvas.DebugFrontDevice == id && vm.Profile!.Devices.Single(p => p.InstanceId == id).Rotation == 90,
+                $"Rotate targets {id} and preserves its stacking order");
+        }
+        vm.MoveDevice("blade", 4800, 4800);
+        vm.MoveDevice("keys", 4800, 4800);
+        vm.MoveDevice(padId, 5400, 4800);
+        await vm.SaveAsync();
+        check(await vm.LoadAsync() && vm.Profile!.Devices.Count == 3 && vm.Profile.Devices.All(p => p.Rotation == 90),
+            "Three independent rotations survive save and reload");
+        foreach (var device in new[] { keyboard, blade })
+        {
+            selector.SelectedItem = device;
+            check(vm.SelectedDevice == device && canvas.DebugPenTarget("keys") == device.EffectiveInstanceId,
+                $"Overlapping pen hit follows the picker: {device.Name}");
+        }
+        // Reproduce the reported overlap with the packaged artwork rather than the QA grids.
+        using var layouts = new StudioDeviceVisualLoader();
+        foreach (var option in new[] { blade, keyboard })
+        {
+            var old = vm.DeviceVisuals.Single(v => v.InstanceId == option.InstanceId);
+            vm.DeviceVisuals[vm.DeviceVisuals.IndexOf(old)] = layouts.LoadOfflineVisual(
+                option.ProductId, old.InstanceId, option.Name) ?? throw new InvalidOperationException(option.Name);
+        }
+        vm.MoveDevice("keys", 3600, 4800);
+        vm.MoveDevice(padId, 4920, 4800);
+        await vm.SaveAsync();
+        check(await vm.LoadAsync(), "Reload overlapping artwork");
+        foreach (var device in new[] { pad, blade })
+        {
+            selector.SelectedItem = device;
+            check(canvas.DebugFrontDevice == device.EffectiveInstanceId, $"Picker brings {device.Name} to front");
+            await Task.Delay(200);
+            await CaptureElementAsync(canvas, Path.ChangeExtension(output, device == pad ? ".pad.png" : ".blade.png"),
+                (int)canvas.ActualWidth, (int)canvas.ActualHeight);
+        }
+        page.OnNavigatedFrom();
     }
 }
 #endif

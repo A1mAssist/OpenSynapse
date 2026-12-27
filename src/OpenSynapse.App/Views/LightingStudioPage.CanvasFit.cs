@@ -6,6 +6,14 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class LightingStudioPage
 {
+    private void SelectCanvasDevice(string instanceId)
+    {
+        if (_viewModel is not { } studio || string.IsNullOrEmpty(instanceId)) return;
+        if (studio.Devices.FirstOrDefault(option =>
+            StudioLedSelection.SameInstance(option.EffectiveInstanceId, instanceId)) is { } device)
+            studio.SelectedDevice = device;
+    }
+
     private void RefreshCanvas()
     {
 #if DEBUG
@@ -54,6 +62,7 @@ public sealed partial class LightingStudioPage
         DeviceCanvas.Devices = visuals.ToArray();
         DeviceCanvas.Profile = _viewModel.Profile;
         DeviceCanvas.Refresh();
+        DeviceCanvas.SetActiveDevice(_viewModel.SelectedDevice?.EffectiveInstanceId);
         ApplyRegionHighlight();
         _builtVisualSignature = visualSignature;
         DeviceCanvas.Visibility = Visibility.Visible;
@@ -62,8 +71,7 @@ public sealed partial class LightingStudioPage
         // New hosts mean new brushes and possibly different matrix dimensions; repaint the current frame.
         RenderPreview();
         StudioTimingMarkRefresh(timingStarted, visuals, "build");
-        // Fit after the device manifest replaces the temporary grid, and when the
-        // selected device changes. Later frame refreshes keep the user's view.
+        // Fit only after geometry changes. Picking another device keeps the user's view.
         if (!needsFit) return;
         _canvasFitted = true;
         _fittedVisualSignature = visualSignature;
