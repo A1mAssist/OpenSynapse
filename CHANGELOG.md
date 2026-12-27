@@ -6,16 +6,25 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-27
+
 ### Changed
 
 - **Razer Laptop Cooling Pad**: the Alpha switch is gone. When both buttons are available, the fan key cycles through Low → Medium → High → Quiet → Balanced → Performance, and the lighting key cycles through six effects, including Fire. HyperBoost locks only the fan key. When OpenSynapse pauses device input or exits, it returns the buttons it took over to the firmware.
 
 ### Improved
 
+- **Keyboards**: Huntsman V2 Analog supports software Rapid Trigger and dual-stage actions while OpenSynapse is running. Joro Fn shortcuts can cycle onboard profiles. Dedicated M keys on Pro Type Ergo and supported low-profile BlackWidow keyboards can be mapped over USB and HyperSpeed.
+- **Blade power controls**: repeated power reads share a single request. If Intel XTU stalls, OpenSynapse retries less often and uses Intel RAPL for supported readings.
 - **Blade shortcuts**: performance mode, touchpad, refresh rate, gaming mode and one-time full charge shortcuts now show the change in progress immediately. The same notification shows the confirmed result or tells you if the change failed. Touchpad feedback no longer waits for the indicator light.
 
 ### Fixed
 
+- **Mouse DPI**: mice that report DPI through the active stage no longer need a separate DPI read to display or switch supported stages. Improved physical button updates and prevented stale DPI settings from overriding the active stage on reconnect or profile replay.
+- **Blade fans**: selecting manual curve mode applies the saved curve without reopening the editor.
+- **THX**: restore headset spatial audio routing after display wake, sleep or reconnection.
+- **Lighting Studio**: preserve global keyboard playback and restore peripheral effects when Studio releases control.
+- **Taskbar**: improved battery text rendering on compact transparent taskbars.
 - **Lighting Studio and Razer Laptop Cooling Pad**: the pad's light strip is now selectable in Lighting Studio as a single-colour device. Studio applies the current frame colour without changing the pad's brightness and restores the original effect when playback stops or the pad is deselected.
 - **System UI freeze after rapid OSD shortcuts**: the OSD no longer resets its window z-order or visibility on every notification or reacts to layout size changes by resizing the window again, breaking the DWM repaint feedback loop during rapid switching. Burst updates are also coalesced into bounded repaints.
 

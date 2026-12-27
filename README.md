@@ -16,18 +16,18 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.8.2` · Windows 11 x64
+> Current release `v1.8.3` · Windows 11 x64
 
 **[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Privacy policy](PRIVACY.md) for local data and network requests.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
-### Highlights in 1.8.2
+### Highlights in 1.8.3
 
-- Configure Rapid Trigger and Snap Tap on supported Huntsman magnetic-switch keyboards, with live readback and a shared key editor.
-- Remap supported keyboards without onboard mapping through per-device software profiles; onboard-capable keyboards keep hardware mapping.
-- Improve Blade HyperBoost recovery, keyboard wake lighting, long-running macros and Lighting Studio recovery.
-- Set cooling-pad gears and speeds independently, apply fixed speeds immediately, and improve smart-curve confirmation and lighting direction.
+- See the active DPI on mice that report only a stage table, switch stages on supported models, and keep the display in sync across button presses, reconnects and profile changes.
+- Use software Rapid Trigger and dual-stage input on Huntsman V2 Analog, and assign Joro Fn shortcuts to cycle onboard profiles.
+- Control the cooling pad with its physical buttons and add its strip to Lighting Studio. Blade now applies saved manual fan curves on selection and spends less time waiting for Intel XTU.
+- Restore THX spatial audio after wake or headset reconnection and improve battery text on compact transparent taskbars.
 
 ## What it supports
 
@@ -80,7 +80,7 @@ Download one of these files from [GitHub Releases](https://github.com/A1mAssist/
 
 Advanced: `OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` is the per-user package. Do not download it for a normal install; use the MSI or Portable. It installs for the current user only and does not install the machine-wide service; use it only when you specifically need a per-user install. The MSI also supports in-app updates through the service registered at install time, without a UAC prompt.
 
-`<version>` is the release version, for example `1.8.2`.
+`<version>` is the release version, for example `1.8.3`.
 
 The MSI service runs as `LocalSystem` and uses the protected executable under `Program Files`. It accepts fixed status, GPU enable/disable/restart, CPU power/Curve Optimizer and GPU clock operations, the fixed macro-agent launch request, and verified update execution. The control pipe allows the configured installation-user SID, local Administrators and SYSTEM, and denies network logons. Available controls remain subject to model, driver and protocol admission; failed registration can still require the existing UAC fallback.
 
@@ -88,7 +88,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-Version 1.8.2 is **unsigned**. Windows may show an unknown-publisher warning. See the [code signing policy](CODE_SIGNING_POLICY.md).
+Version 1.8.3 is **unsigned**. Windows may show an unknown-publisher warning. See the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Uninstall
 
