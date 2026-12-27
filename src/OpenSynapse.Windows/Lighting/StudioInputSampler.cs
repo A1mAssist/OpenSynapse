@@ -167,12 +167,14 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
     /// </summary>
     public StudioEffectInput Sample(int rows, int columns)
     {
-        var pixels = CreateSnapshot(Volatile.Read(ref _latestFrame), rows, columns);
+        ValidateTarget(rows, columns);
+        var frame = Volatile.Read(ref _latestFrame);
+        var pixels = frame is null ? null : CreateSnapshot(frame, rows, columns);
         var (level, audio) = ReadAudio();
         return new StudioEffectInput(
             level,
-            (column, row) => pixels[row * columns + column],
-            (u, v) => SampleUv(pixels, rows, columns, u, v),
+            pixels is null ? static (_, _) => StudioRgb.Black : (column, row) => pixels[row * columns + column],
+            pixels is null ? static (_, _) => StudioRgb.Black : (u, v) => SampleUv(pixels, rows, columns, u, v),
             _display.CaptureRegion,
             Audio: audio,
             System: ((StudioInputSources)Volatile.Read(ref _sources)).HasFlag(StudioInputSources.System)

@@ -58,9 +58,10 @@ public sealed partial class StudioWorldRenderer
                     State = _timeline.EffectStates.For(layer.Id),
                 }, state.LocalSeconds);
             }
-            var keys = _canvas.Devices.ToDictionary(device => device.InstanceId,
+            var worldKeys = _timeline.SnapshotKeys(now);
+            var keys = worldKeys is null ? null : _canvas.Devices.ToDictionary(device => device.InstanceId,
                 device => _keys[device.InstanceId].Snapshot(), StringComparer.OrdinalIgnoreCase);
-            return _canvas.RenderTimedDeviceFrames(timed, input with { Keys = _timeline.SnapshotKeys(now) }, keys);
+            return _canvas.RenderTimedDeviceFrames(timed, input with { Keys = worldKeys }, keys);
         }
 
         public int HandleInput(string? instanceId, StudioTriggerInput input, double now, int rowOffset,

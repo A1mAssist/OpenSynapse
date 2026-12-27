@@ -113,25 +113,27 @@ public sealed partial class StudioWorldCanvas
             var time = double.IsFinite(seconds) ? Math.Max(0, seconds) : 0;
             var mapped = IsMappedAmbient(layer.Params);
             // Reactive belongs to physical keys even when device drawings overlap.
-            var world = UsesLegacyWorld && !mapped && !IsKeyFade(layer.Params)
+            var music = IsMusicPreset(layer.Params);
+            var targets = MappedLayers[index].Targets;
+            bool Local(StudioWorldDevice device) => device.WaveCoordinates(layer.Params) is not null ||
+                music && (device.MatrixRows == 1 || device.MatrixColumns == 1);
+            var world = UsesLegacyWorld && !mapped && !IsKeyFade(layer.Params) &&
+                Array.Exists(targets, target => !Local(target.Device))
                 ? StudioEffectRenderer.Render(layer.Params, Rows, Columns, time,
                     input with { TriggerMask = layer.Mask }, layer.State)
                 : null;
-            foreach (var target in MappedLayers[index].Targets)
+            foreach (var target in targets)
             {
                 var device = target.Device;
                 if (layer.Params.Effect == StudioEffectKind.ChromaFile && device.MatrixRows <= 1) continue;
-                var waveCoordinates = device.WaveCoordinates(layer.Params);
-                var deviceWorld = waveCoordinates is not null ||
-                    IsMusicPreset(layer.Params) && (device.MatrixRows == 1 || device.MatrixColumns == 1)
-                    ? null : world;
+                var deviceWorld = Local(device) ? null : world;
                 var localInput = input;
                 if (deviceKeys?.TryGetValue(device.InstanceId, out var keys) == true)
                     localInput = input with { Keys = keys };
                 localInput = localInput with
                 {
                     TriggerMask = target.Mask,
-                    WaveCoordinates = waveCoordinates,
+                    WaveCoordinates = device.WaveCoordinates(layer.Params),
                 };
                 var effect = deviceWorld ?? (mapped
                     ? StudioEffectRenderer.RenderMappedAmbient(layer.Params, device.MatrixRows,

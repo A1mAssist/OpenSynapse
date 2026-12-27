@@ -19,7 +19,7 @@ public sealed partial class StudioWorldRenderer
     private StudioDeviceFrameSource? _previewSource;
     private LayerPlayback? _outputPlayback;
     private LayerPlayback? _previewPlayback;
-    private sealed record Snapshot(TimeSpan Elapsed, RazerRgb[]? World,
+    private sealed record Snapshot(TimeSpan Elapsed, StudioRgb[]? World,
         IReadOnlyDictionary<string, StudioDeviceFrame>? Devices);
     private Snapshot? _outputCache;
     private Snapshot? _previousOutput;
@@ -181,8 +181,7 @@ public sealed partial class StudioWorldRenderer
                 {
                     var worldIndex = device.WorldIndices[index];
                     if ((uint)worldIndex >= (uint)world.Length) continue;
-                    var color = world[worldIndex];
-                    colors[index] = new StudioRgb(color.Red, color.Green, color.Blue);
+                    colors[index] = world[worldIndex];
                 }
 
                 frames[device.InstanceId] = new StudioDeviceFrame(
@@ -303,7 +302,7 @@ public sealed partial class StudioWorldRenderer
         }
         else
         {
-            frame = new(elapsed, source.RenderFrame(elapsed), null);
+            frame = new(elapsed, source.RenderLogical(elapsed), null);
         }
         if (preview) _previewCache = frame;
         else (_previousOutput, _outputCache) = (_outputCache, frame);
@@ -313,7 +312,8 @@ public sealed partial class StudioWorldRenderer
     // Only whole-canvas callers need the compatibility projection of device-local layers.
     private RazerRgb[] Project(Snapshot snapshot)
     {
-        if (snapshot.World is { } world) return world;
+        if (snapshot.World is { } world)
+            return Array.ConvertAll(world, static color => new RazerRgb(color.R, color.G, color.B));
         var canvas = _canvas!;
         var frame = new RazerRgb[canvas.Rows * canvas.Columns];
         foreach (var device in canvas.Devices)
@@ -339,9 +339,19 @@ public sealed partial class StudioWorldRenderer
             var snapshot = RenderFrameLocked(elapsed, preview: false);
             if (snapshot.World is { } world)
             {
-                if (!canvas.TryGetSampleMap(instanceId, rows, columns, rowOffset ?? 0, out var map)) return result;
+                if (canvas.FindDevice(instanceId) is not { } device) return result;
+                var indices = device.WorldIndices;
+                if (rowOffset.GetValueOrDefault() != 0 || rows != device.MatrixRows || columns != device.MatrixColumns)
+                {
+                    if (!canvas.TryGetSampleMap(instanceId, rows, columns, rowOffset ?? 0, out var map)) return result;
+                    indices = map.WorldIndices;
+                }
                 for (var index = 0; index < result.Length; index++)
-                    if ((uint)map.WorldIndices[index] < (uint)world.Length) result[index] = world[map.WorldIndices[index]];
+                {
+                    if ((uint)indices[index] >= (uint)world.Length) continue;
+                    var color = world[indices[index]];
+                    result[index] = new(color.R, color.G, color.B);
+                }
                 return result;
             }
             if (!snapshot.Devices!.TryGetValue(instanceId, out var frame)) return result;

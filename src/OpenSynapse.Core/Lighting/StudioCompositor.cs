@@ -187,6 +187,8 @@ public static class StudioCompositor
 
     internal static StudioRgb Blend(StudioRgb destination, StudioRgb source, double alpha, StudioBlendMode mode)
     {
+        if (alpha == 1 && source.Transparency == 0 && mode == StudioBlendMode.Normal) return source;
+        if (alpha == 0 && destination.Transparency == 0) return destination;
         alpha *= 1 - Math.Clamp(source.Transparency / 100d, 0, 1);
         var d = destination;
         return new StudioRgb(

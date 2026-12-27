@@ -22,6 +22,7 @@ public class StudioDeviceFrameSource : ISoftwareLightingFrameSource
     private readonly StudioKeyHeat _keys;
     private readonly StudioEffectStateCache _states = new();
     private StudioLayerRender[] _layers = [];
+    private bool _usesKeys;
     private double _lastKeySeconds;
     private double _lastRenderSeconds;
 
@@ -83,6 +84,13 @@ public class StudioDeviceFrameSource : ISoftwareLightingFrameSource
                 if (!_clocks.ContainsKey(layer.Id))
                     _clocks[layer.Id] = CreateClock(layer.TimebaseId == Guid.Empty ? layer.Id : layer.TimebaseId);
             _trigger.Update(snapshot, _matrixRows, _matrixColumns);
+            _usesKeys = Array.Exists(snapshot, static layer => layer.Params.Effect switch
+            {
+                StudioEffectKind.Reactive or StudioEffectKind.Ripple => true,
+                StudioEffectKind.Preset => (layer.Params.PresetDefinition ?? StudioPresetCatalog.Default.Find(layer.Params.Preset))
+                    ?.Layers.Any(module => module.ModuleId.StartsWith("key.", StringComparison.Ordinal)) == true,
+                _ => false,
+            });
             _layers = snapshot;
         }
     }
@@ -116,14 +124,14 @@ public class StudioDeviceFrameSource : ISoftwareLightingFrameSource
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<IReadOnlyList<RazerRgb>>(RenderFrame(elapsed));
+        return ValueTask.FromResult<IReadOnlyList<RazerRgb>>(MapToDevice(RenderLogical(elapsed)));
     }
 
-    internal RazerRgb[] RenderFrame(TimeSpan elapsed)
+    internal StudioRgb[] RenderLogical(TimeSpan elapsed)
     {
         var now = Math.Max(0, elapsed.TotalSeconds);
         (StudioLayerRender Layer, double Seconds)[] timed;
-        StudioKeyState keys;
+        StudioKeyState? keys;
         lock (_gate)
         {
             var layers = _layers;
@@ -144,7 +152,11 @@ public class StudioDeviceFrameSource : ISoftwareLightingFrameSource
 
         var input = _inputProvider?.Invoke(_matrixRows, _matrixColumns) ?? default;
         input = input with { Keys = keys };
-        var logical = StudioCompositor.RenderTimedLayers(timed, _matrixRows, _matrixColumns, input);
+        return StudioCompositor.RenderTimedLayers(timed, _matrixRows, _matrixColumns, input);
+    }
+
+    private RazerRgb[] MapToDevice(StudioRgb[] logical)
+    {
         var colors = new RazerRgb[_deviceRows * _deviceColumns];
         if (_layout is null)
         {
@@ -194,13 +206,15 @@ public class StudioDeviceFrameSource : ISoftwareLightingFrameSource
         }
     }
 
-    internal StudioKeyState SnapshotKeys(double now)
+    internal StudioKeyState? SnapshotKeys(double now)
     {
         lock (_gate)
         {
             // A render-clock reset rebases elapsed time; stale input must not do so.
             if (now < _lastRenderSeconds) _lastKeySeconds = now;
             _lastRenderSeconds = now;
+            // Keep recording transitions, but only materialize heat for layers that read it.
+            if (!_usesKeys) return null;
             AdvanceKeyTime(now);
             return _keys.Snapshot();
         }
