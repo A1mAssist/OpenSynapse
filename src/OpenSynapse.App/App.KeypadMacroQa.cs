@@ -1,6 +1,10 @@
 #if DEBUG
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Macros;
@@ -13,7 +17,7 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
-    private static async Task<string> VerifyMappingBindingsAsync(ushort productId)
+    private async Task<string> VerifyMappingBindingsAsync(ushort productId)
     {
         if (productId == 0x02CD) return await VerifyJoroProfileCycleAsync();
         if (productId == 0x02C4) return await VerifyDedicatedMacroKeysAsync();
@@ -28,10 +32,26 @@ public partial class App
         return "PASS 0237 profile-scoped mappings, both layers, rollback, shortcuts and profile switch";
     }
 
-    private static async Task<string> VerifyJoroProfileCycleAsync()
+    private async Task<string> VerifyJoroProfileCycleAsync()
     {
         const ushort pid = 0x02CD;
         var hid = new Views.DevicesPage.KeyboardMappingPreviewTransport { Active = 2, Unreadable = 129 };
+        RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(pid, out var ids);
+        foreach (var id in ids)
+        foreach (byte layer in new byte[] { 0, 1 })
+        {
+            var original = RazerMappingDefaults.Get(pid, true, id, layer)!;
+            hid.Seed(2, original);
+            hid.Seed(3, original);
+        }
+        hid.Seed(2, new(62, 1, 2, [0, 4]));
+        // The other slot has five custom Fn assignments and just one normal remap.
+        hid.Seed(3, new(2, 1, 2, [0, 5]));
+        hid.Seed(3, new(3, 1, 0, []));
+        hid.Seed(3, new(31, 1, 7, [4]));
+        hid.Seed(3, new(46, 1, 10, [0, 233]));
+        hid.Seed(3, new(47, 1, RazerHidMappingFunctions.MacroTypeI, [0, 1, 1]));
+        hid.Seed(3, new(31, 0, 2, [0, 5]));
         var connection = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!,
             "joro-qa", "joro-qa", RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability>
             {
@@ -65,9 +85,10 @@ public partial class App
             throw new InvalidOperationException("Incorrect Fn profile actions.");
         mapping.SelectedRow = a;
         mapping.SelectProfileCycle();
-        if (!mapping.CanApply || hid.Writes != 0) throw new InvalidOperationException("Fn+A must remain a draft.");
+        if (!mapping.CanApply || hid.Writes != 0 || !a.IsMapped || a.HasCustomAssignment)
+            throw new InvalidOperationException("Fn+A must remain a highlighted draft.");
         await mapping.ApplyAsync();
-        if (mapping.HasError || hid.Writes != 1 || saved.Count != 82 ||
+        if (mapping.HasError || hid.Writes != 1 || saved.Count != 82 || !a.IsMapped || !a.HasCustomAssignment ||
             saved.Single(item => item.ButtonId == 31) is not { Mode: 1, FunctionId: 7, FunctionData: [4] } ||
             await transport.GetAssignmentAsync(31, 0) is not { FunctionId: 2, Data: [0, 4] })
             throw new InvalidOperationException($"Fn+A save: writes={hid.Writes}, saved={saved.Count} {mapping.ErrorText}");
@@ -78,12 +99,13 @@ public partial class App
         mapping.SelectProfileCycle();
         failSave = true;
         await mapping.ApplyAsync();
-        if (!mapping.HasError || hid.Writes != 3 || hid.Active != 2 ||
+        if (!mapping.HasError || hid.Writes != 3 || hid.Active != 2 || !mapping.SelectedRow!.HasCustomAssignment ||
             await transport.GetAssignmentAsync(62, 1) is not { FunctionId: 2 })
             throw new InvalidOperationException("Failed right Alt save was not rolled back.");
         failSave = false;
         await mapping.ApplyAsync();
-        if (mapping.HasError || hid.Writes != 4 || await transport.GetAssignmentAsync(62, 1) is not { FunctionId: 7, Data: [4] })
+        if (mapping.HasError || hid.Writes != 4 || mapping.SelectedRow!.IsMapped ||
+            await transport.GetAssignmentAsync(62, 1) is not { FunctionId: 7, Data: [4] })
             throw new InvalidOperationException("Fn+right Alt retry: " + mapping.ErrorText);
         a = mapping.Rows.Single(row => row.ButtonId == 31);
         a.OptionIndex = 3;
@@ -94,13 +116,74 @@ public partial class App
         hid.Active = 3;
         await mapping.ApplyAsync();
         if (mapping.ErrorText != AppStrings.Text("JoroFnProfileChanged") || hid.Writes != 5 ||
-            await transport.GetAssignmentAsync(31, 1) is not { FunctionId: 2 })
+            await transport.GetAssignmentAsync(31, 1) is not { FunctionId: 7, Data: [4] })
             throw new InvalidOperationException("Stale edit crossed onboard slots.");
+        mapping.SelectedRow = null;
+        hid.Active = 2;
+        mapping.PropertyChanged += SwitchSlot;
+        await mapping.ReadAsync();
+        void SwitchSlot(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName != nameof(mapping.IsBusy) || mapping.IsBusy) return;
+            mapping.PropertyChanged -= SwitchSlot;
+            hid.Active = 3;
+            _ = mapping.ReadAsync(force: true);
+        }
+        if (!mapping.Rows.Where(r => r.IsMapped).Select(r => r.ButtonId).SequenceEqual(new byte[] { 2, 3, 31, 46, 47 }))
+            throw new InvalidOperationException("Slot 3 Fn keys or factory shortcuts were misidentified.");
+        await VerifyJoroKeycapsAsync(mapping);
+        if (hid.Writes != 5) throw new InvalidOperationException("Opening or switching the diagram wrote to the keyboard.");
+        await mapping.RestoreDefaultsAsync();
+        if (mapping.HasError || mapping.Rows.Any(r => r.IsMapped) ||
+            await transport.GetAssignmentAsync(31, 1) is not { FunctionId: 7, Data: [4] })
+            throw new InvalidOperationException("Restoring the normal layer did not clear only its own highlights.");
         hid.Unreadable = 31;
         await mapping.ReadAsync();
-        if (!mapping.HasError || mapping.Rows.Single(row => row.ButtonId == 31).IsAssignmentReadable)
+        if (!mapping.HasError || mapping.Rows.Single(row => row.ButtonId == 31).IsAssignmentReadable || mapping.Rows.Any(r => r.IsMapped))
             throw new InvalidOperationException("A real read error was hidden.");
-        return "PASS Joro Fn+A, right Alt, native HID write/readback, rollback, slot guard and real key failure";
+        _mappingReviewQaWindow!.Content = null;
+        await Task.Yield();
+        return "PASS Joro normal/Fn highlights and tooltips, slot switch, Fn+A, right Alt, HID readback, rollback and unreadable key";
+    }
+
+    private async Task VerifyJoroKeycapsAsync(RazerHidMappingViewModel mapping)
+    {
+        var view = new Views.RazerMappingView { DataContext = mapping };
+        var panel = new StackPanel { Padding = new(20), Background = (Brush)Resources["CanvasBrush"] };
+        panel.Children.Add(view);
+        _mappingReviewQaWindow = new Window { Content = panel };
+        var window = _mappingReviewQaWindow.AppWindow;
+        window.IsShownInSwitchers = false;
+        window.MoveAndResize(new(-20000, -20000, 1160, 830));
+        window.Show(false);
+        for (var i = 0; i < 150 && (!view.IsLoaded || mapping.KeyboardLayout is null); i++) await Task.Delay(100);
+        if (!view.IsLoaded || mapping.KeyboardLayout is null) throw new InvalidOperationException("Joro diagram unavailable.");
+        view.UpdateLayout();
+        var canvas = (Canvas)view.FindName("KeyboardCanvas");
+        var keys = canvas.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().Where(p => p.Tag is string).ToArray();
+        void Check(params byte[] expected)
+        {
+            var ids = mapping.KeyboardLayout.ButtonIdsByKeyName;
+            var colored = keys.Where(p => p.Fill is SolidColorBrush { Color.A: > 0 })
+                .Select(p => ids[(string)p.Tag]).Order();
+            if (!colored.SequenceEqual(expected)) throw new InvalidOperationException("Wrong keys lit: " + string.Join(',', colored));
+            var a = keys.Single(p => p.Tag is "A");
+            var action = mapping.Rows.Single(r => r.ButtonId == 31).KeyActionText;
+            if (AutomationProperties.GetHelpText(a) != $"A · {action}" || ToolTipService.GetToolTip(a) as string != $"A · {action}")
+                throw new InvalidOperationException("Stale A assignment tooltip.");
+        }
+        Check(2, 3, 31, 46, 47);
+        var output = Environment.GetEnvironmentVariable("OPENSSYNAPSE_MACRO_BINDING_QA_RESULT")!;
+        await CaptureElementAsync(panel, Path.ChangeExtension(output, ".png"), (int)panel.ActualWidth, (int)panel.ActualHeight);
+        mapping.LayerIndex = 0;
+        for (var i = 0; i < 100 && mapping.IsBusy; i++) await Task.Delay(25);
+        Check(31);
+        await CaptureElementAsync(panel, Path.ChangeExtension(output, ".normal.png"), (int)panel.ActualWidth, (int)panel.ActualHeight);
+        var remap = mapping.Rows.Single(r => r.ButtonId == 31);
+        remap.OptionIndex = RazerHidMappingActions.KeyOptionIndex(4);
+        Check();
+        remap.ModifierIndex = 1;
+        Check(31);
     }
 
     private static async Task VerifyHostKeyboardMappingAsync()
@@ -152,12 +235,13 @@ public partial class App
         {
             macros.RefreshMacroState();
             await mapping.ReadAsync();
-            Require(mapping.Rows.Count == RazerHostKeyboardCatalog.GetButtonIds(pid).Count && !Row(227).CanApply, "Layout");
+            Require(mapping.Rows.Count == RazerHostKeyboardCatalog.GetButtonIds(pid).Count && !Row(227).CanApply &&
+                !mapping.Rows.Any(r => r.IsMapped), "Layout");
             await Bind();
             Require(mapping.HasError && !profile.Macros.Single().AllTriggers.Any() && profile.Devices.Count == 0, "Rollback");
             ok = true;
             await Bind();
-            Require(!mapping.HasError && profile.Macros.Single().AllTriggers.Single().Input.KeyboardUsage == 4, "Macro");
+            Require(!mapping.HasError && Row(4).IsMapped && profile.Macros.Single().AllTriggers.Single().Input.KeyboardUsage == 4, "Macro");
             mapping.LayerIndex = 1;
             await mapping.ReadAsync();
             Row(4).UseSoftwareProfile(document.ActiveProfileName);
@@ -169,7 +253,7 @@ public partial class App
             profile = document.Clone().Profiles["Game"];
             document.Profiles["Game"] = profile;
             await mapping.ReadAsync();
-            Require(Row(4).SoftwareProfile == document.ActiveProfileName &&
+            Require(Row(4).IsMapped && Row(5).IsMapped && Row(4).SoftwareProfile == document.ActiveProfileName &&
                 Row(5).Group == RazerHidMappingGroup.WindowsShortcut, "Reload");
             var stored = profile.Devices[ProfileResolver.GetDeviceKey(connection.ToDescriptor())].Keyboard;
             Require(stored.HostButtonMappings?.Count == 3 && stored.ButtonMappings is null &&

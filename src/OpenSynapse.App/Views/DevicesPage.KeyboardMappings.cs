@@ -73,6 +73,9 @@ public sealed partial class DevicesPage
         internal byte[]? ButtonList;
         internal int Writes;
         private readonly Dictionary<(byte Profile, byte Button, byte Layer), byte[]> _keys = new();
+        internal void Seed(byte profile, RazerHidButtonAssignment key) =>
+            _keys[(profile, key.ButtonId, key.Mode)] = [key.FunctionId, (byte)key.Data.Count, .. key.Data];
+
         public Task<byte[]> QueryAsync(string path, byte transaction, byte size, byte commandClass, byte command,
             ReadOnlyMemory<byte> arguments, TimeSpan wait, CancellationToken token,
             bool allowRemainingPacketsMismatch = false) => throw new NotSupportedException();
