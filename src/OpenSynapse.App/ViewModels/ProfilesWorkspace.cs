@@ -125,8 +125,12 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
     public string ProfileStatusText
     {
         get => _profileStatusText;
-        internal set => SetField(ref _profileStatusText, value);
+        internal set
+        {
+            if (SetField(ref _profileStatusText, value)) OnPropertyChanged(nameof(HasProfileStatus));
+        }
     }
+    public bool HasProfileStatus => !string.IsNullOrWhiteSpace(ProfileStatusText);
 
     public string ActiveProfileName { get => _activeProfileName; private set => SetField(ref _activeProfileName, value); }
     public string ProfileNameInput { get => _profileNameInput; set => SetField(ref _profileNameInput, value); }

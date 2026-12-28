@@ -151,7 +151,7 @@ public partial class App
             _profileUiPreview!.Content = new Border { Background = (Brush)Resources["CanvasBrush"], Child = preview };
             if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_CHECKS") is { Length: > 0 } output)
             {
-                await ProfilesPage.VerifyProfileLibraryAsync((ViewModels.MainViewModel)page.DataContext);
+                await page.VerifyProfileLibraryAsync();
                 await VerifyPageSectionsAsync();
                 await DevicesPage.VerifyDeviceSectionsAsync(model);
                 VerifyMacroBindingTargets(model);

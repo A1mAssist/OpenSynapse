@@ -28,6 +28,7 @@ public sealed partial class ProfilesWorkspace
     private bool _applicationPending;
     internal bool IsApplicationPending => _applicationPending;
     internal Func<string, string> RuleSummary { get; set; } = _ => string.Empty;
+    internal Func<string, string?>? ConnectedDeviceName { get; init; }
     public IReadOnlyList<ProfileLibraryRow> Library => _getProfile().Profiles.Select(pair =>
     {
         var deviceCount = ProfileDeviceBindings.VisibleDeviceKeys(pair.Value)
@@ -115,7 +116,7 @@ public sealed partial class ProfilesWorkspace
         }
     }
 
-    private static string DeviceDisplayName(string key)
+    private string DeviceDisplayName(string key)
     {
         var parts = key.Split(':', 3);
         if (parts.Length >= 2 &&
@@ -125,6 +126,7 @@ public sealed partial class ProfilesWorkspace
             return OpenSynapse.Windows.Devices.RazerHidDeviceCatalog.BuiltIn.Find(vid, pid)?.DisplayName
                 ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerHeadsetAudioService.Products.GetValueOrDefault(pid) : null)
                 ?? (vid == 0x1532 ? OpenSynapse.Windows.Devices.RazerKeyboardService.Products.GetValueOrDefault(pid) : null)
+                ?? ConnectedDeviceName?.Invoke(key)
                 ?? key;
         }
 

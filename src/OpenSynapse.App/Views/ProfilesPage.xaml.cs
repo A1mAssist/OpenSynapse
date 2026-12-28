@@ -32,11 +32,12 @@ public sealed partial class ProfilesPage : UserControl
             .Where(rule => StringComparer.OrdinalIgnoreCase.Equals(rule.ProfileName, name))
             .Select(rule => System.IO.Path.GetFileNameWithoutExtension(rule.ExecutablePath)).Distinct());
         _profiles.RefreshDeviceDetails();
+        RefreshLibrary();
         RefreshStudioLighting();
         _profiles.PropertyChanged += ProfilesChanged;
         _rules.PropertyChanged += RulesChanged;
         CpuPowerEditor.Lifetime = Lifetime;
-        DispatcherQueue.TryEnqueue(() => { if (IsLoaded) { _rules?.RefreshView(); RefreshLibrary(); RefreshRules(); } });
+        DispatcherQueue.TryEnqueue(() => { if (IsLoaded) { _rules?.RefreshView(); RefreshRules(); } });
     }
 
     private void ProfilesPageUnloaded(object sender, RoutedEventArgs e)
@@ -71,8 +72,13 @@ public sealed partial class ProfilesPage : UserControl
     private void RefreshLibrary()
     {
         _refreshing = true;
-        ProfileList.ItemsSource = ViewModel.Profiles.Library;
-        ProfileList.SelectedItem = ProfileList.Items.OfType<ProfileLibraryRow>().FirstOrDefault(
+        var rows = ViewModel.Profiles.Library;
+        LibraryCard.Visibility = rows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        SingleProfileSummary.Visibility = rows.Count == 1 ? Visibility.Visible : Visibility.Collapsed;
+        SingleProfileSummary.Text = rows.Count == 1 ? string.Join(" · ", new[] { rows[0].Summary, rows[0].Rules }
+            .Where(text => !string.IsNullOrEmpty(text))) : string.Empty;
+        ProfileList.ItemsSource = rows;
+        ProfileList.SelectedItem = rows.FirstOrDefault(
             row => StringComparer.OrdinalIgnoreCase.Equals(row.Name, ViewModel.Profiles.BrowsedProfileName));
         _refreshing = false;
     }
@@ -118,12 +124,12 @@ public sealed partial class ProfilesPage : UserControl
 
     private void PageSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var narrow = e.NewSize.Width < 650;
-        LibraryLayout.ColumnDefinitions[0].Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(240);
-        LibraryLayout.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Grid.SetColumn(DetailCard, narrow ? 0 : 1);
+        var narrow = e.NewSize.Width < 760;
+        LibraryCard.Width = narrow ? double.NaN : 228;
+        LibraryCard.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 16, 0);
+        Grid.SetColumn(LibraryCard, narrow ? 1 : 0);
         Grid.SetRow(DetailCard, narrow ? 1 : 0);
-        ProfileList.MaxHeight = narrow ? 180 : 640;
+        ProfileList.MaxHeight = narrow ? 270 : 640;
     }
 
     internal void ShowRules(bool show)

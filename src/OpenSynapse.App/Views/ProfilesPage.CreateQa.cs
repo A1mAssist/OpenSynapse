@@ -59,9 +59,9 @@ public sealed partial class ProfilesPage
             throw new InvalidOperationException("Profile UI preview attempted hardware I/O: " + targetMethod?.Name);
     }
 
-    internal static async Task VerifyProfileLibraryAsync(MainViewModel model)
+    internal async Task VerifyProfileLibraryAsync()
     {
-        var profiles = model.Profiles;
+        var profiles = ViewModel.Profiles;
         var original = profiles.Snapshot();
         Require(profiles.Details.Any(group => group.Title == "Razer USB Sound Card") &&
                 profiles.Details.All(group => group.Title != "1532:0529"),
@@ -83,7 +83,21 @@ public sealed partial class ProfilesPage
         var backup = await ProfileStore.ImportAsync(Directory.GetFiles(backupFolder).Order().Last());
         Require(backup.Profiles[original.ActiveProfileName].Global.Viper.DpiX == 1600, "Replace backup did not preserve the old profile.");
         Require(profiles.Snapshot().Global.Viper.DpiX == 3200, "Replace did not update active settings.");
+        if (IsLoaded)
+        {
+            await profiles.RestoreLibraryAsync(ProfileDocument.CreateDefault(), default);
+            UpdateLayout();
+            Require(LibraryCard.Visibility == Visibility.Collapsed && SingleProfileSummary.ActualHeight > 0 &&
+                DetailCard.ActualWidth == LibraryLayout.ActualWidth, "A single profile still reserves a library column.");
+        }
         await profiles.RestoreLibraryAsync(original, default);
+        if (IsLoaded)
+        {
+            UpdateLayout();
+            Require(LibraryCard.Visibility == Visibility.Visible && ProfileList.Items.Count == original.Profiles.Count &&
+                ProfileList.SelectedItem is ProfileLibraryRow selected && selected.Name == profiles.BrowsedProfileName &&
+                ProfileList.ContainerFromIndex(0) is FrameworkElement { ActualHeight: > 0 }, "Restoring the library lost its first row or selection.");
+        }
         Require((await store.LoadAsync()).Profiles.Count == original.Profiles.Count, "Restore did not persist the original library.");
         var attributes = File.GetAttributes(store.FilePath);
         try

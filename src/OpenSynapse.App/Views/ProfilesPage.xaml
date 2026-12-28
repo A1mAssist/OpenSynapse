@@ -5,26 +5,26 @@
     xmlns:controls="using:OpenSynapse.App.Controls"
     xmlns:views="using:OpenSynapse.App.Views"
     Loaded="ProfilesPageLoaded" Unloaded="ProfilesPageUnloaded" Background="{StaticResource CanvasBrush}">
+  <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="VisibleIf" />
+  </UserControl.Resources>
   <ScrollViewer x:Name="PageScrollViewer" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
     <StackPanel Padding="24,24,24,48" Spacing="16" SizeChanged="PageSizeChanged">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <StackPanel Spacing="6">
           <TextBlock local:Localized.Uid="Loc_14933D7587" Style="{StaticResource PageTitleStyle}" />
-          <TextBlock local:Localized.Uid="ProfileLibraryIntro" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock x:Name="ApplicationStatus" Text="{Binding Profiles.ApplicationStatus}" TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" local:Localized.Uid="ProfileRetry" Click="RetryApplicationClick"
+                    Visibility="{Binding Profiles.RetryVisibility}" IsEnabled="{Binding CanRefresh}"
+                    Style="{StaticResource SecondaryButtonStyle}" />
+          </Grid>
         </StackPanel>
         <Button Grid.Column="1" x:Name="ProfileCreateButton" AutomationProperties.AutomationId="ProfileCreateButton"
                 local:Localized.Uid="ProfileNew" Click="CreateProfileClick" IsEnabled="{Binding CanRefresh}"
                 Style="{StaticResource PrimaryButtonStyle}" VerticalAlignment="Center" />
       </Grid>
-      <Border Style="{StaticResource CardStyle}" Padding="16">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-          <TextBlock x:Name="ApplicationStatus" Text="{Binding Profiles.ApplicationStatus}" TextWrapping="Wrap"
-                     Foreground="{StaticResource MutedBrush}" MinHeight="24" VerticalAlignment="Center" />
-          <Button Grid.Column="1" local:Localized.Uid="ProfileRetry" Click="RetryApplicationClick"
-                  Visibility="{Binding Profiles.RetryVisibility}" IsEnabled="{Binding CanRefresh}"
-                  Style="{StaticResource SecondaryButtonStyle}" />
-        </Grid>
-      </Border>
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <controls:SegmentedControl x:Name="ProfileTabs" HorizontalAlignment="Left" SelectedIndex="0" />
         <DropDownButton Grid.Column="1" local:Localized.Uid="ProfileTransferMenu" IsEnabled="{Binding CanRefresh}">
@@ -36,10 +36,11 @@
           </MenuFlyout></DropDownButton.Flyout>
         </DropDownButton>
       </Grid>
-      <Grid x:Name="LibraryLayout" ColumnDefinitions="240,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="16">
-        <Border x:Name="LibraryCard" Style="{StaticResource CardStyle}" Padding="6">
+      <Grid x:Name="LibraryLayout" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+        <Border x:Name="LibraryCard" Style="{StaticResource CardStyle}" Padding="6" VerticalAlignment="Top"
+                Width="228" Margin="0,0,16,0" Visibility="Collapsed">
           <ListView x:Name="ProfileList" AutomationProperties.AutomationId="ProfileList" SelectionMode="Single"
-                    SelectionChanged="ProfileSelectionChanged" MaxHeight="640" IsItemClickEnabled="False">
+                    SelectionChanged="ProfileSelectionChanged" MaxHeight="640" VerticalAlignment="Top">
             <ListView.ItemContainerStyle><Style TargetType="ListViewItem">
               <Setter Property="HorizontalContentAlignment" Value="Stretch" />
               <Setter Property="Padding" Value="12,14" />
@@ -48,7 +49,7 @@
             <ListView.ItemTemplate><DataTemplate>
               <StackPanel Spacing="6" AutomationProperties.Name="{Binding Name}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="{Binding Name}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Name}" ToolTipService.ToolTip="{Binding Name}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}" TextTrimming="CharacterEllipsis" />
                   <TextBlock Grid.Column="1" local:Localized.Uid="ProfileCurrentBadge" Visibility="{Binding CurrentVisibility}"
                              Foreground="{StaticResource AccentBrush}" FontSize="12" VerticalAlignment="Center" />
                 </Grid>
@@ -58,13 +59,17 @@
             </DataTemplate></ListView.ItemTemplate>
           </ListView>
         </Border>
-        <Border x:Name="DetailCard" Grid.Column="1" Style="{StaticResource CardStyle}" Padding="20">
-          <StackPanel Spacing="16">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Profiles.BrowsedProfileName}" FontSize="24" FontFamily="{StaticResource AppFontSemiBoldFamily}" TextWrapping="Wrap" />
+        <StackPanel x:Name="DetailCard" Grid.Column="1" Spacing="12">
+          <Border Style="{StaticResource CardStyle}" Padding="18">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Profiles.BrowsedProfileName}" FontSize="21" FontFamily="{StaticResource AppFontSemiBoldFamily}" TextWrapping="Wrap" />
+                <TextBlock x:Name="SingleProfileSummary" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
               </StackPanel>
-              <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="More" Click="ProfileMoreClick">
+              <Button Grid.Column="1" AutomationProperties.AutomationId="ProfileEditDevices" local:Localized.Uid="ProfileEditDevices"
+                      Click="EditDevicesClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" />
+              <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" local:Localized.Uid="A11yMore" Click="ProfileMoreClick">
                 <SymbolIcon Symbol="More" /><FlyoutBase.AttachedFlyout><MenuFlyout>
                   <MenuFlyoutItem local:Localized.Uid="ProfileCopy" Click="CloneProfileClick" />
                   <MenuFlyoutItem local:Localized.Uid="ProfileRename" Click="RenameProfileClick" />
@@ -74,41 +79,41 @@
                 </MenuFlyout></FlyoutBase.AttachedFlyout>
               </Button>
             </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button AutomationProperties.AutomationId="ProfileActivate" local:Localized.Uid="ProfileActivate"
-                      Click="ActivateProfileClick" IsEnabled="{Binding Profiles.CanActivateBrowsed}" Style="{StaticResource PrimaryButtonStyle}" />
-              <Button AutomationProperties.AutomationId="ProfileEditDevices" local:Localized.Uid="ProfileEditDevices"
-                      Click="EditDevicesClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" />
-            </StackPanel>
-            <TextBlock Text="{Binding Profiles.ProfileStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" MinHeight="20" MaxHeight="60" />
-            <StackPanel Spacing="8">
+            <Button AutomationProperties.AutomationId="ProfileActivate" local:Localized.Uid="ProfileActivate"
+                    Click="ActivateProfileClick" Visibility="{Binding Profiles.CanActivateBrowsed, Converter={StaticResource VisibleIf}}" Style="{StaticResource PrimaryButtonStyle}" />
+            <TextBlock Text="{Binding Profiles.ProfileStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                       Visibility="{Binding Profiles.HasProfileStatus, Converter={StaticResource VisibleIf}}" />
+            <Border Height="1" Background="{StaticResource LineBrush}" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <StackPanel Spacing="3" VerticalAlignment="Center">
-                  <TextBlock x:Name="StudioLightingLabel" local:Localized.Uid="ProfileStudioLighting"
-                             TextWrapping="Wrap" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" HorizontalAlignment="Left" Background="Transparent">
+                    <ToolTipService.ToolTip><TextBlock x:Name="StudioHint" local:Localized.Uid="ProfileStudioLightingHint" TextWrapping="Wrap" MaxWidth="300" /></ToolTipService.ToolTip>
+                    <TextBlock x:Name="StudioLightingLabel" local:Localized.Uid="ProfileStudioLighting"
+                               TextWrapping="Wrap" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
+                    <FontIcon Grid.Column="1" Glyph="&#xE946;" Foreground="{StaticResource MutedBrush}" FontSize="14" />
+                  </Grid>
                   <TextBlock Text="{Binding Profiles.StudioLightingTitle}" Foreground="{StaticResource MutedBrush}"
                              Visibility="{Binding Profiles.StudioLightingTitleVisibility}" TextTrimming="CharacterEllipsis"
                              ToolTipService.ToolTip="{Binding Profiles.StudioLightingTitle}" />
                 </StackPanel>
-                <ToggleSwitch x:Name="ProfileStudioLightingToggle" Grid.Column="1" VerticalAlignment="Center"
+                <ToggleSwitch x:Name="ProfileStudioLightingToggle" Grid.Column="1" VerticalAlignment="Center" MinWidth="44" OnContent="" OffContent=""
                               AutomationProperties.LabeledBy="{Binding ElementName=StudioLightingLabel}"
+                              AutomationProperties.HelpText="{Binding Text, ElementName=StudioHint}"
                               IsEnabled="{Binding CanRefresh}" Toggled="ProfileStudioLightingToggled" />
               </Grid>
               <Button Click="SaveProfileStudioLightingClick" AutomationProperties.AutomationId="ProfileStudioLightingSave"
                       IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}">
                 <TextBlock local:Localized.Uid="ProfileStudioLightingSave" TextWrapping="Wrap" />
               </Button>
-              <TextBlock local:Localized.Uid="ProfileStudioLightingHint" Foreground="{StaticResource MutedBrush}"
-                         TextWrapping="Wrap" />
-            </StackPanel>
-            <views:CpuPowerLimitEditor x:Name="CpuPowerEditor" Editor="{Binding Profiles.CpuPowerEditor}"
-                                       Visibility="{Binding Profiles.CpuPowerVisibility, FallbackValue=Collapsed}" />
-            <Border Height="1" Background="{StaticResource LineBrush}" />
+          </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}" Padding="18,16,18,4">
+          <StackPanel>
             <TextBlock local:Localized.Uid="ProfileEmptyContents" Visibility="{Binding Profiles.EmptyDetailsVisibility}"
                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding Profiles.Details}">
               <ItemsControl.ItemTemplate><DataTemplate>
-                <StackPanel Spacing="8" Margin="0,0,0,20">
+                <StackPanel Spacing="4" Margin="0,0,0,12">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBlock Text="{Binding Title}" FontSize="16" FontFamily="{StaticResource AppFontSemiBoldFamily}"
                                TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -124,7 +129,10 @@
               </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </Border>
+          </Border>
+          <views:CpuPowerLimitEditor x:Name="CpuPowerEditor" Editor="{Binding Profiles.CpuPowerEditor}"
+                                     Visibility="{Binding Profiles.CpuPowerVisibility, FallbackValue=Collapsed}" />
+        </StackPanel>
       </Grid>
       <StackPanel x:Name="RulesPanel" Visibility="Collapsed" Spacing="16">
         <Border Style="{StaticResource CardStyle}" Padding="20">
