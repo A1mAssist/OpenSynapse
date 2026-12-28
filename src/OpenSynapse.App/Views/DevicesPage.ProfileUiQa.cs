@@ -1,6 +1,7 @@
 #if DEBUG
 using System.Reflection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Profiles;
@@ -46,6 +47,7 @@ public sealed partial class DevicesPage
             }
             if (blade.CanSetLogo && (LogoModeCombo.SelectedIndex != blade.LogoIndex || LogoModeCombo.ActualWidth <= 0))
                 throw new InvalidOperationException("Blade logo mode is hidden or out of sync.");
+            if (blade.CanSetLogo) VerifyLogoPowerQa(blade);
             foreach (var flyout in new[] { PrimaryLightingColorFlyout, SecondaryLightingColorFlyout, TertiaryLightingColorFlyout })
             {
                 var palette = ((StackPanel)flyout.Content).Children.OfType<ItemsControl>().Single();
@@ -78,6 +80,48 @@ public sealed partial class DevicesPage
             if (sections.Selected != nameof(DeviceGroupPerformance)) throw new InvalidOperationException("Blade introduction is hidden.");
         }
         finally { blade.BrightnessPercent = brightness; sections.SetContext(_sectionContext); sections.Select(nameof(DeviceGroupPerformance)); }
+    }
+
+    private void VerifyLogoPowerQa(BladeWorkspace blade)
+    {
+        var original = blade.LogoPowerProfileIndex;
+        var keyboard = blade.LightingPowerProfileIndex;
+        var commits = 0;
+        void Committed(object? sender, EventArgs args) => commits++;
+        LogoPower.SelectionCommitted += Committed;
+        try
+        {
+            DeviceGroupLighting.Width = 600;
+            UpdateLayout();
+            var track = (Grid)LogoPower.FindName("Track");
+            if (track.Visibility != Visibility.Collapsed || LogoPower.FindName("DropDown") is not ComboBox { ActualWidth: > 0, IsEnabled: true } dropdown ||
+                AutomationProperties.GetLabeledBy(dropdown) != LogoPowerLabel || Math.Abs(dropdown.ActualWidth - LogoModeCombo.ActualWidth) > 1)
+                throw new InvalidOperationException("Narrow logo power did not switch to a labeled, full-column dropdown.");
+            blade.LogoPowerProfileIndex = 2;
+            blade.RefreshLocalization();
+            UpdateLayout();
+            if (commits != 0 || dropdown.SelectedIndex != 2 || !dropdown.Items.Cast<string>().SequenceEqual(blade.LogoPowerProfileOptions))
+                throw new InvalidOperationException("Logo power readback or localization committed a change or lost the selection.");
+            dropdown.SelectedIndex = 3;
+            DeviceGroupLighting.Width = 2700;
+            UpdateLayout();
+            var panel = (Controls.SegmentPanel)LogoPower.FindName("Segments");
+            if (commits != 1 || blade.LogoPowerProfileIndex != 3 || dropdown.Visibility != Visibility.Collapsed ||
+                track.Visibility != Visibility.Visible || panel.Columns != 4 || ((RadioButton)panel.Children[3]).IsChecked != true)
+                throw new InvalidOperationException("Wide logo power did not restore the selected capsule in one row.");
+            ((RadioButton)panel.Children[1]).IsChecked = true;
+            DeviceGroupLighting.Width = 600;
+            UpdateLayout();
+            if (commits != 2 || blade.LogoPowerProfileIndex != 1 || dropdown.Visibility != Visibility.Visible || dropdown.SelectedIndex != 1 ||
+                blade.LightingPowerProfileIndex != keyboard || LogoModeCombo.SelectedIndex != blade.LogoIndex)
+                throw new InvalidOperationException("Logo power resize changed the mode, keyboard profile or commit count.");
+        }
+        finally
+        {
+            LogoPower.SelectionCommitted -= Committed;
+            blade.LogoPowerProfileIndex = original;
+            DeviceGroupLighting.ClearValue(WidthProperty);
+        }
     }
 
     internal (StackPanel Root, PageSections Sections, DevicePanelCache Cache) OpenPanelQa(string route)

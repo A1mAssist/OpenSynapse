@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using OpenSynapse.App.ViewModels;
@@ -78,6 +79,9 @@ public sealed partial class DevicesPage
                 SyncTouchpadToggle();
                 break;
             case nameof(DeviceGroupLighting):
+                AutomationProperties.SetLabeledBy(KeyboardPower, LightingPowerLabel);
+                AutomationProperties.SetLabeledBy(LogoPower, LogoPowerLabel);
+                AutomationProperties.SetLabeledBy(LogoModeCombo, LogoTitle);
                 InitializePresetLighting("blade");
                 BladeBrightnessSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(BladeBrightnessPointerPressed), true);
                 BladeBrightnessSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(BladeBrightnessPointerReleased), true);

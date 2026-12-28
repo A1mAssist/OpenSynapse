@@ -1857,13 +1857,19 @@
                   <ContentControl Tag="DeviceGroupLighting:DeviceGroupLighting" HorizontalContentAlignment="Stretch">
                     <StackPanel x:Name="DeviceGroupLighting" x:Load="False" Spacing="16">
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding Blade.LightingCardVisibility}" Tag="DeviceGroupLighting">
-                          <StackPanel Spacing="14">
-                            <StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="Loc_FBA62F56DE" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><TextBlock Text="{Binding Blade.StatusText}" Foreground="{StaticResource MutedBrush}" /><TextBlock local:Localized.Uid="BladeLightingPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" /></StackPanel>
-                          <controls:SegmentedControl ItemsSource="{Binding Blade.LightingPowerProfileOptions}" SelectedIndex="{Binding Blade.LightingPowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLightingPowerProfile}" HorizontalAlignment="Left" />
-                          <StackPanel Orientation="Horizontal" Spacing="24">
-                            <ToggleSwitch local:Localized.Uid="BladeLightingEnabled" IsOn="{Binding Blade.LightingEnabled, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLightingSettings}" Toggled="AutoApplyBladeLightingSettingsToggled" />
-                            <ToggleSwitch local:Localized.Uid="BladeChromaOverride" AutomationProperties.AutomationId="BladeChromaOverrideToggle" Tag="chromaOverride" Visibility="{Binding Lighting.BladeChromaOverrideVisibility}" IsOn="{Binding Blade.ChromaOverrideEnabled, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLightingSettings}" Toggled="AutoApplyBladeLightingSettingsToggled" />
+                      <Grid ColumnDefinitions="2*,*" ColumnSpacing="24">
+                        <StackPanel Spacing="14" Grid.ColumnSpan="{Binding Blade.LogoCardVisibility, Converter={StaticResource VisibilityLayoutConverter}}">
+                          <StackPanel Spacing="3">
+                            <TextBlock local:Localized.Uid="Loc_FBA62F56DE" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Blade.StatusText}" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="LightingPowerLabel" local:Localized.Uid="BladeLightingPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
                           </StackPanel>
+                          <controls:SegmentedControl x:Name="KeyboardPower" UseDropDownWhenNarrow="True" ItemsSource="{Binding Blade.LightingPowerProfileOptions}" SelectedIndex="{Binding Blade.LightingPowerProfileIndex, Mode=TwoWay}"
+                                                     IsEnabled="{Binding Blade.CanSetLightingPowerProfile}" HorizontalAlignment="Left" />
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24">
+                            <ToggleSwitch local:Localized.Uid="BladeLightingEnabled" VerticalAlignment="Bottom" IsOn="{Binding Blade.LightingEnabled, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLightingSettings}" Toggled="AutoApplyBladeLightingSettingsToggled" />
+                            <ToggleSwitch Grid.Column="1" local:Localized.Uid="BladeChromaOverride" AutomationProperties.AutomationId="BladeChromaOverrideToggle" Tag="chromaOverride" Visibility="{Binding Lighting.BladeChromaOverrideVisibility}" IsOn="{Binding Blade.ChromaOverrideEnabled, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLightingSettings}" Toggled="AutoApplyBladeLightingSettingsToggled" />
+                          </Grid>
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14"><Slider x:Name="BladeBrightnessSlider" Minimum="0" Maximum="100" StepFrequency="6.25" Value="{Binding Blade.BrightnessPercent, Mode=TwoWay}" ValueChanged="AutoApplyBrightnessValueChanged" IsEnabled="{Binding Blade.CanWriteBrightness}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Blade.BrightnessSelectionText}" FontFamily="Cascadia Mono,Consolas" MinWidth="42" VerticalAlignment="Center" /></Grid>
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{Binding Blade.LightingEffectVisibility}">
                             <ComboBox x:Name="LightingEffectCombo" local:Localized.Uid="Loc_69EFED8C33" Tag="lightingMode" SelectionChanged="AutoApplyComboSelectionChanged" IsEnabled="{Binding Blade.CanSetLighting}" HorizontalAlignment="Stretch" />
@@ -1937,22 +1943,17 @@
                           <controls:SegmentedControl x:Name="WaveDirectionCombo" Grid.Row="1" Grid.ColumnSpan="2" local:Localized.Uid="Loc_EB57417109" Visibility="{Binding Blade.WaveDirectionVisibility}" ItemsSource="{Binding Blade.WaveDirectionOptions}" SelectedIndex="{Binding Blade.WaveDirectionIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLighting}" HorizontalAlignment="Left" />
                           </Grid>
                         </StackPanel>
-                  </Border>
-                  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding Blade.LogoCardVisibility}" Tag="DeviceGroupLighting">
-                    <StackPanel Spacing="10">
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel Spacing="3">
-                          <TextBlock x:Name="LogoTitle" local:Localized.Uid="Loc_B4D7460469" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                          <TextBlock Text="{Binding Blade.LogoText}" Foreground="{StaticResource AccentBrush}" />
+                        <StackPanel Grid.Column="1" Spacing="14" Visibility="{Binding Blade.LogoCardVisibility}">
+                          <StackPanel Spacing="3">
+                            <TextBlock x:Name="LogoTitle" local:Localized.Uid="Loc_B4D7460469" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Blade.LogoText}" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock x:Name="LogoPowerLabel" local:Localized.Uid="BladeLogoPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <controls:SegmentedControl x:Name="LogoPower" UseDropDownWhenNarrow="True" ItemsSource="{Binding Blade.LogoPowerProfileOptions}" SelectedIndex="{Binding Blade.LogoPowerProfileIndex, Mode=TwoWay}"
+                                                     IsEnabled="{Binding Blade.CanSetLogoPowerProfile}" />
+                          <ComboBox x:Name="LogoModeCombo" Tag="logo" SelectionChanged="AutoApplyComboSelectionChanged" IsEnabled="{Binding Blade.CanSetLogo}" HorizontalAlignment="Stretch" />
                         </StackPanel>
-                        <ComboBox x:Name="LogoModeCombo" Grid.Column="1" Tag="logo" SelectionChanged="AutoApplyComboSelectionChanged"
-                                  AutomationProperties.LabeledBy="{Binding ElementName=LogoTitle}" IsEnabled="{Binding Blade.CanSetLogo}"
-                                  Width="180" VerticalAlignment="Center" />
                       </Grid>
-                      <TextBlock x:Name="LogoPowerLabel" local:Localized.Uid="BladeLogoPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
-                      <controls:SegmentedControl ItemsSource="{Binding Blade.LogoPowerProfileOptions}" SelectedIndex="{Binding Blade.LogoPowerProfileIndex, Mode=TwoWay}"
-                                                 AutomationProperties.LabeledBy="{Binding ElementName=LogoPowerLabel}" IsEnabled="{Binding Blade.CanSetLogoPowerProfile}" HorizontalAlignment="Left" />
-                    </StackPanel>
                   </Border>
                   <Border Visibility="{Binding Blade.VcLedCardVisibility}" Style="{StaticResource CardStyle}" Padding="16" Tag="DeviceGroupLighting">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">

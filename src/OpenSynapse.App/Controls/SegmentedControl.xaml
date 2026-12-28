@@ -66,7 +66,7 @@
   </UserControl.Resources>
   <Grid RowDefinitions="Auto,Auto">
     <TextBlock x:Name="Caption" Margin="0,0,0,6" Visibility="Collapsed" TextWrapping="Wrap" />
-    <Border Grid.Row="1" CornerRadius="20" BorderThickness="1" Opacity="{ThemeResource SegmentOutlineOpacity}"
+    <Border x:Name="Outline" Grid.Row="1" CornerRadius="20" BorderThickness="1" Opacity="{ThemeResource SegmentOutlineOpacity}"
             BorderBrush="{ThemeResource DataBrush}" Background="{ThemeResource SegmentSurface}" />
     <Grid x:Name="Track" Grid.Row="1" Margin="4">
       <Canvas IsHitTestVisible="False">
@@ -76,5 +76,10 @@
       </Canvas>
       <controls:SegmentPanel x:Name="Segments" SizeChanged="SegmentsResized" PreviewKeyDown="Navigate" />
     </Grid>
+    <ComboBox x:Name="DropDown" x:Load="False" Grid.Row="1" HorizontalAlignment="Stretch">
+      <ComboBox.ItemTemplate>
+        <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding}" /></DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
   </Grid>
 </UserControl>

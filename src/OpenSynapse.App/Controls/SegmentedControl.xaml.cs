@@ -30,6 +30,7 @@ public sealed partial class SegmentedControl : UserControl
 
     public object? ItemsSource { get => GetValue(ItemsSourceProperty); set => SetValue(ItemsSourceProperty, value); }
     public int SelectedIndex { get => (int)GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
+    public bool UseDropDownWhenNarrow { get; set; }
 
     // For operations that may reject a request, the owner supplies the accepted index via OneWay binding.
     internal event EventHandler<int>? SelectionRequested;
@@ -54,6 +55,52 @@ public sealed partial class SegmentedControl : UserControl
 
     internal void SetOptions(params SegmentOption[] options) => ItemsSource = options;
 
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (!UseDropDownWhenNarrow) return base.MeasureOverride(availableSize);
+
+        // SegmentPanel can fit unequal widths. Measure the actual buttons even while the track is hidden.
+        var required = Track.Margin.Left + Track.Margin.Right;
+        var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        foreach (var button in Segments.Children)
+        {
+            button.Measure(unbounded);
+            required += button.DesiredSize.Width;
+        }
+        var narrow = ItemsSource is IEnumerable<string> && required > availableSize.Width;
+        if (narrow != (Track.Visibility == Visibility.Collapsed))
+        {
+            if (DropDown is null)
+            {
+                FindName(nameof(DropDown));
+                AutomationProperties.SetLabeledBy(DropDown, AutomationProperties.GetLabeledBy(this));
+                SyncDropDown();
+            }
+            Outline.Visibility = Track.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            DropDown!.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+        }
+        var desired = base.MeasureOverride(availableSize);
+        return narrow ? new Size(availableSize.Width, desired.Height) : desired;
+    }
+
+    private void SyncDropDown()
+    {
+        if (DropDown.ItemsSource != ItemsSource)
+        {
+            // Replacing localized items may change the selection before the bound index is restored.
+            DropDown.SelectionChanged -= DropDownSelectionChanged;
+            DropDown.ItemsSource = ItemsSource;
+            DropDown.SelectionChanged += DropDownSelectionChanged;
+        }
+        DropDown.SelectedIndex = _selected;
+    }
+
+    private void DropDownSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (DropDown.Visibility == Visibility.Visible && DropDown.SelectedIndex >= 0 && DropDown.SelectedIndex != _selected)
+            Request(DropDown.SelectedIndex);
+    }
+
     private void Rebuild()
     {
         StopSlide();
@@ -65,6 +112,7 @@ public sealed partial class SegmentedControl : UserControl
         else if (ItemsSource is IEnumerable<string> names)
             foreach (var name in names) AddButton(name, default);
         SyncSelection();
+        if (UseDropDownWhenNarrow) InvalidateMeasure();
     }
 
     private void AddButton(string? text, SegmentOption option)
@@ -121,6 +169,7 @@ public sealed partial class SegmentedControl : UserControl
     {
         var previous = _selected;
         _selected = SelectedIndex >= 0 && SelectedIndex < Segments.Children.Count ? SelectedIndex : -1;
+        if (DropDown is not null) SyncDropDown();
         for (var i = 0; i < Segments.Children.Count; i++)
         {
             var button = (RadioButton)Segments.Children[i];
