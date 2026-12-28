@@ -131,6 +131,7 @@ public static class Program
             })
             .OnAfterUpdateFastCallback(_ =>
             {
+                MachineUninstall.AfterUpdate(LogService);
                 MigrateChromaShim();
                 // The machine-wide updater runs this hook as LocalSystem. Re-running the
                 // per-user setup would rewrite the service and tasks with SYSTEM's SID.

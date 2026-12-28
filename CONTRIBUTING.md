@@ -32,7 +32,7 @@ Do not commit:
 - Ghidra projects, extracted proprietary application files, reverse-engineering workspaces, or unreviewed protocol captures;
 - API tokens, passwords, private keys, signing certificates, `.env` files, device paths, usernames, or absolute paths tied to one workstation;
 - Razer binaries, drivers, firmware, or other proprietary files. These are external runtime prerequisites for some Blade Fn features, but users must install them from Razer or the device support package; they are not checked into or redistributed by this repository.
-- local-only build or release automation under `scripts/`. The signed-build workflow requires `patch-msi-service.ps1`, `close-msi-app.ps1`, `check-structure.ps1`, and `check-localization.ps1` in Git; keep other scripts outside the repository.
+- local-only build or release automation under `scripts/`. Keep the shared wizard packaging script, both MSI patches, the close action, repository checks and their tests in Git.
 - new user-visible strings hard-coded in C# or XAML. Add a stable English PascalCase key to both locale resource files and use `AppStrings.Text`, `AppStrings.Texts`, or `AppStrings.FormatText`; XAML fallback text is allowed only with `Localized.Uid`. Do not add new `AppStrings.Get("中文文案")` calls.
 
 Release binaries belong on GitHub Releases, not in Git history.
@@ -73,13 +73,14 @@ restart it). The application entry point must set `Environment.CurrentDirectory`
 to `AppContext.BaseDirectory` before WinUI or native initialization. A publish
 directory smoke test alone is insufficient.
 
-The machine-wide installer is the MSI built with `vpk 1.2.161` or newer using
-`--msi --instLocation PerMachine --runtime win-x64`. It installs the app under
-`Program Files` and registers the OpenSynapse service from the installed
-`current\OpenSynapse.App.exe`. The per-user installer does not register the
-service. For an MSI build, verify a silent install, the service
-path and account, one UI toggle without a UAC prompt, and that uninstall removes
-the service. Also upgrade a per-user install and verify that profiles and
+The setup wizard embeds a machine-wide MSI built by `scripts/pack-wizard.ps1`
+with `vpk 1.2.161`. It installs under `Program Files` and registers the service
+from `current\OpenSynapse.App.exe`. Verify a fresh install, an upgrade, desktop
+and startup choices, the service path and account, and a UI toggle without UAC.
+Check that Windows Settings opens the slim uninstaller and that removing the
+app removes the service. Test both keeping data (default) and explicitly
+removing it with disposable settings. Silent MSI uninstall must retain data.
+Also upgrade a legacy per-user install and verify that profiles and
 settings survive, the old directory no longer contains `current`, and the HKCU
 startup entry points to the Program Files executable. User data must stay in
 `%LOCALAPPDATA%\A1mAssist\OpenSynapse`, not under the Velopack-managed
@@ -88,21 +89,18 @@ The patch script also makes same-version products eligible for
 `RemoveExistingProducts`, scheduled after `InstallValidate` and before new files are installed, so beta
 builds sharing the numeric `ProductVersion` replace each other instead of
 stacking and leaving a stale `MSI:OpenSynapse` ARP entry.
-The close action requests normal app shutdown before using a bounded force-exit
-fallback. It keeps the input recovery host alive until cleanup finishes; an
-updater or unfinished recovery blocks installation instead of racing it.
+Quit the app from the tray before an upgrade or uninstall. The wizard blocks
+while the app or recovery host is still running.
 
 Velopack release assets must be generated as one set. Keep the generated feed
 files (`*.nupkg`, `RELEASES`, `releases.win.json`, `assets.win.json`) unchanged.
-The three user-facing installers are published under versioned names after
-packing: `OpenSynapse-<version>-win-x64-Setup.msi`,
-`OpenSynapse-<version>-win-AutoUpdate-PerUser.exe`, and
-`OpenSynapse-<version>-win-Portable.zip`. The MSI is the recommended download;
-label it as the auto-update/per-user package in the release notes. Before
-uploading, compare every renamed installer with the file produced
-by the same `vpk pack` invocation for size and SHA-256, keep the feed filenames
-untouched, then launch the exact packaged executable from its deployed
-`current` directory. See the release checklist in `README.md`.
+Publish `OpenSynapse-<version>-win-x64-Setup.exe` and
+`OpenSynapse-<version>-win-Portable.zip` alongside the feed. The raw MSI and
+Velopack per-user setup are build intermediates. Before production signing,
+use test signing to confirm that `payload-zip` includes `OpenSynapseUninstall.exe`
+and `installers` accepts the MSI and outer wizard in separate requests.
+The workflow signs the payload first, embeds the signed MSI, then signs the
+wizard. Verify the deployed app and an in-app update from a legacy MSI install.
 
 When Gitee's attachment quota requires space, remove attachments from the
 oldest stable Gitee release first, after confirming the same release retains
@@ -114,13 +112,13 @@ remove GitHub assets or tags for mirror rotation.
 Create packages only when the user explicitly requests packaging. Code fixes,
 builds, commits, and pushes do not authorize creating installers or portable packages.
 
-For a local test-package request, deliver the MSI using the existing installer
-workflow. Increment both `Version` and `FileVersion` in `src/Directory.Build.props`
-for each new beta delivery, and pass that same `Version` to `vpk --packVersion`.
-Publish self-contained Release/win-x64, run `vpk pack --msi --instLocation PerMachine`,
-run `patch-msi-service.ps1` in a separate PowerShell process and wait for it to exit,
-then copy the final MSI under its versioned filename. A portable ZIP, when needed,
-must come from that same `vpk pack` invocation, not from manually zipping `publish`.
+For each beta, increment `Version` and `FileVersion` in `src/Directory.Build.props`
+and align `AssemblyVersion` with the numeric release. Run
+`./scripts/pack-wizard.ps1 -Vpk artifacts/tools/vpk.exe` from PowerShell 7.4+.
+Deliver only the versioned `unsigned/*-win-x64-Setup.exe` by default. The
+`preview/` executables simulate the wizard and cannot install or remove the app.
+If a portable ZIP is requested, use `-IncludeReleaseAssets` on the same invocation
+and keep the update feed out of the beta delivery.
 
 Before delivery, check the embedded file versions and compare the MSI ProductCode
 with the installed product while keeping the UpgradeCode unchanged. Reopening the

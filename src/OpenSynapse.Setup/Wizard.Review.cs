@@ -100,6 +100,13 @@ public partial class Wizard
 
     private static void ReviewPolicy(string folder)
     {
+        const string legacy = "msiexec.exe /x {11111111-2222-3333-4444-555555555555}";
+        const string quiet = legacy + " /qn";
+        Require(MachineUninstall.IsLegacyEntry(MachineUninstall.Folder + "\\", legacy, quiet) &&
+            !MachineUninstall.IsLegacyEntry(folder, legacy, quiet) &&
+            !MachineUninstall.IsLegacyEntry(MachineUninstall.Folder, MachineUninstall.Executable, quiet) &&
+            !MachineUninstall.IsLegacyEntry(MachineUninstall.Folder, legacy, legacy),
+            "Updates migrate only the matching legacy machine uninstall command");
         const string root = @"C:\Program Files\OpenSynapse";
         var version = new Version(1, 8, 3, 0);
         Require(MsiPackage.Blocked(false, root, root + "\\", "A", version, "A", version) != null &&

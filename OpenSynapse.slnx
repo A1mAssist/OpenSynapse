@@ -11,6 +11,8 @@
     <Project Path="src/OpenSynapse.RecoveryHost/OpenSynapse.RecoveryHost.csproj">
       <Platform Project="x64" />
     </Project>
+    <Project Path="src/OpenSynapse.Setup/OpenSynapse.Setup.csproj" />
+    <Project Path="src/OpenSynapse.Setup/Uninstall/OpenSynapseUninstall.csproj" />
     <Project Path="src/OpenSynapse.ThxHelper/OpenSynapse.ThxHelper.csproj">
       <Platform Project="x64" />
     </Project>

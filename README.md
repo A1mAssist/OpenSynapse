@@ -75,12 +75,10 @@ Compatible games and integrations can send static, `CUSTOM`, `CUSTOM_KEY`, and `
 
 Download one of these files from [GitHub Releases](https://github.com/A1mAssist/OpenSynapse/releases/latest) or the [Gitee mirror](https://gitee.com/A1mAssist/OpenSynapse/releases).
 
-- `OpenSynapse-<version>-win-x64-Setup.msi` — **Recommended.** Installs for all users under `Program Files` and registers the GPU mode service with administrator approval. When registration succeeds, supported GPU switches use the service without another UAC prompt. If an older per-user install is present, installation preserves its profiles and settings. The next unelevated launch verifies that every data file has a preserved copy, keeps conflicting versions as `.legacy-backup` files, and then removes the old install and repairs startup. Elevated launches leave the old uninstaller untouched.
+- `OpenSynapse-<version>-win-x64-Setup.exe` — **Recommended for new installs and upgrades.** Quit OpenSynapse from the tray first. The wizard installs for all users under `Program Files` and lets you choose a desktop shortcut, startup at sign-in, and silent startup. With administrator approval it registers the service for GPU switching and in-app updates.
 - `OpenSynapse-<version>-win-Portable.zip` — Portable copy. It runs without installation; the GPU switch prompts for UAC when used.
 
-Advanced: `OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` is the per-user package. Do not download it for a normal install; use the MSI or Portable. It installs for the current user only and does not install the machine-wide service; use it only when you specifically need a per-user install. The MSI also supports in-app updates through the service registered at install time, without a UAC prompt.
-
-`<version>` is the release version, for example `1.8.3`.
+For older releases such as 1.8.3 without the wizard, choose `Setup.msi` for the machine-wide install. The older `AutoUpdate-PerUser.exe` does not register the service. When moving from a per-user install, the next unelevated launch checks that data was preserved, keeps conflicts as `.legacy-backup` copies, then removes the old install and repairs startup.
 
 The MSI service runs as `LocalSystem` and uses the protected executable under `Program Files`. It accepts fixed status, GPU enable/disable/restart, CPU power/Curve Optimizer and GPU clock operations, the fixed macro-agent launch request, and verified update execution. The control pipe allows the configured installation-user SID, local Administrators and SYSTEM, and denies network logons. Available controls remain subject to model, driver and protocol admission; failed registration can still require the existing UAC fallback.
 
@@ -92,10 +90,10 @@ Version 1.8.3 is **unsigned**. Windows may show an unknown-publisher warning. Se
 
 ### Uninstall
 
-- **MSI or per-user installation:** quit OpenSynapse from its tray menu, then open **Windows Settings → Apps → Installed apps → OpenSynapse → Uninstall**. Use the registered uninstaller rather than deleting installed files.
+- **Installed copy:** quit OpenSynapse from its tray menu, then open **Windows Settings → Apps → Installed apps → OpenSynapse → Uninstall**. The wizard keeps your settings by default.
 - **Portable copy:** disable OpenSynapse's startup option if you enabled it, quit the application, and delete the extracted application folder.
 
-User profiles, macros, and logs remain in `%LOCALAPPDATA%\A1mAssist\OpenSynapse`. Back them up if needed; after uninstalling, delete that folder only if you want to erase the saved data. Separately installed drivers/components and exported files need separate removal. See the [Privacy policy](PRIVACY.md) for data locations and diagnostic sharing.
+Clearing the keep-settings checkbox permanently removes the current user's data in `%LOCALAPPDATA%\A1mAssist\OpenSynapse`, including profiles, macros, lighting projects and logs. Back up anything you need first. For older uninstallers without this option, remove the folder manually only if you want to erase those files. Separately installed drivers/components and exported files need separate removal. See the [Privacy policy](PRIVACY.md).
 
 ### Driver requirements
 

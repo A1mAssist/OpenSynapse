@@ -55,7 +55,7 @@ internal sealed class MsiPackage
                 if (arp)
                 {
                     location = key.GetValue("InstallLocation") as string;
-                    Version.TryParse(key.GetValue("DisplayVersion") as string, out display);
+                    Version.TryParse((key.GetValue("DisplayVersion") as string)?.Split('-', '+')[0], out display);
                     continue;
                 }
                 if (!Equals(key.GetValue("WindowsInstaller"), 1)) continue;

@@ -12,7 +12,7 @@ namespace OpenSynapse.Setup;
 internal sealed class MachineInstall : IDisposable
 {
     private static readonly string Programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-    private static readonly string Folder = Path.Combine(Programs, "OpenSynapse");
+    private static readonly string Folder = MachineUninstall.Folder;
     // Keep the MSI and the running uninstaller on the protected installation volume, even when TEMP is on D:.
     private static readonly string Work = Path.Combine(Programs, "OpenSynapse.Setup");
     private static readonly Assembly Assembly = typeof(MachineInstall).Assembly;
@@ -25,6 +25,8 @@ internal sealed class MachineInstall : IDisposable
         {
             var context = session.Context;
 #if UNINSTALLER
+            if (!string.Equals(Assembly.Location, MachineUninstall.Executable, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("请从 Windows 设置的“已安装的应用”中卸载 OpenSynapse。");
             uninstall = true;
 #endif
             context.Uninstall = uninstall;

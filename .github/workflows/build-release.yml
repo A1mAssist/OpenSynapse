@@ -26,12 +26,13 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
   SIGNPATH_ORG_ID: d2017a4e-c5e5-4095-b5e8-0378a0f86c58
   SIGNPATH_PROJECT: OpenSynapse
+  WIZARD_OUT: artifacts/installer
   SIGNPATH_POLICY: ${{ inputs.signing-policy }}
 
 jobs:
   build-sign:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 210
 
     steps:
       - name: Check out repository
@@ -72,53 +73,21 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Building $version"
 
-      - name: Restore payload projects
+      - name: Install Velopack CLI
         shell: pwsh
         run: |
-          dotnet restore src/OpenSynapse.App/OpenSynapse.App.csproj -p:Platform=x64 -r win-x64
-          dotnet restore src/OpenSynapse.ChromaBroker/OpenSynapse.ChromaBroker.csproj -p:Platform=x64 -r win-x64
+          dotnet tool install --tool-path artifacts/tools vpk --version 1.2.161
 
-      - name: Publish self-contained payload
+      - name: Publish application and slim uninstaller
         shell: pwsh
-        run: |
-          dotnet publish src/OpenSynapse.App/OpenSynapse.App.csproj `
-            -c Release `
-            -r win-x64 `
-            --self-contained true `
-            --no-restore `
-            -p:Platform=x64 `
-            -o artifacts/payload
-
-      - name: Verify payload shape
-        shell: pwsh
-        run: |
-          $required = @(
-            'OpenSynapse.App.exe',
-            'OpenSynapse.App.dll',
-            'OpenSynapse.Core.dll',
-            'OpenSynapse.Windows.dll',
-            'OpenSynapse.ChromaSdk.Protocol.dll',
-            'OpenSynapse.ChromaBroker.exe',
-            'OpenSynapse.ChromaBroker.dll',
-            'OpenSynapse.RecoveryHost.exe',
-            'OpenSynapse.RecoveryHost.dll',
-            'OpenSynapse.ThxHelper.exe',
-            'OpenSynapse.ThxHelper.dll',
-            'OpenSynapse.XtuHelper.exe'
-          )
-          foreach ($file in $required) {
-              if (-not (Test-Path -LiteralPath (Join-Path 'artifacts/payload' $file))) {
-                  throw "Published payload is missing $file."
-              }
-          }
-          Write-Host "Payload contains $($required.Count) expected OpenSynapse PE files."
+        run: ./scripts/pack-wizard.ps1 -Stage Payload -OutputDirectory $env:WIZARD_OUT
 
       - name: Upload unsigned payload
         id: upload-payload
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-payload
-          path: artifacts/payload
+          path: ${{ env.WIZARD_OUT }}/build/payload
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
@@ -135,116 +104,24 @@ jobs:
           github-artifact-id: ${{ steps.upload-payload.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: artifacts/signed-payload
+          output-artifact-directory: ${{ env.WIZARD_OUT }}/signed/payload
 
-      - name: Verify signed payload
+      - name: Package signed payload and register the wizard uninstaller
         shell: pwsh
-        run: |
-          $expected = @(
-            'OpenSynapse.App.exe',
-            'OpenSynapse.App.dll',
-            'OpenSynapse.Core.dll',
-            'OpenSynapse.Windows.dll',
-            'OpenSynapse.ChromaSdk.Protocol.dll',
-            'OpenSynapse.ChromaBroker.exe',
-            'OpenSynapse.ChromaBroker.dll',
-            'OpenSynapse.RecoveryHost.exe',
-            'OpenSynapse.RecoveryHost.dll',
-            'OpenSynapse.ThxHelper.exe',
-            'OpenSynapse.ThxHelper.dll',
-            'OpenSynapse.XtuHelper.exe'
-          )
-          foreach ($file in $expected) {
-              $path = Join-Path 'artifacts/signed-payload' $file
-              if (-not (Test-Path -LiteralPath $path)) {
-                  throw "Signed payload is missing $file."
-              }
-              $signature = Get-AuthenticodeSignature -LiteralPath $path
-              if (-not $signature.SignerCertificate) {
-                  throw "$file is not Authenticode-signed (status $($signature.Status))."
-              }
-              if ($signature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
-                  throw "$file was signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
-              }
-              if ($env:SIGNPATH_POLICY -eq 'release-signing' -and
-                  ($signature.Status -ne 'Valid' -or
-                   $signature.SignerCertificate.Subject -notmatch '(^|,\s*)CN=SignPath Foundation(,|$)' -or
-                   -not $signature.TimeStamperCertificate)) {
-                  throw "$file requires a trusted SignPath Foundation signature and timestamp for release signing."
-              }
-          }
-          Write-Host "Verified Authenticode signatures on $($expected.Count) payload files."
+        run: ./scripts/pack-wizard.ps1 -Stage Msi -OutputDirectory $env:WIZARD_OUT
 
-      - name: Install Velopack CLI
-        shell: pwsh
-        run: |
-          dotnet tool install --tool-path artifacts/tools vpk --version 1.2.161
-
-      - name: Pack Velopack release
-        shell: pwsh
-        run: |
-          $version = '${{ steps.version.outputs.version }}'
-          & artifacts/tools/vpk.exe pack `
-            --packId OpenSynapse `
-            --packVersion $version `
-            --packDir artifacts/signed-payload `
-            --mainExe OpenSynapse.App.exe `
-            --packTitle OpenSynapse `
-            --packAuthors A1mAssist `
-            --icon src/OpenSynapse.App/Assets/OpenSynapse.ico `
-            --outputDir artifacts/releases `
-            --channel win `
-            --runtime win-x64 `
-            --msi `
-            --instLocation PerMachine
-          if ($LASTEXITCODE -ne 0) {
-              throw "vpk pack failed with exit code $LASTEXITCODE."
-          }
-
-      - name: Patch MSI service actions
-        shell: pwsh
-        run: ./scripts/patch-msi-service.ps1 -MsiPath artifacts/releases/OpenSynapse-win.msi
-
-      - name: Prepare installer signing input
-        shell: pwsh
-        run: |
-          $version = '${{ steps.version.outputs.version }}'
-          $releases = 'artifacts/releases'
-          $signInstallers = 'artifacts/sign-installers'
-          $final = 'artifacts/final'
-          New-Item -ItemType Directory -Path $signInstallers,$final -Force | Out-Null
-
-          $msi = Join-Path $releases 'OpenSynapse-win.msi'
-          $setup = Join-Path $releases 'OpenSynapse-win-Setup.exe'
-          $portable = Join-Path $releases 'OpenSynapse-win-Portable.zip'
-          foreach ($file in @($msi, $setup, $portable)) {
-              if (-not (Test-Path -LiteralPath $file)) {
-                  throw "vpk output is missing $file."
-              }
-          }
-
-          Copy-Item -LiteralPath $msi -Destination (Join-Path $signInstallers "OpenSynapse-$version-win-x64-Setup.msi")
-          Copy-Item -LiteralPath $setup -Destination (Join-Path $signInstallers "OpenSynapse-$version-win-AutoUpdate-PerUser.exe")
-          Copy-Item -LiteralPath $portable -Destination (Join-Path $final "OpenSynapse-$version-win-Portable.zip")
-
-          $feedFiles = Get-ChildItem -LiteralPath $releases -File |
-            Where-Object { $_.Name -in @('RELEASES', 'releases.win.json', 'assets.win.json') -or $_.Extension -eq '.nupkg' }
-          foreach ($file in $feedFiles) {
-              Copy-Item -LiteralPath $file.FullName -Destination $final
-          }
-
-      - name: Upload unsigned installers
-        id: upload-installers
+      - name: Upload unsigned msi
+        id: upload-msi
         uses: actions/upload-artifact@v7
         with:
-          name: unsigned-installers
-          path: artifacts/sign-installers
+          name: unsigned-msi
+          path: ${{ env.WIZARD_OUT }}/build/msi
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
 
-      - name: Sign installers
-        id: sign-installers
+      - name: Sign msi
+        id: sign-msi
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -252,88 +129,55 @@ jobs:
           project-slug: ${{ env.SIGNPATH_PROJECT }}
           signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
           artifact-configuration-slug: installers
-          github-artifact-id: ${{ steps.upload-installers.outputs.artifact-id }}
+          github-artifact-id: ${{ steps.upload-msi.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: artifacts/signed-installers
+          output-artifact-directory: ${{ env.WIZARD_OUT }}/signed/msi
 
-      - name: Assemble and verify signed package
+      - name: Embed verified signed MSI in the setup wizard
+        shell: pwsh
+        run: ./scripts/pack-wizard.ps1 -Stage Setup -OutputDirectory $env:WIZARD_OUT
+
+      - name: Upload unsigned setup
+        id: upload-setup
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-setup
+          path: ${{ env.WIZARD_OUT }}/build/setup
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Sign setup
+        id: sign-setup
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORG_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ env.WIZARD_OUT }}/signed/setup
+
+      - name: Verify signed wizard, embedded MSI and update feed
         shell: pwsh
         run: |
-          $version = '${{ steps.version.outputs.version }}'
-          $final = 'artifacts/final'
-          $signedInstallers = 'artifacts/signed-installers'
-          $msiName = "OpenSynapse-$version-win-x64-Setup.msi"
-          $setupName = "OpenSynapse-$version-win-AutoUpdate-PerUser.exe"
-
-          foreach ($name in @($msiName, $setupName)) {
-              $path = Join-Path $signedInstallers $name
-              if (-not (Test-Path -LiteralPath $path)) {
-                  throw "Signed installer is missing $name."
-              }
-              $signature = Get-AuthenticodeSignature -LiteralPath $path
-              if (-not $signature.SignerCertificate) {
-                  throw "$name is not Authenticode-signed (status $($signature.Status))."
-              }
-              if ($signature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
-                  throw "$name was signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
-              }
-              if ($env:SIGNPATH_POLICY -eq 'release-signing' -and
-                  ($signature.Status -ne 'Valid' -or
-                   $signature.SignerCertificate.Subject -notmatch '(^|,\s*)CN=SignPath Foundation(,|$)' -or
-                   -not $signature.TimeStamperCertificate)) {
-                  throw "$name requires a trusted SignPath Foundation signature and timestamp for release signing."
-              }
-              Copy-Item -LiteralPath $path -Destination (Join-Path $final $name) -Force
-          }
-
-          $feedPath = Join-Path $final 'releases.win.json'
-          $feed = Get-Content -LiteralPath $feedPath -Raw | ConvertFrom-Json
-          $full = $feed.Assets | Where-Object { $_.Type -eq 'Full' } | Select-Object -First 1
-          if (-not $full) {
-              throw 'releases.win.json has no full package asset.'
-          }
-          $nupkg = Join-Path $final $full.FileName
-          $nupkgHash = (Get-FileHash -LiteralPath $nupkg -Algorithm SHA256).Hash
-          if ($nupkgHash -ne $full.SHA256) {
-              throw "Feed hash mismatch for $($full.FileName)."
-          }
-          Write-Host "Verified feed SHA-256 for $($full.FileName)."
-
-          $nupkgCheck = 'artifacts/nupkg-check'
-          New-Item -ItemType Directory -Path $nupkgCheck -Force | Out-Null
-          $nupkgZip = 'artifacts/nupkg-check.zip'
-          Copy-Item -LiteralPath $nupkg -Destination $nupkgZip -Force
-          Expand-Archive -LiteralPath $nupkgZip -DestinationPath $nupkgCheck -Force
-          $signedApp = Get-ChildItem -LiteralPath $nupkgCheck -Recurse -Filter 'OpenSynapse.App.exe' |
-            Select-Object -First 1
-          if (-not $signedApp) {
-              throw 'The nupkg does not contain OpenSynapse.App.exe.'
-          }
-          $nupkgSignature = Get-AuthenticodeSignature -LiteralPath $signedApp.FullName
-          if (-not $nupkgSignature.SignerCertificate -or
-              $nupkgSignature.SignerCertificate.Subject -notmatch '(OpenSynapse \[OSS\]|SignPath Foundation)') {
-              throw 'The nupkg contains an unsigned OpenSynapse.App.exe.'
-          }
-          if ($env:SIGNPATH_POLICY -eq 'release-signing' -and
-              ($nupkgSignature.Status -ne 'Valid' -or
-               $nupkgSignature.SignerCertificate.Subject -notmatch '(^|,\s*)CN=SignPath Foundation(,|$)' -or
-               -not $nupkgSignature.TimeStamperCertificate)) {
-              throw 'The app inside the nupkg requires a trusted SignPath Foundation signature and timestamp for release signing.'
-          }
-          Write-Host 'Verified the signed app inside the nupkg.'
-
+          ./scripts/pack-wizard.ps1 -Stage Finalize -OutputDirectory $env:WIZARD_OUT
           @"
-          OpenSynapse $version
+          OpenSynapse ${{ steps.version.outputs.version }}
           Signing policy: $env:SIGNPATH_POLICY
-          Payload signing request: ${{ steps.sign-payload.outputs.signing-request-web-url }}
-          Installer signing request: ${{ steps.sign-installers.outputs.signing-request-web-url }}
-          "@ | Set-Content -LiteralPath (Join-Path $final 'BUILD.txt') -Encoding utf8
+          Payload and uninstaller: ${{ steps.sign-payload.outputs.signing-request-web-url }}
+          Embedded MSI: ${{ steps.sign-msi.outputs.signing-request-web-url }}
+          Setup wizard: ${{ steps.sign-setup.outputs.signing-request-web-url }}
+          "@ | Set-Content -LiteralPath "$env:WIZARD_OUT/final/BUILD.txt" -Encoding utf8
 
       - name: Upload signed package
         uses: actions/upload-artifact@v7
         with:
           name: signed-opensynapse-${{ steps.version.outputs.version }}-${{ env.SIGNPATH_POLICY }}
-          path: artifacts/final
+          path: ${{ env.WIZARD_OUT }}/final
           if-no-files-found: error
           retention-days: 14

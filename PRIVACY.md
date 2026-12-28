@@ -52,6 +52,6 @@ The providers' policies apply when a feature contacts them or you open their web
 
 ## Removal and questions
 
-Follow the [uninstall instructions](README.md#uninstall) to remove OpenSynapse. User profiles and logs are retained so an upgrade or reinstall does not erase them. After exiting and uninstalling, you can delete your OpenSynapse user-data folder if you no longer need it. Keep any recovery or profile backup you still need; data deletion is permanent. Separately saved exports, files shared with others, and drivers/components installed through their own installers are not removed by deleting this folder.
+The [uninstall wizard](README.md#uninstall) keeps your settings by default. Clearing that option permanently removes the current user's OpenSynapse data, including profiles, lighting projects, macros and logs, after a successful uninstall. Back up anything you need first. With older uninstallers, you can delete the user-data folder manually after uninstalling. Separately saved exports, files shared with others and drivers or components installed through their own installers are not removed.
 
 For questions, contact [A1mAssist](https://github.com/A1mAssist). Use a public issue only for information you intend to publish. Changes to the application's data handling should be reflected in this policy.

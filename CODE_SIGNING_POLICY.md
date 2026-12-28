@@ -26,7 +26,7 @@ These roles currently belong to the same maintainer. The **CI builds** account s
 
 - Production requests come from the repository's [SignPath signed build workflow](https://github.com/A1mAssist/OpenSynapse/blob/main/.github/workflows/build-release.yml), running on GitHub-hosted runners from the `main` branch.
 - The production policy verifies the trusted build system and repository origin and requires manual approval. A completed build alone cannot authorize production signing.
-- Sign OpenSynapse binaries built from this repository, then package them and sign the installers. Third-party binaries retain their existing signatures or remain unsigned; they are not re-signed as OpenSynapse binaries.
+- Sign the application binaries and slim uninstaller first. Package them into the MSI, sign that MSI, embed it in the setup wizard, then sign the wizard. The final check compares the embedded MSI with the signed input. Third-party binaries retain their existing signatures or remain unsigned; they are not re-signed as OpenSynapse binaries.
 - Before approval, check that the selected source revision, product metadata, version, and artifacts belong to the intended release. Production output must pass the workflow's signature, signer, and timestamp checks.
 - Release/download pages must link to this **Code signing policy** and distinguish unsigned, test-signed, and production-signed files.
 
@@ -34,7 +34,7 @@ These roles currently belong to the same maintainer. The **CI builds** account s
 
 Read the [Privacy policy](PRIVACY.md) for local data, network requests, optional integrations, and diagnostic sharing. OpenSynapse does not automatically upload profiles, macros, or diagnostic bundles to the project maintainers.
 
-The [installation instructions](README.md#install) describe the machine-wide service and its privileges. Hardware, driver, startup, and power-management changes depend on the features you select. Use the [uninstall instructions](README.md#uninstall) to remove the application; user profiles and logs are retained unless you remove them separately.
+The [installation instructions](README.md#install) describe the machine-wide service and its privileges. Hardware, driver, startup, and power-management changes depend on the features you select. The [uninstall wizard](README.md#uninstall) keeps user profiles and logs by default.
 
 ## Questions
 

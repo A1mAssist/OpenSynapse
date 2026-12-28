@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -37,7 +38,10 @@ public partial class Wizard : Window
         _context = context;
         InitializeComponent();
         Title = context.Uninstall ? "卸载 OpenSynapse" : "安装 OpenSynapse";
-        VersionLine.Text = context.Version.ToString(3) + (context.Upgrade ? "   ·   版本升级" : "");
+        var build = typeof(Wizard).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        var version = context.Version.ToString(3);
+        if (build?.Split('-', '+')[0] == version) version = build;
+        VersionLine.Text = version + (context.Upgrade ? "   ·   版本升级" : "");
         Heading.Text = context.Uninstall ? "准备卸载" : context.Upgrade ? "准备升级" : "准备安装";
         Intro.Visibility = DataHint.Visibility = context.Uninstall ? Visibility.Visible : Visibility.Collapsed;
         if (context.Uninstall)

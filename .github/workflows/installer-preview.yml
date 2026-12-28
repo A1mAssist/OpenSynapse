@@ -42,11 +42,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload unsigned test packages (replace existing installation)
+      - name: Upload unsigned setup wizard (replaces existing installation)
         uses: actions/upload-artifact@v7
         with:
           name: installer-unsigned-test-packages
-          path: artifacts/installer-preview/unsigned/
+          path: artifacts/installer-preview/unsigned/*-win-x64-Setup.exe
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

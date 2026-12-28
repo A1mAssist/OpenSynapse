@@ -75,12 +75,10 @@ OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID �
 
 从 [GitHub Releases](https://github.com/A1mAssist/OpenSynapse/releases/latest) 或 [Gitee 国内镜像](https://gitee.com/A1mAssist/OpenSynapse/releases) 下载其中一种安装文件。
 
-- `OpenSynapse-<version>-win-x64-Setup.msi` — **推荐。** 安装到 `Program Files`，并在取得管理员权限后为所有用户注册 GPU 模式服务。注册成功后，受支持的显卡切换通过服务执行，不再重复弹 UAC。检测到旧的当前用户安装时，安装阶段先保全配置和设置；下一次非提升启动确认所有数据文件已有保留副本后才卸载旧版并修复启动项。内容冲突保留为 `.legacy-backup` 版本副本；提升启动不执行旧用户卸载器。
+- `OpenSynapse-<version>-win-x64-Setup.exe` — **推荐用于首次安装和覆盖升级。** 升级前请先从托盘退出 OpenSynapse。向导会为所有用户安装到 `Program Files`，可选择创建桌面快捷方式、开机启动和静默启动。取得管理员权限后，安装器会注册用于显卡切换和应用内更新的服务。
 - `OpenSynapse-<version>-win-Portable.zip` — 便携版，解压后即可运行；使用“仅核显”时会请求 UAC。
 
-进阶用途：`OpenSynapse-<version>-win-AutoUpdate-PerUser.exe` 是当前用户安装包。**普通安装不要下载，请用 MSI 或 Portable。** 它只安装到当前用户目录，不安装机器级服务，切换“仅核显”仍会逐次请求 UAC；只有明确需要当前用户安装时才用它。MSI 同样支持应用内更新，更新由安装时注册的 OpenSynapse 服务执行，不再请求 UAC。
-
-`<version>` 是发布版本号，例如 `1.8.3`。
+下载 1.8.3 等尚未提供新向导的旧版本时，全机安装请选择 `Setup.msi`。旧版 `AutoUpdate-PerUser.exe` 仅为当前用户安装，不注册机器级服务。从当前用户版迁移时，首次非管理员启动会确认数据已保全，将冲突文件保留为 `.legacy-backup` 副本，再移除旧安装并修复启动项。
 
 MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应用程序，接受固定的状态查询、GPU 启用／禁用／重启、CPU 功耗／Curve Optimizer、GPU 时钟操作、固定宏代理启动请求及校验后的更新执行。控制管道允许配置的安装用户 SID、本机 Administrators 和 SYSTEM，并拒绝网络登录；各控制项仍受型号、驱动和协议准入限制。注册失败时仍可能需要既有 UAC 后备路径。
 
@@ -92,10 +90,10 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 ### 卸载
 
-- **MSI 或当前用户安装：** 从托盘菜单退出 OpenSynapse，打开 **Windows 设置 → 应用 → 安装的应用 → OpenSynapse → 卸载**。使用已注册的卸载程序，不要直接删除安装目录。
+- **安装版：** 从托盘菜单退出 OpenSynapse，打开 **Windows 设置 → 应用 → 安装的应用 → OpenSynapse → 卸载**。新向导默认勾选「保留我的设置」。
 - **便携版：** 如果启用过 OpenSynapse 的开机启动，先关闭该选项，再退出应用并删除解压目录。
 
-用户配置、宏和日志保留在 `%LOCALAPPDATA%\A1mAssist\OpenSynapse`。如有需要请先备份；卸载后只有确定要清除保存的数据时，才删除该目录。单独安装的驱动／组件和导出的文件需要另行移除。数据位置与诊断分享说明见[隐私政策](PRIVACY.md)。
+取消勾选「保留我的设置」会永久删除当前用户在 `%LOCALAPPDATA%\A1mAssist\OpenSynapse` 中的配置、宏、灯光工程和日志，请先备份需要保留的内容。旧版卸载器没有此选项时，只有确定要清除数据才手动删除该目录。单独安装的驱动、组件和导出文件需要另行移除。详见[隐私政策](PRIVACY.md)。
 
 ### 驱动要求
 

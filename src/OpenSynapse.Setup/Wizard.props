@@ -21,6 +21,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)..\OpenSynapse.Core\Storage\AppDataPaths.cs" Link="AppDataPaths.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\OpenSynapse.Windows\Lifecycle\WindowsStartupManager.cs" Link="WindowsStartupManager.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\OpenSynapse.Windows\Lifecycle\SetupAccount.cs" Link="SetupAccount.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\OpenSynapse.Windows\Lifecycle\MachineUninstall.cs" Link="MachineUninstall.cs" />
     <Page Include="$(MSBuildThisFileDirectory)Wizard.xaml" Link="Wizard.xaml" />
     <Resource Include="$(Assets)\Fonts\TitilliumWeb-Bold.ttf" Link="Fonts\TitilliumWeb-Bold.ttf" />
     <Reference Include="System.Management" />
