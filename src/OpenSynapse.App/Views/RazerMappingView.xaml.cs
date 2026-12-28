@@ -26,6 +26,12 @@ public sealed partial class RazerMappingView : UserControl
     public RazerMappingView()
     {
         InitializeComponent();
+        KeyModes.SetOptions(new("RazerMappingTitle", "MappingMode"), new("AnalogKeyPerKey", "TriggerMode"));
+        KeyModes.SelectionRequested += (_, index) => SwitchKeyMode(index == 1);
+        LayerSelector.SelectionRequested += (_, index) =>
+        {
+            if (_mapping is { CanRead: true } mapping) mapping.LayerIndex = index;
+        };
         NagaDiagram.HotspotSelected += NagaHotspotSelected;
         DataContextChanged += MappingDataContextChanged;
         Loaded += MappingLoaded;
@@ -259,7 +265,6 @@ public sealed partial class RazerMappingView : UserControl
             _mapping.RightRows.CollectionChanged += RowsChanged;
             _mapping.KeyboardAssignmentChanged += UpdateKeyboardSelection;
             _mapping.PropertyChanged += MappingPropertyChanged;
-            LayerSelector.Bind(_mapping);
             BindTriggers();
             DrawKeyboard();
             UpdateKeyboardSelection();
@@ -281,7 +286,6 @@ public sealed partial class RazerMappingView : UserControl
         _mapping.RightRows.CollectionChanged -= RowsChanged;
         _mapping.KeyboardAssignmentChanged -= UpdateKeyboardSelection;
         _mapping.PropertyChanged -= MappingPropertyChanged;
-        LayerSelector.Bind(null);
         _mapping = null;
         KeyboardCanvas.Children.Clear();
         KeypadConnectorCanvas.Children.Clear();
@@ -322,7 +326,6 @@ public sealed partial class RazerMappingView : UserControl
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.LayerIndex))
         {
-            LayerSelector.UpdateSelection();
             NagaDiagram.IsHypershift = Mapping?.LayerIndex != 0;
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.IsBusy) && Mapping?.IsBusy == false)

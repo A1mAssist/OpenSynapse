@@ -30,6 +30,12 @@ public sealed partial class SettingsPage
     {
         if (FindName(name) is not StackPanel panel)
             throw new InvalidOperationException($"Settings panel '{name}' was not found.");
+        if (name == nameof(SettingsGroupGeneral) && ThemeModePicker.ItemsSource is null)
+        {
+            ThemeModePicker.SetOptions(new("ThemeModeSystem/Content", Glyph: "\uE770"),
+                new("ThemeModeLight/Content", Glyph: "\uE706"), new("ThemeModeDark/Content", Glyph: "\uE708"));
+            ThemeModePicker.SelectionCommitted += ThemeModeSelectionChanged;
+        }
         Localized.RefreshTree(panel);
         return panel;
     }
@@ -55,7 +61,7 @@ public sealed partial class SettingsPage
                     SelectLanguage(AppLanguageSettings.Current);
                     _languageSelectionReady = true;
                     LiteModeToggle.IsOn = settings.LiteModeEnabled;
-                    ThemeModeComboBox.SelectedIndex = (int)settings.GetThemeMode();
+                    ThemeModePicker.SelectedIndex = (int)settings.GetThemeMode();
                     _ = RefreshKeyboardGamepadUiAsync();
                     break;
                 case nameof(SettingsGroupDisplay) when SettingsGroupDisplay is null:

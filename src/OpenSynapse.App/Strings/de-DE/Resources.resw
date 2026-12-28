@@ -6120,4 +6120,6 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="CapsLockLightSolid" xml:space="preserve"><value>Bei Feststellung einfarbig</value></data>
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Nur bei Einzeltastenbeleuchtung über Studio, Softwareeffekte oder Chroma. Beim Deaktivieren der Feststelltaste kehrt der ursprüngliche Effekt zurück. Onboard-Effekte bleiben unverändert.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Die Einstellung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Profilbibliothek</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Automatischer Wechsel</value></data>
 </root>

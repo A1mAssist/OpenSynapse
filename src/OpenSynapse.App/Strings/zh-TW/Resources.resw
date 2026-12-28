@@ -6550,4 +6550,6 @@
   <data name="CapsLockLightSolid" xml:space="preserve"><value>大寫時恆亮</value></data>
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>僅在燈光工作室、軟體燈效或 Chroma 連動逐鍵控制時生效。關閉大寫鎖定後，Caps Lock 鍵會恢復原燈效。不會接管板載燈效。</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>無法儲存指示燈設定，已還原原設定。</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>設定檔庫</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切換</value></data>
 </root>

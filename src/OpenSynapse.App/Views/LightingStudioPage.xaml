@@ -5,6 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:local="using:OpenSynapse.App"
+    xmlns:controls="using:OpenSynapse.App.Controls"
     xmlns:views="using:OpenSynapse.App.Views"
     mc:Ignorable="d"
     x:Name="Root"
@@ -444,35 +445,8 @@
                             SizeChanged="CanvasToolbarSizeChanged">
                   <TextBlock local:Localized.Uid="LightingStudioSharedCanvas"
                              FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-                  <ComboBox x:Name="ToolPicker" SelectedIndex="0" Width="124"
-                          VerticalAlignment="Center"
-                          AutomationProperties.AutomationId="StudioToolPicker"
-                          SelectionChanged="ToolChanged">
-                  <ComboBoxItem>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Glyph="&#xE1E3;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-                      <TextBlock local:Localized.Uid="LightingStudioToolSelect" />
-                    </StackPanel>
-                  </ComboBoxItem>
-                  <ComboBoxItem>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Glyph="&#xE104;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-                      <TextBlock local:Localized.Uid="LightingStudioToolPen" />
-                    </StackPanel>
-                  </ComboBoxItem>
-                  <ComboBoxItem>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Glyph="&#xE186;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-                      <TextBlock local:Localized.Uid="LightingStudioToolBucket" />
-                    </StackPanel>
-                  </ComboBoxItem>
-                  <ComboBoxItem>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Glyph="&#xE14F;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" />
-                      <TextBlock local:Localized.Uid="LightingStudioToolMove" />
-                    </StackPanel>
-                  </ComboBoxItem>
-                  </ComboBox>
+                  <controls:SegmentedControl x:Name="ToolPicker" SelectedIndex="0" VerticalAlignment="Center"
+                                             AutomationProperties.AutomationId="StudioToolPicker" />
                 </StackPanel>
                 <Grid x:Name="CanvasActions" Grid.Column="1" ColumnSpacing="4" RowDefinitions="Auto,Auto"
                             HorizontalAlignment="Right" VerticalAlignment="Center"

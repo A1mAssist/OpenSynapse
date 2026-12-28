@@ -44,6 +44,7 @@ public sealed partial class DevicesPage
         }
         else
         {
+            if (route == "coolingpad") CoolingPadGear.SelectionRequested += CoolingPadPresetSelected;
             InitializePresetLighting(route);
             if (!_preview) _panelCache.Track(panel, () => panel.Visibility == Visibility.Visible, () => _loadedPanels.Remove(route));
         }

@@ -43,11 +43,8 @@
                       <TextBlock local:Localized.Uid="ThemeTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                       <TextBlock local:Localized.Uid="ThemeDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ComboBox local:Localized.Uid="ThemeModePicker" x:Name="ThemeModeComboBox" Grid.Column="1" MinWidth="150" VerticalAlignment="Center" SelectionChanged="ThemeModeSelectionChanged" AutomationProperties.AutomationId="ThemeModeComboBox">
-                      <ComboBoxItem local:Localized.Uid="ThemeModeSystem" />
-                      <ComboBoxItem local:Localized.Uid="ThemeModeLight" />
-                      <ComboBoxItem local:Localized.Uid="ThemeModeDark" />
-                    </ComboBox>
+                    <controls:SegmentedControl x:Name="ThemeModePicker" Grid.Column="1" MaxWidth="330" VerticalAlignment="Center"
+                                               local:Localized.Uid="ThemeModePicker" AutomationProperties.AutomationId="ThemeModeComboBox" />
                   </Grid>
                 </Border>
                 <Border x:Name="KeyboardGamepadCard" Style="{StaticResource CardStyle}" Padding="16">

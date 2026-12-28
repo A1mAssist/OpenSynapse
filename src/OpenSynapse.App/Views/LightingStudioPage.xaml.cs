@@ -61,6 +61,11 @@ public sealed partial class LightingStudioPage : UserControl
     public LightingStudioPage()
     {
         InitializeComponent();
+        ToolPicker.SetOptions(new("LightingStudioToolSelect", Glyph: "\uE1E3", IconOnly: true),
+            new("LightingStudioToolPen", Glyph: "\uE104", IconOnly: true),
+            new("LightingStudioToolBucket", Glyph: "\uE790", IconOnly: true),
+            new("LightingStudioToolMove", Glyph: "\uE7C2", IconOnly: true));
+        ToolPicker.RegisterPropertyChangedCallback(Controls.SegmentedControl.SelectedIndexProperty, ToolChanged);
         SetIconButtonLabels();
         DeviceCanvas.DeviceInvoked += SelectCanvasDevice;
         // ListViewBase has its own drag plumbing, so keep receiving these even if it handles them.
@@ -609,10 +614,7 @@ public sealed partial class LightingStudioPage : UserControl
         _viewModel?.Redo();
     }
 
-    private void ToolChanged(object sender, SelectionChangedEventArgs e)
-    {
-        // The toolbar may initialize before the canvas it controls.
-        if (DeviceCanvas is null) return;
+    private void ToolChanged(DependencyObject sender, DependencyProperty property) =>
         DeviceCanvas.Tool = ToolPicker.SelectedIndex switch
         {
             1 => StudioCanvasTool.Pen,
@@ -620,7 +622,6 @@ public sealed partial class LightingStudioPage : UserControl
             3 => StudioCanvasTool.Move,
             _ => StudioCanvasTool.Select,
         };
-    }
 
     private void ZoomStepChanged(object sender, SelectionChangedEventArgs e)
     {

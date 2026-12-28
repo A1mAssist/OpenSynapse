@@ -59,9 +59,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     private static bool IsDirectionEffect(RazerChromaEffect effect) =>
         effect == RazerChromaEffect.Wheel;
 
-    private string[]? _wheelDirectionLabels;
-
-    public IReadOnlyList<string> WaveDirectionOptions => _wheelDirectionLabels ??=
+    public IReadOnlyList<string> WaveDirectionOptions =>
         MakoXWheelDirections.Select(direction => AppStrings.Text(direction.Key)).ToArray();
 
     public int SelectedWaveDirectionIndex

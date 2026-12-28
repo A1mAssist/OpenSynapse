@@ -130,6 +130,7 @@ internal sealed class SettingAutoApply
         {
             if (e.Key == VirtualKey.Enter)
             {
+                if (FindInput(e.OriginalSource as DependencyObject) is SegmentedControl) return;
                 if (FindInput(e.OriginalSource as DependencyObject) is NumberBox) e.Handled = true;
                 Schedule(TimeSpan.Zero, userEdit: true);
             }
@@ -247,6 +248,11 @@ internal sealed class SettingAutoApply
                         check.Click -= checkedByUser;
                     };
                     return;
+                case SegmentedControl segments:
+                    EventHandler selected = (_, _) => Schedule(TimeSpan.Zero, userEdit: true);
+                    segments.SelectionCommitted += selected;
+                    _unhook[element] += () => segments.SelectionCommitted -= selected;
+                    return;
                 case ComboBox combo:
                     EventHandler<object> closed = (_, _) => Schedule(TimeSpan.Zero, userEdit: true);
                     // Replacing ItemsSource re-selects an item without user intent;
@@ -339,7 +345,7 @@ internal sealed class SettingAutoApply
             }
         }
         // Inputs own their templates; only collection containers contribute new inputs.
-        if (element is ToggleSwitch or CheckBox or ComboBox or Slider or NumberBox) return;
+        if (element is ToggleSwitch or CheckBox or ComboBox or SegmentedControl or Slider or NumberBox) return;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {
             var child = VisualTreeHelper.GetChild(element, i);
@@ -378,7 +384,7 @@ internal sealed class SettingAutoApply
     private static DependencyObject? FindInput(DependencyObject? element)
     {
         for (; element is not null; element = VisualTreeHelper.GetParent(element))
-            if (element is Slider or NumberBox or ComboBox or ToggleSwitch or CheckBox) return element;
+            if (element is Slider or NumberBox or ComboBox or SegmentedControl or ToggleSwitch or CheckBox) return element;
         return null;
     }
 
@@ -461,6 +467,7 @@ internal sealed class SettingAutoApply
             NumberBox number => (object)number.Value,
             Slider slider => slider.Value,
             ComboBox combo => combo.SelectedIndex,
+            SegmentedControl segments => segments.SelectedIndex,
             ToggleSwitch toggle => toggle.IsOn,
             CheckBox check => check.IsChecked,
             _ => null,

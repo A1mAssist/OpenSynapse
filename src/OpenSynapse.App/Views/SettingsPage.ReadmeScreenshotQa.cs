@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Storage;
+using Windows.System;
 
 namespace OpenSynapse.App.Views;
 
@@ -79,7 +80,7 @@ public sealed partial class SettingsPage
         try
         {
             SelectLanguage(next);
-            ThemeModeComboBox.SelectedIndex = (int)nextTheme;
+            ThemeModePicker.NavigateTo(nextTheme > theme ? VirtualKey.Right : VirtualKey.Left);
             if (AppLanguageSettings.Current != next || AppThemeService.Mode != nextTheme ||
                 SettingsGroupDisplay is not null || SettingsGroupAbout is not null)
                 throw new InvalidOperationException("Changing language or theme initialized an unseen settings section.");
@@ -90,7 +91,8 @@ public sealed partial class SettingsPage
         finally
         {
             Sections.Select(nameof(SettingsGroupGeneral));
-            ThemeModeComboBox.SelectedIndex = (int)theme;
+            if (ThemeModePicker.SelectedIndex != (int)theme)
+                ThemeModePicker.NavigateTo(nextTheme > theme ? VirtualKey.Left : VirtualKey.Right);
             SelectLanguage(language);
         }
     }

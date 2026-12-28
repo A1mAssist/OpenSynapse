@@ -6120,4 +6120,6 @@
   <data name="CapsLockLightSolid" xml:space="preserve"><value>ロック中は点灯</value></data>
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>スタジオ、ソフトウェア効果、Chroma でキーごとに制御している場合のみ有効です。Caps Lock を解除すると元の効果に戻ります。オンボード効果は変更されません。</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>インジケーターの設定を保存できなかったため、元の設定に戻しました。</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>プロファイル一覧</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切り替え</value></data>
 </root>

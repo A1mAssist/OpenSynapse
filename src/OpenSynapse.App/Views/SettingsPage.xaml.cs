@@ -510,14 +510,10 @@ public sealed partial class SettingsPage : UserControl
         }
     }
 
-    private void ThemeModeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ThemeModeSelectionChanged(object? sender, EventArgs e)
     {
-        if (!_behaviorUiReady || sender is not ComboBox comboBox)
-        {
-            return;
-        }
-
-        var selected = comboBox.SelectedIndex switch
+        if (!_behaviorUiReady) return;
+        var selected = ThemeModePicker.SelectedIndex switch
         {
             (int)AppThemeMode.Light => AppThemeMode.Light,
             (int)AppThemeMode.Dark => AppThemeMode.Dark,
@@ -541,10 +537,8 @@ public sealed partial class SettingsPage : UserControl
             InvalidOperationException or System.Security.SecurityException)
         {
             settings.SetThemeMode(previous);
-            _behaviorUiReady = false;
-            comboBox.SelectedIndex = (int)previous;
+            ThemeModePicker.SelectedIndex = (int)previous;
             AppThemeService.SetTheme(previous);
-            _behaviorUiReady = true;
             ViewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError",
                 exception.Message));
         }
