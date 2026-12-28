@@ -12,6 +12,12 @@
     mc:Ignorable="d">
   <UserControl.Resources>
     <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" /><local:BatteryFillWidthConverter x:Key="BatteryFillWidthConverter" /><local:BatteryLevelBrushConverter x:Key="BatteryLevelBrushConverter" /><local:VisibilityLayoutConverter x:Key="VisibilityLayoutConverter" />
+    <ItemsPanelTemplate x:Key="BladePaletteGrid"><ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="8" /></ItemsPanelTemplate>
+    <ItemsPanelTemplate x:Key="BladeRecentGrid"><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate>
+    <DataTemplate x:Key="BladeSwatch">
+      <Button Tag="{Binding}" Click="LightingColorSwatchClick" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="3" Padding="0"
+              Background="{Binding Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" ToolTipService.ToolTip="{Binding Hex}" AutomationProperties.Name="{Binding Hex}" />
+    </DataTemplate>
     <DataTemplate x:Key="CpuLiveMetricsTemplate">
       <StackPanel Spacing="4">
         <TextBlock Text="{Binding CpuLiveText}" TextWrapping="Wrap" Foreground="{StaticResource DataBrush}" />
@@ -1871,23 +1877,16 @@
                           </Grid>
                           <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
                           <StackPanel Grid.Column="0" Spacing="8" VerticalAlignment="Top">
-                          <Grid Visibility="{Binding Blade.LightingColorVisibility}">
                             <DropDownButton local:Localized.Uid="Loc_CDBC79C8C5" Visibility="{Binding Blade.LightingColorVisibility}" IsEnabled="{Binding Blade.CanSetLighting}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalAlignment="Bottom">
                               <StackPanel Orientation="Horizontal" Spacing="7"><Border Width="18" Height="18" CornerRadius="3" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1"><Border.Background><SolidColorBrush Color="{Binding Blade.LightingColor}" /></Border.Background></Border><TextBlock local:Localized.Uid="Loc_38C8E58C97" /></StackPanel>
                               <DropDownButton.Flyout>
                                 <Flyout x:Name="PrimaryLightingColorFlyout" ShouldConstrainToRootBounds="False" Opened="LightingColorFlyoutOpened" Closed="LightingColorFlyoutClosed">
                                   <StackPanel Width="280" Spacing="10">
                                     <TextBlock local:Localized.Uid="LightingQuickColors" Style="{StaticResource MetricLabelStyle}" />
-                                    <ItemsControl ItemsSource="{x:Bind LightingPaletteColors}">
-                                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                      <ItemsControl.ItemTemplate><DataTemplate><Button Tag="{Binding}" Click="LightingColorSwatchClick" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="3" Padding="0" Background="{Binding Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" ToolTipService.ToolTip="{Binding Hex}" AutomationProperties.Name="{Binding Hex}" /></DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{x:Bind LightingPaletteColors}" ItemsPanel="{StaticResource BladePaletteGrid}" ItemTemplate="{StaticResource BladeSwatch}" />
                                     <StackPanel x:Name="PrimaryRecentLightingColors" Visibility="Collapsed" Spacing="6">
                                       <TextBlock local:Localized.Uid="LightingRecentColors" Style="{StaticResource MetricLabelStyle}" />
-                                      <ItemsControl ItemsSource="{x:Bind RecentLightingColors}">
-                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate><DataTemplate><Button Tag="{Binding}" Click="LightingColorSwatchClick" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="3" Padding="0" Background="{Binding Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" ToolTipService.ToolTip="{Binding Hex}" AutomationProperties.Name="{Binding Hex}" /></DataTemplate></ItemsControl.ItemTemplate>
-                                      </ItemsControl>
+                                      <ItemsControl ItemsSource="{x:Bind RecentLightingColors}" ItemsPanel="{StaticResource BladeRecentGrid}" ItemTemplate="{StaticResource BladeSwatch}" />
                                     </StackPanel>
                                     <Expander local:Localized.Uid="LightingCustomColor" HorizontalAlignment="Stretch">
                                       <ColorPicker x:Name="PrimaryLightingColorPicker" Width="260" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorChannelTextInputVisible="False" IsHexInputVisible="True" IsMoreButtonVisible="False" />
@@ -1896,24 +1895,16 @@
                                 </Flyout>
                               </DropDownButton.Flyout>
                             </DropDownButton>
-                          </Grid>
-                          <Grid Visibility="{Binding Blade.LightingSecondColorVisibility}">
                             <DropDownButton local:Localized.Uid="Loc_5B268F9BA5" Visibility="{Binding Blade.LightingSecondColorVisibility}" IsEnabled="{Binding Blade.CanSetLighting}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalAlignment="Bottom">
                               <StackPanel Orientation="Horizontal" Spacing="7"><Border Width="18" Height="18" CornerRadius="3" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1"><Border.Background><SolidColorBrush Color="{Binding Blade.LightingSecondColor}" /></Border.Background></Border><TextBlock local:Localized.Uid="Loc_16D5B1620F" /></StackPanel>
                               <DropDownButton.Flyout>
                                 <Flyout x:Name="SecondaryLightingColorFlyout" ShouldConstrainToRootBounds="False" Opened="LightingColorFlyoutOpened" Closed="LightingColorFlyoutClosed">
                                   <StackPanel Width="280" Spacing="10">
                                     <TextBlock local:Localized.Uid="LightingQuickColors" Style="{StaticResource MetricLabelStyle}" />
-                                    <ItemsControl ItemsSource="{x:Bind LightingPaletteColors}">
-                                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                      <ItemsControl.ItemTemplate><DataTemplate><Button Tag="{Binding}" Click="LightingColorSwatchClick" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="3" Padding="0" Background="{Binding Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" ToolTipService.ToolTip="{Binding Hex}" AutomationProperties.Name="{Binding Hex}" /></DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{x:Bind LightingPaletteColors}" ItemsPanel="{StaticResource BladePaletteGrid}" ItemTemplate="{StaticResource BladeSwatch}" />
                                     <StackPanel x:Name="SecondaryRecentLightingColors" Visibility="Collapsed" Spacing="6">
                                       <TextBlock local:Localized.Uid="LightingRecentColors" Style="{StaticResource MetricLabelStyle}" />
-                                      <ItemsControl ItemsSource="{x:Bind RecentLightingColors}">
-                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate><DataTemplate><Button Tag="{Binding}" Click="LightingColorSwatchClick" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="3" Padding="0" Background="{Binding Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" ToolTipService.ToolTip="{Binding Hex}" AutomationProperties.Name="{Binding Hex}" /></DataTemplate></ItemsControl.ItemTemplate>
-                                      </ItemsControl>
+                                      <ItemsControl ItemsSource="{x:Bind RecentLightingColors}" ItemsPanel="{StaticResource BladeRecentGrid}" ItemTemplate="{StaticResource BladeSwatch}" />
                                     </StackPanel>
                                     <Expander local:Localized.Uid="LightingCustomColor" HorizontalAlignment="Stretch">
                                       <ColorPicker x:Name="SecondaryLightingColorPicker" Width="260" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorChannelTextInputVisible="False" IsHexInputVisible="True" IsMoreButtonVisible="False" />
@@ -1922,18 +1913,13 @@
                                 </Flyout>
                               </DropDownButton.Flyout>
                             </DropDownButton>
-                          </Grid>
-                          <Grid Visibility="{Binding Blade.LightingTertiaryColorVisibility}">
                             <DropDownButton local:Localized.Uid="A11yChooseEffectColor3" Visibility="{Binding Blade.LightingTertiaryColorVisibility}" IsEnabled="{Binding Blade.CanSetLighting}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalAlignment="Bottom">
                               <StackPanel Orientation="Horizontal" Spacing="7"><Border Width="18" Height="18" CornerRadius="3" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1"><Border.Background><SolidColorBrush Color="{Binding Blade.LightingTertiaryColor}" /></Border.Background></Border><TextBlock local:Localized.Uid="RazerHidTertiaryColorLabel" /></StackPanel>
                               <DropDownButton.Flyout>
                                 <Flyout x:Name="TertiaryLightingColorFlyout" ShouldConstrainToRootBounds="False" Opened="LightingColorFlyoutOpened" Closed="LightingColorFlyoutClosed">
                                   <StackPanel Width="280" Spacing="10">
                                     <TextBlock local:Localized.Uid="LightingQuickColors" Style="{StaticResource MetricLabelStyle}" />
-                                    <ItemsControl ItemsSource="{x:Bind LightingPaletteColors}">
-                                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                      <ItemsControl.ItemTemplate><DataTemplate><Button Tag="{Binding}" Click="LightingColorSwatchClick" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="3" Padding="0" Background="{Binding Brush}" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" CornerRadius="4" ToolTipService.ToolTip="{Binding Hex}" AutomationProperties.Name="{Binding Hex}" /></DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{x:Bind LightingPaletteColors}" ItemsPanel="{StaticResource BladePaletteGrid}" ItemTemplate="{StaticResource BladeSwatch}" />
                                     <Expander local:Localized.Uid="LightingCustomColor" HorizontalAlignment="Stretch">
                                       <ColorPicker x:Name="TertiaryLightingColorPicker" Width="260" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorChannelTextInputVisible="False" IsHexInputVisible="True" IsMoreButtonVisible="False" />
                                     </Expander>
@@ -1941,7 +1927,6 @@
                                 </Flyout>
                               </DropDownButton.Flyout>
                             </DropDownButton>
-                          </Grid>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Top">
                             <controls:SegmentedControl x:Name="ReactiveSpeedCombo" local:Localized.Uid="BladeLightingReactiveSpeed" Visibility="{Binding Blade.ReactiveSpeedVisibility}" ItemsSource="{Binding Blade.ReactiveSpeedOptions}" SelectedIndex="{Binding Blade.ReactiveSpeedIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLighting}" HorizontalAlignment="Left" />

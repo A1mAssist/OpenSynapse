@@ -44,6 +44,16 @@ public sealed partial class DevicesPage
                 if (sections.Selected != key || content() is not { ActualHeight: > 0 } panel || panel.DataContext != ViewModel)
                     throw new InvalidOperationException($"Blade section not bound or empty: {key}");
             }
+            if (blade.CanSetLogo && (LogoModeCombo.SelectedIndex != blade.LogoIndex || LogoModeCombo.ActualWidth <= 0))
+                throw new InvalidOperationException("Blade logo mode is hidden or out of sync.");
+            foreach (var flyout in new[] { PrimaryLightingColorFlyout, SecondaryLightingColorFlyout, TertiaryLightingColorFlyout })
+            {
+                var palette = ((StackPanel)flyout.Content).Children.OfType<ItemsControl>().Single();
+                var swatch = (Button)palette.ItemTemplate.LoadContent();
+                swatch.DataContext = LightingPaletteColors[0];
+                if (!ReferenceEquals(swatch.Tag, LightingPaletteColors[0]) || swatch.Background != LightingPaletteColors[0].Brush)
+                    throw new InvalidOperationException("Blade palette lost its color binding.");
+            }
             var effect = _bladeEffect;
             var slider = BladeBrightnessSlider;
             sections.SetContext("qa-second-blade");
