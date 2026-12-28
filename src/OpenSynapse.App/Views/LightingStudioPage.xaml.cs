@@ -62,6 +62,7 @@ public sealed partial class LightingStudioPage : UserControl
     {
         InitializeComponent();
         SetIconButtonLabels();
+        DeviceCanvas.DeviceInvoked += SelectCanvasDevice;
         // ListViewBase has its own drag plumbing, so keep receiving these even if it handles them.
         LayerList.AddHandler(DragOverEvent, new DragEventHandler(LayerDragOver), true);
         LayerList.AddHandler(DropEvent, new DragEventHandler(LayerDrop), true);
@@ -186,17 +187,19 @@ public sealed partial class LightingStudioPage : UserControl
         StudioTimingOnPropertyChanged(args.PropertyName);
         switch (args.PropertyName)
         {
-            case nameof(LightingStudioViewModel.DeviceVisual):
             case nameof(LightingStudioViewModel.DeviceVisuals):
+                RequestPreview(canvas: true, inspector: true);
+                break;
             case nameof(LightingStudioViewModel.Profile):
-                RequestPreview(canvas: true, inspector: _viewModel?.SelectedParams?.Effect == StudioEffectKind.Ambient);
+                RequestPreview(canvas: true);
                 break;
             case nameof(LightingStudioViewModel.SelectedRegionChoice):
             case nameof(LightingStudioViewModel.RegionChoices):
                 RequestPreview(region: true);
                 break;
             case nameof(LightingStudioViewModel.SelectedDevice):
-                RequestPreview(inspector: _viewModel?.SelectedParams?.Effect == StudioEffectKind.Ambient);
+                if (CanPreview) DeviceCanvas.SetActiveDevice(_viewModel?.SelectedDevice?.EffectiveInstanceId);
+                RequestPreview(inspector: true);
                 break;
             case nameof(LightingStudioViewModel.SelectedParams):
                 RequestPreview(inspector: true);
@@ -665,8 +668,12 @@ public sealed partial class LightingStudioPage : UserControl
         }
     }
 
-    private void OnDeviceMoved(string instanceId, double x, double y) =>
+    private void OnDeviceMoved(string instanceId, double x, double y)
+    {
+        // Drag moved the host directly; undo can now match the old layout but not the canvas.
+        _canvasLayout = null;
         _viewModel?.MoveDevice(instanceId, x, y);
+    }
 
     private void RemoveLayerClick(object sender, RoutedEventArgs e) => _viewModel?.RemoveLayer();
 

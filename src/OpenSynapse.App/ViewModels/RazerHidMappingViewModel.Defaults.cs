@@ -9,6 +9,22 @@ public sealed partial class RazerHidMappingViewModel
 {
     private bool _restoringDefaults;
 
+    private RazerHidButtonAssignment? FactoryAssignment(byte id, byte mode) =>
+        UsesHostKeyboard ? RazerHostKeyboardCatalog.DefaultAssignment(_productId, id, mode)
+        : UsesLegacyMouseSoftwareMapping && _catalog is RazerLegacyMouseMappingActionCatalog legacy
+            ? legacy.DefaultAssignment(id, mode)
+            : RazerMappingDefaults.Get(_productId, _deviceKind == RazerMappingDeviceKind.Keyboard, id, mode);
+
+    // Compare the actual assignment, not its localized label or a lossy decode/re-encode.
+    private bool IsCustomKey(byte id, byte mode, byte function, IReadOnlyList<byte> data)
+    {
+        if (MacroSlotOf(function, data) is not null) return true;
+        if (_deviceKind != RazerMappingDeviceKind.Keyboard || FactoryAssignment(id, mode) is not { } native) return false;
+        if (native.FunctionId != function) return true;
+        return !native.Data.SequenceEqual(data) &&
+            !native.Data.SequenceEqual(RazerHidMappingActions.NormalizeKeyData(function, data, _productId));
+    }
+
     public string RestoreDefaultsHint => AppStrings.Text("RazerMappingRestoreDefaultsHint");
     internal string RestoreDefaultsConfirmation => AppStrings.Text(UsesHostMappingTransaction
         ? "SoftwareMappingRestoreDefaultsConfirmBody" : "RazerMappingRestoreDefaultsConfirmBody");
@@ -77,12 +93,7 @@ public sealed partial class RazerHidMappingViewModel
         foreach (var row in Rows)
         {
             if (IsFixedSideKey(_productId, row.ButtonId) || IsReservedKeyboardKey(row.ButtonId, Mode)) continue;
-            var assignment = UsesHostKeyboard ? RazerHostKeyboardCatalog.DefaultAssignment(_productId, row.ButtonId, Mode)
-                : UsesLegacyMouseSoftwareMapping &&
-                _catalog is RazerLegacyMouseMappingActionCatalog legacy
-                ? legacy.DefaultAssignment(row.ButtonId, Mode)
-                : RazerMappingDefaults.Get(
-                    _productId, _deviceKind == RazerMappingDeviceKind.Keyboard, row.ButtonId, Mode);
+            var assignment = FactoryAssignment(row.ButtonId, Mode);
             if (!row.IsAssignmentReadable || assignment is null)
                 unavailable.Add(row.ButtonName);
             else

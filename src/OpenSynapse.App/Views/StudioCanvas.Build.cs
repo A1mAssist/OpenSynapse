@@ -25,7 +25,7 @@ public sealed partial class StudioCanvas
         };
         var hostState = new HostState(
             host, device.InstanceId ?? string.Empty, device, width, height, visualWidth, visualHeight,
-            rotation, visualX, visualY);
+            rotation, visualX, visualY, zIndex);
         host.DataContext = hostState;
         host.PointerPressed += HostPointerPressed;
         var ledsByPath = new Dictionary<string, StudioVisualLed>(StringComparer.Ordinal);

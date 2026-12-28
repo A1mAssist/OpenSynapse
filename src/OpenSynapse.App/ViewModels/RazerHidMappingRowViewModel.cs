@@ -135,6 +135,12 @@ public sealed partial class RazerHidMappingRowViewModel : INotifyPropertyChanged
 
     public byte ButtonId { get; }
     public bool IsHostOnly { get; }
+    internal bool HasCustomAssignment { get; set; }
+    internal bool? CustomDraft { get; set; }
+    internal bool IsMapped => IsAssignmentReadable && (CustomDraft ?? (HasCustomAssignment || SoftwareMacroId is not null));
+    internal string KeyActionText => CustomDraft is not null && SelectedActionText is { } draft && draft != CurrentActionText
+        ? $"{CurrentActionText} → {draft}" : CurrentActionText;
+
     public string ButtonName
     {
         get => _buttonName;

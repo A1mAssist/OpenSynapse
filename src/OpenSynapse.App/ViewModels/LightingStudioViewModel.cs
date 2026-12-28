@@ -217,7 +217,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             OnPropertyChanged(nameof(PreviewRows));
             OnPropertyChanged(nameof(PreviewColumns));
             OnPropertyChanged(nameof(NoPixelOutputVisibility));
-            NotifyDocumentChanged(edited: false);
+            // Focus changes the inspector and preview, not the live lighting scene.
+            DocumentChanged?.Invoke(this, EventArgs.Empty);
             if (reloadVisual) _ = LoadVisualAsync(value);
         }
     }

@@ -8,6 +8,14 @@ public sealed partial class LightingStudioPage
 {
     private (string? ProfileId, (string Id, double X, double Y, int Rotation)[] Placements)? _canvasLayout;
 
+    private void SelectCanvasDevice(string instanceId)
+    {
+        if (_viewModel is not { } studio || string.IsNullOrEmpty(instanceId)) return;
+        if (studio.Devices.FirstOrDefault(option =>
+            StudioLedSelection.SameInstance(option.EffectiveInstanceId, instanceId)) is { } device)
+            studio.SelectedDevice = device;
+    }
+
     private void RefreshCanvas()
     {
         if (_viewModel is null) return;
@@ -31,6 +39,7 @@ public sealed partial class LightingStudioPage
         }
 
         var profile = _viewModel.Profile;
+        DeviceCanvas.Profile = profile;
         var placements = profile?.Devices.Select(placement =>
             (placement.InstanceId, placement.X, placement.Y, placement.Rotation)).ToArray() ?? [];
         if (DeviceCanvas.Visibility == Visibility.Visible &&
@@ -38,12 +47,13 @@ public sealed partial class LightingStudioPage
             previous.Placements.AsSpan().SequenceEqual(placements) &&
             DeviceCanvas.Devices.SequenceEqual(visuals, ReferenceEqualityComparer.Instance))
         {
+            DeviceCanvas.SetActiveDevice(_viewModel.SelectedDevice?.EffectiveInstanceId);
             return;
         }
 
         DeviceCanvas.Devices = visuals.ToArray();
-        DeviceCanvas.Profile = _viewModel.Profile;
         DeviceCanvas.Refresh();
+        DeviceCanvas.SetActiveDevice(_viewModel.SelectedDevice?.EffectiveInstanceId);
         _canvasLayout = (profile?.Id, placements);
         DeviceCanvas.Visibility = Visibility.Visible;
         FallbackPreview.Visibility = Visibility.Collapsed;

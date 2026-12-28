@@ -21,7 +21,7 @@ public sealed partial class RazerMappingView : UserControl
     private RazerHidMappingViewModel? _mapping;
     private bool _connectorsPending;
     private bool _loadRequested;
-    private readonly Dictionary<string, Path> _keyboardKeyPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Path Key, double Opacity)> _keyboardKeyPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<byte, Path> _keyboardPathsByButton = new();
 
     public RazerMappingView()
@@ -257,6 +257,7 @@ public sealed partial class RazerMappingView : UserControl
             _mapping.Rows.CollectionChanged += RowsChanged;
             _mapping.LeftRows.CollectionChanged += RowsChanged;
             _mapping.RightRows.CollectionChanged += RowsChanged;
+            _mapping.KeyboardAssignmentChanged += UpdateKeyboardSelection;
             _mapping.PropertyChanged += MappingPropertyChanged;
             BindTriggers();
             DrawKeyboard();
@@ -277,6 +278,7 @@ public sealed partial class RazerMappingView : UserControl
         _mapping.Rows.CollectionChanged -= RowsChanged;
         _mapping.LeftRows.CollectionChanged -= RowsChanged;
         _mapping.RightRows.CollectionChanged -= RowsChanged;
+        _mapping.KeyboardAssignmentChanged -= UpdateKeyboardSelection;
         _mapping.PropertyChanged -= MappingPropertyChanged;
         _mapping = null;
         KeyboardCanvas.Children.Clear();
@@ -315,10 +317,6 @@ public sealed partial class RazerMappingView : UserControl
             UpdateKeypadWidgetSelection();
             UpdateNagaSelection(followSelection: true);
             UpdateCalloutSelection();
-        }
-        else if (args.PropertyName == nameof(RazerHidMappingViewModel.CanApply))
-        {
-            UpdateKeyboardSelection();
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.LayerIndex))
         {
@@ -406,7 +404,7 @@ public sealed partial class RazerMappingView : UserControl
                 element.PointerPressed += KeyboardKeyPressed;
                 AutomationProperties.SetName(element, keyName);
                 ToolTipService.SetToolTip(element, keyName);
-                _keyboardKeyPaths[keyName] = element;
+                _keyboardKeyPaths[keyName] = (element, element.Opacity);
                 if (layout.ButtonIdsByKeyName.TryGetValue(keyName, out var buttonId))
                 {
                     _keyboardPathsByButton[buttonId] = element;

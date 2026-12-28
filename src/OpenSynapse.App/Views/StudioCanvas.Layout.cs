@@ -10,6 +10,64 @@ public sealed partial class StudioCanvas
 {
     private const double FitPadding = 40;
 
+    private void BeginMove(HostState host, Point point)
+    {
+        DeviceInvoked?.Invoke(host.InstanceId);
+        _moveHost = host;
+        _moveStart = point;
+        _moveX = host.BaseX;
+        _moveY = host.BaseY;
+    }
+
+    private void MoveTo(Point point)
+    {
+        if (_moveHost is not { } host) return;
+        var factor = _zoom / 100;
+        var dx = point.X - _moveStart.X;
+        var dy = point.Y - _moveStart.Y;
+        // A click with the move tool selects the device without snapping it onto the grid.
+        var click = Math.Abs(dx) < MarqueeThreshold && Math.Abs(dy) < MarqueeThreshold;
+        host.BaseX = click ? _moveX : StudioCanvasPlacement.Snap(_moveX + dx / factor, host.VisualWidth);
+        host.BaseY = click ? _moveY : StudioCanvasPlacement.Snap(_moveY + dy / factor, host.VisualHeight);
+        PositionHost(host, factor);
+    }
+
+    private void EndMove()
+    {
+        if (_moveHost is not { } host) return;
+        _moveHost = null;
+        if (host.BaseX == _moveX && host.BaseY == _moveY) return;
+        DeviceMoved?.Invoke(host.InstanceId, host.BaseX, host.BaseY);
+    }
+
+    internal void SetActiveDevice(string? instanceId)
+    {
+        // Keep the default footprint order behind the active device. The marquee sits one higher.
+        foreach (var host in _hosts)
+        {
+            var active = !string.IsNullOrEmpty(instanceId) && StudioLedSelection.SameInstance(host.InstanceId, instanceId);
+            Canvas.SetZIndex(host.Element, active ? _hosts.Count : host.DefaultZIndex);
+        }
+    }
+
+    private LedEntry? LedAt(Point point)
+    {
+        // Pen drags capture the pointer on Surface. Match the topmost host that WinUI would hit,
+        // including its transparent background, so gaps don't paint LEDs on a covered device.
+        var factor = _zoom / 100;
+        var x = point.X / factor;
+        var y = point.Y / factor;
+        HostState? front = null;
+        foreach (var host in _hosts)
+        {
+            if (x < host.BaseX || x > host.BaseX + host.VisualWidth ||
+                y < host.BaseY || y > host.BaseY + host.VisualHeight) continue;
+            if (front is null || Canvas.GetZIndex(host.Element) > Canvas.GetZIndex(front.Element)) front = host;
+        }
+        return front is null ? null : _ledEntries.FindLast(entry =>
+            entry.Host == front && StudioCanvasGeometry.Contains(entry.AbsoluteBounds(), x, y));
+    }
+
     /// <summary>Fits the devices' bounding box, not the empty 10000x10000 canvas.</summary>
     public void FitToView()
     {

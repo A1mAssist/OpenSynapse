@@ -47,7 +47,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             rolledBack = true;
             await RestoreAsync(attempted).ConfigureAwait(true);
         }
-        var previousRows = Rows.Select(row => (Row: row, row.SoftwareMacroId, row.LoadedOptionIndex, row.CurrentActionText)).ToArray();
+        var previousRows = Rows.Select(row => (Row: row, row.SoftwareMacroId, row.LoadedOptionIndex,
+            row.CurrentActionText, row.HasCustomAssignment)).ToArray();
         var activeKeymapId = ActiveKeymapDefinition()?.Id ?? RazerKeypadMappingRuntime.DefaultKeymapId;
         var previousGamepadBindings = ActiveKeymapDefinition()?.GamepadBindings?
             .Select(binding => binding.Copy() with { KeymapId = activeKeymapId })
@@ -474,6 +475,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     : row.CreateAction();
                 if (action is null) continue;
                 row.CurrentActionText = DescribeAssignment(action.FunctionId, action.Data);
+                row.HasCustomAssignment = IsCustomKey(row.ButtonId, Mode, action.FunctionId, action.Data);
                 row.SoftwareMacroId = null;
             }
 
@@ -514,14 +516,14 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 : AppStrings.FormatText("RazerHidMappingSavedCount", applied);
             if (skipped.Count > 0)
             {
-                ErrorText = AppStrings.FormatText(
-                    "RazerHidMappingSkippedRows",
-                    skipped.Count,
-                    string.Join("; ", skipped));
+                ErrorText = AppStrings.FormatText("RazerHidMappingSkippedRows", skipped.Count, string.Join("; ", skipped));
             }
-            foreach (var row in Rows.Where(row => row.Group == RazerHidMappingGroup.Macro &&
-                         row.MacroTarget == MacroExecutionTarget.Software))
-                row.MarkSoftwareModeLoaded();
+            foreach (var row in Rows)
+            {
+                if (row.Group == RazerHidMappingGroup.Macro && row.MacroTarget == MacroExecutionTarget.Software)
+                    row.MarkSoftwareModeLoaded();
+                if (skipped.Count == 0) row.CustomDraft = null;
+            }
             if (skipped.Count == 0) _editedKeys.Clear();
             succeeded = true;
         }
@@ -569,6 +571,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     previous.Row.SoftwareMacroId = previous.SoftwareMacroId;
                     previous.Row.LoadedOptionIndex = previous.LoadedOptionIndex;
                     previous.Row.CurrentActionText = previous.CurrentActionText;
+                    previous.Row.HasCustomAssignment = previous.HasCustomAssignment;
                 }
             }
             _softwareWrites.Clear();

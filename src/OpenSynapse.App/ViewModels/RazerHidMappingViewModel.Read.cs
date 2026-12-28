@@ -139,8 +139,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Reads the current layer. A layer change while a read is running queues one
-    /// more read so the rows always end up on the layer the user selected.
+    /// Coalesce view loads, but honor layer and onboard slot changes during a read.
     /// </summary>
     public async Task ReadAsync(CancellationToken cancellationToken = default, bool force = false)
     {
@@ -153,9 +152,8 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         // A second view can load before the asynchronous session sets IsBusy.
         if (IsBusy || Interlocked.CompareExchange(ref _readStarting, 1, 0) != 0)
         {
-            // The view raises DataContextChanged and Loaded for the same layer; queue a
-            // second read only when the requested layer actually changed.
-            if (Mode != _readingMode) _readQueued = true;
+            // A slot switch forces a fresh table even when the layer stays the same.
+            if (_readStarting != 0 && (force || Mode != _readingMode)) _readQueued = true;
             return;
         }
 
@@ -177,16 +175,20 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 _transport.UseFallbackButtonIds(fallbackIds);
             }
 
-            await _transport.RunInMappingModeAsync(async token =>
+            do
             {
-                do
+                await _transport.RunInMappingModeAsync(async token =>
                 {
-                    _readQueued = false;
-                    _readingMode = Mode;
-                    await ReadCoreAsync(token).ConfigureAwait(true);
-                } while (_readQueued && !token.IsCancellationRequested);
-            }, cancellationToken).ConfigureAwait(true);
-            await RefreshSoftwareMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
+                    do
+                    {
+                        _readQueued = false;
+                        _readingMode = Mode;
+                        await ReadCoreAsync(token).ConfigureAwait(true);
+                    } while (_readQueued && !token.IsCancellationRequested);
+                }, cancellationToken).ConfigureAwait(true);
+                await RefreshSoftwareMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
+                // A new request can arrive while the transport restores the device mode.
+            } while (_readQueued && !cancellationToken.IsCancellationRequested);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -293,6 +295,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             var analogTarget = await ReadAnalogTargetAsync(mode, cancellationToken);
             var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);
             var assignments = await ReadLayerAssignmentsAsync(ids, mode, analogTarget?.Slot, cancellationToken);
+            if (!duringMappingOperation && _readQueued) return;
             var rows = new List<RazerHidMappingRowViewModel>(ids.Length);
             var activeKeymapDefinition = SupportsKeymaps ? ActiveKeymapDefinition() : null;
             var activeKeymapId = activeKeymapDefinition?.Id ?? RazerKeypadMappingRuntime.DefaultKeymapId;
@@ -352,6 +355,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 }
                 else if (assignment is { } readAssignment)
                 {
+                    row.HasCustomAssignment = IsCustomKey(id, mode, readAssignment.FunctionId, readAssignment.Data);
                     ConfigureRowActuation(row, readAssignment.Actuation, analogTarget);
                     assignedSlot = MacroSlotOf(readAssignment.FunctionId, readAssignment.Data);
                     assignmentIsOff = readAssignment.FunctionId == RazerHidMappingFunctions.Off;
