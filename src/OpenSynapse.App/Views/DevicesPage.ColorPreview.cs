@@ -12,12 +12,14 @@ public sealed partial class DevicesPage
     {
         var state = Enum.TryParse<BladeDisplayColorState>(Environment.GetEnvironmentVariable("OPENSSYNAPSE_COLOR_PREVIEW_STATE"), out var requested)
             ? requested : BladeDisplayColorState.Ready;
-        var profiles = state is BladeDisplayColorState.Ready or BladeDisplayColorState.HdrEnabled
-            ? new DisplayColorProfile[] { new("portrait:0", "Display P3", true, "DisplayP3_CTR.icm"),
+        DisplayColorProfile[] profiles = state is BladeDisplayColorState.Ready or BladeDisplayColorState.HdrEnabled
+            ? [new("portrait:0", "Display P3", true, "DisplayP3_CTR.icm"),
                 new("portrait:3", "sRGB", true, "sRGB_CTR.icm"), new("portrait:4", "Native", true, "Native_CTR.icm"),
-                new("icc:Custom.icm", "Custom", false, "Custom.icm") }
-            : [];
-        model.Display.SetColorPreviewSnapshot(new("preview", profiles, "portrait:3", state,
+                new("icc:Custom.icm", "Custom", false, "Custom.icm")]
+            : state == BladeDisplayColorState.ComponentMissing ? [new("icc:Custom.icm", "Custom", false, "Custom.icm")] : [];
+        var current = state is BladeDisplayColorState.ComponentMissing or BladeDisplayColorState.NoProfiles
+            ? "icc:Native_CTR.icm" : profiles.Length > 0 ? "portrait:3" : null;
+        model.Display.SetColorPreviewSnapshot(new("preview", profiles, current, state,
             state != BladeDisplayColorState.Unsupported, state is BladeDisplayColorState.ComponentMissing or BladeDisplayColorState.CalibrationMissing));
         var page = new DevicesPage { DataContext = model };
         page.Shutdown();
@@ -31,6 +33,10 @@ public sealed partial class DevicesPage
         page.BladeDisplaySettingsContent.Children.Remove(expander);
         expander.DataContext = model;
         expander.IsExpanded = true;
+        if (current == "icc:Native_CTR.icm" && (model.Display.ColorProfileIndex != -1 ||
+            model.Display.ShowCurrentColorProfile != (profiles.Length == 0) ||
+            !model.Display.ColorCurrentProfileText.Contains("Native_CTR", StringComparison.Ordinal)))
+            throw new InvalidOperationException("An unavailable factory profile must remain visible without selecting a replacement.");
         App.DisablePreviewButtons(expander);
         return new ScrollViewer
         {

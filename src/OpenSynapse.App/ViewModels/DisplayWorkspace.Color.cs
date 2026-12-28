@@ -22,7 +22,10 @@ public sealed partial class DisplayWorkspace
         set
         {
             if (value >= 0 && value < ColorProfiles.Count && SetField(ref _colorProfileIndex, value))
+            {
                 OnPropertyChanged(nameof(CanApplyColor));
+                OnPropertyChanged(nameof(ShowCurrentColorProfile));
+            }
         }
     }
     public string ColorStatusText { get => _colorStatusText; private set => SetField(ref _colorStatusText, value); }
@@ -39,7 +42,10 @@ public sealed partial class DisplayWorkspace
         false;
 #endif
     public bool CanRefreshColor => !_colorBusy && !IsColorPreview && !_isDisposed();
-    public bool CanChooseColor => CanRefreshColor && ColorProfiles.Count > 0 &&
+    public bool HasColorProfiles => ColorProfiles.Count > 0;
+    public bool ShowCurrentColorProfile => _colorSnapshot?.CurrentProfileId is not null &&
+        (!HasColorProfiles || ColorProfileIndex >= 0);
+    public bool CanChooseColor => CanRefreshColor && HasColorProfiles &&
         _colorSnapshot?.State is not (BladeDisplayColorState.HdrEnabled or BladeDisplayColorState.Failed);
     public bool CanApplyColor => CanChooseColor && ColorProfileIndex >= 0 && ColorProfileIndex < ColorProfiles.Count &&
         !string.Equals(ColorProfiles[ColorProfileIndex].Id, _colorSnapshot?.CurrentProfileId, StringComparison.OrdinalIgnoreCase);
@@ -148,6 +154,8 @@ public sealed partial class DisplayWorkspace
         OnPropertyChanged(nameof(ColorProfiles));
         OnPropertyChanged(nameof(ColorProfileIndex));
         OnPropertyChanged(nameof(ColorCurrentProfileText));
+        OnPropertyChanged(nameof(HasColorProfiles));
+        OnPropertyChanged(nameof(ShowCurrentColorProfile));
     }
 
     private void NotifyColorState()
