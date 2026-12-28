@@ -155,8 +155,7 @@ public partial class App
                 if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_CHROMA_UI_QA") == "1")
                 {
                     var settingsPage = new SettingsPage();
-                    var settingsContent = (Microsoft.UI.Xaml.Controls.Panel)
-                        ((Microsoft.UI.Xaml.Controls.ScrollViewer)settingsPage.Content).Content;
+                    var settingsContent = (Microsoft.UI.Xaml.Controls.Panel)settingsPage.FindName("SettingsGroupLighting");
                     var card = settingsContent.Children.OfType<Microsoft.UI.Xaml.Controls.Border>()
                         .Single(element => element.Name == "ChromaRestCard");
                     settingsContent.Children.Remove(card);

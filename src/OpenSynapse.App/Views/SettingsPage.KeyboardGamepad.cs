@@ -9,6 +9,7 @@ public sealed partial class SettingsPage
 {
     private bool _keyboardGamepadUiReady;
     private bool _keyboardGamepadBusy;
+    private KeyboardGamepadState? _keyboardGamepadState;
 
     private async Task RefreshKeyboardGamepadUiAsync()
     {
@@ -31,6 +32,7 @@ public sealed partial class SettingsPage
             return;
         }
 
+        _keyboardGamepadState = state;
         _keyboardGamepadUiReady = false;
         if (state is null)
         {

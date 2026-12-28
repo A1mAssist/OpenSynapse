@@ -15,18 +15,17 @@ public sealed partial class SettingsPage
     private DispatcherQueueTimer? _taskbarAppearanceSaveTimer;
     private TaskbarStatusAppearance _savedTaskbarAppearance = new();
 
-    private void InitializeTaskbarAppearanceUi()
+    private void TaskbarAppearanceExpanding(Expander sender, ExpanderExpandingEventArgs args)
     {
-        SaveTaskbarAppearance();
+        if (TaskbarAppearanceContent is not null) return;
+        LoadSettingsContent(nameof(TaskbarAppearanceContent));
+        if (Host is null) return;
         _savedTaskbarAppearance = Host.BehaviorSettings.TaskbarAppearance;
-        if (_taskbarAppearanceSaveTimer is null)
-        {
-            _taskbarAppearanceSaveTimer = DispatcherQueue.CreateTimer();
-            _taskbarAppearanceSaveTimer.Interval = TimeSpan.FromMilliseconds(300);
-            _taskbarAppearanceSaveTimer.IsRepeating = false;
-            _taskbarAppearanceSaveTimer.Tick += SaveTaskbarAppearanceTick;
-            Unloaded += TaskbarAppearanceUnloaded;
-        }
+        _taskbarAppearanceSaveTimer = DispatcherQueue.CreateTimer();
+        _taskbarAppearanceSaveTimer.Interval = TimeSpan.FromMilliseconds(300);
+        _taskbarAppearanceSaveTimer.IsRepeating = false;
+        _taskbarAppearanceSaveTimer.Tick += SaveTaskbarAppearanceTick;
+        Unloaded += TaskbarAppearanceUnloaded;
         RefreshTaskbarAppearanceUi();
     }
 

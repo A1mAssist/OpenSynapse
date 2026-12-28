@@ -35,9 +35,11 @@ public sealed partial class SettingsPage
 
     internal void ShutdownTaskbarBatteryUi()
     {
-        if (_taskbarBatterySourcesHooked && DataContext is MainViewModel viewModel)
+        if (!_taskbarBatterySourcesHooked) return;
+        _taskbarBatterySourcesHooked = false;
+        _taskbarBatteryUiReady = false;
+        if (DataContext is MainViewModel viewModel)
         {
-            _taskbarBatterySourcesHooked = false;
             viewModel.Devices.CollectionChanged -= OnTaskbarBatterySourcesChanged;
             viewModel.RazerHid.Devices.CollectionChanged -= OnTaskbarBatterySourcesChanged;
             viewModel.Accessories.HeadsetAudioDevices.CollectionChanged -= OnTaskbarBatterySourcesChanged;
@@ -47,23 +49,33 @@ public sealed partial class SettingsPage
             viewModel.AwBleHeadsetDevices.CollectionChanged -= OnTaskbarBatterySourcesChanged;
             viewModel.ApBleHeadsetDevices.CollectionChanged -= OnTaskbarBatterySourcesChanged;
         }
-        ObserveTaskbarBatteryRows([]);
-        TaskbarBatteryChoices.ItemsSource = null;
+        foreach (var row in _taskbarBatteryRows) row.PropertyChanged -= OnTaskbarBatteryRowChanged;
+        _taskbarBatteryRows.Clear();
+        if (TaskbarBatteryChoices is not null) TaskbarBatteryChoices.ItemsSource = null;
     }
 
     private void RefreshTaskbarBatteryChoices()
     {
-        if (Host?.BehaviorSettings is null) return;
+        // A row change may have queued this refresh just before the section was hidden.
+        if (!_taskbarBatterySourcesHooked) return;
         var settings = Host.BehaviorSettings;
-        var connected = ViewModel.Tray.ConnectedBatteries
-            .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
-        ObserveTaskbarBatteryRows(connected.Values);
-        var available = connected.Values
+        var connected = ViewModel.Tray.ConnectedBatteries;
+        ObserveTaskbarBatteryRows(connected);
+        var available = connected
             .Where(item => item.Percent is not null)
             .ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
         var saved = settings.TaskbarBatteryDisplay;
+        if (available.Count < 2 && saved.Count < 2)
+        {
+            _taskbarBatteryUiReady = false;
+            if (TaskbarBatterySelectionPanel is not null)
+            {
+                TaskbarBatterySelectionPanel.Visibility = Visibility.Collapsed;
+                TaskbarBatteryChoices.ItemsSource = null;
+            }
+            return;
+        }
+        var panel = TaskbarBatterySelectionPanel ?? LoadSettingsContent(nameof(TaskbarBatterySelectionPanel));
         var savedKeys = saved.Select(item => item.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var enabled = TaskbarStatusToggle.IsOn;
@@ -97,8 +109,7 @@ public sealed partial class SettingsPage
 
         _taskbarBatteryUiReady = false;
         TaskbarBatteryChoices.ItemsSource = choices;
-        TaskbarBatterySelectionPanel.Visibility =
-            available.Count >= 2 || saved.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
+        panel.Visibility = Visibility.Visible;
         _taskbarBatteryUiReady = true;
     }
 

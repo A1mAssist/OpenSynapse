@@ -16,7 +16,7 @@ namespace OpenSynapse.App.Views;
 public sealed partial class SettingsPage : UserControl
 {
     private UpdateManager _updateManager;
-    private readonly DispatcherQueueTimer _chromaRestStatusTimer;
+    private DispatcherQueueTimer? _chromaRestStatusTimer;
     private ChromaSourceSnapshot[]? _lastChromaSources;
     private bool _chromaSourceChangePending;
     private bool _languageSelectionReady;
@@ -31,7 +31,7 @@ public sealed partial class SettingsPage : UserControl
 
     internal MainWindow Host { get; set; } = null!;
 
-    internal bool AutomaticUpdatesEnabled => AutomaticUpdatesToggle.IsOn;
+    internal bool AutomaticUpdatesEnabled => AutomaticUpdatesToggle?.IsOn ?? AppUpdateSettings.AutomaticUpdatesEnabled;
 
     private static bool IsMachineWideInstall =>
         OpenSynapseServiceInstaller.IsMachineInstallPath(Environment.ProcessPath);
@@ -48,68 +48,46 @@ public sealed partial class SettingsPage : UserControl
     public SettingsPage()
     {
         InitializeComponent();
-        Loading += (_, _) => _sections ??= new PageSections((StackPanel)PageScrollViewer.Content, "SettingsGroupGeneral");
+        Loading += (_, _) => EnsureVisibleSection();
         _updateManager = new UpdateManager(
             UpdateSourceFactory.Create(AppUpdateSettings.UpdateSource));
-        _chromaRestStatusTimer = DispatcherQueue.CreateTimer();
-        _chromaRestStatusTimer.Interval = TimeSpan.FromSeconds(1);
-        _chromaRestStatusTimer.Tick += OnChromaRestStatusTick;
     }
 
-    internal void Initialize()
-    {
-        SelectLanguage(AppLanguageSettings.Current);
-        _languageSelectionReady = true;
-    }
+    internal void Initialize() =>
+        ViewModel.Lighting.SetChromaIntegrationEnabled(Host.BehaviorSettings.ExperimentalChromaRestEnabled);
 
     internal void InitializeBehaviorSettingsUi()
     {
-        var settings = Host.BehaviorSettings;
+        // The floating overlay can change these while the cached settings page is hidden.
         _behaviorUiReady = false;
-        LiteModeToggle.IsOn = settings.LiteModeEnabled;
-        ThemeModeComboBox.SelectedIndex = (int)settings.GetThemeMode();
-        AdvancedFeaturesToggle.IsOn = settings.AdvancedFeaturesEnabled;
-        BladePerformanceCompatibilityToggle.IsOn = settings.BladePerformanceCompatibilityEnabled;
-        ModeNotificationToggle.IsOn = settings.ModeChangeNotificationsEnabled;
-        MacroPlaybackNotificationToggle.IsOn = settings.MacroPlaybackNotificationsEnabled;
-        LowBatteryNotificationToggle.IsOn = settings.LowBatteryNotificationsEnabled;
-        InitializeNotificationOsdUi();
-        InitializeTrayMenuUi();
-        TaskbarStatusToggle.IsOn = settings.TaskbarStatusEnabled;
-        TaskbarStatusClickToggle.IsOn = settings.TaskbarStatusClickOpensApp;
-        TaskbarStatusClickToggle.IsEnabled = settings.TaskbarStatusEnabled;
-        LightingHardwareControlToggle.IsOn = settings.LightingHardwareControlDisabled;
-        ShutdownLightingToggle.IsOn = settings.TurnOffPeripheralLightingOnShutdown;
-        ShutdownLightingToggle.IsEnabled = !settings.LightingHardwareControlDisabled;
-        DisplayOffLightingToggle.IsOn = settings.TurnOffPeripheralLightingOnDisplayOff;
-        DisplayOffLightingToggle.IsEnabled = !settings.LightingHardwareControlDisabled;
-        ChromaRestCard.Visibility = settings.LightingHardwareControlDisabled
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        PerformanceOverlayToggle.IsOn = settings.PerformanceOverlayEnabled;
-        PerformanceOverlayTopmostToggle.IsOn = settings.PerformanceOverlayAlwaysOnTop;
-        ChromaRestToggle.IsOn = settings.ExperimentalChromaRestEnabled;
-        ViewModel.Lighting.SetChromaIntegrationEnabled(settings.ExperimentalChromaRestEnabled);
-        ChromaRestoreToggle.IsOn = settings.RestoreLightingAfterChromaSession;
-        RefreshChromaRestStatus();
-        RefreshChromaOfficialDllUi();
+        if (SettingsGroupDisplay is not null)
+        {
+            var settings = Host.BehaviorSettings;
+            PerformanceOverlayToggle.IsOn = settings.PerformanceOverlayEnabled;
+            PerformanceOverlayTopmostToggle.IsOn = settings.PerformanceOverlayAlwaysOnTop;
+        }
         _behaviorUiReady = true;
-        InitializeTaskbarBatteryUi();
-        InitializeTaskbarAppearanceUi();
-        _ = RefreshKeyboardGamepadUiAsync();
     }
 
-    internal void InitializeUpdateUi()
+    // Startup checks and restart prompts run before the About section has a visual tree.
+    internal void InitializeUpdateUi() => _downloadedUpdate = _updateManager.UpdatePendingRestart;
+
+    private void InitializeUpdateControls()
     {
         AutomaticUpdatesToggle.IsOn = AppUpdateSettings.AutomaticUpdatesEnabled;
         UpdateSourceComboBox.SelectedIndex = (int)AppUpdateSettings.UpdateSource;
-        _downloadedUpdate = _updateManager.UpdatePendingRestart;
         _updateUiReady = true;
+        var pendingStatus = _pendingUpdateStatus;
         RefreshUpdateUiText();
+        if (_updateBusy) SetUpdateBusy(true);
+        if (pendingStatus is not null) UpdateStatusText.Text = pendingStatus;
+        if (_updateProgress is int progress) SetUpdateProgress(progress);
     }
 
     internal void RefreshUpdateUiText()
     {
+        _pendingUpdateStatus = null;
+        if (!_updateUiReady) return;
         if (!_updateManager.IsInstalled)
         {
             UpdateStatusText.Text = AppStrings.Text("UpdateInstallerRequired");
@@ -150,22 +128,15 @@ public sealed partial class SettingsPage : UserControl
         UpdateActionButton.Visibility = Visibility.Collapsed;
     }
 
-    internal void UpdateChromaRestStatusTimer(bool appVisible)
-    {
-        if (appVisible && Visibility == Visibility.Visible)
-        {
-            _chromaRestStatusTimer.Start();
-        }
-        else
-        {
-            _chromaRestStatusTimer.Stop();
-        }
-    }
-
     internal void Shutdown()
     {
-        _chromaRestStatusTimer.Stop();
-        _chromaRestStatusTimer.Tick -= OnChromaRestStatusTick;
+        _appVisible = false;
+        if (_sections is not null) _sections.SelectionChanged -= SectionSelected;
+        if (_chromaRestStatusTimer is not null)
+        {
+            _chromaRestStatusTimer.Stop();
+            _chromaRestStatusTimer.Tick -= OnChromaRestStatusTick;
+        }
         ShutdownTaskbarBatteryUi();
         ShutdownTaskbarAppearanceUi();
     }
@@ -184,12 +155,12 @@ public sealed partial class SettingsPage : UserControl
             AppUpdateSettings.MarkCheckCompleted();
             if (_availableUpdate is null)
             {
-                UpdateStatusText.Text = AppStrings.Text("Text_98A8DE82");
-                UpdateActionButton.Visibility = Visibility.Collapsed;
+                SetUpdateStatus(AppStrings.Text("Text_98A8DE82"));
+                if (_updateUiReady) UpdateActionButton.Visibility = Visibility.Collapsed;
             }
             else if (downloadAutomatically)
             {
-                UpdateStatusText.Text = AppStrings.Text("Text_07BF2232");
+                SetUpdateStatus(AppStrings.Text("Text_07BF2232"));
                 await DownloadUpdateAsync();
             }
 
@@ -204,8 +175,7 @@ public sealed partial class SettingsPage : UserControl
         }
         catch (Exception exception)
         {
-            UpdateStatusText.Text = AppStrings.FormatText("UpdateCheckFailed",
-                exception.Message);
+            SetUpdateStatus(AppStrings.FormatText("UpdateCheckFailed", exception.Message));
         }
         finally
         {
@@ -231,16 +201,16 @@ public sealed partial class SettingsPage : UserControl
             ViewModel.RefreshLocalization();
             Host.RefreshLocalizationAfterLanguageChange();
             _lastChromaSources = null;
-            RefreshChromaRestStatus();
             RefreshUpdateUiText();
             SelectLanguage(language);
             RestoreComboBoxSelections(comboSelections);
-            RefreshTaskbarAppearanceUi();
+            if (TaskbarAppearanceContent is not null) RefreshTaskbarAppearanceUi();
             var behaviorReady = _behaviorUiReady;
             _behaviorUiReady = false;
-            InitializeNotificationOsdUi();
+            if (NotificationOsdContent is not null) InitializeNotificationOsdUi();
             _behaviorUiReady = behaviorReady;
             _languageSelectionReady = true;
+            if (_keyboardGamepadUiReady) ApplyKeyboardGamepadState(_keyboardGamepadState);
         }
         catch (Exception exception)
         {
@@ -256,12 +226,11 @@ public sealed partial class SettingsPage : UserControl
 
     internal void ShowAbout()
     {
-        _sections ??= new PageSections((StackPanel)PageScrollViewer.Content, "SettingsGroupGeneral");
-        _sections.Select("SettingsGroupAbout");
+        Sections.Select(nameof(SettingsGroupAbout));
         PageScrollViewer.ChangeView(null, 0, null);
     }
 
-    internal void RefreshAboutLocalization() => AboutContent.RefreshLocalization();
+    internal void RefreshAboutLocalization() => AboutContent?.RefreshLocalization();
 
     private List<(ComboBox ComboBox, int SelectedIndex)> CaptureComboBoxSelections()
     {
@@ -303,19 +272,20 @@ public sealed partial class SettingsPage : UserControl
             .OfType<ComboBoxItem>()
             .FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Tag as string, language)) ??
             AppLanguageComboBox.Items[0];
-        Host.RefreshLightingPresetOptions();
     }
 
     private void RefreshChromaRestStatus()
     {
-        RefreshChromaSources();
+        if (!ChromaStatusVisible) return;
         if (!Host.BehaviorSettings.ExperimentalChromaRestEnabled)
         {
+            ChromaSourceSection.Visibility = Visibility.Collapsed;
             ChromaRestStatusText.Text = AppStrings.Text("ChromaRestStatusDisabled");
             return;
         }
 
         var snapshot = Host.GetChromaRestSnapshot?.Invoke() ?? default;
+        RefreshChromaSources(snapshot.Sources);
         if (!snapshot.IsRunning)
         {
             ChromaRestStatusText.Text = AppStrings.Text("ChromaRestStatusUnavailable");
@@ -387,12 +357,11 @@ public sealed partial class SettingsPage : UserControl
         ChromaOfficialDllStatusText.Visibility = Visibility.Visible;
     }
 
-    private void RefreshChromaSources()
+    private void RefreshChromaSources(IReadOnlyList<ChromaSourceSnapshot>? reported)
     {
-        ChromaSourceSection.Visibility = Host.BehaviorSettings.ExperimentalChromaRestEnabled
-            ? Visibility.Visible : Visibility.Collapsed;
+        ChromaSourceSection.Visibility = Visibility.Visible;
         if (_chromaSourceChangePending) return;
-        var sources = (Host.GetChromaRestSnapshot?.Invoke().Sources ?? [])
+        var sources = (reported ?? [])
             .Concat(Host.BehaviorSettings.ChromaBlockedSources.Select(title => new ChromaSourceSnapshot(title, false, false, false)))
             .DistinctBy(source => source.Title, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(source => source.Active)
@@ -519,7 +488,6 @@ public sealed partial class SettingsPage : UserControl
             {
                 await Host.SetChromaRestEnabled(toggle.IsOn);
             }
-            RefreshChromaRestStatus();
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
@@ -538,7 +506,7 @@ public sealed partial class SettingsPage : UserControl
         finally
         {
             toggle.IsEnabled = true;
-            RefreshChromaRestStatus();
+            UpdateSectionActivity();
         }
     }
 
@@ -743,28 +711,28 @@ public sealed partial class SettingsPage : UserControl
             return;
         }
 
-        UpdateProgressBar.Visibility = Visibility.Visible;
-        UpdateProgressBar.Value = 0;
+        SetUpdateProgress(0);
         await _updateManager.DownloadUpdatesAsync(
             _availableUpdate,
-            progress => DispatcherQueue.TryEnqueue(() => UpdateProgressBar.Value = progress),
+            progress => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_updateProgress is not null) SetUpdateProgress(progress);
+            }),
             Lifetime);
         _downloadedUpdate = _availableUpdate.TargetFullRelease;
         _availableUpdate = null;
-        UpdateProgressBar.Visibility = Visibility.Collapsed;
     }
 
     private void SetUpdateBusy(bool busy, string? status = null)
     {
         _updateBusy = busy;
+        if (!busy) _updateProgress = null;
+        if (status is not null) SetUpdateStatus(status);
+        if (!_updateUiReady) return;
         CheckUpdateButton.IsEnabled = !busy && _updateManager.IsInstalled;
         UpdateActionButton.IsEnabled = !busy;
         AutomaticUpdatesToggle.IsEnabled = !busy;
         UpdateSourceComboBox.IsEnabled = !busy && _downloadedUpdate is null;
-        if (status is not null)
-        {
-            UpdateStatusText.Text = status;
-        }
         if (!busy)
         {
             UpdateProgressBar.Visibility = Visibility.Collapsed;

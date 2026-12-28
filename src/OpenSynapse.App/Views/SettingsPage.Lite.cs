@@ -6,17 +6,21 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class SettingsPage
 {
+    private bool _liteMode;
+
     internal void SetLiteMode(bool liteMode)
     {
+        _liteMode = liteMode;
         var visibility = liteMode ? Visibility.Collapsed : Visibility.Visible;
-        HomeLayoutCard.Visibility = visibility;
-        AdvancedFeaturesCard.Visibility = visibility;
-        PerformanceOverlayCard.Visibility = visibility;
-        ChromaRestCard.Visibility = liteMode ||
-            Host?.BehaviorSettings.LightingHardwareControlDisabled == true
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        if (liteMode) BladePerformanceCompatibilityCard.Visibility = Visibility.Collapsed;
+        AdvancedSectionHost.Visibility = visibility;
+        if (SettingsGroupDisplay is not null)
+        {
+            HomeLayoutCard.Visibility = visibility;
+            PerformanceOverlayCard.Visibility = visibility;
+        }
+        if (ChromaRestCard is not null)
+            ChromaRestCard.Visibility = liteMode || Host?.BehaviorSettings.LightingHardwareControlDisabled == true
+                ? Visibility.Collapsed : Visibility.Visible;
         // The taskbar strip is a peripheral feature and Lite mode is peripherals only,
         // so its switch stays reachable; the presenter already follows that switch.
     }

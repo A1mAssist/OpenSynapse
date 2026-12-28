@@ -10,6 +10,22 @@ public sealed partial class SettingsPage
     private Task? _startupUpdateCheck;
     private bool _updatePromptVisible;
     private string? _promptedUpdateVersion;
+    private string? _pendingUpdateStatus;
+    private int? _updateProgress;
+
+    private void SetUpdateStatus(string text)
+    {
+        if (_updateUiReady) UpdateStatusText.Text = text;
+        else _pendingUpdateStatus = text;
+    }
+
+    private void SetUpdateProgress(int progress)
+    {
+        _updateProgress = progress;
+        if (!_updateUiReady) return;
+        UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateProgressBar.Value = progress;
+    }
 
     internal void StartStartupUpdateCheck()
     {
@@ -168,8 +184,7 @@ public sealed partial class SettingsPage
         }
         catch (Exception exception)
         {
-            UpdateStatusText.Text = AppStrings.FormatText("UpdateDownloadFailed",
-                exception.Message);
+            SetUpdateStatus(AppStrings.FormatText("UpdateDownloadFailed", exception.Message));
         }
         finally
         {
@@ -194,13 +209,12 @@ public sealed partial class SettingsPage
         catch (Win32Exception exception) when (exception.NativeErrorCode == 1223)
         {
             SetUpdateBusy(false);
-            UpdateStatusText.Text = AppStrings.Text("UpdateElevationCancelled");
+            SetUpdateStatus(AppStrings.Text("UpdateElevationCancelled"));
         }
         catch (Exception exception)
         {
             SetUpdateBusy(false);
-            UpdateStatusText.Text = AppStrings.FormatText("UpdateApplyFailed",
-                exception.Message);
+            SetUpdateStatus(AppStrings.FormatText("UpdateApplyFailed", exception.Message));
         }
     }
 }
