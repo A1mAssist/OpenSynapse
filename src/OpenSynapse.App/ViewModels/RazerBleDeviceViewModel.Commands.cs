@@ -268,20 +268,27 @@ public sealed partial class RazerBleDeviceViewModel
         var profile = document?.ActiveProfileName;
         var profileId = await service.ResolveDpiProfileIdAsync(token);
         RazerBleDpiStages? table = null;
+        var tableFailed = false;
         string? error = null;
         try { table = await service.ReadDpiStagesAsync(profileId, token); }
         catch (NotSupportedException ex) { error = ex.Message; }
+        catch (InvalidOperationException ex) when (service.DpiConnection == connection && !token.IsCancellationRequested)
+        {
+            // A rejected or malformed 0B:84 does not invalidate the independent 0B:81 reading.
+            tableFailed = true;
+            error = ex.Message;
+        }
         var sameTarget = SameDpiTarget && profileId == _confirmedMouseDpiProfileId;
         var sameTable = sameTarget && table is not null && _confirmedMouseDpiStages is { } previous &&
             previous.Stages.SequenceEqual(table.Stages);
         var changed = !sameTarget || table?.ActiveStage != _confirmedMouseDpiStages?.ActiveStage || table is not null && !sameTable;
         _nextDpiRefresh = Environment.TickCount64 + 800;
-        if (poll && !changed && !_retryDpiRead) return;
+        if (poll && !changed && !_retryDpiRead && !tableFailed) return;
         (int X, int Y)? live = null;
         try { live = await service.ReadLiveDpiAsync(profileId, token); }
         catch (Exception ex) when (ex is not OperationCanceledException && IsExpectedException(ex))
         {
-            error = ex.Message;
+            error ??= ex.Message;
         }
         if (token.IsCancellationRequested || !ReferenceEquals(service, _service) || service.DpiConnection != connection ||
             service.DpiProfileId != profileId || !ReferenceEquals(document, _getProfile?.Invoke()) ||
@@ -294,20 +301,27 @@ public sealed partial class RazerBleDeviceViewModel
             var active = table.Stages[table.ActiveStage - 1];
             actual = (active.X, active.Y);
         }
-        _retryDpiRead = live is null && !service.DpiReadUnsupported;
-        if (_retryDpiRead) _nextDpiRefresh += 3000;
+        _retryDpiRead = tableFailed || live is null && !service.DpiReadUnsupported;
+        if (tableFailed)
+        {
+            service.LogDpi($"source={(poll ? "hardware" : "load")} slot={profileId} failed={error}");
+            _nextDpiRefresh = Environment.TickCount64 + (poll ? 10000 : 3000);
+        }
+        else if (_retryDpiRead) _nextDpiRefresh += 3000;
         _syncingDpi = true;
         try
         {
             if (actual is { } value)
             {
-                if (changed || _confirmedMouseDpi != value)
+                if ((changed && !tableFailed) || _confirmedMouseDpi != value)
                     service.LogDpi($"source={(poll ? "hardware" : "load")} slot={profileId} active={table?.ActiveStage} " +
                         $"stages={table?.Stages.Count} x={value.X} y={value.Y} via={via}");
                 ConfirmDpi(value, profileId, connection);
             }
             else if (!sameTarget) ConfirmDpi(null, profileId, connection);
-            if (table is null)
+            if (tableFailed && sameTarget)
+                _dpiStagesOnboardProfileId = null; // Keep the last table visible but not writable until revalidated.
+            else if (table is null)
             {
                 _confirmedMouseDpiStages = _rememberedMouseDpiStages = null;
                 _dpiStagesOnboardProfileId = null;
@@ -327,7 +341,7 @@ public sealed partial class RazerBleDeviceViewModel
                 else ApplyDpiStages(table);
                 DpiStagesVisibility = Visibility.Visible;
             }
-            if (actual.HasValue) DpiRequiresRescan = false;
+            if (!tableFailed && actual.HasValue) DpiRequiresRescan = false;
             DpiStagesStatusText = error ?? string.Empty;
         }
         finally { _syncingDpi = false; NotifyDpiStageModeChanged(); }

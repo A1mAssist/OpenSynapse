@@ -106,6 +106,10 @@ public sealed class RazerBleSession : IDisposable
                     continue;
                 }
 
+                // Protocol 30 can reserve bytes 4..6 instead of echoing a command. Only the
+                // matching in-flight request identifies it; never replace an explicit echo.
+                if (!_layla && RazerBleProtocol30.HasReservedCommand(reply))
+                    return response with { CommandClass = frame[4], CommandId = frame[5] };
                 return response;
             }
 

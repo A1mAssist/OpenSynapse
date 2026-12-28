@@ -134,6 +134,11 @@ public static partial class RazerBleProtocol30
         return frame;
     }
 
+    internal static bool HasReservedCommand(ReadOnlySpan<byte> response) => response[4..7] is [0, 0, 0];
+
+    internal static int PayloadLength(ReadOnlySpan<byte> response) =>
+        response[1] | (response[2] << 8) | (response[3] << 16);
+
     public static RazerBleResponse ParseResponse(ReadOnlySpan<byte> response)
     {
         if (response.Length < RequestHeaderLength)
@@ -142,7 +147,7 @@ public static partial class RazerBleProtocol30
                 $"Protocol 30 reply is {response.Length} bytes, shorter than the 8-byte header.");
         }
 
-        var declared = response[1] | (response[2] << 8) | (response[3] << 16);
+        var declared = PayloadLength(response);
         var headerLength = -1;
         if (response.Length >= ResponseHeaderLength &&
             declared == response.Length - ResponseHeaderLength)
@@ -178,8 +183,7 @@ public static partial class RazerBleProtocol30
     {
         length = 0;
         if (response.Length < RequestHeaderLength) return false;
-        var declared = response[1] | (response[2] << 8) | (response[3] << 16);
-        var standard = ResponseHeaderLength + declared;
+        var standard = ResponseHeaderLength + PayloadLength(response);
         if (response.Length >= standard) { length = standard; return true; }
         return false;
     }

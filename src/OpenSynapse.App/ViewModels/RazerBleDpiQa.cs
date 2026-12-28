@@ -12,6 +12,8 @@ internal static class RazerBleDpiQa
 {
     internal static async Task VerifyAsync()
     {
+        await VerifyCompactRepliesAsync();
+        await VerifyStageReadRecoveryAsync();
         await using var fixture = new RazerBleDeviceViewModel.DpiStagesQaFixture();
         var mouse = fixture.Transport;
         mouse.RejectLiveRead = true;
@@ -102,6 +104,84 @@ internal static class RazerBleDpiQa
             mouse.Frames.All(frame => frame[4] != 0x03 || frame[5] == 0x82), "wake does not reselect the saved slot");
     }
 
+    private static async Task VerifyStageReadRecoveryAsync()
+    {
+        await using var fixture = new RazerBleDeviceViewModel.DpiStagesQaFixture();
+        var mouse = fixture.Transport;
+        mouse.FailNext = "short-table";
+        await fixture.OpenAsync();
+        var vm = fixture.Vm;
+        Require(vm.DpiX == mouse.X && vm.CanWriteDpi && !vm.CanEditDpiStages && vm.DpiStages.Count == 0,
+            "bad table must not block live DPI or synthesize stages");
+        await vm.RefreshDpiStagesIfDueAsync(default, force: true);
+        Require(vm.CanEditDpiStages && vm.DpiStages.Count == 1, "retry must restore stage controls");
+        mouse.FailNext = "short-table";
+        mouse.X = 1250;
+        await vm.RefreshDpiStagesIfDueAsync(default, force: true);
+        Require(vm.DpiX == 1250 && vm.DpiStages.Count == 1 && !vm.CanEditDpiStages && vm.DpiStagesStatusText.Length > 0,
+            "stale table cannot overwrite the new reading");
+        await vm.RefreshDpiStagesIfDueAsync(default, force: true);
+        Require(vm.CanEditDpiStages && vm.DpiStagesStatusText.Length == 0 && mouse.Writes == 0, "read-only recovery");
+    }
+
+    private static async Task VerifyCompactRepliesAsync()
+    {
+        using var service = new RazerBleDeviceService(new RazerBleSession(new CompactTransport()),
+            "BSK V3 PRO", productId: 0x00AC);
+        Require(await service.TryReadEditionAsync(default) == 0, "reserved header on edition read");
+        var read = RazerBleProtocol30.CreateGetDpiStages(3);
+        byte[] combined = [3, 3, 0, 0, 0, 0, 0, 2, 1, 0, 0];
+        Require(new RazerBleResponseBuffer(read).Append(combined)?.SequenceEqual(combined) == true,
+            "single notification compact reply");
+        var longReply = new byte[43];
+        longReply[0] = 3; longReply[1] = 23; longReply[7] = 2; longReply[21] = 3;
+        var split = new RazerBleResponseBuffer(read);
+        Require(split.Append(longReply[..8]) is null && split.Append(longReply[8..20]) is null &&
+            split.Append(longReply[20..40]) is null && split.Append(longReply[40..])?.SequenceEqual(longReply) == true,
+            "split long header");
+        var truncated = new RazerBleResponseBuffer(read);
+        Require(truncated.Append(longReply[..20]) is null && truncated.Append(longReply[20..31]) is null &&
+            truncated.Finish() is null, "partial long reply must not become a compact reply at timeout");
+        var buttons = await service.GetMappingButtonIdsAsync();
+        Require(buttons.Count == 13, "compact button list");
+        foreach (var button in buttons)
+        {
+            var normal = await service.GetButtonAssignmentAsync(button);
+            var shifted = await service.GetButtonAssignmentAsync(button, 1);
+            Require(normal.Data is [var id] && id == button && shifted.Data is [2, 6], "compact button layers");
+        }
+        var table = await service.ReadDpiStagesAsync(1);
+        Require(table.ActiveStage == 2 && table.Stages.Count == 3 && table.Stages[1].X == 800,
+            "split DPI table with a padded final notification");
+    }
+
+    private sealed class CompactTransport : IRazerBleTransport
+    {
+        public Task<byte[]?> ExchangeAsync(ReadOnlyMemory<byte> request, TimeSpan timeout, CancellationToken token)
+        {
+            var frame = request.ToArray();
+            byte[] data = (frame[4], frame[5]) switch
+            {
+                (1, 0x86) => [1, 0, 0],
+                (8, 0x80) => [1, 2, 3, 4, 5, 0x34, 0x35, 0x60, 14, 15, 0x6A, 9, 10],
+                (8, 0x84) => [frame[7], 0, 1, 2, 1, 2, frame[7], 2, 0, 6],
+                (11, 0x84) => [2, 3, 1, 144, 1, 144, 1, 0, 0, 2, 32, 3, 32, 3, 0, 0, 3, 64, 6, 64, 6, 0, 0],
+                _ => throw new InvalidOperationException("Unexpected BLE command during read.")
+            };
+            var buffer = new RazerBleResponseBuffer(frame);
+            Require(buffer.Append([frame[0], (byte)data.Length, 0, 0, 0, 0, 0, 2]) is null, "header alone");
+            if (data.Length > 20)
+            {
+                Require(buffer.Append(data[..20]) is null && buffer.Finish() is null, "truncated table");
+                data = data[20..];
+                Array.Resize(ref data, 20);
+            }
+            return Task.FromResult<byte[]?>(buffer.Append(data) ?? throw new InvalidOperationException("BLE waited for timeout."));
+        }
+
+        public void Dispose() { }
+    }
+
     private static void Require(bool valid, string message)
     {
         if (!valid) throw new InvalidOperationException("BLE DPI: " + message);
@@ -130,6 +210,7 @@ internal static class RazerBleDpiQa
                     payload = [Slot];
                     break;
                 case (0x0B, 0x84):
+                    if (Consume("short-table")) { payload = [1, 2]; break; }
                     payload = new byte[2 + Stages.Stages.Count * 7];
                     payload[0] = Stages.ActiveStage; payload[1] = (byte)Stages.Stages.Count;
                     for (var index = 0; index < Stages.Stages.Count; index++)

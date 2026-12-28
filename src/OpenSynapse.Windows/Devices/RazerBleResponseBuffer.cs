@@ -1,35 +1,62 @@
-using OpenSynapse.Windows.Protocols;
+using static OpenSynapse.Windows.Protocols.RazerBleProtocol30;
 
 namespace OpenSynapse.Windows.Devices;
 
-// Compact headers remain ambiguous until the notification window closes.
 internal sealed class RazerBleResponseBuffer(byte[] request)
 {
     private readonly List<byte> _bytes = [];
-    // Razer's BLEProtocol30 only matches the transaction id; the reply header does not
-    // repeat the class/command pair at the request offsets.
-    private bool Matches(ReadOnlySpan<byte> bytes) => bytes.Length >= 8 && bytes[0] == request[0];
+    private int _headerLength;
+
+    private bool Matches(ReadOnlySpan<byte> bytes) => bytes.Length >= RequestHeaderLength && bytes[0] == request[0];
+
+    private static bool HasHeaderPadding(ReadOnlySpan<byte> bytes) =>
+        !bytes[RequestHeaderLength..Math.Min(bytes.Length, ResponseHeaderLength)].ContainsAnyExcept((byte)0);
 
     internal byte[]? Append(byte[] fragment)
     {
-        if (_bytes.Count >= 8 && !Matches(_bytes.ToArray()) && Matches(fragment)) _bytes.Clear();
-        _bytes.AddRange(fragment);
-        if (_bytes.Count > RazerBleProtocol30.ResponseHeaderLength + RazerBleProtocol30.MaximumPayloadLength)
-            throw new InvalidOperationException("BLE response exceeds the maximum frame length.");
-        while (RazerBleProtocol30.TryGetCompleteResponseLength(_bytes.ToArray(), out var length))
+        if (_bytes.Count >= RequestHeaderLength && _bytes[0] != request[0] && Matches(fragment))
+            _bytes.Clear();
+        if (_bytes.Count == 0 && Matches(fragment) && HasReservedCommand(fragment))
         {
-            var frame = _bytes.Take(length).ToArray();
+            var size = PayloadLength(fragment);
+            if (size > MaximumPayloadLength)
+                throw new InvalidOperationException("BLE response exceeds the maximum frame length.");
+            // Legacy sends a header alone; V2 can include all data in the same notification.
+            if (fragment.Length == RequestHeaderLength)
+                _headerLength = fragment.Length;
+            else if (fragment.Length == RequestHeaderLength + size && !HasHeaderPadding(fragment))
+                return fragment;
+        }
+        _bytes.AddRange(fragment);
+        if (_bytes.Count > ResponseHeaderLength + MaximumPayloadLength)
+            throw new InvalidOperationException("BLE response exceeds the maximum frame length.");
+        var bytes = _bytes.ToArray();
+        if (bytes.Length == ResponseHeaderLength && Matches(bytes) && HasHeaderPadding(bytes))
+            _headerLength = ResponseHeaderLength;
+        if (_headerLength == RequestHeaderLength)
+        {
+            var expected = _headerLength + PayloadLength(bytes);
+            if (bytes.Length < expected) return null;
+            if (bytes.Length == expected || fragment.Length == PayloadChunkLength)
+                return bytes[..expected];
+            _headerLength = 0;
+        }
+        while (TryGetCompleteResponseLength(bytes, out var length))
+        {
             _bytes.RemoveRange(0, length);
-            if (Matches(frame)) return frame;
+            if (Matches(bytes)) return bytes[..length];
+            bytes = bytes[length..];
         }
         return null;
     }
 
     internal byte[]? Finish()
     {
+        // A truncated long reply can have just the right size to look like a complete compact one.
+        if (_headerLength == ResponseHeaderLength && _bytes.Count > _headerLength) return null;
         var frame = _bytes.ToArray();
         if (!Matches(frame)) return null;
-        try { _ = RazerBleProtocol30.ParseResponse(frame); return frame; }
+        try { _ = ParseResponse(frame); return frame; }
         catch (InvalidOperationException) { return null; }
     }
 }
