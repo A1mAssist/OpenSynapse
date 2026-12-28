@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Displays;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -73,6 +74,14 @@ internal sealed partial class BladePowerTelemetryReader
         var fanMode = FanCommandForTransition(blade, mode, original);
         var hyperBoost = mode == BladePerformanceMode.Hyperboost;
         var wasHyperBoost = original.PerformanceMode == BladePerformanceMode.Hyperboost;
+        // The Windows AC bit may not change during an adapter swap. Check inside
+        // the transaction for tray, shortcut, profile and direct writes alike.
+        if (hyperBoost && blade.Owns(CapabilityIds.AdapterPowerGet))
+        {
+            var power = await BladePowerTelemetryShared.ReadAdapterPowerAsync(_client, blade, cancellationToken);
+            if (!PowerSourceResolver.IsVerifiedFullPower(PowerSourceResolver.ResolveEvidence(null, power)))
+                throw new InvalidOperationException(BladeCapabilityErrors.HyperBoostPowerRequired);
+        }
         // HyperBoost needs explicit CPU/GPU levels on entry. On exit the EC applies
         // the destination preset's own levels, so do not overwrite them with the old ones.
         var raiseLevels = hyperBoost && blade.SupportsCpuBoost;
