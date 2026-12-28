@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.Controls;
 
 namespace OpenSynapse.App.Views;
 
@@ -13,6 +14,15 @@ internal static class PresetLightingInput
         foreach (var input in inputs)
         {
             if (input is Panel panel) edit.Bind(panel.Children.ToArray());
+            else if (input is SegmentedControl segments)
+                segments.SelectionCommitted += (_, _) =>
+                {
+                    if (segments.DataContext is not T owner || !segments.IsEnabled) return;
+                    var index = segments.SelectedIndex;
+                    var current = edit.CaptureTarget(owner);
+                    _ = edit.CommitAsync(() => current() && segments.IsLoaded && segments.IsEnabled &&
+                        ReferenceEquals(owner, segments.DataContext) && index == segments.SelectedIndex && Visible(segments));
+                };
             else if (input is ComboBox or ColorPicker or Slider or ToggleSwitch) Watch((Control)input, edit);
         }
         return edit;

@@ -155,7 +155,7 @@ public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged,
     public Visibility AutoPowerOffVisibility => Visible(_hasAutoPowerOff);
     public Visibility ChromaVisibility => Visible(_hasChroma);
 
-    public IReadOnlyList<string> AncOptions => ["Off", "Ambient", "On"];
+    public IReadOnlyList<string> AncOptions => AppStrings.Texts("BlackSharkAncOff", "BlackSharkAncAmbient", "BlackSharkAncOn");
     public IReadOnlyList<string> EqPresetOptions => EqPresets.Select(item => item.Label).ToArray();
     public IReadOnlyList<string> ChromaEffectOptions => ChromaEffects.Select(item => item.Label).ToArray();
     public IReadOnlyList<string> AutoPowerOffOptions =>

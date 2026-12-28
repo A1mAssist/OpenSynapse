@@ -88,6 +88,7 @@ public partial class App
             view.DataContext = single;
             await Task.Delay(100);
             Check(panel.Children.Count == 1 && fill.ActualWidth > 0 && offset.X == 0, "single layer");
+            await VerifySegmentedSelectorsAsync(scroll, preview);
             await File.WriteAllTextAsync(result, "PASS");
             Environment.Exit(0);
         }

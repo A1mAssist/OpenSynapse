@@ -82,6 +82,7 @@ public sealed partial class DevicesPage : UserControl
         InitializeMouseAutoApply();
         InitializeKeyboardAutoApply();
         InitializePresetLighting();
+        CoolingPadGear.SelectionRequested += CoolingPadPresetSelected;
         Loading += (_, _) => InitializeDeviceSections();
         GpuModeStatusText.Text = AppStrings.Text("GpuModeReading");
         Loaded += DevicesPageLoaded;
@@ -550,38 +551,30 @@ public sealed partial class DevicesPage : UserControl
         _syncingBladeCombos = true;
         try
         {
-            SetComboItems(ChargeLimitCombo, viewModel.Blade.ChargeLimitOptions);
-            SetComboItems(LightingEffectCombo, viewModel.Blade.LightingModeOptions);
-            SetComboItems(LogoModeCombo, viewModel.Blade.LogoOptions);
-            ChargeLimitCombo.SelectedIndex = viewModel.Blade.ChargeLimitIndex;
-            LightingEffectCombo.SelectedIndex = viewModel.Blade.LightingModeIndex;
-            LogoModeCombo.SelectedIndex = viewModel.Blade.LogoIndex;
-            SetSelectedIndex(LightingRenderModeCombo, viewModel.Blade.LightingRenderModeIndex, 2);
-            SetSelectedIndex(WaveDirectionCombo, viewModel.Blade.WaveDirectionIndex, 2);
-            SetSelectedIndex(ReactiveSpeedCombo, viewModel.Blade.ReactiveSpeedIndex,
-                viewModel.Blade.ReactiveSpeedOptions.Count);
-            SetSelectedIndex(StarlightSpeedCombo, viewModel.Blade.StarlightSpeedIndex,
-                viewModel.Blade.StarlightSpeedOptions.Count);
-            SetSelectedIndex(StarlightColorModeCombo, viewModel.Blade.StarlightColorModeIndex,
-                viewModel.Blade.StarlightColorModeOptions.Count);
-            SetSelectedIndex(AnimationSpeedCombo, viewModel.Blade.AnimationSpeedIndex,
-                viewModel.Blade.AnimationSpeedOptions.Count);
+            var blade = viewModel.Blade;
+            SyncCombo(ChargeLimitCombo, blade.ChargeLimitOptions, blade.ChargeLimitIndex);
+            SyncCombo(LightingEffectCombo, blade.LightingModeOptions, blade.LightingModeIndex);
+            SyncCombo(LogoModeCombo, blade.LogoOptions, blade.LogoIndex);
+            LightingRenderModeCombo.SelectedIndex = ValidIndex(blade.LightingRenderModeIndex, 2);
+            WaveDirectionCombo.SelectedIndex = ValidIndex(blade.WaveDirectionIndex, 2);
+            ReactiveSpeedCombo.SelectedIndex = ValidIndex(blade.ReactiveSpeedIndex, blade.ReactiveSpeedOptions.Count);
+            StarlightSpeedCombo.SelectedIndex = ValidIndex(blade.StarlightSpeedIndex, blade.StarlightSpeedOptions.Count);
+            StarlightColorModeCombo.SelectedIndex = ValidIndex(blade.StarlightColorModeIndex, blade.StarlightColorModeOptions.Count);
+            AnimationSpeedCombo.SelectedIndex = ValidIndex(blade.AnimationSpeedIndex, blade.AnimationSpeedOptions.Count);
         }
         finally
         {
             _syncingBladeCombos = false;
         }
 
-        static void SetComboItems(ComboBox combo, IReadOnlyList<string> options)
+        static void SyncCombo(ComboBox combo, IReadOnlyList<string> options, int index)
         {
             if (!combo.Items.Cast<object>().Select(item => item as string).SequenceEqual(options))
-            {
                 combo.ItemsSource = options;
-            }
+            combo.SelectedIndex = index;
         }
 
-        static void SetSelectedIndex(ComboBox combo, int index, int count) =>
-            combo.SelectedIndex = index >= 0 && index < count ? index : 0;
+        static int ValidIndex(int index, int count) => index >= 0 && index < count ? index : 0;
     }
 
     internal void SyncTouchpadToggle()

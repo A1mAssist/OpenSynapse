@@ -398,8 +398,8 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
 
     public IReadOnlyList<string> LightingDirectionOptions => SelectedLightingEffect switch
     {
-        RazerBleLightingEffect.Wave => ["Left", "Right"],
-        RazerBleLightingEffect.Wheel => ["Clockwise", "Counter-clockwise"],
+        RazerBleLightingEffect.Wave => AppStrings.Texts("CoolingPadLightingDirectionLeft", "CoolingPadLightingDirectionRight"),
+        RazerBleLightingEffect.Wheel => AppStrings.Texts("CoolingPadLightingDirectionClockwise", "CoolingPadLightingDirectionCounterClockwise"),
         _ => [],
     };
 

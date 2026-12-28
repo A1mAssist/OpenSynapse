@@ -57,9 +57,8 @@ public sealed partial class RazerCoolingPadViewModel
     public Visibility FixedPresetVisibility =>
         SelectedFanControlIndex == 0 && _hasFixedMode ? Visibility.Visible : Visibility.Collapsed;
 
-    public string FixedLowText => AppStrings.Text("CoolingPadFixedLow");
-    public string FixedMidText => AppStrings.Text("CoolingPadFixedMid");
-    public string FixedHighText => AppStrings.Text("CoolingPadFixedHigh");
+    public IReadOnlyList<string> FixedPresetOptions =>
+        AppStrings.Texts("CoolingPadFixedLow", "CoolingPadFixedMid", "CoolingPadFixedHigh");
     public bool IsFixedLowSelected => SelectedFixedModeIndex == 0;
     public bool IsFixedMidSelected => SelectedFixedModeIndex == 1;
     public bool IsFixedHighSelected => SelectedFixedModeIndex == 2;
@@ -197,8 +196,6 @@ public sealed partial class RazerCoolingPadViewModel
             (_selectedFixedModeIndex == index && !_curveActive &&
                 (_confirmedRpm == _savedGearRpms[index] || _awaitingFixedTargetRpm == _savedGearRpms[index])))
         {
-            // A ToggleButton toggles itself before Click; restore the VM-approved state.
-            NotifyFixedPresetSelectionChanged();
             return;
         }
         var previous = _selectedFixedModeIndex;
