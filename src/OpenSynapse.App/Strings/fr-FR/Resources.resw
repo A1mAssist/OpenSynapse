@@ -5382,6 +5382,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>Vcore max.</value></data>
   <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>Limites CPU</value></data>
   <data name="CpuHottestCore" xml:space="preserve"><value>Cœur le plus chaud : {0:0}°C</value></data>
+  <data name="CpuHottestCoreLabel" xml:space="preserve"><value>Cœur le plus chaud</value></data>
   <data name="CpuLimitActive" xml:space="preserve"><value>Bridage du CPU : {0}</value></data>
   <data name="CpuLimitThermal" xml:space="preserve"><value>Température</value></data>
   <data name="CpuLimitPower" xml:space="preserve"><value>Limite de puissance</value></data>

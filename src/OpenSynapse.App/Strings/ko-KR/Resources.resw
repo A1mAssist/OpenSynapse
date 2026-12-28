@@ -5382,6 +5382,7 @@
   <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>최대 코어 전압</value></data>
   <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>CPU 제한</value></data>
   <data name="CpuHottestCore" xml:space="preserve"><value>최고 코어 온도 {0:0}°C</value></data>
+  <data name="CpuHottestCoreLabel" xml:space="preserve"><value>최고 코어 온도</value></data>
   <data name="CpuLimitActive" xml:space="preserve"><value>CPU 스로틀링: {0}</value></data>
   <data name="CpuLimitThermal" xml:space="preserve"><value>온도</value></data>
   <data name="CpuLimitPower" xml:space="preserve"><value>전력 제한</value></data>

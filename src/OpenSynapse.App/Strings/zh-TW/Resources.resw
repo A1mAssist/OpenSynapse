@@ -5833,6 +5833,7 @@
   <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>最高核心電壓</value></data>
   <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>CPU 限制</value></data>
   <data name="CpuHottestCore" xml:space="preserve"><value>最熱核心 {0:0}°C</value></data>
+  <data name="CpuHottestCoreLabel" xml:space="preserve"><value>最熱核心</value></data>
   <data name="CpuLimitActive" xml:space="preserve"><value>CPU 降頻：{0}</value></data>
   <data name="CpuLimitThermal" xml:space="preserve"><value>溫度過高</value></data>
   <data name="CpuLimitPower" xml:space="preserve"><value>功耗限制</value></data>

@@ -5403,6 +5403,7 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>Max. Vcore</value></data>
   <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>CPU-Limits</value></data>
   <data name="CpuHottestCore" xml:space="preserve"><value>Heißester Kern {0:0}°C</value></data>
+  <data name="CpuHottestCoreLabel" xml:space="preserve"><value>Heißester Kern</value></data>
   <data name="CpuLimitActive" xml:space="preserve"><value>CPU-Drosselung: {0}</value></data>
   <data name="CpuLimitThermal" xml:space="preserve"><value>Temperatur</value></data>
   <data name="CpuLimitPower" xml:space="preserve"><value>Leistungsgrenze</value></data>

@@ -274,7 +274,7 @@ public sealed partial class MainWindow
             void VerifyTelemetry()
             {
                 var telemetry = new SystemTelemetryViewModel();
-                var sensors = new CpuSensorData { MaxCoreVolts = 1.1 };
+                var sensors = new CpuSensorData { MaxCoreVolts = 1.1, HottestCoreCelsius = 53 };
                 var sample = new PerformanceSnapshot("CPU", null, 55, null, null, "GPU",
                     null, null, null, null, null, null, null, null, null, null, DateTimeOffset.UtcNow,
                     CpuSensors: sensors);
@@ -286,14 +286,18 @@ public sealed partial class MainWindow
                 telemetry.Apply(sample);
                 var first = telemetry.CpuLiveText;
                 telemetry.Apply(sample);
-                if (updates != 1 || !telemetry.HasCpuSensorDetails)
+                if (updates != 1 || !telemetry.HasCpuSensorDetails || telemetry.CpuReadings.Hottest != "53°C" ||
+                    telemetry.CpuReadings.Voltage != telemetry.CpuVoltageText || telemetry.CpuReadings.Ppt is not null)
                     throw new InvalidOperationException("Identical readings notified twice or failed to populate.");
                 sensors.MaxCoreVolts = 1.2;
+                sensors.HottestCoreCelsius = null;
+                sensors.PerformanceClockMhz = 4200;
                 telemetry.Apply(sample);
-                if (updates != 2 || telemetry.CpuLiveText == first)
+                if (updates != 2 || telemetry.CpuLiveText == first || telemetry.CpuReadings.Hottest is not null ||
+                    telemetry.CpuReadings.Performance != $"{4.2:0.00} GHz")
                     throw new InvalidOperationException("An updated reading on the same sample was missed.");
                 telemetry.Apply(sample with { CpuSensors = null });
-                if (updates != 3 || telemetry.HasCpuSensorDetails || telemetry.CpuLiveText != telemetry.CpuTemperatureText)
+                if (updates != 3 || telemetry.HasCpuSensorDetails || telemetry.CpuReadings != default || telemetry.CpuLiveText != telemetry.CpuTemperatureText)
                     throw new InvalidOperationException("Losing sensor data removed the standard reading or left stale details.");
 
                 var row = new DeviceProtocolDetailViewModel("rpm", true, "2500");

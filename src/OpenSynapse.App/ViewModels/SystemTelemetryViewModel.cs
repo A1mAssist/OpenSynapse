@@ -4,6 +4,8 @@ using OpenSynapse.Core.Sensors;
 
 namespace OpenSynapse.App.ViewModels;
 
+internal readonly record struct CpuSensorReadings(string? Voltage, string? Hottest, string? Performance, string? Efficient, string? Ppt);
+
 public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
 {
     private string _telemetryTimeText = AppStrings.Text("Text_E63FBFB1");
@@ -73,6 +75,7 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     public string CpuLimitsText => _cpuLimitsText;
     public string CpuLimitDetails => _cpuLimitDetails;
     public string CpuSensorText => _cpuSensorText;
+    internal CpuSensorReadings CpuReadings { get; private set; }
     public string CpuLiveText => _cpuLiveText;
     public string CpuTemperaturePeakText { get => _cpuTemperaturePeakText; private set => SetField(ref _cpuTemperaturePeakText, value); }
     public string CpuPowerPeakText { get => _cpuPowerPeakText; private set => SetField(ref _cpuPowerPeakText, value); }
@@ -231,11 +234,17 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
             _sensors = sensors;
             SetField(ref _cpuVoltageText, FormatNumber(sensors?.MaxCoreVolts, "0.000", " V"), nameof(CpuVoltageText));
             var hadDetails = HasCpuSensorDetails;
+            CpuReadings = new(
+                sensors?.MaxCoreVolts is null ? null : CpuVoltageText,
+                sensors?.HottestCoreCelsius is { } hottest ? $"{hottest:0}°C" : null,
+                sensors?.PerformanceClockMhz is { } performance ? $"{performance / 1000d:0.00} GHz" : null,
+                sensors?.EfficientClockMhz is { } efficient ? $"{efficient / 1000d:0.00} GHz" : null,
+                sensors?.FastPptWatts is { } watts ? $"{watts:0.0} W" : null);
             SetField(ref _cpuSensorText, JoinReadings(
-                sensors?.PerformanceClockMhz is { } p ? $"P {p / 1000d:0.00} GHz" : null,
-                sensors?.EfficientClockMhz is { } e ? $"E {e / 1000d:0.00} GHz" : null,
-                sensors?.FastPptWatts is { } ppt ? $"PPT {ppt:0.0} W" : null,
-                sensors?.MaxCoreVolts != null ? $"{AppStrings.Text("PerformanceOverlayMetricCpuVoltage")} {CpuVoltageText}" : null,
+                CpuReadings.Performance is { } p ? $"P {p}" : null,
+                CpuReadings.Efficient is { } e ? $"E {e}" : null,
+                CpuReadings.Ppt is { } ppt ? $"PPT {ppt}" : null,
+                CpuReadings.Voltage is { } voltage ? $"{AppStrings.Text("PerformanceOverlayMetricCpuVoltage")} {voltage}" : null,
                 sensors?.HottestCoreCelsius is { } hot ? AppStrings.FormatText("CpuHottestCore", hot) : null), nameof(CpuSensorText));
             if (hadDetails != HasCpuSensorDetails) PropertyChanged?.Invoke(this, new(nameof(HasCpuSensorDetails)));
             var limited = sensors is { ThermalLimit: true } or { PowerLimit: true } or { CurrentLimit: true };

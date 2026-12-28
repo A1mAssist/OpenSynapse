@@ -6356,6 +6356,7 @@
   <data name="PerformanceOverlayMetricCpuVoltage" xml:space="preserve"><value>Peak Vcore</value></data>
   <data name="PerformanceOverlayMetricCpuLimits" xml:space="preserve"><value>CPU limits</value></data>
   <data name="CpuHottestCore" xml:space="preserve"><value>Hottest core {0:0}°C</value></data>
+  <data name="CpuHottestCoreLabel" xml:space="preserve"><value>Hottest core</value></data>
   <data name="CpuLimitActive" xml:space="preserve"><value>CPU throttling: {0}</value></data>
   <data name="CpuLimitThermal" xml:space="preserve"><value>Temperature</value></data>
   <data name="CpuLimitPower" xml:space="preserve"><value>Power limit</value></data>

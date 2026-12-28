@@ -58,15 +58,67 @@ public sealed partial class OverviewPage : UserControl
             _viewModel.PropertyChanged -= ViewModelChanged;
             _viewModel.DeviceRules.PropertyChanged -= ApplicationSwitchingChanged;
             _viewModel.Blade.PropertyChanged -= BladeChanged;
+            _viewModel.Telemetry.PropertyChanged -= CpuReadingsChanged;
         }
         _viewModel = DataContext as MainViewModel;
+        RefreshCpuReadings();
         if (_viewModel is null) return;
         _viewModel.Home.PropertyChanged += HomeChanged;
         _viewModel.PropertyChanged += ViewModelChanged;
         _viewModel.DeviceRules.PropertyChanged += ApplicationSwitchingChanged;
         _viewModel.Blade.PropertyChanged += BladeChanged;
+        _viewModel.Telemetry.PropertyChanged += CpuReadingsChanged;
         _viewModel.Home.UpdateApplicationSwitching(_viewModel.DeviceRules.Enabled);
         RefreshLayout();
+    }
+
+    private void CpuReadingsChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is null or "" or nameof(TelemetryWorkspace.CpuSensorText)) RefreshCpuReadings();
+    }
+
+    private void RefreshCpuReadings()
+    {
+        var values = _viewModel?.Telemetry.CpuReadings ?? default;
+        var changed = false;
+        Set(VoltageCell, CpuVoltage, values.Voltage);
+        Set(HottestCell, CpuHottest, values.Hottest);
+        Set(PerformanceCell, CpuPerformance, values.Performance);
+        Set(EfficientCell, CpuEfficient, values.Efficient);
+        Set(PptCell, CpuPpt, values.Ppt);
+        if (changed) ArrangeCpuMetrics();
+
+        void Set(StackPanel cell, TextBlock field, string? value)
+        {
+            var visibility = value is null ? Visibility.Collapsed : Visibility.Visible;
+            if (field.Text != (value ?? "")) field.Text = value ?? "";
+            if (cell.Visibility == visibility) return;
+            cell.Visibility = visibility;
+            changed = true;
+        }
+    }
+
+    private void CpuMetricsResized(object sender, SizeChangedEventArgs args)
+    {
+        if (args.PreviousSize.Width != args.NewSize.Width) ArrangeCpuMetrics();
+    }
+
+    private void ArrangeCpuMetrics()
+    {
+        if (CpuMetrics.ActualWidth <= 0) return;
+        var cells = CpuMetrics.Children.OfType<FrameworkElement>().Where(child => child.Visibility == Visibility.Visible).ToArray();
+        var capacity = Math.Max(1, (int)((CpuMetrics.ActualWidth + 12) / 108));
+        var rows = (cells.Length + capacity - 1) / capacity;
+        var columns = (cells.Length + rows - 1) / rows;
+        while (CpuMetrics.ColumnDefinitions.Count < columns) CpuMetrics.ColumnDefinitions.Add(new ColumnDefinition());
+        while (CpuMetrics.ColumnDefinitions.Count > columns) CpuMetrics.ColumnDefinitions.RemoveAt(columns);
+        while (CpuMetrics.RowDefinitions.Count < rows) CpuMetrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        while (CpuMetrics.RowDefinitions.Count > rows) CpuMetrics.RowDefinitions.RemoveAt(rows);
+        for (var i = 0; i < cells.Length; i++)
+        {
+            Grid.SetColumn(cells[i], i % columns);
+            Grid.SetRow(cells[i], i / columns);
+        }
     }
 
     private void BladeChanged(object? sender, PropertyChangedEventArgs args)

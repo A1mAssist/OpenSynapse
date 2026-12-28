@@ -9,6 +9,14 @@
     mc:Ignorable="d">
   <UserControl.Resources>
     <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    <Style x:Key="CpuLabel" TargetType="TextBlock" BasedOn="{StaticResource MetricLabelStyle}">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="CpuReading" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Cascadia Mono,Consolas" />
+      <Setter Property="FontSize" Value="16" />
+    </Style>
   </UserControl.Resources>
   <ScrollViewer x:Name="PageScrollViewer"
               HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
@@ -51,9 +59,45 @@
                   <Border Style="{StaticResource CardStyle}" Padding="16">
                     <StackPanel Spacing="12">
                       <StackPanel Spacing="3"><TextBlock Text="CPU" Style="{StaticResource MetricLabelStyle}" /><TextBlock Text="{Binding Telemetry.CpuName}" FontSize="14" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" Foreground="{StaticResource DataBrush}" TextWrapping="WrapWholeWords" /></StackPanel>
-                      <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16"><StackPanel Spacing="4"><TextBlock local:Localized.Uid="Loc_7A745D34B1" Foreground="{StaticResource MutedBrush}" FontSize="11" /><TextBlock Text="{Binding Telemetry.CpuTemperatureText}" FontFamily="Cascadia Mono,Consolas" FontSize="16" ToolTipService.ToolTip="{Binding Telemetry.CpuTemperaturePeakText}" /></StackPanel><StackPanel Grid.Column="1" Spacing="4"><TextBlock local:Localized.Uid="Loc_B391411492" Foreground="{StaticResource MutedBrush}" FontSize="11" /><TextBlock Text="{Binding Telemetry.CpuPowerText}" FontFamily="Cascadia Mono,Consolas" FontSize="16" ToolTipService.ToolTip="{Binding Telemetry.CpuPowerPeakText}" /></StackPanel><StackPanel Grid.Column="2" Spacing="4"><TextBlock local:Localized.Uid="Loc_F58BD88A2E" Foreground="{StaticResource MutedBrush}" FontSize="11" /><TextBlock Text="{Binding Telemetry.CpuValue}" FontFamily="Cascadia Mono,Consolas" FontSize="16" Foreground="{StaticResource AccentBrush}" /></StackPanel><StackPanel Grid.Column="3" Spacing="4"><TextBlock local:Localized.Uid="Loc_38C653FB6C" Foreground="{StaticResource MutedBrush}" FontSize="11" /><TextBlock Text="{Binding Telemetry.CpuClockText}" FontFamily="Cascadia Mono,Consolas" FontSize="16" ToolTipService.ToolTip="{Binding Telemetry.CpuClockPeakText}" /></StackPanel></Grid>
+                      <Grid x:Name="CpuMetrics" ColumnDefinitions="*,*,*,*" ColumnSpacing="12" RowSpacing="12" SizeChanged="CpuMetricsResized">
+                        <StackPanel Spacing="4">
+                          <TextBlock local:Localized.Uid="Loc_7A745D34B1" Style="{StaticResource CpuLabel}" />
+                          <TextBlock Text="{Binding Telemetry.CpuTemperatureText}" Style="{StaticResource CpuReading}" ToolTipService.ToolTip="{Binding Telemetry.CpuTemperaturePeakText}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" Grid.Column="1">
+                          <TextBlock local:Localized.Uid="Loc_B391411492" Style="{StaticResource CpuLabel}" />
+                          <TextBlock Text="{Binding Telemetry.CpuPowerText}" Style="{StaticResource CpuReading}" ToolTipService.ToolTip="{Binding Telemetry.CpuPowerPeakText}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" Grid.Column="2">
+                          <TextBlock local:Localized.Uid="Loc_F58BD88A2E" Style="{StaticResource CpuLabel}" />
+                          <TextBlock Text="{Binding Telemetry.CpuValue}" Style="{StaticResource CpuReading}" Foreground="{StaticResource AccentBrush}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" Grid.Column="3">
+                          <TextBlock local:Localized.Uid="Loc_38C653FB6C" Style="{StaticResource CpuLabel}" />
+                          <TextBlock Text="{Binding Telemetry.CpuClockText}" Style="{StaticResource CpuReading}" ToolTipService.ToolTip="{Binding Telemetry.CpuClockPeakText}" />
+                        </StackPanel>
+                        <StackPanel x:Name="VoltageCell" Spacing="4" Visibility="Collapsed">
+                          <TextBlock local:Localized.Uid="PerformanceOverlayMetricCpuVoltage" Style="{StaticResource CpuLabel}" />
+                          <TextBlock x:Name="CpuVoltage" Style="{StaticResource CpuReading}" />
+                        </StackPanel>
+                        <StackPanel x:Name="HottestCell" Spacing="4" Visibility="Collapsed">
+                          <TextBlock local:Localized.Uid="CpuHottestCoreLabel" Style="{StaticResource CpuLabel}" />
+                          <TextBlock x:Name="CpuHottest" Style="{StaticResource CpuReading}" />
+                        </StackPanel>
+                        <StackPanel x:Name="PerformanceCell" Spacing="4" Visibility="Collapsed">
+                          <TextBlock Text="P-Core" Style="{StaticResource CpuLabel}" />
+                          <TextBlock x:Name="CpuPerformance" Style="{StaticResource CpuReading}" />
+                        </StackPanel>
+                        <StackPanel x:Name="EfficientCell" Spacing="4" Visibility="Collapsed">
+                          <TextBlock Text="E-Core" Style="{StaticResource CpuLabel}" />
+                          <TextBlock x:Name="CpuEfficient" Style="{StaticResource CpuReading}" />
+                        </StackPanel>
+                        <StackPanel x:Name="PptCell" Spacing="4" Visibility="Collapsed">
+                          <TextBlock Text="PPT" Style="{StaticResource CpuLabel}" />
+                          <TextBlock x:Name="CpuPpt" Style="{StaticResource CpuReading}" />
+                        </StackPanel>
+                      </Grid>
                       <ProgressBar Value="{Binding Telemetry.CpuPercent}" Maximum="100" Style="{StaticResource TelemetryBarStyle}" Foreground="{StaticResource AccentBrush}" />
-                      <TextBlock Text="{Binding Telemetry.CpuSensorText}" Foreground="{StaticResource DataBrush}" TextWrapping="Wrap" Visibility="{Binding Telemetry.HasCpuSensorDetails, Converter={StaticResource BoolToVisibilityConverter}}" />
                       <TextBlock Text="{Binding Telemetry.CpuLimitDetails}" Foreground="{StaticResource ThermalBrush}" TextWrapping="Wrap" Visibility="{Binding Telemetry.HasCpuLimits, Converter={StaticResource BoolToVisibilityConverter}}" />
                     </StackPanel>
                   </Border>
