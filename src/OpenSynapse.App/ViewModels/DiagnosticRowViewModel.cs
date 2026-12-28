@@ -43,10 +43,12 @@ public sealed class DiagnosticRowViewModel(
 
     public void UpdateProtocolDetails(IReadOnlyList<DeviceProtocolDetailViewModel> details)
     {
-        foreach (var detail in details)
+        for (var i = 0; i < details.Count; i++)
         {
-            var existing = ProtocolDetails.FirstOrDefault(item =>
-                string.Equals(item.CapabilityKey, detail.CapabilityKey, StringComparison.Ordinal));
+            var detail = details[i];
+            var existing = i < ProtocolDetails.Count && ProtocolDetails[i].CapabilityKey == detail.CapabilityKey
+                ? ProtocolDetails[i]
+                : ProtocolDetails.FirstOrDefault(item => item.CapabilityKey == detail.CapabilityKey);
             existing?.UpdateFrom(detail);
         }
     }
@@ -56,13 +58,14 @@ public sealed class DiagnosticRowViewModel(
     /// with nineteen unread rows; when the live tick fills them in the header and the
     /// accent colour have to follow.
     /// </summary>
-    internal void UpdateSummary(string newCapability, Brush newStatusBrush)
+    internal void UpdateSummary(DeviceRowViewModel source)
     {
         // The capability text encodes the state, so an unchanged text needs no repaint.
+        var newCapability = source.Capability;
         if (string.Equals(Capability, newCapability, StringComparison.Ordinal)) return;
 
         Capability = newCapability;
-        StatusBrush = newStatusBrush;
+        StatusBrush = source.StatusBrush;
         PropertyChanged?.Invoke(this, new(nameof(Capability)));
         PropertyChanged?.Invoke(this, new(nameof(StatusBrush)));
     }

@@ -13,6 +13,63 @@ public sealed partial class RefreshWorkspace
     private HashSet<string>? _lastAvailableDeviceIds;
     private HashSet<string>? _lastReadyRazerHidIds;
 
+    private bool CanReadTelemetry => IsDisplayAvailable && !IsDeviceIoPaused && Volatile.Read(ref _sessionLocked) == 0;
+
+    // Both callers hold the operation gate through publication. Only the reader (including
+    // its mutable validation state) and the start decision run off the UI thread.
+    private async Task<RazerDeviceTelemetry?> ReadTelemetryAsync(
+        CancellationToken token, bool requireFull, bool afterWrite = false)
+    {
+        var devices = PeripheralDescriptors.ToArray();
+        var readLighting = IsDisplayAvailable;
+        var retry = !requireFull && _deviceQueryStatus.ShouldRetryFullRead(Environment.TickCount64);
+        var kind = DeviceReadoutKind.Skip;
+        var started = 0L;
+        RazerDeviceTelemetry? snapshot = null;
+        RazerDeviceLiveTelemetry? live = null;
+        try
+        {
+            await Task.Run(async () =>
+            {
+                started = Environment.TickCount64;
+                kind = _readout.BeginRead(devices, started, readLighting && CanReadTelemetry, requireFull, retry, token);
+                if (kind == DeviceReadoutKind.Full)
+                    snapshot = await _deviceTelemetryReader.ReadAsync(devices, token, readLighting);
+                else if (kind == DeviceReadoutKind.Live)
+                    live = await _deviceTelemetryReader.ReadLiveAsync(devices, token, readLighting);
+            }, token);
+        }
+        catch (Exception exception) when (!requireFull && kind != DeviceReadoutKind.Skip && IsExpectedRuntimeException(exception))
+        {
+            _deviceQueryStatus.TelemetryReadCompleted([RuntimeErrors.Format(exception)], kind == DeviceReadoutKind.Full);
+            UpdateDeviceQueryError();
+            throw;
+        }
+        finally
+        {
+            if (kind == DeviceReadoutKind.Full) _deviceQueryStatus.FullReadStarted(started);
+        }
+
+        if (snapshot is not null)
+        {
+            // A post-write verification must report what the hardware actually returned.
+            if (!afterWrite) snapshot = MergeReadoutTelemetry(snapshot);
+            _lastTelemetry = snapshot;
+            _deviceQueryStatus.TelemetryReadCompleted(snapshot.Errors, fullRead: true);
+            _applyDeviceTelemetry(snapshot);
+        }
+        else if (live is not null)
+        {
+            _deviceQueryStatus.TelemetryReadCompleted(live.Errors, fullRead: false,
+                confirmedFanMode: live.BladeFanMode is not null || live.BladeFanModeRaw is not null,
+                confirmedPerformanceMode: live.BladePerformanceMode is not null);
+            _blade.ApplyLiveTelemetry(live);
+            if (DiagnosticsRebuildEnabled) _diagnostics.UpdateLiveTelemetry(devices, live, _deviceQueryStatus);
+        }
+        if (!requireFull && kind != DeviceReadoutKind.Skip) UpdateDeviceQueryError();
+        return snapshot;
+    }
+
     private async Task RearmPeripheralLightingAsync(CancellationToken cancellationToken)
     {
         if (!IsDisplayAvailable)

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OpenSynapse.Core/OpenSynapse.Core.csproj" />
+    <Compile Include="../../src/OpenSynapse.App/ViewModels/DeviceOperationGate.cs" />
+    <Compile Include="../../src/OpenSynapse.App/ViewModels/DeviceQueryStatus.cs" />
+    <Compile Include="../../src/OpenSynapse.App/ViewModels/DeviceReadoutSchedule.cs" />
+    <Compile Include="../../src/OpenSynapse.App/ViewModels/DiagnosticReadouts.cs" />
+    <Compile Include="../../src/OpenSynapse.Windows/Devices/BladeCapabilityErrors.cs" />
+    <Compile Include="../../src/OpenSynapse.Windows/Protocols/BladeThermalProtocol.cs" />
+    <Compile Include="../../src/OpenSynapse.Windows/Protocols/RazerFeatureReport.cs" />
+  </ItemGroup>
+</Project>

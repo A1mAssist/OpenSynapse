@@ -360,8 +360,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             SetDeviceOperationError,
             ResetDeviceTelemetry,
             ApplyDeviceTelemetry,
-            Diagnostics.Rebuild,
-            () => Diagnostics.AccessoryErrorCount,
+            Diagnostics,
             () =>
             {
                 BlackSharkDevices.Clear();

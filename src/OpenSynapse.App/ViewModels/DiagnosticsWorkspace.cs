@@ -17,8 +17,9 @@ public sealed partial class DiagnosticsWorkspace
     private readonly Func<string> _lastRefreshText;
     private readonly Func<string> _telemetryTimeText;
     private readonly Func<IReadOnlyList<DeviceRowViewModel>> _currentDevices;
+    private readonly Dictionary<string, DiagnosticRowViewModel> _telemetryRows = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DiagnosticReadouts _readouts = new();
     private DeviceSnapshot? _lastSnapshot;
-    private RazerDeviceTelemetry? _lastTelemetry;
     private IReadOnlyList<string> _lastErrors = [];
 
     internal DiagnosticsWorkspace(
@@ -46,7 +47,6 @@ public sealed partial class DiagnosticsWorkspace
     public string CreateReport()
     {
         EnsureRazerHidRows();
-        RefreshAccessoryRows();
         var report = new StringBuilder();
         report.AppendLine(AppStrings.Text("DiagnosticsReportTitle"));
         report.AppendLine(AppStrings.FormatText("DiagnosticsReportGenerated",
@@ -89,30 +89,44 @@ public sealed partial class DiagnosticsWorkspace
         RazerDeviceTelemetry telemetry)
     {
         _lastSnapshot = new DeviceSnapshot(descriptors, telemetry.CapturedAt);
-        _lastTelemetry = telemetry;
-        if (Rows.Count == 0) return;
-        var updates = descriptors
-            .Select(descriptor => new DeviceRowViewModel(descriptor, telemetry))
-            .GroupBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
-        foreach (var row in Rows.Where(row => row.ProtocolDetails.Count > 0))
+        UpdateTelemetryRows(descriptors, _readouts.Capture(descriptors, telemetry));
+    }
+
+    internal void UpdateLiveTelemetry(
+        IReadOnlyList<DeviceDescriptor> descriptors, RazerDeviceLiveTelemetry live, DeviceQueryStatus status)
+    {
+        if (_readouts.ApplyLive(live, status) && _readouts.Current is { } current)
+            UpdateTelemetryRows(descriptors, current);
+    }
+
+    private void UpdateTelemetryRows(IReadOnlyList<DeviceDescriptor> descriptors, RazerDeviceTelemetry telemetry)
+    {
+        foreach (var descriptor in descriptors)
         {
-            if (!updates.TryGetValue(row.Device, out var fresh)) continue;
+            if (!_telemetryRows.TryGetValue(descriptor.Id, out var row)) continue;
+            var fresh = new DeviceRowViewModel(descriptor, telemetry);
             row.UpdateProtocolDetails(fresh.ProtocolDetails);
-            row.UpdateSummary(fresh.Capability, fresh.StatusBrush);
+            row.UpdateSummary(fresh);
         }
     }
 
     internal void Rebuild(
         DeviceSnapshot snapshot,
         RazerDeviceTelemetry telemetry,
-        IReadOnlyList<string> errors)
+        IReadOnlyList<string> errors,
+        bool render = true)
+    {
+        _lastSnapshot = snapshot;
+        _lastErrors = errors;
+        var current = _readouts.Capture(snapshot.Devices, telemetry);
+        if (render) RebuildRows(snapshot, current, errors);
+    }
+
+    private void RebuildRows(DeviceSnapshot snapshot, RazerDeviceTelemetry telemetry, IReadOnlyList<string> errors)
     {
         Rows.Clear();
-        _razerHidRows.Clear();
-        _lastSnapshot = snapshot;
-        _lastTelemetry = telemetry;
-        _lastErrors = errors;
+        _telemetryRows.Clear();
+        _accessoryRows.Clear();
         var groups = new Dictionary<string, DiagnosticRowViewModel>(StringComparer.OrdinalIgnoreCase);
         var profileGroups = new Dictionary<string, (DeviceDescriptor Device, DiagnosticRowViewModel Row)>(StringComparer.OrdinalIgnoreCase);
         var errorBrush = new SolidColorBrush(Color.FromArgb(255, 255, 107, 107));
@@ -212,7 +226,7 @@ public sealed partial class DiagnosticsWorkspace
         if (Rows.Count == 0) AddFallbackRow();
     }
 
-    private static DiagnosticRowViewModel CreateDeviceRow(DeviceRowViewModel row)
+    private DiagnosticRowViewModel CreateDeviceRow(DeviceRowViewModel row)
     {
         var group = new DiagnosticRowViewModel(
             row.Name,
@@ -226,6 +240,7 @@ public sealed partial class DiagnosticsWorkspace
         {
             group.AddProtocolDetail(detail);
         }
+        if (group.ProtocolDetails.Count > 0) _telemetryRows[row.Id] = group;
         return group;
     }
 
