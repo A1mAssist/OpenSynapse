@@ -176,6 +176,8 @@ public sealed partial class RazerBleDeviceService
                 throw new ArgumentOutOfRangeException(nameof(stages));
         }
         if (dpi is { } desired) _ = RazerBleProtocol30.CreateSetDpi(0, desired.X, desired.Y, profileId);
+        var tableAttempted = false;
+        var liveAttempted = false;
         await _dpiGate.WaitAsync(token);
         try
         {
@@ -202,7 +204,6 @@ public sealed partial class RazerBleDeviceService
                 (!wake || live.HasValue) && dpi != (live ?? priorSent));
             if ((writeTable && DpiStagesWriteUnsupported) || (writeLive && DpiWriteUnsupported))
                 throw new NotSupportedException("The BLE device does not support the requested DPI write.");
-            var liveAttempted = false;
             if (writeTable || writeLive) await CheckSlotAsync();
             CheckTarget();
             try
@@ -210,11 +211,7 @@ public sealed partial class RazerBleDeviceService
                 if (writeTable) await WriteTableAsync(stages!, token);
                 if (writeTable && writeLive) await CheckSlotAsync();
                 CheckTarget();
-                if (writeLive)
-                {
-                    liveAttempted = true;
-                    await WriteLiveAsync(dpi!.Value, token);
-                }
+                if (writeLive) await WriteLiveAsync(dpi!.Value, token);
                 if (writeTable || writeLive) await CheckSlotAsync();
                 CheckTarget();
                 if (persist is not null) await persist(token);
@@ -230,19 +227,24 @@ public sealed partial class RazerBleDeviceService
             }
             catch (Exception error)
             {
-                if (connection != DpiConnection || token.IsCancellationRequested || (!writeTable && !writeLive)) throw;
+                var restoreTable = tableAttempted && !DpiStagesWriteUnsupported;
+                var restoreLive = liveAttempted && !DpiWriteUnsupported;
+                if (connection != DpiConnection || (!restoreTable && !restoreLive)) throw;
                 try
                 {
-                    if (writeTable && !DpiStagesWriteUnsupported) await WriteTableAsync(previous!, CancellationToken.None);
-                    if (liveAttempted && !DpiWriteUnsupported && original is { } value)
-                        await WriteLiveAsync(value, CancellationToken.None);
+                    // Cancellation during readback does not undo the preceding write.
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    if (restoreTable) await WriteTableAsync(previous!, cleanup.Token);
+                    if (restoreLive && original is { } value) await WriteLiveAsync(value, cleanup.Token);
                     if (priorSent is { } sent) _sentDpi = (profileId, previous!, sent);
                 }
                 catch (Exception rollback)
                 {
-                    throw new IOException($"{error.Message} BLE DPI restore failed: {rollback.Message}",
+                    throw new IOException($"{error.Message} The previous BLE DPI settings could not be restored: {rollback.Message}",
                         new AggregateException(error, rollback));
                 }
+                if (error is InvalidOperationException && (!restoreLive || live.HasValue && !DpiReadUnsupported))
+                    throw new InvalidOperationException($"{error.Message} The previous BLE DPI settings were restored.", error);
                 throw;
             }
         }
@@ -272,6 +274,7 @@ public sealed partial class RazerBleDeviceService
             var response = await _session.SendAsync(id =>
             {
                 CheckDpiConnection(connection);
+                tableAttempted = true;
                 return RazerBleProtocol30.CreateSetDpiStages(id, profileId, table);
             }, "set dpi stages", ct);
             CheckDpiConnection(connection);
@@ -286,6 +289,7 @@ public sealed partial class RazerBleDeviceService
             var response = await _session.SendAsync(id =>
             {
                 CheckDpiConnection(connection);
+                liveAttempted = true;
                 return RazerBleProtocol30.CreateSetDpi(id, value.X, value.Y, profileId);
             }, "set dpi", ct);
             CheckDpiConnection(connection);

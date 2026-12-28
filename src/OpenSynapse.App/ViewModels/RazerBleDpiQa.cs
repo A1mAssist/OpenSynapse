@@ -122,6 +122,14 @@ internal static class RazerBleDpiQa
             "stale table cannot overwrite the new reading");
         await vm.RefreshDpiStagesIfDueAsync(default, force: true);
         Require(vm.CanEditDpiStages && vm.DpiStagesStatusText.Length == 0 && mouse.Writes == 0, "read-only recovery");
+
+        using var stop = new CancellationTokenSource();
+        var original = mouse.Stages;
+        mouse.OnStageWrite = stop.Cancel;
+        vm.DpiStagesEnabled = true;
+        await vm.ApplyDpiStagesAsync(stop.Token);
+        Require(mouse.Writes == 2 && mouse.Stages.Stages.SequenceEqual(original.Stages) && mouse.X == 1250 &&
+            mouse.Frames.All(frame => frame[5] != 0x01), "cancelled readback restores only the attempted table");
     }
 
     private static async Task VerifyCompactRepliesAsync()
