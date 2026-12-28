@@ -128,10 +128,11 @@ public sealed partial class RefreshWorkspace
                     : active
                         ? LiteModePolicy.DeviceReadoutInterval(_liteMode)
                         : TimeSpan.FromSeconds(10);
+                var delay = _readout.PollDelay(Environment.TickCount64, interval);
                 if (IsDisplayAvailable && startupRecovery.GetDelay(DateTimeOffset.UtcNow) is { } retryDelay &&
-                    retryDelay < interval)
-                    interval = retryDelay;
-                await _deviceWatchSignal.WaitAsync(interval, cancellationToken)
+                    retryDelay < delay)
+                    delay = retryDelay;
+                await _deviceWatchSignal.WaitAsync(delay, cancellationToken)
                     .ConfigureAwait(false);
                 // The refresh pass owns observable collections and view-model
                 // properties throughout; marshal the pass as a unit instead of
@@ -148,12 +149,14 @@ public sealed partial class RefreshWorkspace
                         Volatile.Write(ref _deviceRefreshReason, $"startup-recovery-{startupRecovery.Attempts}");
                         Interlocked.Exchange(ref _deviceRefreshRequested, 1);
                     }
+                    var poll = _readout.TakePoll(Environment.TickCount64, interval);
                     try
                     {
-                        await RunDeviceWatchPassAsync(cancellationToken);
+                        await RunDeviceWatchPassAsync(poll, cancellationToken);
                     }
                     finally
                     {
+                        if (poll) _readout.PollCompleted(Environment.TickCount64);
                         if (retryStartup)
                         {
                             startupRecovery.CompleteAttempt(DateTimeOffset.UtcNow, _startupDeviceDiscoveryPending);
@@ -171,7 +174,7 @@ public sealed partial class RefreshWorkspace
         }
     }
 
-    private async Task RunDeviceWatchPassAsync(CancellationToken cancellationToken)
+    private async Task RunDeviceWatchPassAsync(bool poll, CancellationToken cancellationToken)
     {
         try
         {
@@ -264,7 +267,7 @@ public sealed partial class RefreshWorkspace
                     applyDisplayProfile: powerChanged || profileChanged || displayProfileRequested,
                     discoveryPerformed: refreshRequested);
             }
-            else
+            else if (poll)
             {
                 // Nothing asked for a rescan, but the readouts on the device page are
                 // live numbers such as fan speed, so they still need a periodic read.

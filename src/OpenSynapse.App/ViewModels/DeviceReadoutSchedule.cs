@@ -7,11 +7,22 @@ internal enum DeviceReadoutKind { Skip, Live, Full }
 internal sealed class DeviceReadoutSchedule
 {
     private int _snapshotRequested;
+    private int _pollRequested;
+    private long? _lastPoll;
     private long? _lastSnapshotStart;
     private long? _lastSettingsStart;
     internal volatile bool SamplingEnabled = true;
     internal volatile bool DiagnosticsVisible;
     internal volatile bool BladeVisible;
+
+    // Foreground events evaluate rules immediately, but must neither start another
+    // hardware poll nor restart the wait for the next scheduled one.
+    internal void RequestPoll() => Interlocked.Exchange(ref _pollRequested, 1);
+    internal TimeSpan PollDelay(long now, TimeSpan interval) =>
+        TimeSpan.FromMilliseconds(Math.Max(0, interval.TotalMilliseconds - (now - (_lastPoll ??= now))));
+    internal bool TakePoll(long now, TimeSpan interval) =>
+        Interlocked.Exchange(ref _pollRequested, 0) != 0 || PollDelay(now, interval) == TimeSpan.Zero;
+    internal void PollCompleted(long now) => _lastPoll = now;
 
     // Foreground changes can also wake the watch loop. Do not issue another
     // batch for each wake, or for an overlay that only needs fan readings.

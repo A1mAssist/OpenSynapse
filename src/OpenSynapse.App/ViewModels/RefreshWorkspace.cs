@@ -253,7 +253,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     internal void SetDeviceWatchActive(bool active)
     {
-        if (Interlocked.Exchange(ref _deviceWatchActive, active ? 1 : 0) == 0 && active) SignalDeviceWatch();
+        if (Interlocked.Exchange(ref _deviceWatchActive, active ? 1 : 0) == 0 && active) RequestDeviceReadout();
     }
 
     internal void SetDeviceReadoutSamplingEnabled(bool enabled, bool bladeVisible = false)
@@ -261,7 +261,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (enabled == _readout.SamplingEnabled && bladeVisible == _readout.BladeVisible) return;
         _readout.BladeVisible = bladeVisible;
         _readout.SamplingEnabled = enabled;
-        if (enabled) SignalDeviceWatch();
+        if (enabled) RequestDeviceReadout();
     }
     internal void SetDiagnosticsRebuildEnabled(bool enabled) => _readout.DiagnosticsVisible = enabled;
     internal bool DiagnosticsRebuildEnabled => _readout.DiagnosticsVisible;
@@ -454,12 +454,16 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         SignalDeviceWatch();
     }
 
-    internal void RequestDeviceReadout() => SignalDeviceWatch();
+    internal void RequestDeviceReadout()
+    {
+        _readout.RequestPoll();
+        SignalDeviceWatch();
+    }
 
     internal void RequestDiagnosticsSnapshot()
     {
         _readout.RequestSnapshot();
-        SignalDeviceWatch();
+        RequestDeviceReadout();
     }
 
     internal Task SwitchDeviceProfilesAsync(string? executablePath, CancellationToken token) =>

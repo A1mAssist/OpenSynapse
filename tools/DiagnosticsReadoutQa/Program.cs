@@ -22,6 +22,22 @@ foreach (var lite in new[] { false, true })
     schedule.RequestSnapshot();
     var step = (long)LiteModePolicy.DeviceReadoutInterval(lite).TotalMilliseconds;
     Check(step == (lite ? 3000 : 1000), "readout interval");
+    foreach (var wake in new[] { 1000, 250, 100, 733 })
+    {
+        var clock = new DeviceReadoutSchedule();
+        var interval = TimeSpan.FromMilliseconds(step);
+        var polls = 0;
+        for (long now = 0; now < 2 * step;)
+        {
+            now += Math.Min(wake, (long)clock.PollDelay(now, interval).TotalMilliseconds);
+            if (!clock.TakePoll(now, interval)) continue;
+            Check(now == ++polls * step, $"wake every {wake}ms shifted the poll to {now}");
+            clock.PollCompleted(now);
+        }
+        Check(polls == 2, "foreground wake storm must not amplify or starve reads");
+        clock.RequestPoll();
+        Check(clock.TakePoll(2 * step, interval) && !clock.TakePoll(2 * step, interval), "explicit readout request");
+    }
     for (long now = 0; now <= 60_000; now += step)
         Check(Read(now, devices: devices) == (now % 30_000 == 0 ? Full : Live), $"cadence at {now}");
     Console.WriteLine($"PASS {(lite ? "Lite" : "normal")}: Full at 0/30/60s, Live every {step}ms between");
