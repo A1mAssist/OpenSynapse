@@ -478,14 +478,6 @@ public sealed partial class MacroEditorWindow : Window
         }
     }
 
-    private void MacroRecordDelaysClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is ToggleMenuFlyoutItem item)
-        {
-            _viewModel.Macros.IsMacroRecordingDelays = item.IsChecked;
-        }
-    }
-
     private async void MacroInsertCaptureClick(object sender, RoutedEventArgs e) =>
         await _viewModel.Macros.AddMacroInputStepAsync(_lifetime.Token);
 
