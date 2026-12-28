@@ -46,7 +46,7 @@ public sealed class OnboardMacroRowViewModel
             $"{AppStrings.Text("RazerOnboardMacroMouseButton")} {item.MouseButton}{(item.MousePressed ? "↓" : "↑")}",
         OnboardMacroItemKind.Wheel =>
             $"{AppStrings.Text("RazerOnboardMacroWheel")} {(item.WheelDelta > 0 ? "+" : string.Empty)}{item.WheelDelta}",
-        OnboardMacroItemKind.Delay => $"{item.DelayMilliseconds} ms",
+        OnboardMacroItemKind.Delay => MacroTimeFormatter.FormatMilliseconds(item.DelayMilliseconds),
         OnboardMacroItemKind.Cursor => $"({item.X}, {item.Y})",
         _ => "?",
     };

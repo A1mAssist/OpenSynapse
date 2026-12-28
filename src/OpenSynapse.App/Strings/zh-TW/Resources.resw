@@ -3041,9 +3041,9 @@
   <data name="MacroStepDirectionLabel.Text" xml:space="preserve"><value>方向</value></data>
   <data name="MacroStepDirectionDown.Content" xml:space="preserve"><value>按下</value></data>
   <data name="MacroStepDirectionUp.Content" xml:space="preserve"><value>鬆開</value></data>
-  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>延遲（毫秒）</value></data>
-  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>等待（秒）</value></data>
-  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>按住（毫秒）</value></data>
+  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>延遲</value></data>
+  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>等待</value></data>
+  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>按住</value></data>
   <data name="MacroStepCapturePrompt" xml:space="preserve"><value>請按下要新增的按鍵或滑鼠鍵。</value></data>
   <data name="MacroStepCaptureCanceled" xml:space="preserve"><value>已取消動作捕獲。</value></data>
   <data name="MacroStepAdded" xml:space="preserve"><value>已新增動作。</value></data>
@@ -3074,9 +3074,8 @@
   <data name="MacroInsertPickKey.Text" xml:space="preserve"><value>插入按鍵</value></data>
   <data name="MacroInsertCapture.Text" xml:space="preserve"><value>捕獲按鍵</value></data>
   <data name="MacroInsertClickAt.Text" xml:space="preserve"><value>點選座標</value></data>
-  <data name="MacroDurationText" xml:space="preserve"><value>{0} 毫秒</value></data>
-  <data name="MacroDelayStepName" xml:space="preserve"><value>等待 {0:0.###} 秒</value></data>
-  <data name="MacroStepDelayText" xml:space="preserve"><value>{0} ms</value></data>
+  <data name="MacroDelayStepName" xml:space="preserve"><value>等待 {0}</value></data>
+  <data name="MacroStepDelayText" xml:space="preserve"><value>{0:0.###} 秒</value></data>
   <data name="MacroWindowTitle" xml:space="preserve"><value>宏編輯器</value></data>
   <data name="MacroSummaryTitle.Text" xml:space="preserve"><value>目前宏</value></data>
   <data name="MacroSummaryNoMacro.Text" xml:space="preserve"><value>選擇一個宏以檢視它的詳情。</value></data>
@@ -3168,7 +3167,7 @@
   <data name="MacroRecordDelayRecorded.Text" xml:space="preserve"><value>記錄實際間隔</value></data>
   <data name="MacroRecordDelayFixed.Text" xml:space="preserve"><value>固定間隔</value></data>
   <data name="MacroRecordDelayNone.Text" xml:space="preserve"><value>不記錄延遲</value></data>
-  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>固定延遲（毫秒）</value></data>
+  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>固定延遲</value></data>
   <data name="MacroRecordMouseMode.Text" xml:space="preserve"><value>滑鼠軌跡</value></data>
   <data name="MacroRecordMouseNone.Text" xml:space="preserve"><value>不記錄</value></data>
   <data name="MacroRecordMouseAbsolute.Text" xml:space="preserve"><value>絕對座標</value></data>

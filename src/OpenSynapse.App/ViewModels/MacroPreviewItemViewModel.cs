@@ -28,8 +28,8 @@ public sealed class MacroPreviewItemViewModel(
     private bool IsUp => Part == MacroPreviewPart.Release || !Row.Step.IsDown;
     public string Title => Part switch
     {
-        MacroPreviewPart.Delay => AppStrings.FormatText("MacroStepDelayText", Row.Step.DelayMilliseconds),
-        MacroPreviewPart.Hold => AppStrings.FormatText("MacroStepDelayText", Row.Step.HoldMilliseconds),
+        MacroPreviewPart.Delay => MacroTimeFormatter.FormatMilliseconds(Row.Step.DelayMilliseconds),
+        MacroPreviewPart.Hold => MacroTimeFormatter.FormatMilliseconds(Row.Step.HoldMilliseconds),
         MacroPreviewPart.LoopEnd => $"↻ {Row.Index + 1:00}",
         _ when Row.IsInput && Row.Step.Input is { } input => MacroRowViewModel.DescribeInput(input),
         _ when Row.IsLoop => $"×{Row.Step.LoopCount}",

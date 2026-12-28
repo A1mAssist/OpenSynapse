@@ -2619,9 +2619,9 @@
   <data name="MacroStepDirectionLabel.Text" xml:space="preserve"><value>Direction</value></data>
   <data name="MacroStepDirectionDown.Content" xml:space="preserve"><value>Down</value></data>
   <data name="MacroStepDirectionUp.Content" xml:space="preserve"><value>Up</value></data>
-  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>Delay (ms)</value></data>
-  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>Wait (s)</value></data>
-  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>Hold (ms)</value></data>
+  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>Delay</value></data>
+  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>Wait</value></data>
+  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>Hold</value></data>
   <data name="MacroStepCapturePrompt" xml:space="preserve"><value>Press the key or mouse button to add.</value></data>
   <data name="MacroStepCaptureCanceled" xml:space="preserve"><value>Action capture canceled.</value></data>
   <data name="MacroStepAdded" xml:space="preserve"><value>Action added.</value></data>
@@ -2652,9 +2652,8 @@
   <data name="MacroInsertPickKey.Text" xml:space="preserve"><value>Pick key</value></data>
   <data name="MacroInsertCapture.Text" xml:space="preserve"><value>Capture key</value></data>
   <data name="MacroInsertClickAt.Text" xml:space="preserve"><value>Click at coordinate</value></data>
-  <data name="MacroDurationText" xml:space="preserve"><value>{0} ms</value></data>
-  <data name="MacroDelayStepName" xml:space="preserve"><value>Wait {0:0.###} s</value></data>
-  <data name="MacroStepDelayText" xml:space="preserve"><value>{0} ms</value></data>
+  <data name="MacroDelayStepName" xml:space="preserve"><value>Wait {0}</value></data>
+  <data name="MacroStepDelayText" xml:space="preserve"><value>{0:0.###} s</value></data>
   <data name="MacroWindowTitle" xml:space="preserve"><value>Macro editor</value></data>
   <data name="MacroSummaryTitle.Text" xml:space="preserve"><value>Selected macro</value></data>
   <data name="MacroSummaryNoMacro.Text" xml:space="preserve"><value>Select a macro to see its details.</value></data>
@@ -2746,7 +2745,7 @@
   <data name="MacroRecordDelayRecorded.Text" xml:space="preserve"><value>Record actual interval</value></data>
   <data name="MacroRecordDelayFixed.Text" xml:space="preserve"><value>Fixed interval</value></data>
   <data name="MacroRecordDelayNone.Text" xml:space="preserve"><value>Do not record delay</value></data>
-  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>Fixed delay (ms)</value></data>
+  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>Fixed delay</value></data>
   <data name="MacroRecordMouseMode.Text" xml:space="preserve"><value>Mouse tracking</value></data>
   <data name="MacroRecordMouseNone.Text" xml:space="preserve"><value>Do not record</value></data>
   <data name="MacroRecordMouseAbsolute.Text" xml:space="preserve"><value>Absolute coordinates</value></data>
@@ -6001,7 +6000,7 @@
   <data name="Help_Specimen_ScopeSingle" xml:space="preserve"><value>Current device only</value></data>
   <data name="Help_Specimen_MacroTitle" xml:space="preserve"><value>Macro steps</value></data>
   <data name="Help_Specimen_MacroHint" xml:space="preserve"><value>Select a row and remove it. The change is local to this example.</value></data>
-  <data name="Help_Specimen_MacroDelay" xml:space="preserve"><value>Wait 200 ms</value></data>
+  <data name="Help_Specimen_MacroDelay" xml:space="preserve"><value>Wait 0.2 s</value></data>
   <data name="Help_Specimen_MacroChord" xml:space="preserve"><value>Press Ctrl+C</value></data>
   <data name="Help_Specimen_MacroText" xml:space="preserve"><value>Type "OpenSynapse"</value></data>
   <data name="Help_Specimen_MacroRemove" xml:space="preserve"><value>Remove step</value></data>

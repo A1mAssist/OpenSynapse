@@ -91,10 +91,10 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
     public string AutoReleaseHint => AppStrings.Text(
         IsHeldInput ? "MacroHoldStepHint" : "MacroStepAutoReleaseOnHint");
 
-    public Visibility DelayMillisecondsVisibility =>
+    public Visibility PreDelayVisibility =>
         IsDelay ? Visibility.Collapsed : Visibility.Visible;
 
-    public Visibility DelaySecondsVisibility =>
+    public Visibility WaitVisibility =>
         IsDelay ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility InputDirectionVisibility =>
@@ -169,9 +169,7 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
 
     public string NameText => Step.Kind switch
     {
-        MacroStepKind.Delay => AppStrings.FormatText(
-            "MacroDelayStepName",
-            Step.DelayMilliseconds / 1000d),
+        MacroStepKind.Delay => AppStrings.FormatText("MacroDelayStepName", MacroTimeFormatter.FormatMilliseconds(Step.DelayMilliseconds)),
         MacroStepKind.Text => AppStrings.FormatText(
             "MacroTextStepName",
             Preview(Step.Text)),
@@ -203,7 +201,7 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
 
     public string DelayText => IsDelay
         ? string.Empty
-        : AppStrings.FormatText("MacroStepDelayText", Step.DelayMilliseconds);
+        : MacroTimeFormatter.FormatMilliseconds(Step.DelayMilliseconds);
 
     public string MousePathText => AppStrings.FormatText(
         "MacroMousePathText",
@@ -355,7 +353,18 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
 
             Step.HoldMilliseconds = hold;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HoldSeconds));
             Changed();
+        }
+    }
+
+    public double HoldSeconds
+    {
+        get => HoldMilliseconds / 1000d;
+        set
+        {
+            if (double.IsFinite(value))
+                HoldMilliseconds = (int)Math.Clamp(Math.Round(value * 1000, MidpointRounding.AwayFromZero), 0, MacroStep.MaxHoldMilliseconds);
         }
     }
 
@@ -387,10 +396,7 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
                 return;
             }
 
-            var delay = Math.Clamp(
-                (int)Math.Round(value),
-                0,
-                MacroDefinition.MaxDelayMilliseconds);
+            var delay = (int)Math.Clamp(Math.Round(value), 0, MacroDefinition.MaxDelayMilliseconds);
             if (Step.DelayMilliseconds == delay)
             {
                 return;
@@ -407,30 +413,8 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
 
     public double DelaySeconds
     {
-        get => Step.DelayMilliseconds / 1000d;
-        set
-        {
-            if (!double.IsFinite(value))
-            {
-                return;
-            }
-
-            var delay = Math.Clamp(
-                (int)Math.Round(value * 1000, MidpointRounding.AwayFromZero),
-                0,
-                MacroDefinition.MaxDelayMilliseconds);
-            if (Step.DelayMilliseconds == delay)
-            {
-                return;
-            }
-
-            Step.DelayMilliseconds = delay;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(NameText));
-            OnPropertyChanged(nameof(DelayText));
-            OnPropertyChanged(nameof(DelayMilliseconds));
-            Changed();
-        }
+        get => DelayMilliseconds / 1000d;
+        set => DelayMilliseconds = Math.Round(value * 1000, MidpointRounding.AwayFromZero);
     }
 
     public void SetIndex(int index)
@@ -461,6 +445,8 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(IsInput));
         OnPropertyChanged(nameof(IsDelay));
+        OnPropertyChanged(nameof(PreDelayVisibility));
+        OnPropertyChanged(nameof(WaitVisibility));
         OnPropertyChanged(nameof(IsText));
         OnPropertyChanged(nameof(IsRunCommand));
         OnPropertyChanged(nameof(IsLoop));
@@ -498,6 +484,7 @@ public sealed class MacroStepRowViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(LoopCount));
         OnPropertyChanged(nameof(AutoRelease));
         OnPropertyChanged(nameof(HoldMilliseconds));
+        OnPropertyChanged(nameof(HoldSeconds));
         OnPropertyChanged(nameof(MouseClickButtonIndex));
         OnPropertyChanged(nameof(DelayMilliseconds));
         OnPropertyChanged(nameof(DelaySeconds));

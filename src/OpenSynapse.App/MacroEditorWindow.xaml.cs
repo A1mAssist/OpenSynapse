@@ -426,6 +426,9 @@ public sealed partial class MacroEditorWindow : Window
     internal void RefreshLocalization()
     {
         Localized.RefreshTree(RootLayout);
+        var time = new MacroTimeFormatter();
+        foreach (var box in new[] { MacroRecordFixedDelay, MacroStepDelayInput, MacroStepWaitInput, MacroStepHoldInput })
+            box.NumberFormatter = time;
         _viewModel.Macros.RefreshMacroPreview();
         Title = AppStrings.Text("MacroWindowTitle");
         _mousePathEditorWindow?.RefreshLocalization();

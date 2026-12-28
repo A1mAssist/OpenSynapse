@@ -194,7 +194,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
 
                 return playback == MacroPlaybackMode.RepeatUntilStopped
                         ? AppStrings.Text("MacroDurationContinuous")
-                        : AppStrings.FormatText("MacroDurationText", plan.TotalDurationMilliseconds);
+                        : MacroTimeFormatter.FormatMilliseconds(plan.TotalDurationMilliseconds);
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
@@ -275,27 +275,25 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         }
     }
 
+    public double MacroRecordingFixedDelaySeconds
+    {
+        get => MacroRecordingFixedDelayMilliseconds / 1000d;
+        set => MacroRecordingFixedDelayMilliseconds = Math.Round(value * 1000, MidpointRounding.AwayFromZero);
+    }
+
     public double MacroRecordingFixedDelayMilliseconds
     {
         get => _macroRecordingFixedDelayMilliseconds;
         set
         {
-            if (!double.IsFinite(value))
-            {
-                return;
-            }
+            if (!double.IsFinite(value)) return;
 
-            var fixedDelay = Math.Clamp(
-                Math.Round(value),
-                0,
-                MacroDefinition.MaxDelayMilliseconds);
-            if (Math.Abs(_macroRecordingFixedDelayMilliseconds - fixedDelay) < 0.001)
-            {
-                return;
-            }
+            var fixedDelay = Math.Clamp(Math.Round(value), 0, MacroDefinition.MaxDelayMilliseconds);
+            if (_macroRecordingFixedDelayMilliseconds == fixedDelay) return;
 
             _macroRecordingFixedDelayMilliseconds = fixedDelay;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(MacroRecordingFixedDelaySeconds));
         }
     }
 

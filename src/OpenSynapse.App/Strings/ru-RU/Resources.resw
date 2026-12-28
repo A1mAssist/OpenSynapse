@@ -4571,13 +4571,13 @@
     <value>Вверх</value>
   </data>
   <data name="MacroStepDelayLabel.Text" xml:space="preserve">
-    <value>Задержка (мс)</value>
+    <value>Задержка</value>
   </data>
   <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve">
-    <value>Ожидание (с)</value>
+    <value>Ожидание</value>
   </data>
   <data name="MacroStepHoldLabel.Text" xml:space="preserve">
-    <value>Удерживать (мс)</value>
+    <value>Удерживать</value>
   </data>
   <data name="MacroStepCapturePrompt" xml:space="preserve">
     <value>Нажмите клавишу или кнопку мыши, чтобы добавить.</value>
@@ -4669,14 +4669,11 @@
   <data name="MacroInsertClickAt.Text" xml:space="preserve">
     <value>Нажмите на координату</value>
   </data>
-  <data name="MacroDurationText" xml:space="preserve">
-    <value>{0} мс</value>
-  </data>
   <data name="MacroDelayStepName" xml:space="preserve">
-    <value>Подождите {0:0.###} с.</value>
+    <value>Подождите {0}.</value>
   </data>
   <data name="MacroStepDelayText" xml:space="preserve">
-    <value>{0} мс</value>
+    <value>{0:0.###} с</value>
   </data>
   <data name="MacroWindowTitle" xml:space="preserve">
     <value>Редактор макросов</value>
@@ -4952,7 +4949,7 @@
     <value>Не регистрировать задержку</value>
   </data>
   <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve">
-    <value>Фиксированная задержка (мс)</value>
+    <value>Фиксированная задержка</value>
   </data>
   <data name="MacroRecordMouseMode.Text" xml:space="preserve">
     <value>Отслеживание мыши</value>

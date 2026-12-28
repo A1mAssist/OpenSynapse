@@ -2605,9 +2605,9 @@
   <data name="MacroStepDirectionLabel.Text" xml:space="preserve"><value>Richtung</value></data>
   <data name="MacroStepDirectionDown.Content" xml:space="preserve"><value>Drücken</value></data>
   <data name="MacroStepDirectionUp.Content" xml:space="preserve"><value>Loslassen</value></data>
-  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>Verzögerung (ms)</value></data>
-  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>Wartezeit (s)</value></data>
-  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>Halten (ms)</value></data>
+  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>Verzögerung</value></data>
+  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>Wartezeit</value></data>
+  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>Halten</value></data>
   <data name="MacroStepCapturePrompt" xml:space="preserve"><value>Drücken Sie die Taste oder Maustaste, um sie hinzuzufügen.</value></data>
   <data name="MacroStepCaptureCanceled" xml:space="preserve"><value>Aktionserfassung abgebrochen.</value></data>
   <data name="MacroStepAdded" xml:space="preserve"><value>Aktion hinzugefügt.</value></data>
@@ -2638,9 +2638,8 @@
   <data name="MacroInsertPickKey.Text" xml:space="preserve"><value>Taste auswählen</value></data>
   <data name="MacroInsertCapture.Text" xml:space="preserve"><value>Taste erfassen</value></data>
   <data name="MacroInsertClickAt.Text" xml:space="preserve"><value>An Koordinate klicken</value></data>
-  <data name="MacroDurationText" xml:space="preserve"><value>{0} ms</value></data>
-  <data name="MacroDelayStepName" xml:space="preserve"><value>{0:0.###} s warten</value></data>
-  <data name="MacroStepDelayText" xml:space="preserve"><value>{0} ms</value></data>
+  <data name="MacroDelayStepName" xml:space="preserve"><value>{0} warten</value></data>
+  <data name="MacroStepDelayText" xml:space="preserve"><value>{0:0.###} s</value></data>
   <data name="MacroWindowTitle" xml:space="preserve"><value>Makro-Editor</value></data>
   <data name="MacroSummaryTitle.Text" xml:space="preserve"><value>AUSGEWÄHLTES MAKRO</value></data>
   <data name="MacroSummaryNoMacro.Text" xml:space="preserve"><value>Wählen Sie ein Makro aus, um seine Details anzuzeigen.</value></data>
@@ -2732,7 +2731,7 @@
   <data name="MacroRecordDelayRecorded.Text" xml:space="preserve"><value>Tatsächliches Intervall aufzeichnen</value></data>
   <data name="MacroRecordDelayFixed.Text" xml:space="preserve"><value>Festes Intervall</value></data>
   <data name="MacroRecordDelayNone.Text" xml:space="preserve"><value>Verzögerung nicht aufzeichnen</value></data>
-  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>Feste Verzögerung (ms)</value></data>
+  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>Feste Verzögerung</value></data>
   <data name="MacroRecordMouseMode.Text" xml:space="preserve"><value>Mausverfolgung</value></data>
   <data name="MacroRecordMouseNone.Text" xml:space="preserve"><value>Nicht aufzeichnen</value></data>
   <data name="MacroRecordMouseAbsolute.Text" xml:space="preserve"><value>Absolute Koordinaten</value></data>

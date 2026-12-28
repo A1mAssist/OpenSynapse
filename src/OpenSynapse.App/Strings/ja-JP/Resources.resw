@@ -2605,9 +2605,9 @@
   <data name="MacroStepDirectionLabel.Text" xml:space="preserve"><value>方向</value></data>
   <data name="MacroStepDirectionDown.Content" xml:space="preserve"><value>押す</value></data>
   <data name="MacroStepDirectionUp.Content" xml:space="preserve"><value>離す</value></data>
-  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>遅延（ms）</value></data>
-  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>待機（秒）</value></data>
-  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>保持（ms）</value></data>
+  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>遅延</value></data>
+  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>待機</value></data>
+  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>保持</value></data>
   <data name="MacroStepCapturePrompt" xml:space="preserve"><value>追加するキーまたはマウス ボタンを押してください。</value></data>
   <data name="MacroStepCaptureCanceled" xml:space="preserve"><value>アクションのキャプチャをキャンセルしました。</value></data>
   <data name="MacroStepAdded" xml:space="preserve"><value>アクションを追加しました。</value></data>
@@ -2638,9 +2638,8 @@
   <data name="MacroInsertPickKey.Text" xml:space="preserve"><value>キーを選択</value></data>
   <data name="MacroInsertCapture.Text" xml:space="preserve"><value>キーをキャプチャ</value></data>
   <data name="MacroInsertClickAt.Text" xml:space="preserve"><value>座標をクリック</value></data>
-  <data name="MacroDurationText" xml:space="preserve"><value>{0} ms</value></data>
-  <data name="MacroDelayStepName" xml:space="preserve"><value>{0:0.###} 秒待機</value></data>
-  <data name="MacroStepDelayText" xml:space="preserve"><value>{0} ms</value></data>
+  <data name="MacroDelayStepName" xml:space="preserve"><value>{0}待機</value></data>
+  <data name="MacroStepDelayText" xml:space="preserve"><value>{0:0.###} 秒</value></data>
   <data name="MacroWindowTitle" xml:space="preserve"><value>マクロ エディター</value></data>
   <data name="MacroSummaryTitle.Text" xml:space="preserve"><value>選択中のマクロ</value></data>
   <data name="MacroSummaryNoMacro.Text" xml:space="preserve"><value>詳細を表示するマクロを選択してください。</value></data>
@@ -2732,7 +2731,7 @@
   <data name="MacroRecordDelayRecorded.Text" xml:space="preserve"><value>実際の間隔を記録</value></data>
   <data name="MacroRecordDelayFixed.Text" xml:space="preserve"><value>固定間隔</value></data>
   <data name="MacroRecordDelayNone.Text" xml:space="preserve"><value>遅延を記録しない</value></data>
-  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>固定遅延（ms）</value></data>
+  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>固定遅延</value></data>
   <data name="MacroRecordMouseMode.Text" xml:space="preserve"><value>マウス トラッキング</value></data>
   <data name="MacroRecordMouseNone.Text" xml:space="preserve"><value>記録しない</value></data>
   <data name="MacroRecordMouseAbsolute.Text" xml:space="preserve"><value>絶対座標</value></data>

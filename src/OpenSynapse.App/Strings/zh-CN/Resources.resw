@@ -3060,9 +3060,9 @@
   <data name="MacroStepDirectionLabel.Text" xml:space="preserve"><value>方向</value></data>
   <data name="MacroStepDirectionDown.Content" xml:space="preserve"><value>按下</value></data>
   <data name="MacroStepDirectionUp.Content" xml:space="preserve"><value>松开</value></data>
-  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>延迟（毫秒）</value></data>
-  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>等待（秒）</value></data>
-  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>按住（毫秒）</value></data>
+  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>延迟</value></data>
+  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>等待</value></data>
+  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>按住</value></data>
   <data name="MacroStepCapturePrompt" xml:space="preserve"><value>请按下要添加的按键或鼠标键。</value></data>
   <data name="MacroStepCaptureCanceled" xml:space="preserve"><value>已取消动作捕获。</value></data>
   <data name="MacroStepAdded" xml:space="preserve"><value>已添加动作。</value></data>
@@ -3093,9 +3093,8 @@
   <data name="MacroInsertPickKey.Text" xml:space="preserve"><value>插入按键</value></data>
   <data name="MacroInsertCapture.Text" xml:space="preserve"><value>捕获按键</value></data>
   <data name="MacroInsertClickAt.Text" xml:space="preserve"><value>点击坐标</value></data>
-  <data name="MacroDurationText" xml:space="preserve"><value>{0} 毫秒</value></data>
-  <data name="MacroDelayStepName" xml:space="preserve"><value>等待 {0:0.###} 秒</value></data>
-  <data name="MacroStepDelayText" xml:space="preserve"><value>{0} ms</value></data>
+  <data name="MacroDelayStepName" xml:space="preserve"><value>等待 {0}</value></data>
+  <data name="MacroStepDelayText" xml:space="preserve"><value>{0:0.###} 秒</value></data>
   <data name="MacroWindowTitle" xml:space="preserve"><value>宏编辑器</value></data>
   <data name="MacroSummaryTitle.Text" xml:space="preserve"><value>当前宏</value></data>
   <data name="MacroSummaryNoMacro.Text" xml:space="preserve"><value>选择一个宏以查看它的详情。</value></data>
@@ -3187,7 +3186,7 @@
   <data name="MacroRecordDelayRecorded.Text" xml:space="preserve"><value>记录实际间隔</value></data>
   <data name="MacroRecordDelayFixed.Text" xml:space="preserve"><value>固定间隔</value></data>
   <data name="MacroRecordDelayNone.Text" xml:space="preserve"><value>不记录延迟</value></data>
-  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>固定延迟（毫秒）</value></data>
+  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>固定延迟</value></data>
   <data name="MacroRecordMouseMode.Text" xml:space="preserve"><value>鼠标轨迹</value></data>
   <data name="MacroRecordMouseNone.Text" xml:space="preserve"><value>不记录</value></data>
   <data name="MacroRecordMouseAbsolute.Text" xml:space="preserve"><value>绝对坐标</value></data>
@@ -6442,7 +6441,7 @@
   <data name="Help_Specimen_ScopeSingle" xml:space="preserve"><value>仅当前设备</value></data>
   <data name="Help_Specimen_MacroTitle" xml:space="preserve"><value>宏步骤</value></data>
   <data name="Help_Specimen_MacroHint" xml:space="preserve"><value>选中一行并删除。更改只保留在此示例中。</value></data>
-  <data name="Help_Specimen_MacroDelay" xml:space="preserve"><value>等待 200 毫秒</value></data>
+  <data name="Help_Specimen_MacroDelay" xml:space="preserve"><value>等待 0.2 秒</value></data>
   <data name="Help_Specimen_MacroChord" xml:space="preserve"><value>按下 Ctrl+C</value></data>
   <data name="Help_Specimen_MacroText" xml:space="preserve"><value>输入“OpenSynapse”</value></data>
   <data name="Help_Specimen_MacroRemove" xml:space="preserve"><value>删除步骤</value></data>

@@ -2605,9 +2605,9 @@
   <data name="MacroStepDirectionLabel.Text" xml:space="preserve"><value>방향</value></data>
   <data name="MacroStepDirectionDown.Content" xml:space="preserve"><value>누르기</value></data>
   <data name="MacroStepDirectionUp.Content" xml:space="preserve"><value>놓기</value></data>
-  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>지연(ms)</value></data>
-  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>대기(초)</value></data>
-  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>유지(ms)</value></data>
+  <data name="MacroStepDelayLabel.Text" xml:space="preserve"><value>지연</value></data>
+  <data name="MacroStepWaitSecondsLabel.Text" xml:space="preserve"><value>대기</value></data>
+  <data name="MacroStepHoldLabel.Text" xml:space="preserve"><value>유지</value></data>
   <data name="MacroStepCapturePrompt" xml:space="preserve"><value>추가할 키 또는 마우스 버튼을 누르세요.</value></data>
   <data name="MacroStepCaptureCanceled" xml:space="preserve"><value>동작 캡처를 취소했습니다.</value></data>
   <data name="MacroStepAdded" xml:space="preserve"><value>동작을 추가했습니다.</value></data>
@@ -2638,9 +2638,8 @@
   <data name="MacroInsertPickKey.Text" xml:space="preserve"><value>키 선택</value></data>
   <data name="MacroInsertCapture.Text" xml:space="preserve"><value>키 캡처</value></data>
   <data name="MacroInsertClickAt.Text" xml:space="preserve"><value>좌표에서 클릭</value></data>
-  <data name="MacroDurationText" xml:space="preserve"><value>{0} ms</value></data>
-  <data name="MacroDelayStepName" xml:space="preserve"><value>{0:0.###}초 대기</value></data>
-  <data name="MacroStepDelayText" xml:space="preserve"><value>{0} ms</value></data>
+  <data name="MacroDelayStepName" xml:space="preserve"><value>{0} 대기</value></data>
+  <data name="MacroStepDelayText" xml:space="preserve"><value>{0:0.###}초</value></data>
   <data name="MacroWindowTitle" xml:space="preserve"><value>매크로 편집기</value></data>
   <data name="MacroSummaryTitle.Text" xml:space="preserve"><value>선택한 매크로</value></data>
   <data name="MacroSummaryNoMacro.Text" xml:space="preserve"><value>세부 정보를 보려면 매크로를 선택하세요.</value></data>
@@ -2732,7 +2731,7 @@
   <data name="MacroRecordDelayRecorded.Text" xml:space="preserve"><value>실제 간격 기록</value></data>
   <data name="MacroRecordDelayFixed.Text" xml:space="preserve"><value>고정 간격</value></data>
   <data name="MacroRecordDelayNone.Text" xml:space="preserve"><value>지연 기록 안 함</value></data>
-  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>고정 지연(ms)</value></data>
+  <data name="MacroRecordFixedDelayLabel.Text" xml:space="preserve"><value>고정 지연</value></data>
   <data name="MacroRecordMouseMode.Text" xml:space="preserve"><value>마우스 트래킹</value></data>
   <data name="MacroRecordMouseNone.Text" xml:space="preserve"><value>기록 안 함</value></data>
   <data name="MacroRecordMouseAbsolute.Text" xml:space="preserve"><value>절대 좌표</value></data>

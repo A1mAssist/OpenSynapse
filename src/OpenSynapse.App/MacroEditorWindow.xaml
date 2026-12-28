@@ -188,8 +188,9 @@
                   </Button>
                 </StackPanel>
                 <StackPanel Spacing="4">
-                  <TextBlock local:Localized.Uid="MacroRecordFixedDelayLabel" Style="{StaticResource MetricLabelStyle}" TextTrimming="CharacterEllipsis" />
-                  <NumberBox x:Name="MacroRecordFixedDelay" Value="{Binding Macros.MacroRecordingFixedDelayMilliseconds, Mode=TwoWay}" Minimum="0" Maximum="60000" SmallChange="50" SpinButtonPlacementMode="Compact" IsEnabled="{Binding Macros.IsMacroRecordingFixedDelay}" />
+                  <TextBlock x:Name="MacroRecordFixedDelayLabel" local:Localized.Uid="MacroRecordFixedDelayLabel" Style="{StaticResource MetricLabelStyle}" TextTrimming="CharacterEllipsis" />
+                  <NumberBox x:Name="MacroRecordFixedDelay" AutomationProperties.LabeledBy="{Binding ElementName=MacroRecordFixedDelayLabel}"
+                             Value="{Binding Macros.MacroRecordingFixedDelaySeconds, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="0.01" LargeChange="0.1" SpinButtonPlacementMode="Compact" IsEnabled="{Binding Macros.IsMacroRecordingFixedDelay}" />
                 </StackPanel>
                 <StackPanel Spacing="4">
                   <TextBlock local:Localized.Uid="MacroRecordMouseMode" Style="{StaticResource MetricLabelStyle}" />
@@ -270,14 +271,16 @@
                   </ComboBox>
                 </StackPanel>
 
-                <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.DelayMillisecondsVisibility, FallbackValue=Collapsed}">
-                  <TextBlock local:Localized.Uid="MacroStepDelayLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <NumberBox x:Name="MacroStepDelayInput" AutomationProperties.AutomationId="MacroStepDelayInput" Value="{Binding Macros.SelectedStep.DelayMilliseconds, Mode=TwoWay}" Minimum="0" Maximum="60000" SmallChange="50" SpinButtonPlacementMode="Compact" />
+                <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.PreDelayVisibility, FallbackValue=Collapsed}">
+                  <TextBlock x:Name="MacroStepDelayLabel" local:Localized.Uid="MacroStepDelayLabel" Style="{StaticResource MetricLabelStyle}" />
+                  <NumberBox x:Name="MacroStepDelayInput" AutomationProperties.AutomationId="MacroStepDelayInput" AutomationProperties.LabeledBy="{Binding ElementName=MacroStepDelayLabel}"
+                             Value="{Binding Macros.SelectedStep.DelaySeconds, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="0.01" LargeChange="0.1" SpinButtonPlacementMode="Compact" />
                 </StackPanel>
 
-                <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.DelaySecondsVisibility, FallbackValue=Collapsed}">
-                  <TextBlock local:Localized.Uid="MacroStepWaitSecondsLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <NumberBox x:Name="MacroStepWaitInput" AutomationProperties.AutomationId="MacroStepWaitInput" Value="{Binding Macros.SelectedStep.DelaySeconds, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="0.5" SpinButtonPlacementMode="Compact" />
+                <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.WaitVisibility, FallbackValue=Collapsed}">
+                  <TextBlock x:Name="MacroStepWaitSecondsLabel" local:Localized.Uid="MacroStepWaitSecondsLabel" Style="{StaticResource MetricLabelStyle}" />
+                  <NumberBox x:Name="MacroStepWaitInput" AutomationProperties.AutomationId="MacroStepWaitInput" AutomationProperties.LabeledBy="{Binding ElementName=MacroStepWaitSecondsLabel}"
+                             Value="{Binding Macros.SelectedStep.DelaySeconds, Mode=TwoWay}" Minimum="0" Maximum="60" SmallChange="0.01" LargeChange="0.1" SpinButtonPlacementMode="Compact" />
                 </StackPanel>
 
                 <StackPanel Spacing="2" Visibility="{Binding Macros.SelectedStep.AutoReleaseVisibility, FallbackValue=Collapsed}">
@@ -289,8 +292,9 @@
                 </StackPanel>
 
                 <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.HoldVisibility, FallbackValue=Collapsed}">
-                  <TextBlock local:Localized.Uid="MacroStepHoldLabel" Style="{StaticResource MetricLabelStyle}" />
-                  <NumberBox x:Name="MacroStepHoldInput" AutomationProperties.AutomationId="MacroStepHoldInput" Value="{Binding Macros.SelectedStep.HoldMilliseconds, Mode=TwoWay}" Minimum="0" Maximum="5000" SmallChange="10" SpinButtonPlacementMode="Compact" />
+                  <TextBlock x:Name="MacroStepHoldLabel" local:Localized.Uid="MacroStepHoldLabel" Style="{StaticResource MetricLabelStyle}" />
+                  <NumberBox x:Name="MacroStepHoldInput" AutomationProperties.AutomationId="MacroStepHoldInput" AutomationProperties.LabeledBy="{Binding ElementName=MacroStepHoldLabel}"
+                             Value="{Binding Macros.SelectedStep.HoldSeconds, Mode=TwoWay}" Minimum="0" Maximum="5" SmallChange="0.01" LargeChange="0.1" SpinButtonPlacementMode="Compact" />
                 </StackPanel>
 
                 <StackPanel Spacing="4" Visibility="{Binding Macros.SelectedStep.TextVisibility, FallbackValue=Collapsed}">

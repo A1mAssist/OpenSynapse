@@ -31,7 +31,7 @@ public partial class App
         [
             MacroStepFactory.CreateTap(Key(0x31), 30),
             MacroStepFactory.CreateTap(Key(0x32), 30, 120),
-            MacroStepFactory.CreateTap(Key(0x33), 30, 120),
+            MacroStepFactory.CreateTap(Key(0x33), 1, 10),
             .. MacroStepFactory.CreateCombo(MacroModifierKeys.Control, Key(0x43)),
             new() { Kind = MacroStepKind.Loop, LoopCount = 3, DelayMilliseconds = 200, Children =
             [
@@ -65,7 +65,8 @@ public partial class App
             {
                 Require(main.Macros.SelectedStep?.Index == 0 && main.Macros.SelectedStep.HoldMilliseconds == 75,
                     "The selected hold tile did not edit its source step.");
-                Require(main.Macros.PreviewSteps[1].Title.Contains("75"), "The visible time did not refresh.");
+                Require(main.Macros.PreviewSteps[1].Title == AppStrings.FormatText("MacroStepDelayText", 0.075),
+                    "The visible time did not refresh.");
                 status.Text = "PASS UI selection and hold edit";
                 check.Visibility = Visibility.Collapsed;
             }
@@ -89,14 +90,14 @@ public partial class App
         {
             try
             {
-                await VerifyMacroPreviewAsync(main.Macros, macro);
+                await VerifyMacroPreviewAsync(main.Macros, macro, root);
                 status.Text = "READY preview checks passed";
             }
             catch (Exception error) { status.Text = "FAIL " + error; }
         }
     }
 
-    private static async Task VerifyMacroPreviewAsync(MacroWorkspace workspace, MacroDefinition live)
+    private static async Task VerifyMacroPreviewAsync(MacroWorkspace workspace, MacroDefinition live, FrameworkElement root)
     {
         var before = JsonSerializer.Serialize(live);
         var source = JsonSerializer.Serialize(workspace.EditableMacro!.Definition);
@@ -110,11 +111,38 @@ public partial class App
             [MacroPreviewPart.Action, MacroPreviewPart.Hold, MacroPreviewPart.Release]), "Tap order.");
         Require(workspace.PreviewSteps.Skip(3).Take(4).Select(item => item.Part).SequenceEqual(
             [MacroPreviewPart.Delay, MacroPreviewPart.Action, MacroPreviewPart.Hold, MacroPreviewPart.Release]), "Pre-delay order.");
+        var delay = workspace.PreviewSteps[3];
+        workspace.SelectedPreviewStep = delay;
+        var input = (NumberBox)root.FindName("MacroStepDelayInput");
+        Require(input.Value == 0.12, "An existing 120 ms delay did not load as seconds.");
+        input.Text = "9 ms";
+        Require(delay.Row.Step.DelayMilliseconds == 9 && input.Text == "9 ms" && delay.Title == input.Text,
+            "Short delays must display and parse as milliseconds.");
+        input.Text = 0.01.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        Require(delay.Row.Step.DelayMilliseconds == 10 && delay.Title == AppStrings.FormatText("MacroStepDelayText", 0.01) &&
+            input.Text == delay.Title,
+            "Pre-delay did not round-trip through seconds.");
+        var wait = workspace.PreviewSteps.First(item => item.Row.IsDelay);
+        workspace.SelectedPreviewStep = wait;
+        root.UpdateLayout();
+        var waitInput = (NumberBox)root.FindName("MacroStepWaitInput");
+        waitInput.Text = "0.001";
+        Require(wait.Row.Step.DelayMilliseconds == 1 && waitInput.Text == "1 ms" && wait.Title == "1 ms" &&
+            wait.Row.NameText.Contains("1 ms"),
+            $"Wait lost millisecond precision: value={waitInput.Value}, text={waitInput.Text}, preview={wait.Title}.");
+        workspace.MacroRecordingDelayModeIndex = (int)MacroDelayMode.Fixed;
+        var fixedDelay = (NumberBox)root.FindName("MacroRecordFixedDelay");
+        fixedDelay.Text = "3ms";
+        Require(workspace.MacroRecordingFixedDelayMilliseconds == 3 && fixedDelay.Text == "3 ms",
+            "Fixed delay was not converted to milliseconds.");
+        fixedDelay.Value = 0.1;
+        workspace.MacroRecordingDelayModeIndex = (int)MacroDelayMode.Recorded;
         var hold = workspace.PreviewSteps[1];
         workspace.SelectedPreviewStep = hold;
         Require(ReferenceEquals(workspace.SelectedStep, hold.Row), "Selection did not reach inspector.");
-        hold.Row.HoldMilliseconds = 80;
-        Require(ReferenceEquals(workspace.PreviewSteps[1], hold) && hold.Title.Contains("80"), "Time edit reset selection.");
+        ((NumberBox)root.FindName("MacroStepHoldInput")).Value = 0.08;
+        Require(ReferenceEquals(workspace.PreviewSteps[1], hold) && hold.Row.Step.HoldMilliseconds == 80 &&
+            hold.Title == AppStrings.FormatText("MacroStepDelayText", 0.08), "Time edit lost precision or reset selection.");
         hold.Row.AutoRelease = false;
         Require(workspace.PreviewSteps.Count(item => item.Row == hold.Row) == 1, "Held input still shows release.");
         hold.Row.DirectionIndex = 1;
