@@ -239,11 +239,11 @@ public sealed partial class TrayMenuWindow : Window
         }
     }
 
-    /// <summary>
-    /// Reads the batteries once per open. The panel is already on screen, so this only
-    /// fills values in; it never delays the menu.
-    /// </summary>
-
+    private void PopulateMenuRows()
+    {
+        PopulateBatteryRows(BatterySnapshot?.Invoke() ?? []);
+        PopulatePerformanceRows(PerformanceSnapshot?.Invoke() ?? []);
+    }
 
     public event Action? ShowRequested;
     public event Action? ExitRequested;
@@ -297,8 +297,7 @@ public sealed partial class TrayMenuWindow : Window
         }
 
         _showPending = true;
-        PopulateBatteryRows(BatterySnapshot?.Invoke() ?? []);
-        PopulatePerformanceRows(PerformanceSnapshot?.Invoke() ?? []);
+        PopulateMenuRows();
         SetLayeredWindowAttributes(_windowHandle, 0, 0, LwaAlpha);
         if (!SetWindowPos(
                 _windowHandle,

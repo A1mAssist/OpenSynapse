@@ -5,6 +5,12 @@ public sealed partial class SettingsPage
 {
     internal bool ReadmeKeyboardGamepadReady => _keyboardGamepadUiReady;
 
+    internal Microsoft.UI.Xaml.Controls.ToggleSwitch ShowTrayPerformanceToggle()
+    {
+        _sections!.Select("SettingsGroupDisplay");
+        return TrayPerformanceToggle;
+    }
+
     internal string ReadmeScreenshotLiteState =>
         $"liteToggle={LiteModeToggle.IsOn},liteSetting={Host.BehaviorSettings.LiteModeEnabled}";
 
