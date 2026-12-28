@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Wizard.props" />
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);UNINSTALLER</DefineConstants>
+  </PropertyGroup>
+</Project>

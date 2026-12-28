@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Wizard.props" />
+  <ItemGroup Condition="'$(WizardBuild)' == 'Machine'">
+    <EmbeddedResource Include="$(PayloadFile)" LogicalName="Payload.setup" />
+    <AssemblyMetadata Include="ProductCode" Value="$(PayloadProductCode)" />
+  </ItemGroup>
+  <Target Name="RequirePayload" BeforeTargets="PrepareForBuild" Condition="'$(WizardBuild)' == 'Machine'">
+    <Error Condition="!Exists('$(PayloadFile)')" Text="Supply the patched MSI via -p:PayloadFile=..." />
+    <Error Condition="'$(PayloadProductCode)' == ''" Text="Supply the verified MSI ProductCode via -p:PayloadProductCode=..." />
+  </Target>
+</Project>

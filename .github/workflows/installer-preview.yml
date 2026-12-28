@@ -1,0 +1,52 @@
+name: Installer Preview
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Velopack CLI
+        shell: pwsh
+        run: dotnet tool install --tool-path artifacts/tools vpk --version 1.2.161
+
+      - name: Build and verify installer previews and unsigned test packages
+        shell: pwsh
+        run: ./scripts/pack-wizard.ps1 -Vpk artifacts/tools/vpk.exe -OutputDirectory artifacts/installer-preview
+
+      - name: Upload interactive previews (no system changes)
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-interactive-preview
+          path: artifacts/installer-preview/preview/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload unsigned test packages (replace existing installation)
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-unsigned-test-packages
+          path: artifacts/installer-preview/unsigned/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

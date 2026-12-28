@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+
 namespace OpenSynapse.Core.Storage;
 
 /// <summary>
@@ -12,10 +15,10 @@ public static class AppDataPaths
     public static string Root =>
         Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE") is { Length: > 0 } instance
             ? Path.Combine(Path.GetTempPath(), VendorName, FolderName, "QA", instance)
-            : Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                VendorName,
-                FolderName);
+            : ProductionRoot;
+
+    public static string ProductionRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), VendorName, FolderName);
 
     public static string TransitionalRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

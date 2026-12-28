@@ -1,0 +1,177 @@
+#if PREVIEW
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using OpenSynapse.Windows.Lifecycle;
+
+namespace OpenSynapse.Setup;
+
+public partial class Wizard
+{
+    private static async Task ReviewAsync(string[] args)
+    {
+        var folder = args[1];
+        ReviewPolicy(folder);
+        if (args.Length == 4)
+        {
+            var msi = MsiPackage.Read(args[2], args[3], typeof(Wizard).Assembly.GetName().Version);
+            Require(msi.Code == args[3], "The actual MSI belongs to this build");
+            var rejected = false;
+            try { MsiPackage.Read(args[2], Guid.NewGuid().ToString("B")); }
+            catch (InvalidDataException) { rejected = true; }
+            Require(rejected, "A different MSI is rejected");
+        }
+        using (var install = new ReviewWindow(false, false))
+        {
+            Require(install.Window.FindName("Folder") == null && !install.Window.Intro.IsVisible,
+                "Setup does not show the installation path or introduce a location field");
+            install.Window.Capture(folder, "wizard-install");
+            var operation = install.Window.RunOperationAsync();
+            await Task.Delay(1550);
+            Require(install.Window.Stop.IsVisible && !install.Window.Form.IsVisible, "Fresh install can be canceled");
+            install.Window.Capture(folder, "wizard-running");
+            await operation;
+            await Task.Delay(750);
+            Require(install.Window.Finish.IsEnabled, "The primary action is enabled after completion");
+            install.Window.Capture(folder, "wizard-done");
+        }
+
+        using (var canceledInstall = new ReviewWindow(false, false))
+        {
+            var wizard = canceledInstall.Window;
+            var operation = wizard.RunOperationAsync();
+            wizard.SignalCancellation();
+            await operation;
+            Require(wizard.Form.IsEnabled && wizard.Status.Text == "已取消。" && wizard._cancel == null,
+                "Canceling a fresh install restores the form");
+        }
+
+        using (var upgrade = new ReviewWindow(false, true))
+        {
+            var wizard = upgrade.Window;
+            wizard.Capture(folder, "wizard-upgrade");
+            wizard.Silent.IsChecked = false;
+            wizard.Silent.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Require(wizard._startupChanged && wizard.Startup.IsChecked == true &&
+                wizard._context.SelectedStartup(wizard._startupChanged, true, false) == StartupIntent.On,
+                "Changing only silent startup is saved");
+            wizard.Startup.IsChecked = false;
+            wizard.Startup.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Require(wizard.Silent.IsChecked == false && wizard.Silent.Visibility == Visibility.Hidden &&
+                wizard._context.SelectedStartup(true, false, true) == StartupIntent.Off, "Turning startup off also clears silent startup");
+            var operation = wizard.RunOperationAsync();
+            wizard.Close();
+            Require(wizard.IsVisible && wizard.Stop.Visibility == Visibility.Collapsed && !wizard._cancel.IsCancellationRequested,
+                "An upgrade cannot be canceled or dismissed once started");
+            await operation;
+        }
+
+        using (var uninstall = new ReviewWindow(true, false))
+        {
+            var wizard = uninstall.Window;
+            Require(wizard.Keep.IsChecked == true && !wizard._context.DeleteSettings(true), "Uninstall keeps settings by default");
+            wizard.Capture(folder, "wizard-uninstall");
+            wizard.Keep.IsChecked = false;
+            wizard.UpdateDataHint();
+            wizard.Capture(folder, "wizard-uninstall-delete");
+            wizard._forceFailure = true;
+            await wizard.RunOperationAsync();
+            Require(wizard.Form.IsVisible && wizard.Form.IsEnabled && wizard.Keep.IsChecked == false && wizard._cancel == null,
+                "Failed uninstall restores the form without changing the data option");
+            wizard._forceFailure = false;
+            var operation = wizard.RunOperationAsync();
+            wizard.SignalCancellation();
+            await operation;
+            Require(wizard.Form.IsVisible && wizard.Form.IsEnabled && wizard.Status.Text == "已取消。" &&
+                wizard.Keep.IsChecked == false && wizard._cancel == null,
+                "Canceled uninstall returns to confirmation without changing settings");
+        }
+        var unknown = new WizardContext { Personal = true, Startup = StartupIntent.Unknown };
+        Require(unknown.SelectedStartup(false, false, false) == StartupIntent.Unknown, "An unedited unknown startup preference is not overwritten");
+        var otherUser = new WizardContext { Personal = false, Uninstall = true };
+        Require(!otherUser.DeleteSettings(false), "Settings of a different account cannot be deleted");
+        File.WriteAllText(Path.Combine(folder, "wizard.status"), "PASS");
+    }
+
+    private static void ReviewPolicy(string folder)
+    {
+        const string root = @"C:\Program Files\OpenSynapse";
+        var version = new Version(1, 8, 3, 0);
+        Require(MsiPackage.Blocked(false, root, root + "\\", "A", version, "A", version) != null &&
+            MsiPackage.Blocked(false, root, root, "A", version, "B", version) == null &&
+            MsiPackage.Blocked(false, root, root, "A", new Version(1, 9, 0), "B", version) != null &&
+            MsiPackage.Blocked(false, root, "", "A", version, "B", version) != null &&
+            MsiPackage.Blocked(true, root, root, null, null, null, null) != null, "Installation identity and downgrade checks");
+        Require(MsiOperation.Arguments(true).Contains("DESKTOPSHORTCUT=1") && !MsiOperation.Arguments(false).Contains("DESKTOP"),
+            "Desktop shortcut is opt-in");
+        Require(MsiOperation.Respond(false, true, 0x0a000000) == 2 && MsiOperation.Respond(true, true, 0x0a000000) == 0 &&
+            MsiOperation.Result(1602, true, null).Canceled && MsiOperation.Result(3010, false, null).Restart &&
+            !MsiOperation.Result(1618, false, null).Success, "Real MSI cancellation and restart policy");
+        var settings = new Dictionary<string, object>();
+        var command = WindowsStartupManager.FormatCommand(root + @"\current\OpenSynapse.App.exe", true);
+        Require(UserIntegration.Resolve(command, settings) == StartupIntent.Silent &&
+            UserIntegration.Resolve(null, settings) == StartupIntent.Off &&
+            UserIntegration.Resolve(123, settings) == StartupIntent.Unknown, "Registration states");
+        settings["StartWithWindows"] = true;
+        Require(UserIntegration.Resolve(null, settings) == StartupIntent.On, "Reinstall respects saved startup intent");
+        var refusedLink = false;
+        try { UserIntegration.RequirePlain(FileAttributes.ReparsePoint | FileAttributes.Directory); }
+        catch (IOException) { refusedLink = true; }
+        Require(refusedLink, "A junction cannot be traversed by setup");
+        var fixture = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+        File.WriteAllText(fixture, "{\"ThemeMode\":1,\"Keep\":[1,2]}");
+        UserIntegration.SaveIntent(fixture, StartupIntent.Silent);
+        Require(File.ReadAllText(fixture).Contains("\"StartSilent\":true"), "Silent startup persists");
+        UserIntegration.SaveIntent(fixture, StartupIntent.Off);
+        var result = File.ReadAllText(fixture);
+        Require(result.Contains("\"StartWithWindows\":false") && result.Contains("\"StartSilent\":false") &&
+            result.Contains("\"Keep\":[1,2]"), "Disabling startup leaves unrelated settings intact");
+        var move = new UninstallMove(fixture, folder);
+        move.StepAside();
+        Require(!File.Exists(fixture), "Uninstaller has vacated the installation directory");
+        move.ReturnHome();
+        Require(File.ReadAllText(fixture) == result, "Canceled uninstall restores the original file");
+        File.Delete(fixture);
+    }
+
+    private void Capture(string folder, string name)
+    {
+        Surface.UpdateLayout();
+        var image = new RenderTargetBitmap((int)Surface.ActualWidth, (int)Surface.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var drawing = new DrawingVisual();
+        using (var dc = drawing.RenderOpen())
+            dc.DrawRectangle(new VisualBrush(Surface), null, new Rect(Surface.RenderSize));
+        image.Render(drawing);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(image));
+        using (var stream = File.Create(Path.Combine(folder, name + ".png"))) png.Save(stream);
+    }
+
+    private static void Require(bool condition, string description)
+    {
+        if (!condition) throw new InvalidOperationException(description);
+    }
+
+    private sealed class ReviewWindow : IDisposable
+    {
+        public ReviewWindow(bool uninstall, bool upgrade)
+        {
+            Window = new Wizard(WizardContext.Preview(uninstall, upgrade))
+            {
+                _review = true, ShowInTaskbar = false, ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000
+            };
+            Window.Show();
+            Window.UpdateLayout();
+        }
+
+        public Wizard Window { get; }
+        public void Dispose() => Window.Close();
+    }
+}
+#endif

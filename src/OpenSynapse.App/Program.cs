@@ -115,13 +115,19 @@ public static class Program
             .SetAutoApplyOnStartup(false)
             .OnAfterInstallFastCallback(_ =>
             {
-                MigrateLegacyInstall();
-                RepairStartupRegistration();
-                RestoreStartupIntent();
+                if (CanUpdateUserIntegration())
+                {
+                    MigrateLegacyInstall();
+                    if (!SetupAccount.WizardOwnsStartup())
+                    {
+                        RepairStartupRegistration();
+                        RestoreStartupIntent();
+                    }
+                    PreserveExistingShortcuts();
+                }
                 EnsureOpenSynapseService();
                 EnsureMacroAgentTask();
                 MigrateChromaShim();
-                PreserveExistingShortcuts();
             })
             .OnAfterUpdateFastCallback(_ =>
             {
@@ -142,10 +148,15 @@ public static class Program
             {
                 RemoveOpenSynapseService();
                 RemoveMacroAgentTask();
-                RemoveStartupRegistration();
-                RemoveShortcuts();
+                if (CanUpdateUserIntegration())
+                {
+                    if (!SetupAccount.WizardOwnsStartup()) RemoveStartupRegistration();
+                    RemoveShortcuts();
+                }
                 MigrateChromaShim();
-                OfferUserDataCleanup();
+                // MSI runs this same hook during upgrades, before rollback is possible.
+                if (Environment.ProcessPath is { } path && !OpenSynapseServiceInstaller.IsMachineInstallPath(path))
+                    OfferUserDataCleanup();
             })
             .Run();
 
@@ -193,6 +204,9 @@ public static class Program
         Console.WriteLine(Convert.ToHexString(table));
         return 0;
     }
+
+    private static bool CanUpdateUserIntegration() =>
+        !OpenSynapseServiceInstaller.IsMachineInstallPath(Environment.ProcessPath) || SetupAccount.IsInteractiveUser();
 
     private static void MigrateLegacyInstall()
     {
@@ -451,7 +465,10 @@ public static class Program
         {
             using var link = new ShellLink(shortcutPath);
             if (link.Target is not string target ||
-                !Path.GetFileName(target).StartsWith("OpenSynapse", StringComparison.OrdinalIgnoreCase))
+                !Path.GetFileName(target).StartsWith("OpenSynapse", StringComparison.OrdinalIgnoreCase) ||
+                OpenSynapseServiceInstaller.IsMachineInstallPath(Environment.ProcessPath) &&
+                !Path.GetFullPath(target).StartsWith(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."))
+                    .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }

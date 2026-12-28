@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [string]$MsiPath
+    [string]$MsiPath,
+    [switch]$Wizard
 )
 
 $ErrorActionPreference = 'Stop'
 $resolved = (Resolve-Path -LiteralPath $MsiPath).Path
+# Keep closed COM views local so they release their file handles before the next patch or check.
+& {
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $database = $installer.GetType().InvokeMember(
     'OpenDatabase', 'InvokeMethod', $null, $installer, @($resolved, 1))
@@ -234,6 +237,18 @@ try {
     # service can restart the macro agent and a pending Velopack update can apply
     # an older package after the app exits. Recovery must outlive the app.
     $shutdownSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'close-msi-app.ps1') -Raw
+    if ($Wizard) {
+        # The wizard requires the user to exit first. Wait for the service and task
+        # stopped below, without signaling or terminating an unrelated portable copy.
+        $shutdownSource = @'
+function Invoke-OpenSynapseMsiShutdown {
+    $root = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'OpenSynapse') + '\'
+    $pending = @(Get-Process -Name OpenSynapse.App -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) })
+    if ($pending.Count) { $pending | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue }
+}
+'@
+    }
     $shutdownCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(
         $shutdownSource +
         "`ntry { Invoke-OpenSynapseMsiShutdown } catch { Write-Output ('OpenSynapse shutdown helper: ' + " +
@@ -356,6 +371,10 @@ End If
 
 '@
     $closeScript = $closeScript.Replace('__SHUTDOWN_COMMAND__', $shutdownCommand)
+    if ($Wizard) {
+        $closeScript = $closeScript.Replace('"SELECT ProcessId FROM Win32_Process WHERE " & condition',
+            '"SELECT ProcessId FROM Win32_Process WHERE (" & condition & ") AND (ExecutablePath IS NULL OR ExecutablePath LIKE ''" & Replace(Session.Property("ProgramFiles64Folder"), "\", "\\") & "OpenSynapse\\%'')"')
+    }
     # MSI SQL cannot escape the WQL quotes in the embedded script; insert a record.
     $view = Open-View 'SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`'
     $closeInsertRecord = $installer.GetType().InvokeMember('CreateRecord', 'InvokeMethod', $null, $installer, @(4))
@@ -406,14 +425,16 @@ End If
         throw 'The close-application custom action did not retain its type and complete script.'
     }
 
-    # Changed MSI contents need a new package identity to avoid cached old actions.
-    $summary = $database.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $database, @(20))
-    try {
-        $packageCode = '{' + [Guid]::NewGuid().ToString().ToUpperInvariant() + '}'
-        $summary.GetType().InvokeMember('Property', 'SetProperty', $null, $summary, @(9, $packageCode))
-        $summary.GetType().InvokeMember('Persist', 'InvokeMethod', $null, $summary, $null)
-    } finally {
-        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($summary)
+    # The opt-in wizard patch sets its own package identity after editing the MSI.
+    if (-not $Wizard) {
+        $summary = $database.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $database, @(20))
+        try {
+            $packageCode = '{' + [Guid]::NewGuid().ToString().ToUpperInvariant() + '}'
+            $summary.GetType().InvokeMember('Property', 'SetProperty', $null, $summary, @(9, $packageCode))
+            $summary.GetType().InvokeMember('Persist', 'InvokeMethod', $null, $summary, $null)
+        } finally {
+            [void][Runtime.InteropServices.Marshal]::ReleaseComObject($summary)
+        }
     }
 
     Write-Output ("Patched {0}: {1}" -f $resolved, ($values -join ' | '))
@@ -434,4 +455,10 @@ finally {
     if ($null -ne $installer) {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($installer)
     }
+}
+}
+[GC]::Collect()
+[GC]::WaitForPendingFinalizers()
+if ($Wizard) {
+    & (Join-Path $PSScriptRoot 'patch-msi-wizard.ps1') -MsiPath $resolved
 }

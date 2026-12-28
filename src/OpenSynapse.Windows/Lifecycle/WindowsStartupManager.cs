@@ -1,11 +1,13 @@
 using Microsoft.Win32;
+using System;
+using System.IO;
 
 namespace OpenSynapse.Windows.Lifecycle;
 
 public sealed class WindowsStartupManager
 {
-    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "OpenSynapse";
+    internal const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal const string ValueName = "OpenSynapse";
 
     public bool IsEnabled(string executablePath)
     {
@@ -76,8 +78,7 @@ public sealed class WindowsStartupManager
     /// </summary>
     public static bool TryRepairStaleRegistration(string executablePath)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
-        var fullPath = Path.GetFullPath(executablePath.Trim());
+        var fullPath = ExecutablePath(executablePath);
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
         if (key?.GetValue(ValueName) is not string registration ||
             !TryParseRegistration(registration, out var registeredPath, out var silent) ||
@@ -121,14 +122,14 @@ public sealed class WindowsStartupManager
                 return false;
             }
 
-            executablePath = command[1..endQuote];
-            remainder = command[(endQuote + 1)..].Trim();
+            executablePath = command.Substring(1, endQuote - 1);
+            remainder = command.Substring(endQuote + 1).Trim();
         }
         else
         {
             var separator = command.IndexOf(' ');
-            executablePath = separator < 0 ? command : command[..separator];
-            remainder = separator < 0 ? string.Empty : command[(separator + 1)..].Trim();
+            executablePath = separator < 0 ? command : command.Substring(0, separator);
+            remainder = separator < 0 ? string.Empty : command.Substring(separator + 1).Trim();
         }
 
         if (remainder.Length == 0)
@@ -173,7 +174,7 @@ public sealed class WindowsStartupManager
         try
         {
             var fullPath = Path.GetFullPath(path);
-            var prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) +
+            var prefix = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar) +
                 Path.DirectorySeparatorChar;
             return fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         }
@@ -184,10 +185,16 @@ public sealed class WindowsStartupManager
         }
     }
 
+    private static string ExecutablePath(string executablePath)
+    {
+        if (executablePath == null) throw new ArgumentNullException(nameof(executablePath));
+        if (string.IsNullOrWhiteSpace(executablePath)) throw new ArgumentException(nameof(executablePath));
+        return Path.GetFullPath(executablePath.Trim());
+    }
+
     internal static string FormatCommand(string executablePath, bool silent)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
-        var command = $"\"{Path.GetFullPath(executablePath.Trim())}\"";
+        var command = $"\"{ExecutablePath(executablePath)}\"";
         return silent ? $"{command} --silent" : command;
     }
 }

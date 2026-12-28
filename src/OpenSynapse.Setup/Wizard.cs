@@ -1,0 +1,318 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace OpenSynapse.Setup;
+
+public partial class Wizard : Window
+{
+    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(173, 181, 182));
+    private static readonly Brush Warning = new SolidColorBrush(Color.FromRgb(255, 193, 107));
+    private readonly WizardContext _context;
+    private readonly ArcSegment _arc = new ArcSegment { SweepDirection = SweepDirection.Clockwise };
+    private readonly Stopwatch _clock = new Stopwatch();
+    private readonly bool _motionEnabled = SystemParameters.ClientAreaAnimation;
+    private CancellationTokenSource _cancel;
+    private double _doneAt = -1;
+    private bool _finished;
+    private bool _startupChanged;
+    private bool _restart;
+    private bool _closeOnCancel;
+    private string _log;
+#if PREVIEW
+    private bool _forceFailure;
+    private bool _review;
+#endif
+
+    private Wizard(WizardContext context)
+    {
+        _context = context;
+        InitializeComponent();
+        Title = context.Uninstall ? "卸载 OpenSynapse" : "安装 OpenSynapse";
+        VersionLine.Text = context.Version.ToString(3) + (context.Upgrade ? "   ·   版本升级" : "");
+        Heading.Text = context.Uninstall ? "准备卸载" : context.Upgrade ? "准备升级" : "准备安装";
+        Intro.Visibility = DataHint.Visibility = context.Uninstall ? Visibility.Visible : Visibility.Collapsed;
+        if (context.Uninstall)
+        {
+            HeaderRow.Height = new GridLength(344);
+            OptionsRow.Height = new GridLength(90);
+        }
+        Desktop.Visibility = Startup.Visibility = context.Uninstall ? Visibility.Collapsed : Visibility.Visible;
+        Keep.Visibility = context.Uninstall ? Visibility.Visible : Visibility.Collapsed;
+        Desktop.IsChecked = context.Desktop;
+        Startup.IsChecked = context.Startup != StartupIntent.Off && context.Startup != StartupIntent.Unknown;
+        Silent.IsChecked = context.Startup == StartupIntent.Silent;
+        Keep.IsEnabled = Startup.IsEnabled = Silent.IsEnabled = context.Personal;
+        UpdateOptions();
+        UpdateDataHint();
+        Apply.Content = context.Uninstall ? "卸载" : context.Upgrade ? "升级" : "安装";
+        Apply.IsEnabled = context.Blocked == null;
+        Working.Text = context.Uninstall ? "正在卸载" : context.Upgrade ? "正在升级" : "正在安装";
+        Done.Text = context.Uninstall ? "卸载完成" : context.Upgrade ? "升级完成" : "安装完成";
+        SetStatus(context.Blocked ?? (!context.Uninstall && !context.Personal
+            ? "安装使用了不同账户，保留现有开机启动设置。"
+            : !context.Uninstall && context.Startup == StartupIntent.Unknown ? "未能确认现有启动项；不更改选项就会保留。" : null));
+        Launch.Content = context.Uninstall ? "关闭" : "打开应用";
+        if (context.Uninstall) Dismiss.Visibility = Visibility.Collapsed;
+#if PREVIEW
+        PreviewLabel.Visibility = Visibility.Visible;
+#endif
+        const double diskRadius = 24d / 52 * 76 * 1.5;
+        var radius = diskRadius * 1.406;
+        var figure = new PathFigure { StartPoint = new Point(radius, 0), Segments = new PathSegmentCollection { _arc } };
+        _arc.Size = new Size(radius, radius);
+        Ring.StrokeThickness = diskRadius * 0.292;
+        Ring.Data = new PathGeometry(new[] { figure });
+    }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        try
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+#if PREVIEW
+            var qa = (args.Length == 2 || args.Length == 4) && args[0] == "--qa";
+            if (qa)
+            {
+                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                app.Dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    try { await ReviewAsync(args); app.Shutdown(); }
+                    catch (Exception ex) { File.WriteAllText(Path.Combine(args[1], "wizard.status"), ex.ToString()); app.Shutdown(1); }
+                }));
+                return app.Run();
+            }
+#if UNINSTALLER
+            const bool uninstall = true;
+#else
+            var uninstall = args.Contains("--uninstall");
+#endif
+            var context = WizardContext.Preview(uninstall, args.Contains("--upgrade"));
+#else
+            using (var session = MachineInstall.Open(args.Contains("--uninstall")))
+                return app.Run(new Wizard(session.Context));
+#endif
+#if PREVIEW
+            return app.Run(new Wizard(context));
+#endif
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "OpenSynapse", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
+    }
+
+    private void StartupChanged(object sender, RoutedEventArgs e)
+    {
+        _startupChanged = true;
+        UpdateOptions();
+    }
+
+    private void UpdateOptions()
+    {
+        if (_context.Uninstall) { Silent.Visibility = Visibility.Collapsed; return; }
+        Silent.Visibility = Startup.IsChecked == true ? Visibility.Visible : Visibility.Hidden;
+        if (Startup.IsChecked != true) Silent.IsChecked = false;
+    }
+
+    private void KeepChanged(object sender, RoutedEventArgs e) => UpdateDataHint();
+
+    private void UpdateDataHint()
+    {
+        if (!_context.Uninstall) return;
+        var delete = _context.DeleteSettings(Keep.IsChecked == true);
+        DataHint.Foreground = delete ? Warning : Muted;
+        DataHint.Text = !_context.Personal ? "无法确认当前登录账户，将保留设置。"
+            : delete ? "本机的配置、宏和灯光工程将被永久删除。"
+            : "保留本机配置、宏和灯光工程，重装后可继续使用。";
+    }
+
+    private async void Begin(object sender, RoutedEventArgs e) => await RunOperationAsync();
+
+    private async Task RunOperationAsync()
+    {
+        if (_cancel != null || _finished || _context.Blocked != null) return;
+        var desktop = Desktop.IsChecked == true;
+        var startup = _context.SelectedStartup(_startupChanged, Startup.IsChecked == true, Silent.IsChecked == true);
+        var delete = _context.DeleteSettings(Keep.IsChecked == true);
+        _cancel = new CancellationTokenSource();
+        var token = _cancel.Token;
+        Form.IsEnabled = false;
+        _log = null;
+        _closeOnCancel = false;
+        SetStatus(_context.Upgrade ? "升级过程中不能取消，请等待完成。" : null);
+        _clock.Restart();
+        CompositionTarget.Rendering += Render;
+        InstallResult result;
+        try
+        {
+#if PREVIEW
+            await Task.Delay(_review && _forceFailure ? 120 : 2200, token);
+            result = _forceFailure ? new InstallResult(false, "预览：操作没有完成，请重试。") : new InstallResult(true, null);
+#else
+            result = await Task.Run(() => MachineInstall.Run(_context, desktop, startup, delete, token));
+#endif
+        }
+        catch (OperationCanceledException) { result = new InstallResult(false, "已取消。", canceled: true); }
+        catch (Exception ex) { result = new InstallResult(false, ex.Message); }
+
+        var requested = token.IsCancellationRequested;
+        _cancel.Dispose();
+        _cancel = null;
+        Stop.Visibility = Visibility.Collapsed;
+        if (!result.Success)
+        {
+            ResetForm();
+            if (result.Canceled && _closeOnCancel) { Close(); return; }
+            _log = result.Log;
+            SetStatus(result.Message, result.Code != 1638 && !result.Canceled);
+            Apply.Focus();
+            return;
+        }
+
+        _finished = true;
+        _restart = result.Restart;
+        _log = result.Log;
+        if (_restart)
+        {
+            Launch.Content = "关闭";
+            Dismiss.Visibility = Visibility.Collapsed;
+        }
+        SetStatus(requested ? "取消请求未能赶上，操作已完成。" + (result.Message == null ? "" : " " + result.Message) : result.Message);
+        _doneAt = Math.Max(_clock.Elapsed.TotalMilliseconds, _motionEnabled ? 1300 : 0);
+    }
+
+    private void Render(object sender, EventArgs args)
+    {
+        var time = _clock.Elapsed.TotalMilliseconds;
+        var flight = _motionEnabled ? Ease((time - 150) / 1150) : 1;
+        Offset.X = (365 - 40 - 38) * flight;
+        Offset.Y = (205 - 66 - 38) * flight;
+        Zoom.ScaleX = Zoom.ScaleY = 1 + 0.5 * flight;
+        var fade = _motionEnabled ? 1 - Ease((time - 150) / 300) : 0;
+        Form.Opacity = fade;
+        if (fade == 0) Form.Visibility = Visibility.Hidden; // Keep the shared layout measured while it is hidden.
+        var elapsed = time - (_motionEnabled ? 1080 : 0);
+        var phase = elapsed / 1140 * 2 * Math.PI;
+        var angle = (141.5 - 32.5 * Math.Cos(phase)) * Math.PI / 180;
+        _arc.Point = new Point(_arc.Size.Width * Math.Cos(angle), _arc.Size.Height * Math.Sin(angle));
+        Spin.Angle = elapsed / 1140 * 360 % 360;
+        var sinceDone = _doneAt < 0 ? 0 : time - _doneAt;
+        var complete = _doneAt < 0 ? 0 : _motionEnabled ? Ease(sinceDone / 630) : 1;
+        // Fade from the same opacity reached when completion arrived, even for a fast MSI.
+        var ringAge = _doneAt < 0 ? elapsed : elapsed - Math.Max(0, sinceDone);
+        Ring.Opacity = Ease(ringAge / 220) * (1 - Ease(sinceDone / 260));
+        var working = _motionEnabled ? Ease(elapsed / 220) : 1;
+        Working.Opacity = working * (1 - complete);
+        Done.Opacity = complete;
+        Stop.Visibility = _cancel != null && !_context.Upgrade && !_cancel.IsCancellationRequested && fade == 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (_doneAt < 0 || sinceDone < 0) return;
+        Finish.Visibility = Visibility.Visible;
+        Finish.Opacity = _motionEnabled ? Ease((sinceDone - 230) / 200) : 1;
+        Finish.IsEnabled = Finish.Opacity == 1;
+        if (complete == 1) { StopRendering(); Launch.Focus(); }
+    }
+
+    private static double Ease(double progress)
+    {
+        var p = Math.Max(0, Math.Min(1, progress));
+        return p * p * (3 - 2 * p);
+    }
+
+    private void StopRendering()
+    {
+        CompositionTarget.Rendering -= Render;
+        _clock.Reset();
+    }
+
+    private void ResetForm()
+    {
+        StopRendering();
+        _doneAt = -1;
+        Form.Visibility = Visibility.Visible;
+        Form.Opacity = Zoom.ScaleX = Zoom.ScaleY = 1;
+        Form.IsEnabled = true;
+        Offset.X = Offset.Y = Ring.Opacity = Working.Opacity = Done.Opacity = 0;
+        Working.Text = _context.Uninstall ? "正在卸载" : _context.Upgrade ? "正在升级" : "正在安装";
+    }
+
+    private void SetStatus(string message, bool warning = false)
+    {
+        Status.Text = message ?? "";
+        Status.ToolTip = _log == null ? message : message + Environment.NewLine + "日志：" + _log;
+        CopyLog.Visibility = _log != null && warning ? Visibility.Visible : Visibility.Collapsed;
+        Status.Foreground = warning ? Warning : Muted;
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private void CopyLogClick(object sender, RoutedEventArgs e)
+    {
+        try { Clipboard.SetText(_log); SetStatus("日志路径已复制。"); }
+        catch { SetStatus(_log, true); }
+    }
+
+    private void CloseClick(object sender, RoutedEventArgs e) => Close();
+    private void CancelClick(object sender, RoutedEventArgs e) => RequestCancellation(false);
+    private void OnKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { e.Handled = true; Close(); } }
+
+    private void OnClosing(object sender, CancelEventArgs e)
+    {
+        if (_cancel == null) { StopRendering(); return; }
+        e.Cancel = true;
+        RequestCancellation(true);
+    }
+
+    private void RequestCancellation(bool closeAfter)
+    {
+        if (_context.Upgrade)
+        {
+            SetStatus("升级过程中不能取消，请等待完成。");
+            return;
+        }
+        if (_cancel == null || _cancel.IsCancellationRequested) return;
+#if PREVIEW
+        const string prompt = "要取消预览吗？";
+#else
+        const string prompt = "要取消吗？请等待 Windows Installer 完成回滚。";
+#endif
+        if (MessageBox.Show(this, prompt, "OpenSynapse",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (_cancel == null) return;
+        _closeOnCancel = closeAfter;
+        SignalCancellation();
+    }
+
+    private void SignalCancellation()
+    {
+        Working.Text = "正在取消";
+#if PREVIEW
+        SetStatus("正在取消预览…");
+#else
+        SetStatus("正在等待 Windows Installer 结束…");
+#endif
+        _cancel.Cancel();
+    }
+
+    private void LaunchClick(object sender, RoutedEventArgs e)
+    {
+        if (_context.Uninstall || _restart) { Close(); return; }
+#if PREVIEW
+        SetStatus("预览完成；没有安装或启动应用。");
+#else
+        try { MachineInstall.LaunchFromDesktop(_context.Folder); Close(); }
+        catch { SetStatus("无法打开 OpenSynapse。请从开始菜单手动打开。", true); }
+#endif
+    }
+}
