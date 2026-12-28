@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
     xmlns:views="using:OpenSynapse.App.Views"
+    xmlns:controls="using:OpenSynapse.App.Controls"
     xmlns:vm="using:OpenSynapse.App.ViewModels"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -260,10 +261,7 @@
                AutomationProperties.AutomationId="RazerMappingSoftwareAvailability"
                Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-      <StackPanel x:Name="KeyModes" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-        <ToggleButton x:Name="MappingMode" local:Localized.Uid="RazerMappingTitle" Click="KeyModeClick" IsChecked="True" AutomationProperties.AutomationId="MappingMode" />
-        <ToggleButton x:Name="TriggerMode" local:Localized.Uid="AnalogKeyPerKey" Click="KeyModeClick" AutomationProperties.AutomationId="TriggerMode" />
-      </StackPanel>
+      <controls:SegmentedControl x:Name="KeyModes" HorizontalAlignment="Left" Visibility="Collapsed" />
       <Grid x:Name="MappingBar" ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <StackPanel Spacing="3" VerticalAlignment="Center">
           <TextBlock x:Name="MappingTitle" local:Localized.Uid="RazerMappingTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -373,8 +371,9 @@
         </Grid>
       </StackPanel>
     </Border>
-    <views:MappingLayerCapsule x:Name="LayerSelector" local:Localized.Uid="A11yMappingLayer"
-                               HorizontalAlignment="Left" IsEnabled="{Binding CanRead}" />
+    <controls:SegmentedControl x:Name="LayerSelector" local:Localized.Uid="A11yMappingLayer"
+        AutomationProperties.AutomationId="MappingLayer" HorizontalAlignment="Left" IsEnabled="{Binding CanRead}"
+        ItemsSource="{Binding LayerNames}" SelectedIndex="{Binding LayerIndex, Mode=OneWay}" />
     </StackPanel>
 
     <StackPanel x:Name="NagaViewsPanel" Visibility="Collapsed" Spacing="10"

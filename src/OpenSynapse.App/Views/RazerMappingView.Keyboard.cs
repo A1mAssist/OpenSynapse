@@ -95,9 +95,6 @@ public sealed partial class RazerMappingView
             UpdateKeyboardSelection();
     }
 
-    private void KeyModeClick(object sender, RoutedEventArgs e)
-        => SwitchKeyMode(ReferenceEquals(sender, TriggerMode));
-
     private void SwitchKeyMode(bool triggers)
     {
         if (triggers != _editingTriggers && Mapping is { } mapping)
@@ -146,8 +143,7 @@ public sealed partial class RazerMappingView
         Grid.SetRow(MappingNotes, shared ? 4 : 1);
         Grid.SetColumnSpan(MappingBar, shared ? 2 : 1);
         MappingBar.Margin = shared ? new Thickness(0, 10, 0, 0) : default;
-        MappingMode.IsChecked = !_editingTriggers;
-        TriggerMode.IsChecked = _editingTriggers;
+        KeyModes.SelectedIndex = _editingTriggers ? 1 : 0;
         MappingBar.Visibility = MappingNotes.Visibility = MappingLayers.Visibility = _editingTriggers ? Visibility.Collapsed : Visibility.Visible;
         UpdateTriggerPanel();
         UpdateKeyboardSelection();
@@ -336,11 +332,15 @@ public sealed partial class RazerMappingView
             return KeyboardSurface.TransformToVisual(this).TransformBounds(new(0, 0, KeyboardSurface.ActualWidth, KeyboardSurface.ActualHeight));
         }
         var bounds = DiagramBounds();
+        var layerHeight = MappingLayers.ActualHeight;
         var actions = MappingActions.TransformToVisual(this).TransformPoint(new(0, 0));
         Require(bounds.Width > 0 && actions.Y >= bounds.Bottom - 1 &&
             Math.Abs(actions.X + MappingActions.ActualWidth - ActualWidth) < 1, "Mapping actions must follow the diagram on the right.");
-        SwitchKeyMode(true);
-        Require(MappingBar.Visibility == Visibility.Collapsed && DiagramBounds() == bounds, "Switching editors moved the keyboard.");
+        Require(KeyModes.NavigateTo(global::Windows.System.VirtualKey.End) && KeyModes.SelectedIndex == 1,
+            "Trigger mode selector did not follow the editor.");
+        var after = DiagramBounds();
+        Require(MappingBar.Visibility == Visibility.Collapsed && after == bounds,
+            $"Switching editors moved the keyboard: {bounds} -> {after}, layers={layerHeight}, trigger={TriggerHint.ActualHeight}.");
         Require(_triggerEditor?.Visibility == Visibility.Visible && _triggerDiagram?.Visibility == Visibility.Collapsed &&
             MappingDetails.Visibility == Visibility.Collapsed && _triggerKeys[18].IsSelected, "Trigger target did not follow W.");
         SelectKeyboardKey("A");
@@ -348,7 +348,8 @@ public sealed partial class RazerMappingView
         if (_triggerModel is RazerHidDeviceViewModel hid)
             Require(hid.SelectedAnalogJoystickKeyId == 31 && hid.PrepareAnalogKeySelectionAutoApply(default) is null, "Unexpected apply target.");
         SelectKeyboardKey("W", extend: true);
-        SwitchKeyMode(false);
+        Require(KeyModes.NavigateTo(global::Windows.System.VirtualKey.Home) && KeyModes.SelectedIndex == 0,
+            "Mapping mode selector did not follow the editor.");
         Require(mapping.SelectedRow is null && mapping.LayerIndex == layer && w.GroupIndex == draft, "Batch selection changed the mapping draft.");
         SwitchKeyMode(true);
         Require(_triggerKeys.Values.Count(key => key.IsSelected) == 2, "Lost the trigger batch.");

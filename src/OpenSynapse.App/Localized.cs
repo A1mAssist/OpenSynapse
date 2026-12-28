@@ -82,8 +82,9 @@ public sealed class Localized : DependencyObject
         {
             contentControl.Content = content;
         }
-        var header = element is NumberBox or ComboBox or Expander or ToggleSwitch
+        var header = element is NumberBox or ComboBox or Expander or ToggleSwitch or Controls.SegmentedControl
             ? AppStrings.TryGet($"{uid}/Header") ?? primary : null;
+        if (element is Controls.SegmentedControl segments && header is not null) segments.SetHeader(header);
         if (element is NumberBox numberBox && header is not null)
         {
             numberBox.Header = header;

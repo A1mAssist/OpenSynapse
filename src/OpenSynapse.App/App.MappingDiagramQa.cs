@@ -127,6 +127,7 @@ public partial class App
         root.Children.Add(panel);
         _mappingDiagramQaWindow = new Window { Title = $"Key editor QA {product:X4}", Content = new ScrollViewer { Content = root } };
         _mappingDiagramQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1230, 1030));
+        var output = Environment.GetEnvironmentVariable("OPENSSYNAPSE_KEY_EDITOR_QA_RESULT");
         _mappingDiagramQaWindow.Closed += async (_, _) => { if (device is IAsyncDisposable disposable) await disposable.DisposeAsync(); };
         root.Loaded += async (_, _) =>
         {
@@ -153,8 +154,20 @@ public partial class App
                 result.Text = $"PASS {product:X4} · shared diagram, selection, drafts, no writes";
             }
             catch (Exception exception) { result.Text = "FAIL " + exception; }
+            if (!string.IsNullOrEmpty(output))
+            {
+                await File.WriteAllTextAsync(output, result.Text);
+                Exit();
+            }
         };
-        _mappingDiagramQaWindow.Activate();
+        if (string.IsNullOrEmpty(output)) _mappingDiagramQaWindow.Activate();
+        else
+        {
+            var window = _mappingDiagramQaWindow.AppWindow;
+            window.IsShownInSwitchers = false;
+            window.Move(new(-20000, -20000));
+            window.Show(false);
+        }
         return true;
     }
 

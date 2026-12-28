@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.App.Views;
 using OpenSynapse.Core.Storage;
@@ -33,16 +34,16 @@ public partial class App
         try
         {
             foreach (var limit in new[] { double.NaN, 0d, double.PositiveInfinity })
-                Check(LayerSegmentPanel.MeasureTrack(4, 80, 32, limit).Size.Width == 320, "unbounded width");
-            Check(LayerSegmentPanel.MeasureTrack(0, 80, 32, 160).Size.Height == 0 &&
-                LayerSegmentPanel.MeasureTrack(4, 80, 32, 160).Size.Height == 72 &&
-                LayerSegmentPanel.MeasureTrack(4, 80, 32, 250).Size.Width == 240, "row packing");
+                Check(SegmentPanel.MeasureTrack(4, 80, 32, limit).Size.Width == 320, "unbounded width");
+            Check(SegmentPanel.MeasureTrack(0, 80, 32, 160).Size.Height == 0 &&
+                SegmentPanel.MeasureTrack(4, 80, 32, 160).Size.Height == 72 &&
+                SegmentPanel.MeasureTrack(4, 80, 32, 250).Columns == 2, "row packing");
             SetTheme(false);
             view.ExpandEditor();
             await model.EnsureLoadedAsync();
             await Task.Delay(450);
-            var capsule = (MappingLayerCapsule)view.FindName("LayerSelector");
-            var panel = (LayerSegmentPanel)capsule.FindName("Segments");
+            var capsule = (SegmentedControl)view.FindName("LayerSelector");
+            var panel = (SegmentPanel)capsule.FindName("Segments");
             var fill = (Border)capsule.FindName("Indicator");
             var offset = (TranslateTransform)fill.RenderTransform;
             var first = (RadioButton)panel.Children[0];
@@ -84,7 +85,7 @@ public partial class App
             Check(model.LayerIndex == 0 && first.IsChecked == true && !item.IsSelected && offset.Y == 0,
                 $"model selection: index={model.LayerIndex}, first={first.IsChecked}, second={item.IsSelected}, y={offset.Y}");
             var single = new RazerHidMappingViewModel(new MappingReviewQaTransport([4], false), canWrite: true);
-            capsule.Bind(single);
+            view.DataContext = single;
             await Task.Delay(100);
             Check(panel.Children.Count == 1 && fill.ActualWidth > 0 && offset.X == 0, "single layer");
             await File.WriteAllTextAsync(result, "PASS");
