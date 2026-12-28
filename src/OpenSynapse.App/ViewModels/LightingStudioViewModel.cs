@@ -71,7 +71,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     private bool _isApplied;
     private bool _isPlaying;
     private bool _worldDirty = true;
-    private bool _worldInitialized;
+    private (StudioLayerRender Layer, double Seconds)[] _previewLayers = [];
     private bool _outputWorldDirty = true;
     private int _disposed;
 
@@ -318,35 +318,36 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     public StudioRgb[] RenderPreview(TimeSpan elapsed)
     {
         EnsureWorld();
-        if (SelectedDevice is { } excluded && !ScopeIncludes(PendingScope, excluded))
-            return new StudioRgb[PreviewRows * PreviewColumns];
-        var now = Math.Max(0, elapsed.TotalSeconds);
-        _previewSeconds = now;
-        if (SelectedDevice is { } selected && UsesWorld(selected.EffectiveInstanceId) &&
-            _world.RenderDeviceFrames(elapsed).TryGetValue(
-                selected.EffectiveInstanceId ?? string.Empty, out var worldFrame))
-        {
+        var (rows, columns) = SelectedPreviewSize();
+        if (SelectedDevice is not { } selected || !ScopeIncludes(PendingScope, selected))
+            return new StudioRgb[rows * columns];
+        _previewSeconds = Math.Max(0, elapsed.TotalSeconds);
+        if (UsesWorld(selected.EffectiveInstanceId) &&
+            _world.RenderDeviceFrames(elapsed).TryGetValue(selected.EffectiveInstanceId!, out var worldFrame))
             return worldFrame.Frame;
-        }
+        return RenderDevicePreview(selected, rows, columns);
+    }
 
-        var layers = BuildLayers();
-        var rows = PreviewRows;
-        var columns = PreviewColumns;
+    private StudioRgb[] RenderDevicePreview(StudioDeviceOption device, int rows, int columns)
+    {
+        var layers = BuildLayersFor(device.EffectiveProductId, device.EffectiveInstanceId, rows, columns, RoleFor(device));
         if (layers.Length == 0) return new StudioRgb[rows * columns];
 
-        var timed = new (StudioLayerRender Layer, double Seconds)[layers.Length];
+        // Only the UI preview uses this scratch buffer; returned pixels and hardware frames are independent.
+        if (_previewLayers.Length != layers.Length) _previewLayers = new (StudioLayerRender, double)[layers.Length];
+        var usesKeys = false;
         for (var index = 0; index < layers.Length; index++)
         {
             var layer = layers[index];
-            var state = GetPreviewClock(SelectedDevice?.EffectiveInstanceId, layer.Id)
-                .Sample(now, layer.Params, rows, columns);
-            timed[index] = (layer with { Opacity = state.Running ? layer.Opacity : 0 }, state.LocalSeconds);
+            var state = GetPreviewClock(device.EffectiveInstanceId, layer.Id)
+                .Sample(_previewSeconds, layer.Params, rows, columns);
+            _previewLayers[index] = (layer with { Opacity = state.Running ? layer.Opacity : 0 }, state.LocalSeconds);
+            usesKeys |= layer.Params.Effect is StudioEffectKind.Reactive or StudioEffectKind.Ripple or StudioEffectKind.Preset;
         }
 
-        var input = _inputSampler?.Sample(rows, columns) ?? default;
-        if (SelectedDevice is { } device)
-            input = input with { Keys = PreviewKeysFor(device, rows, columns).Snapshot() };
-        return StudioCompositor.RenderTimedLayers(timed, rows, columns, input);
+        var input = SamplePreviewInput(rows, columns);
+        if (usesKeys) input = input with { Keys = PreviewKeysFor(device, rows, columns).Snapshot() };
+        return StudioCompositor.RenderTimedLayers(_previewLayers, rows, columns, input);
     }
 
     public void AddLayer()
@@ -671,7 +672,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         ResetScene();
         ClearPendingOnboardApply();
         _previewKeys.Clear();
-        _layerCache.Clear();
+        _hiddenWorldKeys.Clear();
         InvalidateWorld();
         if (resetHistory)
         {
@@ -798,8 +799,6 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     {
         if (edited) QueueEditorSave();
         InvalidateWorld();
-        EnsureWorld();
-        _layerCache.Clear();
         PrunePreviewClocks();
         _ = EnsureMediaSamplerAsync();
         RefreshBladeWorldSource();

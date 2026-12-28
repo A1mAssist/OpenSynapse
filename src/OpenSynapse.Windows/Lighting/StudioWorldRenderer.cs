@@ -203,6 +203,19 @@ public sealed partial class StudioWorldRenderer
         }
     }
 
+    // Visibility gaps can change which keys are held, but must not start playback triggers.
+    internal void RecordPreviewInput(string instanceId, StudioTriggerInput input, double seconds)
+    {
+        lock (_gate)
+        {
+            if (_canvas?.UsesLayerMapping == true)
+                _previewPlayback!.HandleInput(instanceId, input, seconds, 0, stateOnly: true);
+            else if (_previewSource is not null && TryMapInput(instanceId, input, rowOffset: 0, out var mapped))
+                _previewSource.RecordInput(mapped, seconds);
+            _previewCache = null;
+        }
+    }
+
     internal int HandleOutputInput(
         string? instanceId,
         StudioTriggerInput input,

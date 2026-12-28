@@ -34,8 +34,7 @@ public sealed partial class LightingStudioViewModel
         _coolingPadRouter = coolingPadRouter;
         _inputSampler = inputSampler;
         _readOnboardProfileAsync = onboardProfileReader;
-        _world = new StudioWorldRenderer(
-            (rows, columns) => _inputSampler?.Sample(rows, columns) ?? default);
+        _world = new StudioWorldRenderer(SamplePreviewInput);
         _outputWorld = new StudioWorldRenderer(
             (rows, columns) => _inputSampler?.Sample(rows, columns) ?? default);
         _restoreAfterExternal = restoreAfterExternal;

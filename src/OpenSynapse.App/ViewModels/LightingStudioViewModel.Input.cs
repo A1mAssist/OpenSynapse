@@ -13,7 +13,18 @@ public sealed partial class LightingStudioViewModel
     private readonly Stopwatch _previewKeyClock = Stopwatch.StartNew();
     private readonly Dictionary<string, (StudioKeyHeat Heat, double At)> _previewKeys =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string InstanceId, int Row, int Column), bool> _hiddenWorldKeys = new();
     private double _previewSeconds;
+
+    // Static colors still need a clock when a key or a finite run controls their visibility.
+    internal bool NeedsPreviewTimer => HasPreviewTarget && CurrentProfile is { } profile &&
+        profile.EnumerateLayers().Any(static layer => !layer.IsGroup && layer.Visible && layer.Opacity > 0 &&
+            (layer.Regions.Count == 0 ? NeedsClock(layer.Params) :
+                layer.Regions.Any(static region => region.Devices.Count != 0 && NeedsClock(region.Params))));
+
+    private static bool NeedsClock(StudioEffectParams parameters) =>
+        parameters.Effect is not (StudioEffectKind.Solid or StudioEffectKind.Gradient or StudioEffectKind.Radiate) ||
+        parameters.PlaybackStart != StudioPlaybackStart.Random || parameters.PlaybackEnd != StudioPlaybackEnd.Never;
 
     public void TogglePlayback()
     {
@@ -69,16 +80,17 @@ public sealed partial class LightingStudioViewModel
             return 0;
         }
 
-        var matches = layout.Inputs.Where(key =>
-            key.InputType == "kbd" && key.InputCode == input.Code &&
-            key.InputModifier == (input.Extended ? 2 : 0)).ToArray();
-        if (matches.Length == 0 || matches.Any(key =>
-            key.MatrixRow != matches[0].MatrixRow || key.MatrixCol != matches[0].MatrixCol)) return 0;
-        var key = matches[0];
-        var point = new StudioTriggerInput(key.MatrixRow, key.MatrixCol, input.IsDown);
-        var affected = HandlePreviewInput(blade, point, previewElapsed.TotalSeconds);
+        StudioTriggerInput? match = null;
+        foreach (var key in layout.Inputs)
+        {
+            if (key.InputType != "kbd" || key.InputCode != input.Code ||
+                key.InputModifier != (input.Extended ? 2 : 0)) continue;
+            if (match is { } previous && (previous.Row != key.MatrixRow || previous.Column != key.MatrixCol)) return 0;
+            match = new StudioTriggerInput(key.MatrixRow, key.MatrixCol, input.IsDown);
+        }
+        if (match is not { } point) return 0;
         _source?.HandleInput(point, Math.Max(0, _inputClock.Elapsed.TotalSeconds));
-        return affected;
+        return HandlePreviewInput(blade, point, previewElapsed.TotalSeconds);
     }
 
     private void OnHidInputObserved(string instanceId, StudioTriggerInput input)
@@ -97,21 +109,37 @@ public sealed partial class LightingStudioViewModel
 
     private int HandlePreviewInput(StudioDeviceOption device, StudioTriggerInput input, double seconds)
     {
-        EnsureWorld();
-        if (UsesWorld(device.EffectiveInstanceId))
-        {
-            return _world.HandlePreviewInput(device.EffectiveInstanceId, input, seconds);
-        }
-
         var (rows, columns) = FrameSize(device);
         if ((uint)input.Row >= (uint)rows || (uint)input.Column >= (uint)columns) return 0;
         var keys = PreviewKeysFor(device, rows, columns);
         if (input.IsDown) keys.Press(input.Row, input.Column);
         else keys.Release(input.Row, input.Column);
 
+        if (!_previewActive)
+        {
+            if (device.EffectiveInstanceId is { } id)
+                _hiddenWorldKeys[(id, input.Row, input.Column)] = input.IsDown;
+            return 0;
+        }
+
+        EnsureWorld();
+        if (UsesWorld(device.EffectiveInstanceId))
+        {
+            return _world.HandlePreviewInput(device.EffectiveInstanceId, input, seconds);
+        }
+
+        if (!input.IsDown) return 0;
         var trigger = new StudioPlaybackTrigger(id => GetPreviewClock(device.EffectiveInstanceId, id));
         trigger.Update(BuildLayersFor(device), rows, columns);
         return trigger.Handle(input, Math.Max(0, seconds));
+    }
+
+    private void SyncHiddenWorldKeys()
+    {
+        if (_hiddenWorldKeys.Count == 0) return;
+        foreach (var ((id, row, column), down) in _hiddenWorldKeys)
+            _world.RecordPreviewInput(id, new(row, column, down), _previewSeconds);
+        _hiddenWorldKeys.Clear();
     }
 
     private StudioKeyHeat PreviewKeysFor(StudioDeviceOption device, int rows, int columns)

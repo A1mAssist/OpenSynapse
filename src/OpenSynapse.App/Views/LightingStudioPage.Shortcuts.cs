@@ -71,6 +71,8 @@ public sealed partial class LightingStudioPage
         InspectorPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         InspectorRow.Height = visible ? GridLength.Auto : new GridLength(0);
         InspectorChevron.Glyph = visible ? "\uE70E" : "\uE70D";
+        if (visible) RequestPreview(inspector: true);
+        else Inspector.Parameters = null;
     }
 
     private bool IsTextInputFocused() =>

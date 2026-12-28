@@ -6,11 +6,10 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class LightingStudioPage
 {
+    private (string? ProfileId, (string Id, double X, double Y, int Rotation)[] Placements)? _canvasLayout;
+
     private void RefreshCanvas()
     {
-#if DEBUG
-        if (_studioBenchmarkOwnsCanvas || _studioSelectionQa) return;
-#endif
         if (_viewModel is null) return;
         var timingStarted = Stopwatch.GetTimestamp();
         var visuals = _viewModel.DeviceVisuals;
@@ -24,7 +23,7 @@ public sealed partial class LightingStudioPage
 #endif
         if (visuals.Count == 0)
         {
-            _builtVisualSignature = null;
+            _canvasLayout = null;
             DeviceCanvas.Visibility = Visibility.Collapsed;
             FallbackPreview.Visibility = Visibility.Visible;
             StudioTimingMarkRefresh(timingStarted, visuals, "empty");
@@ -32,21 +31,12 @@ public sealed partial class LightingStudioPage
         }
 
         var profile = _viewModel.Profile;
-        var placements = profile is null
-            ? Enumerable.Empty<string>()
-            : profile.Devices.Select(placement => FormattableString.Invariant(
-                $"{placement.InstanceId}:{placement.X:0.##}:{placement.Y:0.##}:{placement.Rotation}"));
-        var visualSignature = string.Join(
-            "|",
-            visuals.Select(visual =>
-                    FormattableString.Invariant(
-                        $"{visual.InstanceId}:{visual.ProductId}:{visual.Width:0.##}x{visual.Height:0.##}:{visual.Leds.Count}:{visual.UsesSvg}:{visual.Paths.Count}"))
-                .Concat(placements)
-                .Prepend(profile?.Id ?? string.Empty));
-        var needsFit = !_canvasFitted ||
-            !string.Equals(_fittedVisualSignature, visualSignature, StringComparison.Ordinal);
+        var placements = profile?.Devices.Select(placement =>
+            (placement.InstanceId, placement.X, placement.Y, placement.Rotation)).ToArray() ?? [];
         if (DeviceCanvas.Visibility == Visibility.Visible &&
-            string.Equals(_builtVisualSignature, visualSignature, StringComparison.Ordinal))
+            _canvasLayout is { } previous && previous.ProfileId == profile?.Id &&
+            previous.Placements.AsSpan().SequenceEqual(placements) &&
+            DeviceCanvas.Devices.SequenceEqual(visuals, ReferenceEqualityComparer.Instance))
         {
             return;
         }
@@ -54,25 +44,13 @@ public sealed partial class LightingStudioPage
         DeviceCanvas.Devices = visuals.ToArray();
         DeviceCanvas.Profile = _viewModel.Profile;
         DeviceCanvas.Refresh();
-        ApplyRegionHighlight();
-        _builtVisualSignature = visualSignature;
+        _canvasLayout = (profile?.Id, placements);
         DeviceCanvas.Visibility = Visibility.Visible;
         FallbackPreview.Visibility = Visibility.Collapsed;
-        DeviceCanvas.UpdateLayout();
-        // New hosts mean new brushes and possibly different matrix dimensions; repaint the current frame.
-        RenderPreview();
         StudioTimingMarkRefresh(timingStarted, visuals, "build");
-        // Fit after the device manifest replaces the temporary grid, and when the
-        // selected device changes. Later frame refreshes keep the user's view.
-        if (!needsFit) return;
+        // Layout, resize and resume share one queued fit; manual pan/zoom wins.
         _canvasFitted = true;
-        _fittedVisualSignature = visualSignature;
-        if (_userAdjustedView) return;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            FitCanvasNow();
-            DispatcherQueue.TryEnqueue(FitCanvasNow);
-        });
+        QueueCanvasFitOnResize();
     }
 
     private void ApplyRegionHighlight()

@@ -75,7 +75,6 @@ public sealed partial class StudioCanvas : UserControl
         };
         Loaded += (_, _) => UpdateCursor();
         Scroller.ViewChanged += ScrollerViewChanged;
-        Scroller.SizeChanged += (_, _) => ClampScrollToReachableRange();
         Refresh();
     }
     public event EventHandler? SelectionChanged;
@@ -137,7 +136,7 @@ public sealed partial class StudioCanvas : UserControl
             if (placement?.HasPosition != true) unplaced.Add((visualWidth, visualHeight));
         }
 
-        RebuildGrid();
+        Surface.Children.Add(_grid ??= CreateGrid());
         var defaults = StudioCanvasPlacement.CenterRow(unplaced, RowGap);
         var zByIndex = StudioCanvasPlacement.LayerOrder(
             sizes.Select(size => (size.Width, size.Height)).ToArray());

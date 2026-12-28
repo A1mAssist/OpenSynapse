@@ -32,7 +32,8 @@ public sealed partial class StudioCanvas
         var viewportHeight = Scroller.ViewportHeight > 0 ? Scroller.ViewportHeight : height;
         var contentWidth = Math.Max(1, maxX - minX + FitPadding * 2);
         var contentHeight = Math.Max(1, maxY - minY + FitPadding * 2);
-        SetZoom(Math.Min(viewportWidth / contentWidth, viewportHeight / contentHeight) * 100, null, animate: false);
+        CancelPendingZoomView();
+        SetZoom(Math.Min(viewportWidth / contentWidth, viewportHeight / contentHeight) * 100, null, keepViewAnchor: false);
         var factor = _zoom / 100;
         // The scrollable extent only grows after layout; ChangeView would otherwise clamp to the old size.
         Scroller.UpdateLayout();

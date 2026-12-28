@@ -65,7 +65,7 @@ public sealed partial class StudioWorldRenderer
         }
 
         public int HandleInput(string? instanceId, StudioTriggerInput input, double now, int rowOffset,
-            bool playbackOnly = false)
+            bool playbackOnly = false, bool stateOnly = false)
         {
             if (_canvas.FindDevice(instanceId) is not { } device) return 0;
             input = input with { Row = input.Row + rowOffset };
@@ -82,7 +82,7 @@ public sealed partial class StudioWorldRenderer
                     Column = worldIndex % _canvas.Columns,
                 }, now);
             }
-            return _triggers[device.InstanceId].Handle(input, now);
+            return stateOnly ? 0 : _triggers[device.InstanceId].Handle(input, now);
         }
 
         public void RestoreHeldKeys(string? instanceId, IEnumerable<(int Row, int Column)> keys, int rowOffset)
