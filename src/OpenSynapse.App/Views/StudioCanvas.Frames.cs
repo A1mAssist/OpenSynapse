@@ -34,16 +34,26 @@ public sealed partial class StudioCanvas
 
     private void ApplyFrames(IReadOnlyDictionary<string, StudioDeviceFrame> frames)
     {
+        HostState? host = null;
+        StudioDeviceFrame? deviceFrame = null;
         foreach (var entry in _ledEntries)
         {
-            if (!frames.TryGetValue(entry.InstanceId, out var deviceFrame)) continue;
+            if (entry.Host != host)
+            {
+                host = entry.Host;
+                frames.TryGetValue(entry.InstanceId, out deviceFrame);
+            }
+            if (deviceFrame is null)
+            {
+                // A device removed from the pending scope must not keep its last preview color.
+                SetLedColor(entry, StudioRgb.Black);
+                continue;
+            }
             var row = entry.Led.MatrixRow;
             var column = entry.Led.MatrixCol;
             if (row < 0 || row >= deviceFrame.Rows || column < 0 || column >= deviceFrame.Columns) continue;
             if ((long)row * deviceFrame.Columns + column >= deviceFrame.Frame.Length) continue;
-            var rgb = deviceFrame.Frame[row * deviceFrame.Columns + column];
-            var color = Color.FromArgb(255, rgb.R, rgb.G, rgb.B);
-            if (!entry.Brush.Color.Equals(color)) entry.Brush.Color = color;
+            SetLedColor(entry, deviceFrame.Frame[row * deviceFrame.Columns + column]);
         }
     }
 
@@ -54,9 +64,13 @@ public sealed partial class StudioCanvas
             var row = entry.Led.MatrixRow;
             var column = entry.Led.MatrixCol;
             if (row < 0 || row >= rows || column < 0 || column >= columns) continue;
-            var rgb = frame[row * columns + column];
-            var color = Color.FromArgb(255, rgb.R, rgb.G, rgb.B);
-            if (!entry.Brush.Color.Equals(color)) entry.Brush.Color = color;
+            SetLedColor(entry, frame[row * columns + column]);
         }
+    }
+
+    private static void SetLedColor(LedEntry entry, StudioRgb rgb)
+    {
+        var color = Color.FromArgb(255, rgb.R, rgb.G, rgb.B);
+        if (!entry.Brush.Color.Equals(color)) entry.Brush.Color = color;
     }
 }

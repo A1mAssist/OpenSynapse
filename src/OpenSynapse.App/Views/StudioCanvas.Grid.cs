@@ -9,10 +9,9 @@ namespace OpenSynapse.App.Views;
 /// <summary>Design-space grid drawn as one path of line figures.</summary>
 public sealed partial class StudioCanvas
 {
-    private readonly SolidColorBrush _gridBrush = new(Color.FromArgb(52, 0x8A, 0x8A, 0x8A));
     private Path? _grid;
 
-    private void RebuildGrid()
+    private static Path CreateGrid()
     {
         var geometry = new PathGeometry();
         for (var offset = 0d; offset <= StudioCanvasPlacement.DesignSize; offset += StudioCanvasPlacement.GridStep)
@@ -21,14 +20,13 @@ public sealed partial class StudioCanvas
             geometry.Figures.Add(Line(0, offset, StudioCanvasPlacement.DesignSize, offset));
         }
 
-        _grid = new Path
+        return new Path
         {
             Data = geometry,
-            Stroke = _gridBrush,
+            Stroke = new SolidColorBrush(Color.FromArgb(52, 0x8A, 0x8A, 0x8A)),
             StrokeThickness = 1,
             IsHitTestVisible = false,
         };
-        Surface.Children.Add(_grid);
     }
 
     private void ScaleGrid(double factor)

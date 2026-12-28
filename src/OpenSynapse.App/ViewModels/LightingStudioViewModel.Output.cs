@@ -26,12 +26,6 @@ public sealed partial class LightingStudioViewModel
 
     public bool CanApply => !_isBusy && !_onboardSlotWritePending && GetOutputChoices().Any(device => device.IsOnline && device.IsSelected);
 
-    private StudioLayerRender[] BuildLayers()
-    {
-        var device = SelectedDevice;
-        return device is null ? [] : BuildLayersFor(device);
-    }
-
     private StudioLayerRender[] BuildLayersFor(StudioDeviceOption device, bool output = false)
     {
         var (rows, columns) = FrameSize(device);
@@ -156,45 +150,21 @@ public sealed partial class LightingStudioViewModel
     public IReadOnlyDictionary<string, StudioDeviceFrame> RenderDeviceFrames(TimeSpan elapsed)
     {
         EnsureWorld();
-        var frames = new Dictionary<string, StudioDeviceFrame>(StringComparer.OrdinalIgnoreCase);
-        if (_world.Active)
-        {
-            foreach (var pair in _world.RenderDeviceFrames(elapsed)) frames[pair.Key] = pair.Value;
-        }
-        var now = Math.Max(0, elapsed.TotalSeconds);
-        _previewSeconds = now;
+        var worldFrames = _world.Active ? _world.RenderDeviceFrames(elapsed) : null;
+        Dictionary<string, StudioDeviceFrame>? frames = null;
+        _previewSeconds = Math.Max(0, elapsed.TotalSeconds);
+        var scope = PendingScope;
         foreach (var device in Devices)
         {
-            if (!device.HasMatrix) continue;
-            if (!ScopeIncludes(PendingScope, device)) continue;
-            if (frames.ContainsKey(device.EffectiveInstanceId ?? string.Empty)) continue;
+            if (!device.HasMatrix || !ScopeIncludes(scope, device)) continue;
+            var id = device.EffectiveInstanceId ?? string.Empty;
+            if (worldFrames?.ContainsKey(id) == true) continue;
+            // Do not copy the renderer's snapshot unless a per-device frame needs adding.
+            frames ??= worldFrames is null ? new(StringComparer.OrdinalIgnoreCase) : new(worldFrames, StringComparer.OrdinalIgnoreCase);
             var (rows, columns) = FrameSize(device);
-            var layers = BuildLayersFor(device);
-            if (layers.Length == 0)
-            {
-                // The hardware pump writes black for an empty stack; the preview must match.
-                frames[device.EffectiveInstanceId ?? string.Empty] = new StudioDeviceFrame(
-                    rows, columns, new StudioRgb[rows * columns]);
-                continue;
-            }
-            var timed = new (StudioLayerRender Layer, double Seconds)[layers.Length];
-            for (var index = 0; index < layers.Length; index++)
-            {
-                var layer = layers[index];
-                var state = GetPreviewClock(device.EffectiveInstanceId, layer.Id)
-                    .Sample(now, layer.Params, rows, columns);
-                timed[index] = (layer with { Opacity = state.Running ? layer.Opacity : 0 }, state.LocalSeconds);
-            }
-
-            var input = _inputSampler?.Sample(rows, columns) ?? default;
-            input = input with { Keys = PreviewKeysFor(device, rows, columns).Snapshot() };
-            frames[device.EffectiveInstanceId ?? string.Empty] = new StudioDeviceFrame(
-                rows,
-                columns,
-                StudioCompositor.RenderTimedLayers(timed, rows, columns, input));
+            frames[id] = new StudioDeviceFrame(rows, columns, RenderDevicePreview(device, rows, columns));
         }
-
-        return frames;
+        return frames ?? worldFrames ?? new Dictionary<string, StudioDeviceFrame>(StringComparer.OrdinalIgnoreCase);
     }
 
     private void RefreshHidSnapshots(IReadOnlyList<RazerHidDeviceConnection>? targets = null)

@@ -173,9 +173,10 @@ public sealed partial class LightingStudioViewModel
     {
         if (_activeScene is null) return;
         _activeScene = null;
-        _sceneProfile = null;
+        InvalidateWorld();
         UpdateSceneSelection();
         OnPropertyChanged(nameof(SelectedSceneCard));
+        DocumentChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateSceneSelection()

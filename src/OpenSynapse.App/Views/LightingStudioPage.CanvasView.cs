@@ -8,6 +8,6 @@ public sealed partial class LightingStudioPage
     {
         // An explicit fit is a fresh start: automatic fitting resumes after it.
         _userAdjustedView = false;
-        FitCanvasNow();
+        QueueCanvasFitOnResize();
     }
 }

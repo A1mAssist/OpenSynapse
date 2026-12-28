@@ -103,7 +103,7 @@ public sealed partial class LightingStudioViewModel
         QueueEditorSave();
         _worldDirty = true;
         _sceneProfile = null;
-        EnsureWorld();
+        _ = EnsureInputAsync();
         _history?.Capture();
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(CanRedo));

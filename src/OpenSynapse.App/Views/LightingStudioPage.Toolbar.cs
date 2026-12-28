@@ -97,12 +97,7 @@ public sealed partial class LightingStudioPage
 
     private void ZoomOutClick(object sender, RoutedEventArgs e) => DeviceCanvas.ZoomStepDown();
 
-    private void ToggleEditClick(object sender, RoutedEventArgs e)
-    {
-        _viewModel?.ToggleEditing();
-        ApplyEditingState();
-        RenderPreview();
-    }
+    private void ToggleEditClick(object sender, RoutedEventArgs e) => _viewModel?.ToggleEditing();
 
     private void SceneCardClick(object sender, RoutedEventArgs e)
     {
@@ -114,9 +109,7 @@ public sealed partial class LightingStudioPage
             UpdatePlayButton();
         }
 
-        _clock.Restart();
-        StartPreviewTimer();
-        RenderPreview();
+        StartPreview();
     }
 
     /// <summary>Browse shows devices, canvas, and scenes; editing restores the full editor.</summary>
@@ -150,16 +143,11 @@ public sealed partial class LightingStudioPage
         if (_viewModel is null) return;
         _viewModel.TogglePlayback();
         UpdatePlayButton();
-        if (_viewModel.IsPlaying)
-        {
-            _clock.Restart();
-            StartPreviewTimer();
-        }
+        if (_viewModel.IsPlaying) StartPreview();
         else
         {
-            _resumePreviewTimer = false;
-            _timer.Stop();
-            RenderPreview();
+            _animatePreview = false;
+            RequestPreview();
         }
     }
 
@@ -185,11 +173,11 @@ public sealed partial class LightingStudioPage
     private async void StopClick(object sender, RoutedEventArgs e)
     {
         if (_viewModel is null) return;
-        _resumePreviewTimer = false;
-        _timer.Stop();
+        _animatePreview = false;
+        RequestPreview();
         await _viewModel.StopAsync();
         UpdatePlayButton();
-        RenderPreview();
+        RequestPreview();
     }
 
 

@@ -25,8 +25,10 @@ internal sealed class StudioDocumentSession
         _timer = dispatcher.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(450);
         _timer.IsRepeating = false;
-        _timer.Tick += (_, _) => _ = FlushAsync();
+        _timer.Tick += OnAutosaveTick;
     }
+
+    private void OnAutosaveTick(DispatcherQueueTimer sender, object args) => _ = FlushAsync();
 
     internal void Edited(StudioProject project)
     {
@@ -129,6 +131,7 @@ internal sealed class StudioDocumentSession
     internal void Shutdown()
     {
         _disposed = true;
+        _timer.Tick -= OnAutosaveTick;
         _ = FlushAsync();
         // Only wait for disk I/O, never the UI continuation that reports its result.
         _tail.GetAwaiter().GetResult();

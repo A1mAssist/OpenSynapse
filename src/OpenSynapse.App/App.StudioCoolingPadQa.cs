@@ -196,6 +196,14 @@ public partial class App
         vm.ToggleEditing();
         await Task.Delay(200);
         var canvas = (StudioCanvas)page.FindName("DeviceCanvas");
+        async Task CheckLayoutAsync(string label)
+        {
+            // A profile change queues one preview frame for all layout edits.
+            for (var i = 0; i < 100 && canvas.Profile != vm.Profile; i++) await Task.Delay(10);
+            check(canvas.Profile == vm.Profile && vm.Profile!.Devices.All(p =>
+                canvas.TryGetPlacement(p.InstanceId, out var x, out var y) && x == p.X && y == p.Y), label);
+        }
+
         var selector = (ComboBox)page.FindName("StudioDeviceSelector");
         var button = (Button)page.FindName("RotateDeviceButton");
         var rotate = (IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke);
@@ -228,6 +236,11 @@ public partial class App
         await vm.SaveAsync();
         check(await vm.LoadAsync() && vm.Profile!.Devices.Count == 3 && vm.Profile.Devices.All(p => p.Rotation == 90),
             "Three independent rotations survive save and reload");
+        await CheckLayoutAsync("Reloaded canvas positions match the saved overlap");
+        canvas.DebugMoveDevice("keys", 160, 0);
+        check(canvas.TryGetPlacement("keys", out var movedX, out _) && movedX != 4800, "Drag moved the keyboard");
+        vm.Undo();
+        await CheckLayoutAsync("Undo restores the overlap on the canvas");
         foreach (var device in new[] { keyboard, blade })
         {
             selector.SelectedItem = device;
@@ -246,6 +259,7 @@ public partial class App
         vm.MoveDevice(padId, 4920, 4800);
         await vm.SaveAsync();
         check(await vm.LoadAsync(), "Reload overlapping artwork");
+        await CheckLayoutAsync("Overlapping artwork uses the reloaded placements");
         foreach (var device in new[] { pad, blade })
         {
             selector.SelectedItem = device;

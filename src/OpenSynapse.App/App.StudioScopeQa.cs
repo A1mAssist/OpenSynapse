@@ -26,6 +26,11 @@ public partial class App
         if (string.IsNullOrWhiteSpace(output)) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Studio QA requires an isolated data instance.");
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_VIEW_QA") == "1")
+        {
+            _ = RunStudioViewQaAsync(output);
+            return true;
+        }
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_COOLING_PAD_QA") == "1")
         {
             _ = RunStudioCoolingPadQaAsync(output);

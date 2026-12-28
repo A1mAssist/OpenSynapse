@@ -77,7 +77,8 @@ public sealed partial class LightingStudioViewModel
             string.Equals(option.EffectiveInstanceId, previous, StringComparison.OrdinalIgnoreCase)) ?? Devices[0];
         foreach (var id in _previewKeys.Keys.Where(id => !live.ContainsKey(id)).ToArray())
             _previewKeys.Remove(id);
-        EnsureWorld();
+        foreach (var key in _hiddenWorldKeys.Keys.Where(key => !live.ContainsKey(key.InstanceId)).ToArray())
+            _hiddenWorldKeys.Remove(key);
         PrunePreviewClocks();
 
         OnPropertyChanged(nameof(CanApply));
@@ -89,7 +90,8 @@ public sealed partial class LightingStudioViewModel
         NotifyOnboardBindingChanged();
         UpdateOnboardProfileWatch();
         _ = LoadAllVisualsAsync();
-        _ = LoadDeviceImagesAsync();
+        if (_previewActive) _ = LoadDeviceImagesAsync();
+        _ = EnsureInputAsync();
         RefreshBladeWorldSource();
         _ = RetryPendingRestoresAsync();
         if (IsApplied)
@@ -184,7 +186,6 @@ public sealed partial class LightingStudioViewModel
         if (existing is null) DeviceVisuals.Add(visual);
         else DeviceVisuals[DeviceVisuals.IndexOf(existing)] = visual;
         InvalidateWorld();
-        EnsureWorld();
         _hidRouter?.SetLayout(visual.InstanceId, visual.Layout);
         if (IsApplied && _hidRouter is not null) RefreshHidSnapshots();
         RefreshBladeWorldSource();
@@ -426,7 +427,7 @@ public sealed partial class LightingStudioViewModel
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT"))) return;
 #endif
         _imagesCancellation?.Cancel();
-        var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         _imagesCancellation = cancellation;
         var tasks = Devices
             .Where(device => device.EffectiveProductId != 0)
@@ -438,6 +439,10 @@ public sealed partial class LightingStudioViewModel
         }
         catch (OperationCanceledException)
         {
+        }
+        finally
+        {
+            if (_imagesCancellation == cancellation) _imagesCancellation = null;
         }
     }
 

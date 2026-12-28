@@ -123,13 +123,12 @@ public sealed partial class LightingStudioPage
         if (scope == StudioAmbientLayerScope.Custom)
         {
             ToolPicker.SelectedIndex = 0;
-            ApplyRegionHighlight();
+            RequestPreview(region: true);
             DeviceCanvas.Focus(FocusState.Programmatic);
             viewModel.SetAmbientLayerScope(scope);
             return;
         }
         viewModel.SetAmbientLayerScope(scope);
-        BindInspector();
-        ApplyRegionHighlight();
+        RequestPreview(region: true, inspector: true);
     }
 }
