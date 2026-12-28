@@ -464,6 +464,7 @@ public sealed partial class RefreshWorkspace
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!ruleApplies && activeRuleKeys.Count == 0) return targets;
         foreach (var device in GetApplicationRuleDevices())
         {
             if (ruleApplies || activeRuleKeys.Contains(Key(device.Binding)))

@@ -11,7 +11,8 @@ public sealed partial class MainViewModel
         {
             Diagnostics.UpdateDeviceTelemetry(_deviceDescriptors, telemetry);
         }
-        Blade.ApplyTelemetry(telemetry);
+        if (!IsLiteMode && _deviceDescriptors.Any(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily)))
+            Blade.ApplyTelemetry(telemetry);
 
         DeviceTelemetryTimeText = AppStrings.FormatText("HardwareQueryTime",
             telemetry.CapturedAt.ToLocalTime());

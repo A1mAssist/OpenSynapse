@@ -89,15 +89,15 @@ public sealed partial class HomeWorkspace : INotifyPropertyChanged
 
     public void SetPerformanceState(string modeText, string powerText, bool canCycle)
     {
-        PerformanceModeText = modeText;
+        PerformanceModeText = !canCycle && string.IsNullOrWhiteSpace(modeText)
+            ? Text("HomePerformanceUnavailable", "No controllable laptop detected") : modeText;
         PerformancePowerText = powerText;
         CanCyclePerformanceMode = canCycle;
-        if (!canCycle && string.IsNullOrWhiteSpace(PerformanceModeText))
-            PerformanceModeText = Text("HomePerformanceUnavailable", "No controllable laptop detected");
     }
 
     public void SetDevices(IReadOnlyList<HomeDeviceOption> devices)
     {
+        if (_devices.SequenceEqual(devices)) return;
         _devices = devices;
         OnPropertyChanged(nameof(Devices));
     }

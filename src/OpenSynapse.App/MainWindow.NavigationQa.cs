@@ -184,6 +184,31 @@ public sealed partial class MainWindow
                 catch (Exception error) { result.Text = "FAIL " + error.Message; }
             };
             checks.Children.Add(race);
+            AddCheck("Telemetry", () =>
+            {
+                var telemetry = new SystemTelemetryViewModel();
+                var sensors = new CpuSensorData { MaxCoreVolts = 1.1 };
+                var sample = new PerformanceSnapshot("CPU", null, 55, null, null, "GPU",
+                    null, null, null, null, null, null, null, null, null, null, DateTimeOffset.UtcNow,
+                    CpuSensors: sensors);
+                var updates = 0;
+                telemetry.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(telemetry.CpuLiveText)) updates++;
+                };
+                telemetry.Apply(sample);
+                var first = telemetry.CpuLiveText;
+                telemetry.Apply(sample);
+                if (updates != 1 || !telemetry.HasCpuSensorDetails)
+                    throw new InvalidOperationException("Identical readings notified twice or failed to populate.");
+                sensors.MaxCoreVolts = 1.2;
+                telemetry.Apply(sample);
+                if (updates != 2 || telemetry.CpuLiveText == first)
+                    throw new InvalidOperationException("An updated reading on the same sample was missed.");
+                telemetry.Apply(sample with { CpuSensors = null });
+                if (updates != 3 || telemetry.HasCpuSensorDetails || telemetry.CpuLiveText != telemetry.CpuTemperatureText)
+                    throw new InvalidOperationException("Losing sensor data removed the standard reading or left stale details.");
+            });
             AddCheck("ConnectDevice", () => SetDevices(true));
             AddCheck("DisconnectDevices", () => SetDevices(false));
             AddCheck("ConnectTwoDevices", () => SetDevices(true, two: true));

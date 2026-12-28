@@ -15,6 +15,13 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     private string _cpuPowerText = "--";
     private string _cpuClockText = "--";
     private CpuSensorData? _sensors;
+    private bool _hasCpuSensors;
+    private bool _hasCpuLimits;
+    private string _cpuVoltageText = "--";
+    private string _cpuLimitsText = "--";
+    private string _cpuLimitDetails = "--";
+    private string _cpuSensorText = string.Empty;
+    private string _cpuLiveText = string.Empty;
     private readonly TelemetryPeakTracker _peaks = new();
     private string _cpuTemperaturePeakText = "--";
     private string _cpuPowerPeakText = "--";
@@ -59,23 +66,14 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     public string CpuTemperatureText { get => _cpuTemperatureText; private set => SetField(ref _cpuTemperatureText, value); }
     public string CpuPowerText { get => _cpuPowerText; private set => SetField(ref _cpuPowerText, value); }
     public string CpuClockText { get => _cpuClockText; private set => SetField(ref _cpuClockText, value); }
-    public bool HasCpuSensors => _sensors?.HasReadings() == true;
+    public bool HasCpuSensors => _hasCpuSensors;
     public bool HasCpuSensorDetails => CpuSensorText.Length != 0;
-    public bool HasCpuLimits => _sensors is { ThermalLimit: true } or { PowerLimit: true } or { CurrentLimit: true };
-    public string CpuVoltageText => FormatNumber(_sensors?.MaxCoreVolts, "0.000", " V");
-    public string CpuLimitsText => HasCpuLimits ? LimitNames(true) :
-        _sensors is { ThermalLimit: false, PowerLimit: false, CurrentLimit: false } ? AppStrings.Text("CpuLimitNone") : "--";
-    public string CpuLimitDetails => HasCpuLimits ? AppStrings.FormatText("CpuLimitActive", LimitNames(false)) : CpuLimitsText;
-    public string CpuSensorText => JoinReadings(
-        _sensors?.PerformanceClockMhz is { } p ? $"P {p / 1000d:0.00} GHz" : null,
-        _sensors?.EfficientClockMhz is { } e ? $"E {e / 1000d:0.00} GHz" : null,
-        _sensors?.FastPptWatts is { } ppt ? $"PPT {ppt:0.0} W" : null,
-        _sensors?.MaxCoreVolts != null ? $"{AppStrings.Text("PerformanceOverlayMetricCpuVoltage")} {CpuVoltageText}" : null,
-        _sensors?.HottestCoreCelsius is { } hot ? AppStrings.FormatText("CpuHottestCore", hot) : null);
-    public string CpuLiveText => JoinReadings(
-        CpuTemperatureText == "--" ? null : CpuTemperatureText,
-        CpuPowerText == "--" ? null : CpuPowerText,
-        CpuClockText == "--" ? null : CpuClockText, CpuSensorText);
+    public bool HasCpuLimits => _hasCpuLimits;
+    public string CpuVoltageText => _cpuVoltageText;
+    public string CpuLimitsText => _cpuLimitsText;
+    public string CpuLimitDetails => _cpuLimitDetails;
+    public string CpuSensorText => _cpuSensorText;
+    public string CpuLiveText => _cpuLiveText;
     public string CpuTemperaturePeakText { get => _cpuTemperaturePeakText; private set => SetField(ref _cpuTemperaturePeakText, value); }
     public string CpuPowerPeakText { get => _cpuPowerPeakText; private set => SetField(ref _cpuPowerPeakText, value); }
     public string CpuClockPeakText { get => _cpuClockPeakText; private set => SetField(ref _cpuClockPeakText, value); }
@@ -227,16 +225,32 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
 
     private void UpdateCpuSensors(CpuSensorData? sensors)
     {
-        if (sensors == null && _sensors == null) return;
-        _sensors = sensors;
-        PropertyChanged?.Invoke(this, new(nameof(CpuSensorText)));
-        PropertyChanged?.Invoke(this, new(nameof(HasCpuSensorDetails)));
-        PropertyChanged?.Invoke(this, new(nameof(CpuLiveText)));
-        PropertyChanged?.Invoke(this, new(nameof(CpuVoltageText)));
-        PropertyChanged?.Invoke(this, new(nameof(CpuLimitsText)));
-        PropertyChanged?.Invoke(this, new(nameof(CpuLimitDetails)));
-        PropertyChanged?.Invoke(this, new(nameof(HasCpuSensors)));
-        PropertyChanged?.Invoke(this, new(nameof(HasCpuLimits)));
+        // A provider can reuse its mutable sample. Compare the displayed values, not the reference.
+        if (sensors is not null || _sensors is not null)
+        {
+            _sensors = sensors;
+            SetField(ref _cpuVoltageText, FormatNumber(sensors?.MaxCoreVolts, "0.000", " V"), nameof(CpuVoltageText));
+            var hadDetails = HasCpuSensorDetails;
+            SetField(ref _cpuSensorText, JoinReadings(
+                sensors?.PerformanceClockMhz is { } p ? $"P {p / 1000d:0.00} GHz" : null,
+                sensors?.EfficientClockMhz is { } e ? $"E {e / 1000d:0.00} GHz" : null,
+                sensors?.FastPptWatts is { } ppt ? $"PPT {ppt:0.0} W" : null,
+                sensors?.MaxCoreVolts != null ? $"{AppStrings.Text("PerformanceOverlayMetricCpuVoltage")} {CpuVoltageText}" : null,
+                sensors?.HottestCoreCelsius is { } hot ? AppStrings.FormatText("CpuHottestCore", hot) : null), nameof(CpuSensorText));
+            if (hadDetails != HasCpuSensorDetails) PropertyChanged?.Invoke(this, new(nameof(HasCpuSensorDetails)));
+            var limited = sensors is { ThermalLimit: true } or { PowerLimit: true } or { CurrentLimit: true };
+            SetField(ref _cpuLimitsText, limited ? LimitNames(true) :
+                sensors is { ThermalLimit: false, PowerLimit: false, CurrentLimit: false } ? AppStrings.Text("CpuLimitNone") : "--",
+                nameof(CpuLimitsText));
+            SetField(ref _cpuLimitDetails, limited ? AppStrings.FormatText("CpuLimitActive", LimitNames(false)) : CpuLimitsText,
+                nameof(CpuLimitDetails));
+            SetField(ref _hasCpuLimits, limited, nameof(HasCpuLimits));
+            SetField(ref _hasCpuSensors, sensors?.HasReadings() == true, nameof(HasCpuSensors));
+        }
+        SetField(ref _cpuLiveText, JoinReadings(
+            CpuTemperatureText == "--" ? null : CpuTemperatureText,
+            CpuPowerText == "--" ? null : CpuPowerText,
+            CpuClockText == "--" ? null : CpuClockText, CpuSensorText), nameof(CpuLiveText));
     }
 
     private string LimitNames(bool compact) => JoinReadings(
@@ -247,7 +261,11 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     private static string JoinReadings(params string?[] values) =>
         string.Join(" · ", values.Where(value => !string.IsNullOrEmpty(value)));
 
-    public void RefreshLocalization() => PropertyChanged?.Invoke(this, new(string.Empty));
+    public void RefreshLocalization()
+    {
+        UpdateCpuSensors(_sensors);
+        PropertyChanged?.Invoke(this, new(string.Empty));
+    }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
