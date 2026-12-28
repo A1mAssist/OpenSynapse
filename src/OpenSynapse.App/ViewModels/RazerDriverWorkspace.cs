@@ -75,109 +75,19 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         StatusText = AppStrings.Text("RazerDriverChecking");
         try
         {
-            // The user asked for a check, so it must reflect the current topology.
-            WindowsHidDiscovery.InvalidateInterfaceCache();
-            var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
-                0x1532,
-                cancellationToken).ConfigureAwait(true);
-            TrackPresentInterfaces(interfaces);
-            var endpoints = await RazerFilterEndpointDiscovery.DiscoverAllAsync(cancellationToken)
-                .ConfigureAwait(true);
-            var ready = BuildReadySet(endpoints);
-
-            var rows = new List<RazerDriverRowViewModel>();
-            foreach (var group in interfaces.GroupBy(static item => item.ProductId))
-            {
-                var productId = group.Key;
-                if (productId == RazerFilterDriverAdmission.ArgbProductId)
-                {
-                    continue;
-                }
-
-                // Only mice and keyboards use the RZCONTROL endpoint this driver adds.
-                if (!RazerFilterDriverAdmission.NeedsFilterDriver(productId))
-                {
-                    continue;
-                }
-
-                if (RazerDeviceRegistry.BuiltIn.Find(0x1532, productId)?.Category == DeviceCategory.Laptop)
-                {
-                    // Blade models have their own Fn driver card with model-specific guidance.
-                    continue;
-                }
-
-                if (!RazerDriverPackageCatalog.TryGetEntry(productId, out var entry))
-                {
-                    continue;
-                }
-
-                var candidates = RazerDriverPackageCatalog.GetCandidateProductIds(productId, entry);
-                var restartPending = candidates.Any(RazerDriverRestartState.IsPending) ||
-                    group.Any(item => item.RequiresRestart);
-                var coveredInterfaces = RazerFilterInfBinder.FindCoveredInterfaces(candidates);
-                // The endpoint only proves the package reached the device stack. A mouse
-                // endpoint can exist while its keyboard collections still run on kbdhid,
-                // and macro injection needs those collections. Keep the row so the page
-                // can say "filter missing" and offer the repair path.
-                var hasEndpoint = candidates.Any(ready.Contains);
-                if (!restartPending && hasEndpoint && RazerFilterInfBinder
-                        .InspectAttachment(
-                            candidates,
-                            presentProductIds: _presentProductIds,
-                            coveredInterfaces: coveredInterfaces,
-                            presentInstanceIds: _presentInstanceIds)
-                        .IsAttached)
-                {
-                    continue;
-                }
-
-                var name = group.Select(static item => item.ProductName)
-                    .FirstOrDefault(static value => !string.IsNullOrWhiteSpace(value));
-                var package = await RazerDriverPackageCatalog
-                    .ResolveAsync(productId, cancellationToken)
-                    .ConfigureAwait(true);
-                var row = new RazerDriverRowViewModel(name ?? entry.Name, productId, package, candidates);
-                if (restartPending)
-                {
-                    row.IsInstalled = true;
-                    row.RestartPending = true;
-                    row.StatusText = AppStrings.Text("RazerDriverRestartRequired");
-                    rows.Add(row);
-                    continue;
-                }
-                if (hasEndpoint || _installedProductIds.Overlaps(candidates) || IsPackageInstalled(candidates))
-                {
-                    // The package is installed but the endpoint is still missing. Start
-                    // the per-device service once, then report whether the filter is
-                    // actually attached or only staged.
-                    row.IsInstalled = true;
-                    await EnsureDriverServicesStartedAsync(candidates, cancellationToken)
-                        .ConfigureAwait(true);
-                    var attachment = RazerFilterInfBinder.InspectAttachment(
-                        candidates,
-                        presentProductIds: _presentProductIds,
-                        coveredInterfaces: coveredInterfaces,
-                        presentInstanceIds: _presentInstanceIds);
-                    _diagnosticLog.TryWrite(
-                        "razer-driver",
-                        $"Razer filter {productId} refresh attached={attachment.IsAttached}; " +
-                        $"dkm={RazerFilterInfBinder.IsDkmAttached(productId)}; " +
-                        $"keyboard={attachment.AttachedKeyboardInstances}/{attachment.KeyboardInstances}; " +
-                        $"missing: {string.Join(", ", RazerFilterInfBinder.FindUnfilteredKeyboardInstances(candidates, presentProductIds: _presentProductIds, coveredInterfaces: coveredInterfaces, presentInstanceIds: _presentInstanceIds))}");
-                    row.RestartPending = !attachment.IsAttached &&
-                        RazerFilterInfBinder.IsLowerFilterPendingRestart(candidates);
-                    row.StatusText = attachment.IsAttached
-                        ? AppStrings.Text("RazerDriverEndpointPending")
-                        : row.RestartPending
-                            ? AppStrings.Text("RazerDriverRestartRequired")
-                            : AppStrings.Text("RazerDriverFilterMissing");
-                }
-                rows.Add(row);
-            }
-
+            var checks = await Task.Run(() => ScanAsync(cancellationToken), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             _missing.Clear();
-            foreach (var row in rows.OrderBy(static row => row.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var check in checks.OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase))
             {
+                var row = new RazerDriverRowViewModel(check.Name, check.ProductId, check.Package, check.Candidates)
+                {
+                    IsInstalled = check.Status != FilterStatus.Missing,
+                    RestartPending = check.Status == FilterStatus.RestartRequired,
+                };
+                if (row.IsInstalled)
+                    row.StatusText = AppStrings.Text(row.RestartPending ? "RazerDriverRestartRequired" :
+                        check.Status == FilterStatus.EndpointPending ? "RazerDriverEndpointPending" : "RazerDriverFilterMissing");
                 _missing.Add(row);
             }
 
@@ -209,6 +119,87 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         {
             IsBusy = false;
         }
+    }
+
+    private enum FilterStatus { Missing, RestartRequired, EndpointPending, FilterMissing }
+    private sealed record DriverCheck(string Name, ushort ProductId, RazerDriverPackage? Package,
+        IReadOnlyList<ushort> Candidates, FilterStatus Status);
+
+    // IsBusy excludes installs while we inspect the catalog, services and HID registry.
+    // Only the caller publishes translated, observable rows on the UI thread.
+    private async Task<List<DriverCheck>> ScanAsync(CancellationToken cancellationToken)
+    {
+        // The user asked for a check, so it must reflect the current topology.
+        WindowsHidDiscovery.InvalidateInterfaceCache();
+        var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(0x1532, cancellationToken).ConfigureAwait(false);
+        TrackPresentInterfaces(interfaces);
+        var endpoints = await RazerFilterEndpointDiscovery.DiscoverAllAsync(cancellationToken).ConfigureAwait(false);
+        var ready = BuildReadySet(endpoints);
+
+        var rows = new List<DriverCheck>();
+        foreach (var group in interfaces.GroupBy(static item => item.ProductId))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var productId = group.Key;
+            // Blade models have a separate Fn driver card.
+            if (productId == RazerFilterDriverAdmission.ArgbProductId ||
+                !RazerFilterDriverAdmission.NeedsFilterDriver(productId) ||
+                RazerDeviceRegistry.BuiltIn.Find(0x1532, productId)?.Category == DeviceCategory.Laptop ||
+                !RazerDriverPackageCatalog.TryGetEntry(productId, out var entry))
+                continue;
+
+            var candidates = RazerDriverPackageCatalog.GetCandidateProductIds(productId, entry);
+            var restartPending = candidates.Any(RazerDriverRestartState.IsPending) ||
+                group.Any(item => item.RequiresRestart);
+            var coveredInterfaces = RazerFilterInfBinder.FindCoveredInterfaces(candidates);
+            // The endpoint only proves the package reached the device stack. A mouse
+            // endpoint can exist while its keyboard collections still run on kbdhid,
+            // and macro injection needs those collections. Keep the row so the page
+            // can say "filter missing" and offer the repair path.
+            var hasEndpoint = candidates.Any(ready.Contains);
+            if (!restartPending && hasEndpoint && RazerFilterInfBinder
+                    .InspectAttachment(
+                        candidates,
+                        presentProductIds: _presentProductIds,
+                        coveredInterfaces: coveredInterfaces,
+                        presentInstanceIds: _presentInstanceIds)
+                    .IsAttached)
+            {
+                continue;
+            }
+
+            var name = group.Select(static item => item.ProductName)
+                .FirstOrDefault(static value => !string.IsNullOrWhiteSpace(value));
+            var package = await RazerDriverPackageCatalog
+                .ResolveAsync(productId, cancellationToken)
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var status = restartPending ? FilterStatus.RestartRequired : FilterStatus.Missing;
+            if (!restartPending && (hasEndpoint || _installedProductIds.Overlaps(candidates) || IsPackageInstalled(candidates)))
+            {
+                // The package is installed but the endpoint is still missing. Start
+                // the per-device service once, then report whether the filter is
+                // actually attached or only staged.
+                await EnsureDriverServicesStartedAsync(candidates, cancellationToken)
+                    .ConfigureAwait(false);
+                var attachment = RazerFilterInfBinder.InspectAttachment(
+                    candidates,
+                    presentProductIds: _presentProductIds,
+                    coveredInterfaces: coveredInterfaces,
+                    presentInstanceIds: _presentInstanceIds);
+                _diagnosticLog.TryWrite(
+                    "razer-driver",
+                    $"Razer filter {productId} refresh attached={attachment.IsAttached}; " +
+                    $"dkm={RazerFilterInfBinder.IsDkmAttached(productId)}; " +
+                    $"keyboard={attachment.AttachedKeyboardInstances}/{attachment.KeyboardInstances}; " +
+                    $"missing: {string.Join(", ", RazerFilterInfBinder.FindUnfilteredKeyboardInstances(candidates, presentProductIds: _presentProductIds, coveredInterfaces: coveredInterfaces, presentInstanceIds: _presentInstanceIds))}");
+                status = attachment.IsAttached ? FilterStatus.EndpointPending :
+                    RazerFilterInfBinder.IsLowerFilterPendingRestart(candidates)
+                        ? FilterStatus.RestartRequired : FilterStatus.FilterMissing;
+            }
+            rows.Add(new(name ?? entry.Name, productId, package, candidates, status));
+        }
+        return rows;
     }
 
     public async Task InstallAsync(CancellationToken cancellationToken = default)
