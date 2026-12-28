@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -33,6 +34,9 @@ public sealed partial class NotificationOsdWindow : Window
     private readonly IntPtr _handle;
     private readonly DispatcherQueueTimer _expiryTimer;
     private readonly DispatcherQueueTimer _refreshTimer;
+    private readonly DispatcherQueueTimer _entranceTimer;
+    private readonly global::Windows.UI.ViewManagement.UISettings _uiSettings = new();
+    private long _entranceStart;
     private readonly OsdNotificationState _state = new();
     private double _preferredWidth = 300;
     private int _durationSeconds;
@@ -50,6 +54,8 @@ public sealed partial class NotificationOsdWindow : Window
     internal int DebugMoveResizeCount;
     internal int DebugTopmostCount;
     internal int DebugHideCount;
+    internal int DebugEntranceCount;
+    internal bool DebugEntranceSettled => !_entranceTimer.IsRunning && EntranceOffset.Y == 0;
 #endif
 
     public NotificationOsdWindow()
@@ -90,6 +96,10 @@ public sealed partial class NotificationOsdWindow : Window
         _refreshTimer = DispatcherQueue.CreateTimer();
         _refreshTimer.IsRepeating = false;
         _refreshTimer.Tick += OnRefreshTimerTick;
+        _entranceTimer = DispatcherQueue.CreateTimer();
+        _entranceTimer.Interval = TimeSpan.FromMilliseconds(16);
+        _entranceTimer.IsRepeating = true;
+        _entranceTimer.Tick += OnEntranceFrame;
         _ = ShowWindow(_handle, SwHide);
         _isShown = false;
         Closed += (_, _) =>
@@ -97,6 +107,8 @@ public sealed partial class NotificationOsdWindow : Window
             _closed = true;
             _expiryTimer.Stop();
             _refreshTimer.Stop();
+            _entranceTimer.Stop();
+            _entranceTimer.Tick -= OnEntranceFrame;
             _expiryTimer.Tick -= OnExpiryTimerTick;
             _refreshTimer.Tick -= OnRefreshTimerTick;
             _state.Clear();
@@ -223,6 +235,15 @@ public sealed partial class NotificationOsdWindow : Window
             PositionOnDisplay();
             if (!_isShown)
             {
+                if (_uiSettings.AnimationsEnabled)
+                {
+                    _entranceStart = Stopwatch.GetTimestamp();
+                    SetEntrance(1);
+                    _entranceTimer.Start();
+#if DEBUG
+                    DebugEntranceCount++;
+#endif
+                }
                 _ = ShowWindow(_handle, SwShowNoActivate);
                 _isShown = true;
 #if DEBUG
@@ -246,11 +267,31 @@ public sealed partial class NotificationOsdWindow : Window
         }
     }
 
+    private void OnEntranceFrame(DispatcherQueueTimer sender, object args)
+    {
+        if (_closed || !_isShown) return;
+        var remaining = Math.Max(0, 1 - Stopwatch.GetElapsedTime(_entranceStart).TotalMilliseconds / 180);
+        SetEntrance(remaining * remaining * remaining);
+        if (remaining == 0) sender.Stop();
+    }
+
+    private void SetEntrance(double remaining)
+    {
+        // Keep the click-through window anchored while its content rises into place.
+        EntranceOffset.Y = 8 * remaining;
+        _ = SetLayeredWindowAttributes(_handle, 0, (byte)Math.Round(255 - 225 * remaining), LwaAlpha);
+    }
+
     private void HideWindow()
     {
         if (!_isShown) return;
         _ = ShowWindow(_handle, SwHide);
         _isShown = false;
+        if (_entranceTimer.IsRunning)
+        {
+            _entranceTimer.Stop();
+            SetEntrance(0);
+        }
 #if DEBUG
         DebugHideCount++;
 #endif

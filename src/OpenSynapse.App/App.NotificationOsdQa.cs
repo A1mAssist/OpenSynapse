@@ -202,6 +202,9 @@ public partial class App
                                 "Rapid OSD updates are coalesced into fewer paints than requests");
                             Check(osd.DebugTopmostCount == 1 && osd.DebugHideCount == 0,
                                 "Rapid updates do not toggle the topmost or visibility state");
+                            Check(osd.DebugEntranceCount == (new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled ? 1 : 0) &&
+                                osd.DebugEntranceSettled && QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var alpha, out _) && alpha == 255,
+                                "OSD respects system motion, reaches full opacity and never restarts on rapid updates");
                             var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
                             var scale = QaOsdGetDpiForWindow(osdHandle) / 96d;
                             var margin = (int)Math.Round(16 * scale);
@@ -224,9 +227,16 @@ public partial class App
                                     Check(!QaOsdIsWindowVisible(WinRT.Interop.WindowNative.GetWindowHandle(osd)) &&
                                         osd.DebugHideCount == 1,
                                         "The stress run hides once after the final deadline");
-                                    Report($"FLOOD SETTLED render={osd.DebugRenderCount} " +
-                                        $"hide={osd.DebugHideCount} move={osd.DebugMoveResizeCount} " +
-                                        $"topmost={osd.DebugTopmostCount} visible=False");
+                                    var summary = $"FLOOD SETTLED render={osd.DebugRenderCount} hide={osd.DebugHideCount} " +
+                                        $"move={osd.DebugMoveResizeCount} topmost={osd.DebugTopmostCount} visible=False";
+                                    osd.ShowNotification("Retry", "", "retry");
+                                    if (new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+                                        Check(!osd.DebugEntranceSettled && QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var initial, out _) && initial is > 0 and < 255,
+                                            "A fresh OSD starts translucent after the previous one expired");
+                                    osd.Dismiss("retry");
+                                    Check(osd.DebugEntranceSettled && !osd.IsExpiryTimerRunning && !QaOsdIsWindowVisible(osdHandle),
+                                        "Dismissing mid-entrance stops both timers and clears the offset");
+                                    Report(summary);
                                 }
                                 catch (Exception settledError)
                                 {
@@ -253,6 +263,11 @@ public partial class App
                 if (floodIterations > 0) Environment.Exit(1);
             }
         };
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_QA_NO_FOREGROUND") == "1")
+        {
+            _notificationQaWindow.AppWindow.IsShownInSwitchers = false;
+            _notificationQaWindow.AppWindow.Move(new global::Windows.Graphics.PointInt32(-20000, -20000));
+        }
         _notificationQaWindow.AppWindow.Show(false);
         return true;
     }
@@ -380,6 +395,8 @@ public partial class App
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr QaOsdGetWindowLongPtr(IntPtr window, int index);
+    [DllImport("user32.dll", EntryPoint = "GetLayeredWindowAttributes")]
+    private static extern bool QaOsdGetLayeredWindowAttributes(IntPtr window, out uint key, out byte alpha, out uint flags);
     [DllImport("user32.dll", EntryPoint = "IsWindowVisible")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool QaOsdIsWindowVisible(IntPtr window);

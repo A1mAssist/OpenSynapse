@@ -7,6 +7,7 @@
           BorderThickness="1" CornerRadius="8"
           AutomationProperties.AutomationId="NotificationOsd" AutomationProperties.LiveSetting="Polite">
     <StackPanel x:Name="OsdContent" Spacing="6">
+      <StackPanel.RenderTransform><TranslateTransform x:Name="EntranceOffset" /></StackPanel.RenderTransform>
       <StackPanel Orientation="Horizontal" Spacing="7">
         <Image Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center">
           <Image.Source><SvgImageSource UriSource="ms-appx:///Assets/OpenSynapseLogo.svg" /></Image.Source>
