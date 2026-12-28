@@ -374,14 +374,8 @@ public sealed partial class MainWindow : Window
         if (args.DidVisibilityChange || visible != _viewModel.MainWindowVisible)
         {
             UpdatePerformanceSamplingState();
-            if (visible)
-            {
-                _workingSetTrimVersion++;
-            }
-            else
-            {
-                _ = TrimWorkingSetAfterHideAsync();
-            }
+            if (visible) _workingSetTrimVersion++;
+            else _ = TrimWorkingSetAfterHideAsync();
             _settingsPage?.UpdateChromaRestStatusTimer(visible);
             if (visible) RequestStudioDeviceRefresh();
             if (args.DidVisibilityChange && visible)

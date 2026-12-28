@@ -101,18 +101,13 @@ public sealed partial class DevicesPage : UserControl
     private async Task SelectDeviceSourceAsync(object? source)
     {
         ViewModel.SetPairingSource(source);
-        if (source is RazerHidDeviceRowViewModel applicationRow)
-        {
-            ViewModel.DeviceRules.Select(new OpenSynapse.Core.Profiles.DeviceBindingKey(
-                0x1532, applicationRow.Connection.Definition.ProductId, applicationRow.Connection.InstanceId));
-            ApplicationRulesPanel.BindDeviceRules();
-        }
         switch (source)
         {
             case RazerHidDeviceRowViewModel row:
                 SelectDevice("razer-hid");
                 ViewModel.DeviceRules.Select(new OpenSynapse.Core.Profiles.DeviceBindingKey(
                     0x1532, row.Connection.Definition.ProductId, row.Connection.InstanceId));
+                ApplicationRulesPanel.BindDeviceRules();
                 await ViewModel.RazerHid.SelectDeviceAsync(row, Lifetime);
                 await SyncChromaLightingAsync();
                 break;

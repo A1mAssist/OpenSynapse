@@ -27,13 +27,18 @@ public sealed partial class DevicesPage : UserControl
         AttachHid(HidIndicatorAutoApply, device => device.PrepareIndicatorAutoApply(Lifetime));
         AttachHid(HidIndicatorV2AutoApply, device => device.PrepareIndicatorV2AutoApply(Lifetime));
         AttachHid(HidBatteryChemistryAutoApply, device => device.PrepareBatteryChemistryAutoApply(Lifetime));
+    }
 
+    private void InitializeBleAutoApply()
+    {
         AttachBle(BlePollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachBle(BleDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
         _bleDpiStagesApply = AttachBle(BleDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
         AttachBle(BlePowerAutoApply, device => device.PreparePowerAutoApply(Lifetime));
         AttachBle(BlePowerPlanAutoApply, device => device.PreparePowerPlanAutoApply(Lifetime));
         AttachBle(BleBatteryChemistryAutoApply, device => device.PrepareBatteryChemistryAutoApply(Lifetime));
+        AttachBleKeyboard(BleSmartIlluminationAutoApply, device => device.PrepareSmartIlluminationAutoApply(Lifetime));
+        AttachBleKeyboard(BleKeysAutoApply, device => device.PrepareKeysAutoApply(Lifetime));
     }
 
     private SettingAutoApply AttachHid(StackPanel group, Func<RazerHidDeviceViewModel, Func<Task<string?>>?> prepare) =>

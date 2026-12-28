@@ -11,6 +11,7 @@ public sealed partial class MainWindow
     {
         var visible = IsMainWindowVisible;
         _viewModel.MainWindowVisible = visible;
+        _devicesPage?.UpdateDevicePolling(visible);
         _lightingStudioPage?.SetPreviewSuspended(!visible);
         // Floating windows retain their own sampling needs when the main window is hidden.
         var curveWindowOpen = _bladeFanCurveWindow is not null;

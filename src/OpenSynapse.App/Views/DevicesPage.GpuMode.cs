@@ -20,7 +20,7 @@ public sealed partial class DevicesPage
 
     internal void RefreshDedicatedGpuMode()
     {
-        if (_gpuModeRefreshTask is { IsCompleted: false }) return;
+        if (!IsBladePanelVisible || _gpuModeRefreshTask is { IsCompleted: false }) return;
         _gpuModeRefreshTask = RefreshGpuModeAsync();
     }
 

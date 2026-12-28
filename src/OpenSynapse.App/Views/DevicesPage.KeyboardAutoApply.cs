@@ -7,14 +7,20 @@ public sealed partial class DevicesPage : UserControl
 {
     private void InitializeKeyboardAutoApply()
     {
-        foreach (var picker in new[] { KeyboardCapsLock, HidCapsLock })
-            picker.Attach(_mouseApplyQueue, () => (DataContext as MainViewModel)?.CapsLockLights,
-                () => Host?.LifetimeToken ?? default);
+        KeyboardCapsLock.Attach(_mouseApplyQueue, () => (DataContext as MainViewModel)?.CapsLockLights,
+            () => Host?.LifetimeToken ?? default);
         AttachKeyboard(KeyboardGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
         AttachKeyboard(KeyboardGameModeOptionsAutoApply, device => device.PrepareGameModeOptionsAutoApply(Lifetime));
         AttachKeyboard(KeyboardPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
         AttachKeyboard(KeyboardBrightnessAutoApply, device => device.PrepareBrightnessAutoApply(Lifetime));
         AttachKeyboard(KeyboardModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime));
+        KeyboardMapping.AttachTriggers(KeyboardTriggers, KeyboardTriggers.Diagram);
+    }
+
+    private void InitializeHidKeyboardAutoApply()
+    {
+        HidCapsLock.Attach(_mouseApplyQueue, () => (DataContext as MainViewModel)?.CapsLockLights,
+            () => Host?.LifetimeToken ?? default);
         AttachHidKeyboard(HidGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
         AttachHidKeyboard(HidModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime));
         AttachHidKeyboard(HidKnobAutoApply, device => device.PrepareKnobAutoApply(Lifetime));
@@ -22,9 +28,6 @@ public sealed partial class DevicesPage : UserControl
         AttachHidKeyboard(HidProfileDebounceAutoApply, device => device.PrepareProfileDebounceAutoApply(Lifetime));
         AttachHidKeyboard(HidKeyswitchAutoApply, device => device.PrepareKeyswitchAutoApply(Lifetime));
         HidMapping.AttachTriggers(HidTriggers, HidTriggers.Diagram);
-        KeyboardMapping.AttachTriggers(KeyboardTriggers, KeyboardTriggers.Diagram);
-        AttachBleKeyboard(BleSmartIlluminationAutoApply, device => device.PrepareSmartIlluminationAutoApply(Lifetime));
-        AttachBleKeyboard(BleKeysAutoApply, device => device.PrepareKeysAutoApply(Lifetime));
     }
 
     private void AttachKeyboard(StackPanel group, Func<RazerKeyboardViewModel, Func<Task<string?>>?> prepare) =>

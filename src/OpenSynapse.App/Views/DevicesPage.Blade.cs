@@ -192,7 +192,7 @@ public sealed partial class DevicesPage : UserControl
 
         if (combo.SelectedIndex < 0)
         {
-            DispatcherQueue.TryEnqueue(SyncBladeComboSelections);
+            QueueBladeComboSync();
             return;
         }
 

@@ -121,15 +121,12 @@ public sealed partial class MainWindow
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         // An inherited DataContext goes null when the page cache detaches this page,
         // so a refresh that resumes after eviction would crash on ViewModel.
-        var page = new DevicesPage { Host = this, DataContext = _viewModel };
+        var page = new DevicesPage(this) { DataContext = _viewModel };
         var constructed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         page.SetLiteMode(_viewModel.IsLiteMode);
-        page.RefreshAdvancedFeaturesVisibility();
         page.RefreshLightingPresetOptions();
         AddPage(page);
         var attached = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        page.SyncBladeComboSelections();
-        page.SyncTouchpadToggle();
         _diagnosticLog.TryWrite("navigation", $"Devices page created: constructor={constructed:0}ms attach={attached - constructed:0}ms total={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0}ms.");
         return page;
     }

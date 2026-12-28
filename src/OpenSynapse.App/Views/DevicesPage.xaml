@@ -84,7 +84,7 @@
                   </StackPanel>
                 </Border>
                 <TextBlock local:Localized.Uid="A11yDeviceProbeStatus" x:Name="DeviceEmptyStateText" Text="{Binding EmptyStateText}" Visibility="{Binding EmptyStateVisibility}" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
-                <StackPanel x:Name="HuePanel" DataContext="{Binding Hue}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="HuePanel" DataContext="{Binding Hue}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <TextBlock local:Localized.Uid="HueDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                   <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
                   <Border Style="{StaticResource CardStyle}" Padding="16">
@@ -128,10 +128,10 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <StackPanel x:Name="IotPanel" DataContext="{Binding Accessories.RazerIot}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="IotPanel" DataContext="{Binding Accessories.RazerIot}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <DevicePanels:RazerIotPanel />
                 </StackPanel>
-                <StackPanel x:Name="RazerHidKrakenPanel" DataContext="{Binding RazerHid.SelectedKraken}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="RazerHidKrakenPanel" DataContext="{Binding RazerHid.SelectedKraken}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <StackPanel Visibility="{Binding SerialVisibility}" Orientation="Horizontal" Spacing="8"><TextBlock local:Localized.Uid="RazerHidSerialLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Text="{Binding Serial}" FontFamily="Cascadia Mono,Consolas" TextWrapping="Wrap" /><views:CopyTextButton Text="{Binding Serial}" /></StackPanel>
                   <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
                    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding ControlsVisibility}"><StackPanel x:Name="KrakenLightingInputs" Spacing="14"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidKrakenLightingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><ComboBox IsEnabled="{Binding CanApply}" local:Localized.Uid="RazerHidLightingEffect" ItemsSource="{Binding EffectOptions}" SelectedIndex="{Binding SelectedEffectIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" /><Grid RowDefinitions="Auto,Auto" RowSpacing="6" Visibility="{Binding LightingPresetVisibility}"><TextBlock local:Localized.Uid="LightingPresetApplyLabel" Style="{StaticResource MetricLabelStyle}" /><ItemsControl Grid.Row="1" x:Name="KrakenLightingPresets" ItemsSource="{x:Bind LightingPresetOptions}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Button Tag="{Binding}" Click="KrakenLightingPresetButtonClick" Style="{StaticResource SecondaryButtonStyle}" Padding="8,5" Margin="0,0,6,0"><StackPanel Orientation="Horizontal" Spacing="6"><StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"><Border Width="12" Height="12" CornerRadius="2" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" Background="{Binding PrimaryBrush}" /><Border Width="12" Height="12" CornerRadius="2" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" Background="{Binding SecondaryBrush}" /><Border Width="12" Height="12" CornerRadius="2" BorderBrush="{StaticResource LineStrongBrush}" BorderThickness="1" Background="{Binding TertiaryBrush}" /></StackPanel><TextBlock Text="{Binding Name}" VerticalAlignment="Center" /></StackPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Grid>
@@ -144,7 +144,7 @@
                   </StackPanel></Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding ThxVisibility}"><StackPanel Spacing="12"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHeadsetThxTitle" Text="THX Spatial Audio" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><TextBlock local:Localized.Uid="RazerHeadsetThxDescription" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding ThxStatusText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" /><StackPanel Orientation="Horizontal" Spacing="8"><Button local:Localized.Uid="ThxRefreshButton" Click="RazerHidKrakenRefreshThxClick" Style="{StaticResource SecondaryButtonStyle}" /><Button local:Localized.Uid="RazerHeadsetThxInstallButton" Click="RazerHidKrakenInstallThxClick" Visibility="{Binding ThxInstallerVisibility}" IsEnabled="{Binding CanInstallThx}" Style="{StaticResource PrimaryButtonStyle}" /></StackPanel><controls:DownloadProgressPanel State="{Binding ThxProgress}" /></StackPanel></Border>
                 </StackPanel>
-                <StackPanel x:Name="BlackSharkPanel" DataContext="{Binding SelectedBlackShark}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="BlackSharkPanel" DataContext="{Binding SelectedBlackShark}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                       <TextBlock Text="{Binding CategoryText}" Foreground="{StaticResource MutedBrush}" />
@@ -183,8 +183,8 @@
                   <Border Style="{StaticResource CardStyle}" Padding="16"><StackPanel Spacing="12"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="BlackSharkAncTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><Grid ColumnDefinitions="*,*" ColumnSpacing="12"><ComboBox local:Localized.Uid="BlackSharkAncModeLabel" ItemsSource="{Binding AncModeOptions}" SelectedIndex="{Binding SelectedAncModeIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditAnc}" HorizontalAlignment="Stretch" /><NumberBox Grid.Column="1" local:Localized.Uid="BlackSharkAncLevelLabel" Value="{Binding AncLevel, Mode=TwoWay}" Minimum="1" Maximum="4" SmallChange="1" SpinButtonPlacementMode="Compact" Visibility="{Binding AncLevelVisibility}" IsEnabled="{Binding CanEditAnc}" /></Grid><Button local:Localized.Uid="RazerHidSaveButton" Click="BlackSharkApplyAncClick" IsEnabled="{Binding CanEditAnc}" Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" /></StackPanel></Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding HyperSpeedVisibility}"><StackPanel Spacing="12"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="BlackSharkHyperSpeedTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><ComboBox local:Localized.Uid="BlackSharkHyperSpeedMode" ItemsSource="{Binding HyperSpeedOptions}" SelectedIndex="{Binding SelectedHyperSpeedIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditHyperSpeed}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="BlackSharkHyperSpeedBox" /><Button Grid.Column="1" local:Localized.Uid="RazerHidSaveButton" Click="BlackSharkApplyHyperSpeedClick" IsEnabled="{Binding CanEditHyperSpeed}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Bottom" AutomationProperties.AutomationId="BlackSharkHyperSpeedApply" /></Grid></StackPanel></Border>
                 </StackPanel>
-                <DevicePanels:HeadsetAudioPanel x:Name="HeadsetAudioPanel" DataContext="{Binding Accessories.SelectedHeadsetAudio}" Visibility="Collapsed" />
-                <StackPanel x:Name="KeyboardPanel" DataContext="{Binding Accessories.SelectedKeyboard}" Visibility="Collapsed" Spacing="16">
+                <DevicePanels:HeadsetAudioPanel x:Name="HeadsetAudioPanel" DataContext="{Binding Accessories.SelectedHeadsetAudio}" x:Load="False" Visibility="Collapsed" />
+                <StackPanel x:Name="KeyboardPanel" DataContext="{Binding Accessories.SelectedKeyboard}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                       <TextBlock Text="{Binding CategoryText}" Foreground="{StaticResource MutedBrush}" />
@@ -402,7 +402,7 @@
                       </Grid>
                     </StackPanel>
                   </Border>                </StackPanel>
-                <StackPanel x:Name="GamepadPanel" DataContext="{Binding Accessories.SelectedGamepad}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="GamepadPanel" DataContext="{Binding Accessories.SelectedGamepad}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                       <TextBlock Text="{Binding CategoryText}" Foreground="{StaticResource MutedBrush}" />
@@ -504,7 +504,7 @@
                   </Border>
                   <DevicePanels:RazerGamepadMappingPanel Tag="DeviceGroupKeys" />
                 </StackPanel>
-                <StackPanel x:Name="CoolingPadPanel" Loaded="CoolingPadPanelLoaded" Unloaded="CoolingPadPanelUnloaded" DataContext="{Binding CoolingPad}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="CoolingPadPanel" Loaded="CoolingPadPanelLoaded" Unloaded="CoolingPadPanelUnloaded" DataContext="{Binding CoolingPad}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <TextBlock Text="{Binding CategoryText}" Foreground="{StaticResource MutedBrush}" />
                   <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" />
                   <Border Style="{StaticResource CardStyle}" Padding="16">
@@ -574,7 +574,7 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <StackPanel x:Name="KiyoPanel" DataContext="{Binding Kiyo}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="KiyoPanel" DataContext="{Binding Kiyo}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <Button Grid.Column="1" local:Localized.Uid="RazerKeyboardRefreshButton" Click="KiyoRefreshClick" IsEnabled="{Binding CanEdit}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                   </Grid>
@@ -623,7 +623,7 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <StackPanel x:Name="ChromaPanel" DataContext="{Binding Accessories.SelectedChroma}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="ChromaPanel" DataContext="{Binding Accessories.SelectedChroma}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid x:Name="ChromaHeaderGrid" ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                       <TextBlock Text="{Binding CategoryText}" Foreground="{StaticResource MutedBrush}" />
@@ -744,7 +744,7 @@
                   </Border>
                   <views:AccessoryBodyPanel DataContext="{Binding Body}" />
                 </StackPanel>
-                <StackPanel x:Name="AwBleHeadsetPanel" DataContext="{Binding SelectedAwBleHeadset}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="AwBleHeadsetPanel" DataContext="{Binding SelectedAwBleHeadset}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <Button Grid.Column="1" local:Localized.Uid="RazerKeyboardRefreshButton" Click="AwBleHeadsetRefreshClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                   </Grid>
@@ -767,7 +767,7 @@
                       <StackPanel Spacing="4" Visibility="{Binding MicCustomEqVisibility}"><TextBlock local:Localized.Uid="AwBleHeadsetMicCustomEqTitle" Style="{StaticResource MetricLabelStyle}" /><Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><TextBlock local:Localized.Uid="AwBleHeadsetMicCustomEqEnable" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsOn="{Binding MicCustomEqEnabled, Mode=TwoWay}" IsEnabled="{Binding CanApplyMicCustomEq}" OnContent="" OffContent="" MinWidth="44" /></Grid><controls:EqualizerCurveEditor Bands="{Binding MicCustomEqBands}" IsEnabled="{Binding CanApplyMicCustomEq}" /><TextBlock local:Localized.Uid="AwBleHeadsetMicCustomEqHint" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" /><Button local:Localized.Uid="RazerHidApplyButton" Click="AwBleHeadsetApplyMicCustomEqClick" IsEnabled="{Binding CanApplyMicCustomEq}" Style="{StaticResource RazerHidSaveButtonStyle}" HorizontalAlignment="Right" /></StackPanel>
                     </StackPanel></Border>
                 </StackPanel>
-                <StackPanel x:Name="ApBleHeadsetPanel" DataContext="{Binding SelectedApBleHeadset}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="ApBleHeadsetPanel" DataContext="{Binding SelectedApBleHeadset}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <Button Grid.Column="1" local:Localized.Uid="RazerKeyboardRefreshButton" Click="ApBleHeadsetRefreshClick" IsEnabled="{Binding CanRefresh}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                   </Grid>
@@ -863,7 +863,7 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <StackPanel x:Name="BlePanel" DataContext="{Binding SelectedBle}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="BlePanel" DataContext="{Binding SelectedBle}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <Button Grid.Column="1" local:Localized.Uid="RazerKeyboardRefreshButton" Click="BleRefreshClick" IsEnabled="{Binding CanEdit}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
                   </Grid>
@@ -1021,7 +1021,7 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <StackPanel x:Name="RazerHidDevicePanel" DataContext="{Binding RazerHid.SelectedDevice}" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="RazerHidDevicePanel" DataContext="{Binding RazerHid.SelectedDevice}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Warning" Message="{Binding ErrorText}" Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}" />
                   <TextBlock Text="{Binding OperationStatusText}" Visibility="{Binding OperationStatusVisibility}" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
                   <Border x:Name="KeyboardMappingPolicyCard" Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding KeyboardMappingPolicyVisibility}" Tag="DeviceGroupKeys">
@@ -1576,7 +1576,7 @@
                   </Border>
                   <DevicePanels:SurfaceCalibrationPanel HelpRequested="CalibrationHelpClick" DataContext="{Binding Calibration}"  Tag="DeviceGroupPerformance"/>
                 </StackPanel>
-                <StackPanel x:Name="BladeDevicePanel" Visibility="Collapsed" Spacing="16">
+                <StackPanel x:Name="BladeDevicePanel" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <StackPanel Visibility="{Binding Blade.SerialVisibility}" Orientation="Horizontal" Spacing="8"><TextBlock local:Localized.Uid="RazerHidSerialLabel" Foreground="{StaticResource MutedBrush}" /><TextBlock Text="{Binding Blade.Serial}" FontFamily="Cascadia Mono,Consolas" TextWrapping="Wrap" /><views:CopyTextButton Text="{Binding Blade.Serial}" /></StackPanel>
                   <TextBlock Text="{Binding ActivePowerSourceText}" Foreground="{StaticResource MutedBrush}" FontSize="12" />
                   <Border x:Name="BladeSensorPromptCard" Visibility="Collapsed" Style="{StaticResource CardStyle}" Padding="16">
