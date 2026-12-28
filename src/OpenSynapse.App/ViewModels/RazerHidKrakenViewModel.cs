@@ -64,7 +64,9 @@ public sealed partial class RazerHidKrakenViewModel : INotifyPropertyChanged
     {
         try
         {
-            Serial = await _service.TryReadSerialAsync(Connection, cancellationToken);
+            var serial = await _service.TryReadSerialAsync(Connection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            Serial = serial;
             await ApplyPersistedProfileAsync(powerSource, cancellationToken);
             OnPropertyChanged(nameof(SerialVisibility));
         }

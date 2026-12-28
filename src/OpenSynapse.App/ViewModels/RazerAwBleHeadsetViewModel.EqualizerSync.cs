@@ -20,6 +20,7 @@ public sealed partial class RazerAwBleHeadsetViewModel
         {
             if (_disposed || IsBusy || !isCurrent() || !ReferenceEquals(service, _service)) return;
             var preset = await service.ReadEqPresetAsync(cancellationToken);
+            if (_disposed || IsBusy || !isCurrent() || !ReferenceEquals(service, _service)) return;
             var bands = CustomEqVisibility == Visibility.Visible || CustomEqEnabled
                 ? await service.ReadCustomEqBandsAsync(cancellationToken) : null;
             var index = IndexOfPreset(preset);

@@ -212,11 +212,9 @@ public sealed partial class RazerHidDeviceViewModel
 
         try
         {
-            OnboardMaxProfiles = await _service.GetMaxOnboardProfilesAsync(Connection, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            var maximum = await _service.GetMaxOnboardProfilesAsync(Connection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            OnboardMaxProfiles = maximum;
         }
         catch (Exception exception) when (IsExpectedOnboardProfileReadFailure(exception))
         {
@@ -224,11 +222,9 @@ public sealed partial class RazerHidDeviceViewModel
 
         try
         {
-            OnboardProfileCount = await _service.GetOnboardProfileCountAsync(Connection, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            var count = await _service.GetOnboardProfileCountAsync(Connection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            OnboardProfileCount = count;
         }
         catch (Exception exception) when (IsExpectedOnboardProfileReadFailure(exception))
         {
@@ -237,10 +233,7 @@ public sealed partial class RazerHidDeviceViewModel
         try
         {
             ids = await _service.GetOnboardProfileIdsAsync(Connection, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            cancellationToken.ThrowIfCancellationRequested();
         }
         catch (Exception exception) when (IsExpectedOnboardProfileReadFailure(exception))
         {
@@ -255,6 +248,7 @@ public sealed partial class RazerHidDeviceViewModel
         try
         {
             var active = await _service.GetActiveOnboardProfileIdAsync(Connection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             ActiveOnboardProfileId = active;
             _activeOnboardProfileKnown = active != 0 && active <= OnboardMaxProfiles &&
                 (pointerSlots ? newIds.Contains(active) : ids is null || ids.Contains(active));
@@ -285,14 +279,11 @@ public sealed partial class RazerHidDeviceViewModel
                 {
                     var name = await _service
                         .GetOnboardProfileNameAsync(Connection, id, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (!string.IsNullOrWhiteSpace(name))
                     {
                         names[id] = name.Trim();
                     }
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
                 }
                 catch (Exception exception) when (IsExpectedOnboardProfileReadFailure(exception))
                 {
@@ -304,6 +295,7 @@ public sealed partial class RazerHidDeviceViewModel
                     break;
                 }
             }
+            cancellationToken.ThrowIfCancellationRequested();
             if (namesResolved)
             {
                 _onboardProfileNames.Clear();

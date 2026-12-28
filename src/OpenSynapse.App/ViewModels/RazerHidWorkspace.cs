@@ -49,7 +49,9 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     private volatile RazerHidDeviceConnection[] _connectionSnapshot = [];
     private DateTimeOffset _lastLinkedRecoveryCheck;
     private IReadOnlyList<RazerHidSpecialLightingConnection> _krakenConnections = [];
+    private readonly SemaphoreSlim _selectionGate = new(1, 1);
     private CancellationTokenSource? _selectionCancellation;
+    private bool _selectionVisible = true;
     // Software frame-pump effects outlive a single apply call, so their view model must
     // stay alive instead of being disposed right after the profile is restored.
     private readonly RazerHidSoftwareLightingOwner _softwareLightingOwner;
@@ -446,22 +448,17 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                     connection, Devices.FirstOrDefault(row => StringComparer.OrdinalIgnoreCase.Equals(
                         row.Connection.InstanceId, connection.InstanceId)))).ToArray();
                 Devices.Clear();
-                foreach (var row in rows)
-                {
-                    Devices.Add(row);
-                }
+                foreach (var row in rows) Devices.Add(row);
                 var selectedRow = Devices.FirstOrDefault(row =>
                     StringComparer.OrdinalIgnoreCase.Equals(row.Connection.InstanceId, selectedInstanceId));
                 if (selectedRow is null)
                 {
-                    _selectionCancellation?.Cancel();
-                    _selectionCancellation?.Dispose();
-                    _selectionCancellation = null;
-                    if (SelectedDevice is { } removedDevice)
+                    if (SelectedDevice is { } removed)
                     {
-                        await removedDevice.DisposeAsync().ConfigureAwait(true);
+                        _selectionCancellation?.Cancel();
+                        SelectedDevice = null;
+                        await removed.DisposeAsync();
                     }
-                    SelectedDevice = null;
                 }
                 else if (SelectedDevice is { } unchangedDevice &&
                     ConnectionMatches(unchangedDevice.Connection, selectedRow.Connection))
@@ -548,90 +545,99 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     {
         if (!IsDeviceIoPaused && _deviceService is not null && !await _soundbars.RestoreAsync(_deviceService, CurrentConnections,
             _getMachineSettings(), IsDeviceExcluded, cancellationToken)) ReportOperationError(AppStrings.Text("LeviathanWriteFailed"));
-        if (SelectedDevice is not { } selectedDevice || RazerPeripheralFirmwareMaintenance.IsMaintained(
+        if (IsDeviceIoPaused || SelectedDevice is not { } selectedDevice || RazerPeripheralFirmwareMaintenance.IsMaintained(
             selectedDevice.Connection.Definition.ProductId, selectedDevice.InstanceId)) return;
-        await selectedDevice.LoadBasicStateAsync(cancellationToken);
-        await selectedDevice.LoadDpiStagesAsync(cancellationToken);
-        await selectedDevice.LoadSlowCardsAsync(force: true, cancellationToken: cancellationToken);
-        await selectedDevice.LoadSoundbarAsync(cancellationToken);
+        if (!_selectionVisible) { selectedDevice.RefreshOnResume = true; return; }
+        using var refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
+            _selectionCancellation?.Token ?? default);
+        try { await selectedDevice.RefreshCardStateAsync(refresh.Token); }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
     }
 
-    public async Task SelectDeviceAsync(
-        RazerHidDeviceRowViewModel row,
-        CancellationToken cancellationToken = default,
-        bool forceReload = false)
+    public async Task SelectDeviceAsync(RazerHidDeviceRowViewModel row,
+        CancellationToken cancellationToken = default, bool forceReload = false)
     {
         if (_deviceService is null || row.Connection.IsDisconnected) return;
-
-        // Tab switches re-enter this method with the same row. Reuse the live view
-        // model instead of disposing it and reading every hardware value again.
-        if (!forceReload && SelectedDevice is { } selectedDevice &&
-            ConnectionMatches(selectedDevice.Connection, row.Connection))
-        {
-            row.AttachDetail(selectedDevice);
-            SelectedKraken = null;
-            selectedDevice.RefreshDpiMatcherSources();
-            NotifyDeviceOverview();
-            await selectedDevice.LoadCalibrationAsync(cancellationToken);
-            return;
-        }
-
-        _selectionCancellation?.Cancel();
-        _selectionCancellation?.Dispose();
-        _selectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var selectionToken = _selectionCancellation.Token;
         var previous = SelectedDevice;
-        if (previous is not null &&
-            !await _softwareLightingOwner.RetainIfRunningAsync(previous, _connectionSnapshot))
-        {
-            await previous.DisposeAsync();
-        }
-        var selected = await _softwareLightingOwner.TakeAsync(row.Connection) ??
-            CreateDeviceViewModel(row.Connection);
-        row.AttachDetail(selected);
-        SelectedKraken = null;
-        SelectedDevice = selected;
-        selected.RefreshDpiMatcherSources();
+        var tracked = Devices.Contains(row);
+        bool Stale() => row.Connection.IsDisconnected || tracked && !Devices.Contains(row);
+        // Serialize ownership of the lighting pump, never a device read.
+        await _selectionGate.WaitAsync(cancellationToken);
         try
         {
-            await selected.LoadBasicStateAsync(selectionToken);
-            await selected.LoadSlowCardsAsync(force: true, selectionToken);
-            await selected.LoadSoundbarAsync(selectionToken);
-            await selected.LoadDpiStagesAsync(selectionToken);
-            await selected.LoadCalibrationAsync(selectionToken);
-            // Re-entering the page must not replace a live software effect with
-            // the saved static profile; the pump already owns these LEDs.
-            if (!selected.HasRunningSoftwareLighting)
+            if (Stale() || forceReload && !ReferenceEquals(previous, SelectedDevice)) return;
+            var selected = SelectedDevice;
+            if (forceReload || selected is null || !ConnectionMatches(selected.Connection, row.Connection))
             {
-                await selected.ApplyConfiguredLightingAsync(selectionToken);
+                await ReleaseSelectedDeviceAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Stale()) return;
+                selected = await _softwareLightingOwner.TakeAsync(row.Connection);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Stale()) return;
+                selected ??= CreateDeviceViewModel(row.Connection);
+                selected.BeginSelection();
             }
+            row.AttachDetail(selected);
+            SelectedKraken = null;
+            SelectedDevice = selected;
+            selected.RefreshDpiMatcherSources();
+            SetSelectionVisible(_selectionVisible, cancellationToken);
             NotifyDeviceOverview();
         }
-        catch (OperationCanceledException) when (selectionToken.IsCancellationRequested)
+        finally { _selectionGate.Release(); }
+    }
+
+    private async Task ReleaseSelectedDeviceAsync()
+    {
+        _selectionCancellation?.Cancel();
+        if (SelectedDevice is not { } previous) return;
+        SelectedDevice = null;
+        if (!await _softwareLightingOwner.RetainIfRunningAsync(previous, _connectionSnapshot))
+            await previous.DisposeAsync();
+    }
+
+    internal void SetSelectionVisible(bool visible, CancellationToken lifetime)
+    {
+        _selectionVisible = visible;
+        if (!visible) { _selectionCancellation?.Cancel(); return; }
+        if (IsDeviceIoPaused || SelectedDevice is not { IsReady: true } selected ||
+            _selectionCancellation is { IsCancellationRequested: false }) return;
+        _selectionCancellation?.Dispose();
+        _selectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        selected.SelectionRead = ReadSelectionAsync(selected, _selectionCancellation.Token);
+    }
+
+    private async Task ReadSelectionAsync(RazerHidDeviceViewModel selected, CancellationToken token)
+    {
+        try
         {
-            // A newer device click or a page navigation superseded this selection.
-            // Its replacement owns the selected view model now.
+            await selected.SelectionRead;
+            await selected.LoadSelectionAsync(token);
+            if (!token.IsCancellationRequested && ReferenceEquals(selected, SelectedDevice)) NotifyDeviceOverview();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            _diagnosticLog.TryWrite("razer-hid", $"Device selection failed: {error}");
+            if (!token.IsCancellationRequested && ReferenceEquals(selected, SelectedDevice)) ReportOperationError(error.Message);
         }
     }
 
-    public async Task SelectKrakenAsync(RazerHidKrakenDeviceRowViewModel row)
+    public async Task SelectKrakenAsync(RazerHidKrakenDeviceRowViewModel row, CancellationToken token = default)
     {
         if (_specialLightingService is null) return;
-        _selectionCancellation?.Cancel();
-        _selectionCancellation?.Dispose();
-        _selectionCancellation = null;
-        if (SelectedDevice is { } previous &&
-            !await _softwareLightingOwner.RetainIfRunningAsync(previous, _connectionSnapshot))
+        RazerHidKrakenViewModel selected;
+        await _selectionGate.WaitAsync(token);
+        try
         {
-            await previous.DisposeAsync().ConfigureAwait(true);
+            await ReleaseSelectedDeviceAsync();
+            token.ThrowIfCancellationRequested();
+            if (!KrakenDevices.Contains(row)) return;
+            SelectedKraken = selected = new(_specialLightingService, row.Connection, _getProfile, _saveProfileAsync);
         }
-        SelectedDevice = null;
-        SelectedKraken = new RazerHidKrakenViewModel(
-            _specialLightingService,
-            row.Connection,
-            _getProfile,
-            _saveProfileAsync);
-        await SelectedKraken.LoadSerialAsync();
+        finally { _selectionGate.Release(); }
+        await selected.LoadSerialAsync(token);
     }
 
     [NotProfileScoped]
@@ -639,11 +645,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         PowerSourceKind powerSource,
         CancellationToken cancellationToken)
     {
-        if (_specialLightingService is null)
-        {
-            return;
-        }
-
+        if (_specialLightingService is null) return;
         foreach (var row in KrakenDevices.ToArray())
         {
             try
@@ -984,6 +986,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     {
         _selectionCancellation?.Cancel();
         _selectionCancellation?.Dispose();
+        _selectionCancellation = null; // Unloaded can stop polling again after the window has closed.
         await DisposeCommandDialHostAsync().ConfigureAwait(false);
         if (SelectedDevice is { } calibrationDevice)
             await calibrationDevice.CancelSurfaceCalibrationAsync().ConfigureAwait(false);

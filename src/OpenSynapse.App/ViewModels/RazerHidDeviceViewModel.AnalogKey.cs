@@ -174,7 +174,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
     }
 
-    public bool CanEditAnalogKey => CanUse(RazerHidBackendCapability.AnalogKeyWrite) && !IsAnalogKeyBusy;
+    public bool CanEditAnalogKey => CanUse(RazerHidBackendCapability.AnalogKeyWrite) && !IsAnalogKeyBusy && CardReady(RazerHidBackendCapability.AnalogKeyRead);
 
     internal void SelectAllAnalogKeys() => SetAnalogKeySelection(true);
 
@@ -460,6 +460,7 @@ public sealed partial class RazerHidDeviceViewModel
     private async Task RefreshAnalogKeyAsync(CancellationToken cancellationToken)
     {
         var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         if (_analogKeyProfileId != profileId)
         {
             _analogLive = new();

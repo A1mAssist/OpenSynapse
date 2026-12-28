@@ -37,7 +37,7 @@ public sealed partial class RazerHidDeviceViewModel
         private set => SetField(ref _oledScreensaverItem, value);
     }
     public bool IsOledBusy { get => _isOledBusy; private set => SetBusy(ref _isOledBusy, value, nameof(CanEditOled)); }
-    public bool CanEditOled => CanUse(RazerHidBackendCapability.OledWrite) && !IsOledBusy;
+    public bool CanEditOled => CanUse(RazerHidBackendCapability.OledWrite) && !IsOledBusy && CardReady(RazerHidBackendCapability.OledRead);
 
     public IReadOnlyList<string> OledLanguageOptions =>
     [
@@ -128,11 +128,16 @@ public sealed partial class RazerHidDeviceViewModel
 
     private async Task RefreshOledAsync(CancellationToken cancellationToken)
     {
-        OledBrightness = await _service.GetOledBrightnessAsync(Connection, cancellationToken);
+        var brightness = await _service.GetOledBrightnessAsync(Connection, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        OledBrightness = brightness;
         var screensaver = await _service.GetOledScreensaverOptionAsync(Connection, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         OledScreensaverMode = screensaver.Mode;
         OledScreensaverItem = screensaver.Item;
-        _oledLanguage = await _service.GetOledLanguageAsync(Connection, cancellationToken);
+        var language = await _service.GetOledLanguageAsync(Connection, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        _oledLanguage = language;
         var languageIndex = Array.IndexOf(OledLanguageValues, _oledLanguage);
         if (languageIndex >= 0)
         {

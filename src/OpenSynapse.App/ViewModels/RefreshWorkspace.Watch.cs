@@ -14,7 +14,7 @@ public sealed partial class RefreshWorkspace
     private HashSet<string>? _lastAvailableDeviceIds;
     private HashSet<string>? _lastReadyRazerHidIds;
 
-    private bool CanReadTelemetry => IsDisplayAvailable && !IsDeviceIoPaused && Volatile.Read(ref _sessionLocked) == 0;
+    internal bool CanReadTelemetry => IsDisplayAvailable && !IsDeviceIoPaused && Volatile.Read(ref _sessionLocked) == 0;
 
     // Callers hold the operation gate through publication.
     private async Task<RazerDeviceTelemetry?> ReadTelemetryAsync(

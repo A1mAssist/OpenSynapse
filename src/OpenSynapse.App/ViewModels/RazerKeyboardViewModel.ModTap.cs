@@ -128,6 +128,7 @@ public sealed partial class RazerKeyboardViewModel
         CancellationToken cancellationToken)
     {
         var table = await service.GetModTapAssignmentsAsync(profileId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         _modTapProfileId = profileId;
         _confirmedModTapTable = table;
         _confirmedModTapEnabled = RazerKeyboardModTap.IsEnabled(table);

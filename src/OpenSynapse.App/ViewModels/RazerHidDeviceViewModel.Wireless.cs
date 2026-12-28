@@ -88,6 +88,7 @@ public sealed partial class RazerHidDeviceViewModel
     {
         var statuses = await _service.GetMultipleDeviceWirelessConnectionStatusV2Async(
             Connection, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         SelectedWirelessDevice = null;
         WirelessDevices.Clear();
         foreach (var status in statuses

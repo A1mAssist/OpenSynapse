@@ -9,6 +9,7 @@ using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 using System.Reflection;
 
 namespace OpenSynapse.App;
@@ -23,13 +24,24 @@ public partial class App
         if (mode is not ("1" or "startup" or "preexpanded" or "empty")) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Navigation QA requires an isolated data instance.");
+        if (mode == "empty" && Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA_OUT") is { Length: > 0 } output)
+            UnhandledException += (_, e) => File.WriteAllText(output, "FAIL " + e.Exception);
+        var transport = new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport(reply =>
+        {
+            if ((reply[7], reply[8]) is (0x03, 0x80)) reply[11] = 1;
+            else if ((reply[7], reply[8]) is (0x00, 0x88)) reply[9] = 1;
+            else throw new InvalidOperationException("Unexpected navigation QA command.");
+            reply[1] = 2;
+            reply[89] = RazerFeatureReport.CalculateCrc(reply);
+            return reply;
+        });
         var model = mode == "empty" ? new MainViewModel(
             DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),
             DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileSwitchQaNoIo>(),
             DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(),
-            razerHidDeviceService: new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, new ProfileSwitchQaTransport()),
+            razerHidDeviceService: new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport),
             profileStore: new ProfileStore(), macroInputSink: new KeypadQaSink()) : null;
-        _navigationPaneQaWindow = new MainWindow(AppBehaviorSettings.Load(), model);
+        _navigationPaneQaWindow = new MainWindow(AppBehaviorSettings.Load(), model, transport);
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_QA_NO_FOREGROUND") == "1")
         {
             // Keep the verification window off-screen and out of the taskbar.
@@ -49,7 +61,7 @@ public sealed partial class MainWindow
 {
     private Func<object, Task>? _deviceBoundQa;
 
-    private async Task VerifyNavigationRaceAsync()
+    private async Task VerifyNavigationRaceAsync(RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport transport)
     {
         var devices = _viewModel.RazerHid.Devices;
         var a = devices[0];
@@ -78,18 +90,71 @@ public sealed partial class MainWindow
             await bound.Task.WaitAsync(TimeSpan.FromSeconds(5));
             if (!ReferenceEquals(_viewModel.RazerHid.SelectedDevice, b.Detail) || b.Detail is null)
                 throw new InvalidOperationException("B was not bound before selecting A.");
-            var last = NavigateAsync("devices", a);
+            var obsolete = DeviceSelectionToken;
+            await NavigateAsync("devices", a).WaitAsync(TimeSpan.FromSeconds(5));
+            AssertSelected(a);
+            if (!obsolete.IsCancellationRequested || first.IsCompleted)
+                throw new InvalidOperationException("A did not supersede the blocked binding for B.");
             resume.TrySetResult();
-            await Task.WhenAll(first, last);
+            await first;
         }
         finally { _deviceBoundQa = null; resume.TrySetResult(); }
         AssertSelected(a);
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.BeforeReply = (path, token) =>
+        {
+            if (path != b.Connection.DevicePath) return Task.CompletedTask;
+            started.TrySetResult(token);
+            return release.Task; // Simulate an in-flight native read that cannot be interrupted.
+        };
+        try
+        {
+            var timeout = TimeSpan.FromSeconds(5);
+            await NavigateAsync("devices", b).WaitAsync(timeout);
+            var read = await started.Task.WaitAsync(timeout);
+            AssertSelected(b);
+            var late = b.Detail!;
+            if (!late.CanWrite || !late.IsGameModeBusy || late.CanEditGameMode)
+                throw new InvalidOperationException("An optional card blocked the page or unlocked before readback.");
+            await NavigateAsync("devices", a).WaitAsync(timeout);
+            await a.Detail!.SelectionRead.WaitAsync(timeout);
+            if (!read.IsCancellationRequested || !a.Detail.GameModeEnabled || !a.Detail.CanEditGameMode)
+                throw new InvalidOperationException("The new device did not finish independently of the obsolete read.");
+            release.TrySetResult();
+            await late.SelectionRead.WaitAsync(timeout);
+            if (late.GameModeEnabled) throw new InvalidOperationException("Cancelled card read published a late result.");
+            AssertSelected(a);
+        }
+        finally { transport.BeforeReply = null; release.TrySetResult(); }
+
+        void Gate(object model, string field, int value, bool polling)
+        {
+            // Exercise the UI notification without starting the real device watch / power callbacks.
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            model.GetType().GetField(field, flags)!.SetValue(model, value);
+            var owner = model == _viewModel.Refresh ? (object)_viewModel : _viewModel.RazerHid;
+            owner.GetType().GetMethod("OnPropertyChanged", flags)!.Invoke(owner,
+                [model == _viewModel.Refresh ? nameof(RefreshWorkspace.CanReadTelemetry) : nameof(RazerHidWorkspace.IsDeviceIoPaused)]);
+            if (DevicesPage.PollingForQa != polling) throw new InvalidOperationException($"Polling gate failed: {field}={value}.");
+        }
+        Gate(_viewModel.Refresh, "_sessionLocked", 1, false);
+        Gate(_viewModel.Refresh, "_displayAvailable", 0, false);
+        Gate(_viewModel.Refresh, "_sessionLocked", 0, false);
+        Gate(_viewModel.Refresh, "_displayAvailable", 1, true);
+        Gate(_viewModel.RazerHid, "_deviceIoPaused", 1, false);
+        Gate(_viewModel.RazerHid, "_deviceIoPaused", 0, true);
+        await NavigateAsync("overview");
+        if (DevicesPage.PollingForQa) throw new InvalidOperationException("Hidden device page kept polling.");
+        await NavigateAsync("devices", a);
+        if (!DevicesPage.PollingForQa) throw new InvalidOperationException("Visible device page did not resume polling.");
         async Task RescanAsync(RazerHidDeviceRowViewModel expected)
         {
             _viewModel.PrepareReadmeScreenshotDevices();
             RefreshDeviceNavigation();
             for (var i = 0; i < 100 && _navigationPending; i++) await Task.Delay(10);
             AssertSelected(expected);
+            await expected.Detail!.SelectionRead.WaitAsync(TimeSpan.FromSeconds(5));
         }
         var old = a.Connection;
         var replacement = new RazerHidDeviceRowViewModel(old);
@@ -100,14 +165,15 @@ public sealed partial class MainWindow
         devices.RemoveAt(0);
         await RescanAsync(b);
         var returned = new RazerHidDeviceRowViewModel(new(old.Definition, old.DevicePath, old.InstanceId,
-            old.EndpointState, old.Capabilities, old.LightingZones, old.Error));
+            old.EndpointState, old.Capabilities, old.LightingZones, old.Error) { MouseSerial = old.MouseSerial });
         devices.Insert(0, returned);
         await RescanAsync(returned);
         if (ReferenceEquals(a.Detail, returned.Detail)) throw new InvalidOperationException("Disconnected detail was reused.");
     }
 
     // Load the production shell without starting discovery or hardware writes.
-    internal MainWindow(AppBehaviorSettings settings, MainViewModel? emptyModel = null)
+    internal MainWindow(AppBehaviorSettings settings, MainViewModel? emptyModel,
+        RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport transport)
     {
         var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA");
         var startup = mode is "startup" or "preexpanded";
@@ -132,6 +198,7 @@ public sealed partial class MainWindow
             InitializePageHost();
             RefreshDeviceNavigation();
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.RazerHid.PropertyChanged += OnViewModelPropertyChanged;
             Localized.RefreshTree(RootLayout);
             var checks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
@@ -151,7 +218,7 @@ public sealed partial class MainWindow
                 };
                 checks.Children.Add(button);
             }
-            void SetDevices(bool connected, bool two = false)
+            void SetDevices(bool connected, bool two = false, bool resolved = false)
             {
                 var definitions = RazerHidDeviceCatalog.BuiltIn.Devices
                     .Where(definition => definition.Category == DeviceCategory.Keyboard)
@@ -163,26 +230,46 @@ public sealed partial class MainWindow
                     foreach (var definition in definitions)
                         devices.Add(new RazerHidDeviceRowViewModel(new(definition,
                             $"qa-{definition.ProductId:X4}", $"qa-{definition.ProductId:X4}",
-                            RazerHidEndpointState.RecognizedButUnresolved,
-                            RazerHidDeviceService.GetCapabilities(definition),
-                            RazerHidDeviceService.GetLightingZoneCapabilities(definition), null)));
+                            resolved ? RazerHidEndpointState.Resolved : RazerHidEndpointState.RecognizedButUnresolved,
+                            resolved ? new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.GameModeRead,
+                                RazerHidBackendCapability.GameModeWrite } : RazerHidDeviceService.GetCapabilities(definition),
+                            resolved ? new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>() :
+                                RazerHidDeviceService.GetLightingZoneCapabilities(definition), null) { MouseSerial = "QA-ONLY" }));
                 _viewModel.PrepareReadmeScreenshotDevices();
                 RefreshDeviceNavigation();
                 DevicesNavigationItem.IsExpanded = devices.Count > 0;
             }
             var race = new Button { Content = "A→B→A" };
             AutomationProperties.SetAutomationId(race, "CheckDeviceRace");
-            race.Click += async (_, _) =>
+            async Task RunRaceAsync()
             {
                 try
                 {
                     await NavigateAsync("overview");
-                    SetDevices(true, true);
-                    await VerifyNavigationRaceAsync();
+                    SetDevices(true, two: true, resolved: true);
+                    await VerifyNavigationRaceAsync(transport);
                     result.Text = "PASS CheckDeviceRace";
                 }
-                catch (Exception error) { result.Text = "FAIL " + error.Message; }
-            };
+                catch (Exception error) { result.Text = "FAIL " + error; }
+            }
+            race.Click += async (_, _) => await RunRaceAsync();
+            if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA_OUT") is { Length: > 0 } navigationOutput)
+                RootLayout.Loaded += async (_, _) =>
+                {
+                    string outcome;
+                    try
+                    {
+                        await RunRaceAsync();
+                        outcome = result.Text;
+                        await NavigateAsync("overview");
+                        await StopQaAsync();
+                        // Flush the final bindings and queued navigation callbacks while the dispatcher is live.
+                        await WaitForNextRenderAsync();
+                    }
+                    catch (Exception error) { outcome = "FAIL " + error; }
+                    Close();
+                    File.WriteAllText(navigationOutput, outcome);
+                };
             checks.Children.Add(race);
             void VerifyTelemetry()
             {
@@ -298,11 +385,18 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("Move down was not persisted.");
             });
             RootLayout.Loaded += (_, _) => AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1280, 850));
-            Closed += async (_, _) =>
+            async Task StopQaAsync()
             {
+                if (_lifetime.IsCancellationRequested) return;
+                _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+                _viewModel.RazerHid.PropertyChanged -= OnViewModelPropertyChanged;
                 _lifetime.Cancel();
                 _devicesPage?.Shutdown();
                 await _viewModel.DisposeAsync();
+            }
+            Closed += async (_, _) =>
+            {
+                await StopQaAsync();
                 _lifetime.Dispose();
             };
             return;

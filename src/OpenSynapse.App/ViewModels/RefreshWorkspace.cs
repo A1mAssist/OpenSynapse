@@ -274,6 +274,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (previous != (locked ? 1 : 0))
         {
             Interlocked.Increment(ref _deviceIoWakeEpoch);
+            _notifyPropertyChanged(nameof(CanReadTelemetry));
         }
         SignalDeviceWatch();
         if (locked)
@@ -475,6 +476,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (previous != (available ? 1 : 0))
         {
             Interlocked.Increment(ref _deviceIoWakeEpoch);
+            _notifyPropertyChanged(nameof(CanReadTelemetry));
             _telemetry.NotifySamplingStateChanged();
             if (available) _accessories?.RequestThxRecovery();
         }

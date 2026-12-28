@@ -580,6 +580,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         {
             var service = OpenService();
             var enabled = await service.ReadGameModeStateAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             RazerKeyboardGameModeOptions? options = null;
             if (RazerKeyboardService.SupportsCustomGameModeOptions(_connection.ProductId))
             {
@@ -588,7 +589,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
             await RunOnUiThreadAsync(() =>
             {
-                if (Volatile.Read(ref _gameModeWriteVersion) != version) return;
+                if (cancellationToken.IsCancellationRequested || Volatile.Read(ref _gameModeWriteVersion) != version) return;
                 if (_hasGameMode && enabled is bool state &&
                     GameModeEnabled == _appliedGameMode && _appliedGameMode != state)
                 {
@@ -622,9 +623,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     internal async Task RefreshLiveStateAsync(CancellationToken cancellationToken = default, Func<bool>? triggersVisible = null)
     {
         await RefreshWirelessStateAsync(force: false, cancellationToken).ConfigureAwait(true);
-        if (IsWirelessIdle) return;
+        if (IsWirelessIdle || cancellationToken.IsCancellationRequested) return;
         await RefreshGameModeAsync(cancellationToken).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested) return;
         await RefreshAnalogProfileAsync(cancellationToken, triggersVisible).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested) return;
         await RefreshModTapAsync(cancellationToken).ConfigureAwait(true);
     }
 
@@ -651,6 +654,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         try
         {
             var state = await OpenService().ReadStateAsync(cancellationToken).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
             ApplyState(state);
             refreshed = true;
             if (state.IsWirelessIdle)
@@ -690,7 +694,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CapabilityText));
         }
 
-        if (woke)
+        if (woke && !cancellationToken.IsCancellationRequested)
         {
             if (IsExternalLightingActive?.Invoke() != true)
             {

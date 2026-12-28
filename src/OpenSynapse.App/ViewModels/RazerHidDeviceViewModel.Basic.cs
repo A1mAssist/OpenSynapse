@@ -1,20 +1,19 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
-using System.Runtime.CompilerServices;
-using Microsoft.UI.Xaml;
-using OpenSynapse.Core.Devices;
-using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
-using Windows.UI;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 {
-    private DateTimeOffset _lastSlowCardLoad;
+    internal Task SelectionRead { get; set; } = Task.CompletedTask;
+    internal bool RefreshOnResume { get; set; }
+    internal bool ReadingBaseline { get; private set; }
+    internal void BeginSelection() => ReadingBaseline = IsReady && (_basicState is null || ReadingBaseline);
+    private int _nextCard;
     private bool _slowCardsLoading;
+    private HashSet<RazerHidBackendCapability>? _pendingReads;
+    private bool CardReady(RazerHidBackendCapability read) => _pendingReads?.Contains(read) != true;
 
     public Task LoadBasicStateAsync(CancellationToken cancellationToken = default) =>
         !IsReady || RequiresRescan
@@ -23,10 +22,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     private async Task LoadBasicStateCoreAsync(CancellationToken cancellationToken)
     {
-        if (!IsReady || RequiresRescan || IsBasicBusy)
-        {
-            return;
-        }
+        if (!IsReady || RequiresRescan || IsBasicBusy) return;
         IsBasicBusy = true;
         NotifyDynamicSensitivityChanged();
         try
@@ -92,101 +88,113 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>
-    /// Optional cards are read on selection and then at most every ten seconds. The
-    /// one-second refresh used to re-read every profile name and card and kept the
-    /// keyboard busy while the user was writing a setting.
-    /// </summary>
-    internal async Task LoadSlowCardsAsync(
-        bool force = false,
-        CancellationToken cancellationToken = default)
+    internal async Task LoadSelectionAsync(CancellationToken token)
     {
-        if (!IsReady || RequiresRescan || _slowCardsLoading)
+        // Bind the row before taking the transport. A second click can supersede even the first read.
+        await Task.Yield();
+        token.ThrowIfCancellationRequested();
+        if (ReadingBaseline || RefreshOnResume)
         {
-            return;
+            var initial = ReadingBaseline;
+            ReadingBaseline = true;
+            try
+            {
+                await LoadBasicStateAsync(token);
+                token.ThrowIfCancellationRequested();
+                await LoadDpiStagesAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (initial && !HasRunningSoftwareLighting && !Connection.IsDisconnected && _disposed == 0)
+                    await ApplyConfiguredLightingAsync(token);
+                token.ThrowIfCancellationRequested();
+                await LoadSoundbarAsync(token);
+                if (RefreshOnResume) _nextCard = 0;
+                RefreshOnResume = false;
+            }
+            finally
+            {
+                if (!token.IsCancellationRequested && _disposed == 0)
+                {
+                    if (!_wirelessIdle) _pendingReads = OptionalLoads.Select(card => card.Capability).Where(Has).ToHashSet();
+                    ReadingBaseline = false;
+                    NotifyStateChanged();
+                }
+            }
         }
+        token.ThrowIfCancellationRequested();
+        await LoadSlowCardsAsync(cancellationToken: token);
+        token.ThrowIfCancellationRequested();
+        await LoadCalibrationAsync(token);
+    }
 
+    internal async Task RefreshCardStateAsync(CancellationToken token)
+    {
+        await SelectionRead.WaitAsync(token);
+        token.ThrowIfCancellationRequested();
+        await LoadBasicStateAsync(token);
+        token.ThrowIfCancellationRequested();
+        await LoadDpiStagesAsync(token);
+        await LoadSlowCardsAsync(force: true, token);
+        token.ThrowIfCancellationRequested();
+        await LoadSoundbarAsync(token);
+    }
+
+    private static readonly (RazerHidBackendCapability Capability,
+        Func<RazerHidDeviceViewModel, CancellationToken, Task> Load)[] OptionalLoads =
+    [
+        (RazerHidBackendCapability.OnboardProfileRead, static (vm, token) => vm.LoadOnboardProfilesAsync(token)),
+        (RazerHidBackendCapability.WirelessConnectionStateRead, static (vm, token) => vm.LoadWirelessAsync(token)),
+        (RazerHidBackendCapability.KnobRead, static (vm, token) => vm.LoadKnobAsync(token)),
+        (RazerHidBackendCapability.GameModeRead, static (vm, token) => vm.LoadGameModeAsync(token)),
+        (RazerHidBackendCapability.AnalogKeyRead, static (vm, token) => vm.LoadAnalogKeyAsync(token)),
+        (RazerHidBackendCapability.ModTapRead, static (vm, token) => vm.LoadModTapAsync(token)),
+        (RazerHidBackendCapability.AnalogJoystickRead, static (vm, token) => vm.LoadAnalogJoystickAsync(token)),
+        (RazerHidBackendCapability.OledRead, static (vm, token) => vm.LoadOledAsync(token)),
+        (RazerHidBackendCapability.HapticScrollRead, static (vm, token) => vm.LoadHapticScrollAsync(token)),
+        (RazerHidBackendCapability.HapticBrowserModeRead, static (vm, token) => vm.LoadHapticBrowserSettingsAsync(token)),
+        (RazerHidBackendCapability.SmartDimmingRead, static (vm, token) => vm.LoadSmartDimmingAsync(token)),
+        (RazerHidBackendCapability.HyperPollingIndicatorWrite, static (vm, token) => vm.LoadHyperPollingIndicatorAsync(token)),
+    ];
+
+    internal async Task LoadSlowCardsAsync(bool force = false, CancellationToken cancellationToken = default)
+    {
+        if (!IsReady || RequiresRescan || _wirelessIdle || _slowCardsLoading) return;
         var activeProfile = _activeOnboardProfileKnown ? ActiveOnboardProfileId : (byte?)null;
         _slowCardsLoading = true;
         try
         {
-            await LoadSlowCardsCoreAsync(force, cancellationToken);
+            // Resume at the interrupted card. Replaying earlier cards would overwrite pending edits.
+            if (force) _nextCard = 0;
+            for (; _nextCard < OptionalLoads.Length; _nextCard++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_disposed != 0 || Connection.IsDisconnected || RequiresRescan) return;
+                var (capability, load) = OptionalLoads[_nextCard];
+                if (!Has(capability) && !(capability == RazerHidBackendCapability.AnalogKeyRead &&
+                    (IsSnapTapOnly || Has(RazerHidBackendCapability.AnalogKeyWrite)))) continue;
+                try
+                {
+                    // A write must be able to interleave between cards, never within a card.
+                    await _service.RunExclusiveAsync(Connection, token =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        // Once the device gate is held, the card's own busy state protects its editor.
+                        _pendingReads?.Remove(capability);
+                        return load(this, token);
+                    }, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception)
+                {
+                    if (_pendingReads?.Remove(capability) == true) NotifyStateChanged();
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+            }
         }
         finally
         {
             _slowCardsLoading = false;
-        }
-
-        // The profile button changes the active slot outside the app; the mapping
-        // rows above still belong to the previous slot until they are re-read.
-        if (activeProfile is { } previous &&
-            _activeOnboardProfileKnown &&
-            ActiveOnboardProfileId != previous)
-        {
-            InvalidateMapping();
-        }
-    }
-
-    private async Task LoadSlowCardsCoreAsync(
-        bool force,
-        CancellationToken cancellationToken)
-    {
-        if (!force &&
-            DateTimeOffset.UtcNow - _lastSlowCardLoad < TimeSpan.FromSeconds(30))
-        {
-            return;
-        }
-
-        _lastSlowCardLoad = DateTimeOffset.UtcNow;
-        await LoadOptionalCardsAsync(cancellationToken);
-    }
-
-    // Static so the poll that runs this every second allocates nothing.
-    private static readonly Func<RazerHidDeviceViewModel, CancellationToken, Task>[] OptionalLoads =
-    [
-        static (viewModel, token) => viewModel.LoadOnboardProfilesAsync(token),
-        static (viewModel, token) => viewModel.LoadWirelessAsync(token),
-        static (viewModel, token) => viewModel.LoadKnobAsync(token),
-        static (viewModel, token) => viewModel.LoadGameModeAsync(token),
-        static (viewModel, token) => viewModel.LoadAnalogKeyAsync(token),
-        static (viewModel, token) => viewModel.LoadModTapAsync(token),
-        static (viewModel, token) => viewModel.LoadAnalogJoystickAsync(token),
-        static (viewModel, token) => viewModel.LoadOledAsync(token),
-        static (viewModel, token) => viewModel.LoadHapticScrollAsync(token),
-        static (viewModel, token) => viewModel.LoadHapticBrowserSettingsAsync(token),
-        static (viewModel, token) => viewModel.LoadSmartDimmingAsync(token),
-        static (viewModel, token) => viewModel.LoadHyperPollingIndicatorAsync(token),
-    ];
-
-    /// <summary>
-    /// Loads the optional cards one by one. A transient failure in one of them must
-    /// not abort the remaining cards or escalate to the device-wide error banner.
-    /// </summary>
-    private async Task LoadOptionalCardsAsync(CancellationToken cancellationToken)
-    {
-        if (_wirelessIdle)
-        {
-            return;
-        }
-        foreach (var load in OptionalLoads)
-        {
-            try
-            {
-                // One gate per card: a user write can land between cards instead of
-                // waiting for all eight reads to finish.
-                await _service.RunExclusiveAsync(
-                    Connection,
-                    token => load(this, token),
-                    cancellationToken);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception)
-            {
-                // The card keeps its own status text; the next poll retries it.
-            }
+            if (activeProfile is { } previous && _activeOnboardProfileKnown && ActiveOnboardProfileId != previous)
+                InvalidateMapping();
         }
     }
 
@@ -197,10 +205,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     /// </summary>
     public void ClearRequiresRescan()
     {
-        if (!RequiresRescan)
-        {
-            return;
-        }
+        if (!RequiresRescan) return;
 
         RequiresRescan = false;
         Connection.ResetUnsupportedReads();

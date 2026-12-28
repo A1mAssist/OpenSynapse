@@ -81,19 +81,17 @@ public sealed partial class RazerHidDeviceViewModel
         IsAnalogJoystickBusy = true;
         try
         {
-            _analogJoystickReportMode = await _service
-                .GetAnalogJoystickReportModeAsync(Connection, cancellationToken)
-                .ConfigureAwait(true);
+            var mode = await _service.GetAnalogJoystickReportModeAsync(Connection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _analogJoystickReportMode = mode;
             _analogJoystickModeKnown = true;
             _analogJoystickEnabled = _analogJoystickReportMode == 1;
             InitializeAnalogJoystickRows();
 
             try
             {
-                var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken)
-                    .ConfigureAwait(true);
-                await ReadAnalogJoystickMappingModeAsync(profileId, cancellationToken)
-                    .ConfigureAwait(true);
+                var profileId = await ResolveAnalogKeyProfileIdAsync(cancellationToken);
+                await ReadAnalogJoystickMappingModeAsync(profileId, cancellationToken);
                 await ReadAnalogJoystickRowsAsync(profileId, cancellationToken).ConfigureAwait(true);
             }
             catch (Exception exception) when (IsAnalogKeyReadbackFailure(exception))
@@ -101,6 +99,7 @@ public sealed partial class RazerHidDeviceViewModel
                 // Mapping mode and the table are advisory; the mode toggle still works.
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             if (_analogJoystickReportMode == 0)
             {
                 AnalogJoystickRecoveryStore.Shared.Clear(InstanceId);

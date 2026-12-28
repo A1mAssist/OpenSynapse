@@ -40,7 +40,8 @@ public sealed partial class RazerHidDeviceViewModel
             nameof(CanEditHapticBrowser), nameof(CanApplyHapticBrowser), nameof(CanAddHapticBrowserApplication));
     }
     public bool CanApplyHapticBrowser =>
-        CanUse(RazerHidBackendCapability.HapticBrowserModeWrite) && !IsHapticBrowserBusy;
+        CanUse(RazerHidBackendCapability.HapticBrowserModeWrite) && !IsHapticBrowserBusy &&
+        CardReady(RazerHidBackendCapability.HapticBrowserModeRead);
     public bool CanEditHapticBrowser => CanApplyHapticBrowser;
     public bool CanAddHapticBrowserApplication =>
         CanEditHapticBrowser && HapticBrowserApplications.Count < MouseHapticBrowserModeProfile.MaximumApplications;
@@ -92,6 +93,7 @@ public sealed partial class RazerHidDeviceViewModel
             OnPropertyChanged(nameof(HapticBrowserNoApplicationsVisibility));
             OnPropertyChanged(nameof(CanAddHapticBrowserApplication));
             var state = await _service.GetHapticScrollBrowserModeAsync(Connection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             if (_disposed != 0) return;
             HapticBrowserDeviceMode = state.Enabled
                 ? AppStrings.Text("RazerHidHapticBrowserModeOn")

@@ -65,6 +65,12 @@ public sealed partial class MainWindow
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(RefreshWorkspace.CanReadTelemetry) or nameof(RazerHidWorkspace.IsDeviceIoPaused))
+        {
+            if (_dispatcherQueue.HasThreadAccess) _devicesPage?.UpdateDevicePolling();
+            else _dispatcherQueue.TryEnqueue(() => _devicesPage?.UpdateDevicePolling());
+            return;
+        }
         if (args.PropertyName == nameof(MainViewModel.IsBusy) && !_viewModel.IsBusy && _powerModeAgain)
             _dispatcherQueue.TryEnqueue(QueuePowerModeSync);
         if (sender == _viewModel.Blade && (string.IsNullOrEmpty(args.PropertyName) ||
@@ -239,6 +245,7 @@ public sealed partial class MainWindow
         if (item is null || _lifetime.IsCancellationRequested) return;
         var revision = ++_navigationRevision;
         _navigationPending = true;
+        _deviceSelection?.Cancel();
         try
         {
             if (page == "devices")
@@ -295,7 +302,7 @@ public sealed partial class MainWindow
             if (binding is not null && source is not null && ReferenceEquals(_displayedDeviceSource, source))
                 await DevicesPage.FocusMappingAsync(binding, () => IsCurrentRequest(revision));
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (!IsCurrentRequest(revision)) { }
         catch (Exception error) when (RuntimeErrors.IsExpected(error))
         {
             if (IsCurrentRequest(revision)) _viewModel.ReportApplicationError(error.Message);
@@ -303,7 +310,7 @@ public sealed partial class MainWindow
         finally
         {
             if (revision == _navigationRevision) _navigationPending = false;
-            if (_deviceNavigationRefreshPending && !_navigationPending && _deviceNavigationGate.CurrentCount != 0)
+            if (_deviceNavigationRefreshPending && !_navigationPending)
             {
                 _deviceNavigationRefreshPending = false;
                 _dispatcherQueue.TryEnqueue(RefreshDeviceNavigation);

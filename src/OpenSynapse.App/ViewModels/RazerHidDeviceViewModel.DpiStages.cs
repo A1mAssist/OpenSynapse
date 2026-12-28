@@ -48,7 +48,7 @@ public sealed partial class RazerHidDeviceViewModel
         : AppStrings.Text("DiagnosticProtocolUnavailable");
 
     private bool DpiIdle => _disposed == 0 && !Connection.IsDisconnected && !IsDpiBusy && !IsDpiStagesBusy &&
-        !IsDpiStagesLoading && !IsOnboardProfileBusy;
+        !IsDpiStagesLoading && !IsOnboardProfileBusy && CardReady(RazerHidBackendCapability.OnboardProfileRead);
     private bool SameDpiLink(long generation) => _disposed == 0 && !Connection.IsDisconnected &&
         !_service.IsCalibrationLinkDown(Connection) && _service.GetCalibrationConnectionGeneration(Connection) == generation;
     private (int X, int Y)? AcknowledgedDpi => Connection.GetAcknowledgedDpi(ActiveOnboardProfileId == 0 ? (byte)1 : ActiveOnboardProfileId);

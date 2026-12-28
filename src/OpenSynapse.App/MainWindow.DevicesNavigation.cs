@@ -12,7 +12,8 @@ namespace OpenSynapse.App;
 
 public sealed partial class MainWindow
 {
-    private readonly SemaphoreSlim _deviceNavigationGate = new(1, 1);
+    private CancellationTokenSource? _deviceSelection;
+    internal CancellationToken DeviceSelectionToken => _deviceSelection?.Token ?? LifetimeToken;
     private readonly Dictionary<string, double> _deviceScrollOffsets = new(StringComparer.OrdinalIgnoreCase);
     private bool _syncingDeviceNavigation;
     private bool _deviceNavigationRefreshPending;
@@ -66,8 +67,7 @@ public sealed partial class MainWindow
     private void RefreshDeviceNavigation()
     {
         if (_lifetime.IsCancellationRequested) return;
-        // Discovery can complete during an awaited device read; finish that selection first.
-        if (_navigationPending || _deviceNavigationGate.CurrentCount == 0)
+        if (_navigationPending)
         {
             _deviceNavigationRefreshPending = true;
             return;
@@ -463,50 +463,56 @@ public sealed partial class MainWindow
 
     private async Task SelectDeviceNavigationAsync(object? source, int revision)
     {
-        await _deviceNavigationGate.WaitAsync(_lifetime.Token);
+        var page = DevicesPage;
+        if (source is not null && ReferenceEquals(_displayedDeviceSource, source) &&
+            page.CurrentDeviceRoute().Length != 0)
+        {
+            if (page.IsBladePanelVisible) page.RefreshDedicatedGpuMode();
+            return;
+        }
+
+        if (_displayedDeviceSource is not null && _selectedDeviceKey is { } previous)
+            _deviceScrollOffsets[previous] = page.ScrollOffset;
+        _displayedDeviceSource = null;
+        page.SetDeviceHeader(null);
+        page.UpdateDevicePolling(false);
+        if (source is null)
+        {
+            _deviceSelection = null;
+            page.IsEnabled = true;
+            _selectedDeviceKey = null;
+            page.SelectDevice("none");
+            return;
+        }
+
+        var focused = page.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as FrameworkElement : null;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _deviceSelection = request;
+        page.IsEnabled = false;
         try
         {
-            if (!IsCurrentRequest(revision)) return;
-            var page = DevicesPage;
-            if (source is not null && ReferenceEquals(_displayedDeviceSource, source) &&
-                page.CurrentDeviceRoute().Length != 0)
-            {
-                if (page.IsBladePanelVisible) page.RefreshDedicatedGpuMode();
-                return;
-            }
-
-            if (_displayedDeviceSource is not null && _selectedDeviceKey is { } previous)
-                _deviceScrollOffsets[previous] = page.ScrollOffset;
-            // ShowDeviceAsync can already have rebound the controls before its last await.
-            _displayedDeviceSource = null;
-            page.SetDeviceHeader(null);
-            if (source is null)
-            {
-                _selectedDeviceKey = null;
-                page.SelectDevice("none");
-                return;
-            }
-
-            var focused = page.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as FrameworkElement : null;
-            page.IsEnabled = false;
-            try
-            {
-                await page.ShowDeviceAsync(source);
+            await page.ShowDeviceAsync(source);
 #if DEBUG
-                if (_deviceBoundQa is { } bound) await bound(source);
+            if (_deviceBoundQa is { } bound) await bound(source);
 #endif
-            }
-            finally { page.IsEnabled = true; }
-            if (!IsCurrentRequest(revision) || !ReferenceEquals(_devicesPage, page)) return;
-            var item = FindDeviceNavigationItem(source);
-            _displayedDeviceSource = source;
-            _selectedDeviceKey = DeviceNavigationKey(source);
-            page.SetDeviceHeader(item?.Tag as ConnectedDeviceRowViewModel);
-            page.RestoreScrollOffset(_deviceScrollOffsets.GetValueOrDefault(_selectedDeviceKey));
-            if (page.XamlRoot is { } currentRoot && FocusManager.GetFocusedElement(currentRoot) is null &&
-                focused?.Focus(FocusState.Programmatic) != true)
-                (item ?? DevicesNavigationItem).Focus(FocusState.Programmatic);
         }
-        finally { _deviceNavigationGate.Release(); }
+        finally
+        {
+            // A late completion must not unlock another device's half-bound controls.
+            if (ReferenceEquals(_deviceSelection, request))
+            {
+                _deviceSelection = null;
+                page.IsEnabled = true;
+            }
+        }
+        if (!IsCurrentRequest(revision) || !ReferenceEquals(_devicesPage, page)) return;
+        var item = FindDeviceNavigationItem(source);
+        _displayedDeviceSource = source;
+        _selectedDeviceKey = DeviceNavigationKey(source);
+        page.SetDeviceHeader(item?.Tag as ConnectedDeviceRowViewModel);
+        page.RestoreScrollOffset(_deviceScrollOffsets.GetValueOrDefault(_selectedDeviceKey));
+        if (page.XamlRoot is { } currentRoot && FocusManager.GetFocusedElement(currentRoot) is null &&
+            focused?.Focus(FocusState.Programmatic) != true)
+            (item ?? DevicesNavigationItem).Focus(FocusState.Programmatic);
     }
 }

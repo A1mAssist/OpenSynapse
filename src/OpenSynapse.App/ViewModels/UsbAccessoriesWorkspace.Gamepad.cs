@@ -68,21 +68,17 @@ public sealed partial class UsbAccessoriesWorkspace
         RazerGamepadDeviceRowViewModel row,
         CancellationToken cancellationToken = default)
     {
-        if (_selectedGamepadDevice is not null &&
-            SelectedGamepad is not null &&
-            StringComparer.OrdinalIgnoreCase.Equals(
-                _selectedGamepadDevice.Connection.DevicePath, row.Connection.DevicePath))
-        {
-            return;
-        }
+        if (ReferenceEquals(_selectedGamepadDevice, row) && SelectedGamepad is not null) return;
 
         _selectedGamepadDevice = row;
-        SelectedGamepad = _gamepadSessions.Create(
+        var selected = _gamepadSessions.Create(
             row.Connection,
             message => _diagnosticLog.TryWrite("gamepad", message),
             _getProfile,
             _saveProfile);
-        await SelectedGamepad.LoadAsync(cancellationToken);
-        row.SetCapabilityText(SelectedGamepad.CapabilityText);
+        SelectedGamepad = selected;
+        await selected.LoadAsync(cancellationToken);
+        if (!cancellationToken.IsCancellationRequested && ReferenceEquals(SelectedGamepad, selected))
+            row.SetCapabilityText(selected.CapabilityText);
     }
 }

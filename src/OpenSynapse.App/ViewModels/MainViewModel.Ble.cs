@@ -64,31 +64,32 @@ public sealed partial class MainViewModel
         RazerBleDeviceRowViewModel row,
         CancellationToken cancellationToken = default)
     {
-        if (Volatile.Read(ref _disposed) != 0) return;
+        if (Volatile.Read(ref _disposed) != 0 || !BleDevices.Contains(row) || cancellationToken.IsCancellationRequested) return;
+        var version = ++_bleSelectionVersion;
+        bool Current() => Volatile.Read(ref _disposed) == 0 && version == _bleSelectionVersion &&
+            BleDevices.Contains(row) && !cancellationToken.IsCancellationRequested;
         if (row.Device.ProductId == OpenSynapse.Windows.Protocols.RazerLaylaProtocol.ProductId)
         {
             await _laylaLifetime.RunAsync(async lifetime =>
             {
-                if (Volatile.Read(ref _disposed) != 0 || !_laylaDevices.TryGetValue(row.Device.Id, out var cachedPod)) return;
+                if (!Current() || !_laylaDevices.TryGetValue(row.Device.Id, out var cachedPod)) return;
                 if (SelectedBle is { IsLayla: false } previousMouse) await previousMouse.DisposeAsync();
                 lifetime.ThrowIfCancellationRequested();
+                if (!Current()) return;
                 _selectedBleDevice = row;
                 SelectedBle = cachedPod;
                 await cachedPod.LoadAsync(lifetime);
-                row.SetBatteryPercent(cachedPod.BatteryPercent);
+                if (Current() && ReferenceEquals(SelectedBle, cachedPod)) row.SetBatteryPercent(cachedPod.BatteryPercent);
             }, cancellationToken);
             return;
         }
-        var version = ++_bleSelectionVersion;
-        if (!BleDevices.Contains(row) || cancellationToken.IsCancellationRequested) return;
         if (_selectedBleDevice is not null &&
             SelectedBle is { IsDisposed: false } selected &&
             StringComparer.OrdinalIgnoreCase.Equals(_selectedBleDevice.Device.Id, row.Device.Id))
         {
             _selectedBleDevice = row;
             await selected.LoadAsync(cancellationToken);
-            if (Volatile.Read(ref _disposed) == 0 && version == _bleSelectionVersion && !selected.IsDisposed &&
-                ReferenceEquals(SelectedBle, selected) && BleDevices.Contains(row))
+            if (Current() && !selected.IsDisposed && ReferenceEquals(SelectedBle, selected))
                 UpdateBleRow(row, selected);
             return;
         }
@@ -98,8 +99,7 @@ public sealed partial class MainViewModel
         {
             await previous.DisposeAsync();
         }
-        if (Volatile.Read(ref _disposed) != 0 || version != _bleSelectionVersion ||
-            !ReferenceEquals(SelectedBle, previous) || !BleDevices.Contains(row) || cancellationToken.IsCancellationRequested) return;
+        if (!Current() || !ReferenceEquals(SelectedBle, previous)) return;
 
         _selectedBleDevice = row;
         var viewModel = _bleSessions.Create(
@@ -115,8 +115,7 @@ public sealed partial class MainViewModel
         viewModel.DiscoveredEditionId = row.EditionId;
         SelectedBle = viewModel;
         await viewModel.LoadAsync(cancellationToken);
-        if (Volatile.Read(ref _disposed) == 0 && version == _bleSelectionVersion && !viewModel.IsDisposed &&
-            ReferenceEquals(SelectedBle, viewModel) && BleDevices.Contains(row))
+        if (Current() && !viewModel.IsDisposed && ReferenceEquals(SelectedBle, viewModel))
             UpdateBleRow(row, viewModel);
     }
 

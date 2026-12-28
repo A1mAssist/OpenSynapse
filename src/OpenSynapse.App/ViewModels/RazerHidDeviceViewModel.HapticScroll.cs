@@ -113,7 +113,7 @@ public sealed partial class RazerHidDeviceViewModel
                 var state = await _service.ReadHapticScrollProfileAsync(connection, profileId, cancellationToken: token);
                 return (ProfileId: profileId, State: state);
             }, cancellationToken);
-            if (_disposed != 0 || !ReferenceEquals(connection, Connection)) return;
+            if (cancellationToken.IsCancellationRequested || _disposed != 0 || !ReferenceEquals(connection, Connection)) return;
             ApplyHapticProfileState(snapshot.State, snapshot.ProfileId);
             ErrorText = string.Empty;
         }
