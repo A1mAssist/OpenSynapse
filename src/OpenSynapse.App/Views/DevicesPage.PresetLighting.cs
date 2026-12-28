@@ -13,12 +13,12 @@ public sealed partial class DevicesPage
         var queue = _mouseApplyQueue;
         MainViewModel? Model() => DataContext as MainViewModel;
         Task Suspend(object _) => SuspendStudioLightingAsync();
+        object HidScope(RazerHidDeviceViewModel device) =>
+            (_deviceSelectionRevision, device.KeyboardAutoApplyContext, device.SelectedLightingZone, device.LightingPowerProfileIndex);
+        RazerHidDeviceViewModel? Hid() => SelectedRazerHidDevice;
         switch (route)
         {
             case "razer-hid":
-                object HidScope(RazerHidDeviceViewModel device) =>
-                    (_deviceSelectionRevision, device.KeyboardAutoApplyContext, device.SelectedLightingZone, device.LightingPowerProfileIndex);
-                RazerHidDeviceViewModel? Hid() => SelectedRazerHidDevice;
                 Task PrepareHidEffect(RazerHidDeviceViewModel device) =>
                     device.LightingEnabled && device.CanSaveLighting && device.IsLightingPowerProfileActive && !device.AwaitingChromaImport
                         ? SuspendStudioLightingAsync() : Task.CompletedTask;
@@ -35,6 +35,8 @@ public sealed partial class DevicesPage
                 new PresetLightingEdit<RazerHidDeviceViewModel>(queue, Hid,
                     device => device.LightingEnabled ? device.ApplyLedStateAsync(Lifetime) : device.ApplyLightingAsync(Lifetime),
                     PrepareHidEffect, HidScope).Bind(HidLightingLedState);
+                break;
+            case "wrist-rest":
                 new PresetLightingEdit<RazerHidDeviceViewModel>(queue, Hid,
                     device => device.CanApplyWristRest ? device.ApplyWristRestAsync(Lifetime) : Task.CompletedTask,
                     Suspend, HidScope).Bind(HidWristRestInputs);

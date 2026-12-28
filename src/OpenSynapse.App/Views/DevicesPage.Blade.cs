@@ -293,7 +293,7 @@ public sealed partial class DevicesPage : UserControl
 
     private void SyncBladeFanFixedRpmSlider()
     {
-        if (DataContext is not MainViewModel viewModel) return;
+        if (BladeFanFixedRpmSlider is null || DataContext is not MainViewModel viewModel) return;
         var fan = viewModel.Fan;
         BladeFanFixedRpmSlider.Minimum = fan.BladeFanFixedMinimumRpm;
         BladeFanFixedRpmSlider.Maximum = fan.BladeFanFixedMaximumRpm;
@@ -353,7 +353,7 @@ public sealed partial class DevicesPage : UserControl
 
     private void BladeFanTelemetryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(BladeWorkspace.CurrentFanCpuRpmText) or nameof(BladeWorkspace.CurrentFanGpuRpmText))
+        if (BladeFanFixedRpmSlider is not null && e.PropertyName is nameof(BladeWorkspace.CurrentFanCpuRpmText) or nameof(BladeWorkspace.CurrentFanGpuRpmText))
         {
             DispatcherQueue.TryEnqueue(UpdateBladeFanFixedRpmVisual);
         }

@@ -21,6 +21,15 @@ public sealed partial class DevicesPage
             (AdvancedFeaturesPanel is not null) != Host.BehaviorSettings.AdvancedFeaturesEnabled)
             throw new InvalidOperationException("Blade cold layout did not isolate the performance controls.");
         BladePowerModes.VerifyDeferredRows();
+        DevicePanelCacheQa.CheckEditor(BladeFixedRpmPanel, BladeFixedRpmControls);
+        DevicePanelCacheQa.CheckEditor(BladeCustomPerformanceCard, BladeCustomPerformanceControls);
+        DevicePanelCacheQa.CheckEditor(GpuModeCard, GpuModeControls);
+        DevicePanelCacheQa.CheckEditor(RazerDriversCard, RazerDriversContent);
+        RestoreScrollOffset(1);
+        if (BladeDisplaySettingsContent is not { ActualHeight: > 0 } || BladeColorControls is not null)
+            throw new InvalidOperationException("Restored scroll position did not realize display controls independently.");
+        ScrollToTop();
+        await DevicePanelCacheQa.VerifyAsync((StackPanel)PageScrollViewer.Content);
         var blade = ViewModel.Blade;
         var brightness = blade.BrightnessPercent;
         try
@@ -54,10 +63,18 @@ public sealed partial class DevicesPage
             if ((sections.Selected == "DeviceGroupThx") != (ViewModel.ThxAudio.DeviceCardVisibility == Visibility.Visible) ||
                 (BladeThxAudio is not null) != (sections.Selected == "DeviceGroupThx"))
                 throw new InvalidOperationException("Blade THX navigation disagrees with device capabilities.");
-            RevealIntroductionAnchor(BladeIntroductionCard);
+            RevealIntroductionAnchor(BladeIntroductionAnchor);
+            await Task.Yield();
             if (sections.Selected != nameof(DeviceGroupPerformance)) throw new InvalidOperationException("Blade introduction is hidden.");
         }
         finally { blade.BrightnessPercent = brightness; sections.SetContext(_sectionContext); sections.Select(nameof(DeviceGroupPerformance)); }
+    }
+
+    internal (StackPanel Root, PageSections Sections, DevicePanelCache Cache) OpenPanelQa(string route)
+    {
+        var root = (StackPanel)EnsureDevicePanel(route);
+        root.Visibility = Visibility.Visible;
+        return (root, _deviceSections[root], _panelCache);
     }
 
     internal static FrameworkElement CreateBladeFilterDriverPreview(MainViewModel model)
@@ -82,8 +99,8 @@ public sealed partial class DevicesPage
         page.SelectDevice("razer-hid");
         var cards = page.RazerHidDevicePanel.Children.OfType<StackPanel>().Single(group => group.Children.Contains(page.KeyboardMappingOnboardCard));
         var onboardIndex = cards.Children.IndexOf(page.KeyboardMappingOnboardCard);
-        var firmwareIndex = cards.Children.IndexOf(page.HidPeripheralFirmwarePanel);
-        if (onboardIndex < 0 || firmwareIndex <= onboardIndex)
+        var firmwareIndex = cards.Children.IndexOf(page.HidFirmwareCard);
+        if (onboardIndex < 0 || firmwareIndex != onboardIndex + 1 || page.HidFirmwareCard.Child != page.HidPeripheralFirmwarePanel)
             throw new InvalidOperationException("The onboard profile card must appear before peripheral firmware.");
         var original = model.Profiles.Snapshot();
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>

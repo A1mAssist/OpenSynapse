@@ -19,6 +19,12 @@ public sealed partial class BladePowerModesPanel : UserControl
     private BladePerformanceMode[] _modes = [];
     private bool _subscribed;
 
+    internal bool HasDraft => _host?.BehaviorSettings.BladePowerModes is { } saved &&
+        (LinkToggle.IsOn != (saved.Enabled && WindowsPowerModes.IsSupported) ||
+         !_draft.Hotkeys.SequenceEqual(saved.Hotkeys) ||
+         _modes.Any(mode => _draft.Forward.GetValueOrDefault(mode) != saved.Forward.GetValueOrDefault(mode)) ||
+         Enum.GetValues<WindowsPowerMode>().Any(mode => _draft.ReverseTarget(mode, _modes) != saved.ReverseTarget(mode, _modes)));
+
     public BladePowerModesPanel()
     {
         InitializeComponent();
@@ -79,15 +85,16 @@ public sealed partial class BladePowerModesPanel : UserControl
 
     private void RefreshRows()
     {
-        ForwardRows.Children.Clear();
-        ReverseRows.Children.Clear();
-        HotkeyRows.Children.Clear();
+        ForwardRows?.Children.Clear();
+        ReverseRows?.Children.Clear();
+        HotkeyRows?.Children.Clear();
         if (BindingsExpander.IsExpanded) EnsureBindings();
         if (HotkeysExpander.IsExpanded) EnsureHotkeys();
     }
 
     private void EnsureBindings()
     {
+        if (BindingControls is null) FindName(nameof(BindingControls));
         if (ReverseRows.Children.Count != 0) return;
         foreach (var mode in _modes)
         {
@@ -117,6 +124,7 @@ public sealed partial class BladePowerModesPanel : UserControl
 
     private void EnsureHotkeys()
     {
+        if (HotkeyControls is null) FindName(nameof(HotkeyControls));
         if (HotkeyRows.Children.Count != 0) return;
         AddHotkey(null, AppStrings.Text("BladePowerLinkCycle"));
         foreach (var mode in _modes) AddHotkey(mode, ModeName(mode));
@@ -198,7 +206,7 @@ public sealed partial class BladePowerModesPanel : UserControl
 #if DEBUG
     internal void VerifyDeferredRows()
     {
-        if (ForwardRows.Children.Count + ReverseRows.Children.Count + HotkeyRows.Children.Count != 0)
+        if (BindingControls is not null || HotkeyControls is not null)
             throw new InvalidOperationException("Blade power editors were created before expansion.");
         var original = _draft.Clone();
         var enabled = LinkToggle.IsOn;
@@ -211,9 +219,10 @@ public sealed partial class BladePowerModesPanel : UserControl
             BindingsExpander.IsExpanded = true;
             UpdateLayout();
             if (ForwardRows.Children.Count != _modes.Length || ReverseRows.Children.Count != Enum.GetValues<WindowsPowerMode>().Length ||
-                HotkeyRows.Children.Count != 0) throw new InvalidOperationException("Blade power mappings were not loaded independently.");
+                HotkeyControls is not null) throw new InvalidOperationException("Blade power mappings were not loaded independently.");
             var combo = ((StackPanel)ForwardRows.Children[0]).Children.OfType<ComboBox>().Single();
             combo.SelectedIndex = combo.SelectedIndex == 0 ? 1 : 0;
+            if (!HasDraft) throw new InvalidOperationException("The idle cache could discard a local power mapping.");
             var index = combo.SelectedIndex;
             var expected = index == 0 ? (WindowsPowerMode?)null : WindowsPowerMode.BestEfficiency;
             BindingsExpander.IsExpanded = false;

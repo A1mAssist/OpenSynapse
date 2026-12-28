@@ -20,7 +20,7 @@ public sealed partial class DevicesPage
 
     internal void RefreshDedicatedGpuMode()
     {
-        if (!IsBladePanelVisible || _gpuModeRefreshTask is { IsCompleted: false }) return;
+        if (!IsBladePanelVisible || GpuModeCard is null || _gpuModeRefreshTask is { IsCompleted: false }) return;
         _gpuModeRefreshTask = RefreshGpuModeAsync();
     }
 
@@ -41,20 +41,9 @@ public sealed partial class DevicesPage
         {
             return;
         }
-        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-        {
-            if (version == _gpuModeRefreshVersion)
-            {
-                GpuModeStatusText.Text = AppStrings.Text("DiagnosticProtocolFailedStatus");
-                SetGpuModeDetail(AppStrings.FormatText(
-                    "DedicatedGpuModeError",
-                    exception.Message));
-            }
-            return;
-        }
         catch (Exception exception)
         {
-            if (version == _gpuModeRefreshVersion)
+            if (version == _gpuModeRefreshVersion && GpuModeStatusText is not null)
             {
                 GpuModeStatusText.Text = AppStrings.Text("DiagnosticProtocolFailedStatus");
                 SetGpuModeDetail(AppStrings.FormatText(
@@ -96,11 +85,18 @@ public sealed partial class DevicesPage
     private void ApplyGpuModeStatus(BladeGpuModeState state)
     {
         var snapshot = state.Snapshot;
+        if (!DedicatedGpuModePolicy.ShouldShow(state.Dedicated.BlockReason) && !snapshot.MuxPresent)
+        {
+            GpuModeCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (GpuModeControls is null)
+        {
+            LoadBladeContent(nameof(GpuModeControls));
+            GpuRecovery.Initialize(Host);
+        }
         GpuRecovery.RefreshAvailability(state.Dedicated);
-        GpuModeCard.Visibility =
-            DedicatedGpuModePolicy.ShouldShow(state.Dedicated.BlockReason) || snapshot.MuxPresent
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+        GpuModeCard.Visibility = Visibility.Visible;
         _gpuModeUiReady = false;
         try
         {
@@ -138,6 +134,7 @@ public sealed partial class DevicesPage
 
     private void SetGpuModeDetail(string text)
     {
+        if (GpuModeDetailText is null) return;
         GpuModeDetailText.Text = text;
         GpuModeDetailText.Visibility = string.IsNullOrEmpty(text)
             ? Visibility.Collapsed

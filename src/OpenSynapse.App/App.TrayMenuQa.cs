@@ -29,16 +29,20 @@ public partial class App
         }
 
         var result = Path.Combine(output, "result.txt");
+        UnhandledException += (_, e) => File.WriteAllText(result, "FAIL " + e.Exception);
+        MainWindow? window = null;
+        TrayMenuWindow? menu = null;
+        string outcome;
         try
         {
             var model = await CreateReadmeScreenshotModelAsync();
             _behaviorSettings = AppBehaviorSettings.Load();
-            var window = new MainWindow(_behaviorSettings, model, readmeScreenshot: true);
+            window = new MainWindow(_behaviorSettings, model, readmeScreenshot: true);
             window.AppWindow.IsShownInSwitchers = false;
             window.AppWindow.MoveAndResize(new(-20000, -20000, ReadmeScreenshotWidth, ReadmeScreenshotHeight));
             window.ApplyReadmeScreenshotAppearance();
             window.AppWindow.Show(false);
-            var menu = CreateTrayMenu(model);
+            menu = CreateTrayMenu(model);
             await window.NavigateReadmeScreenshotAsync("settings");
             var root = window.ReadmeScreenshotRoot;
             var scale = root.XamlRoot.RasterizationScale;
@@ -61,19 +65,35 @@ public partial class App
             }
             await menu.VerifyPowerRowQaAsync();
             menu.CloseMenuHost();
+            menu = null;
             await window.NavigateReadmeScreenshotAsync("devices");
             await window.VerifyBladePowerUiAsync();
-            await File.WriteAllTextAsync(result, "PASS: on / off / restored; settings persisted, battery retained; Blade performance controls and profile selection.");
-            window.Close();
+            outcome = "PASS: on / off / restored; settings persisted, battery retained; Blade controls, device panel loading and idle eviction.";
         }
-        catch (Exception error) { await File.WriteAllTextAsync(result, "FAIL " + error); }
-        finally { Exit(); }
+        catch (Exception error) { outcome = "FAIL " + error; }
+        try
+        {
+            menu?.CloseMenuHost();
+            if (window is not null) await window.StopTrayQaAsync();
+        }
+        catch (Exception error) { outcome = "FAIL shutdown: " + error + Environment.NewLine + outcome; }
+        if (window is null) Exit();
+        else window.Close();
+        File.WriteAllText(result, outcome);
     }
 }
 
 public sealed partial class MainWindow
 {
     internal Views.SettingsPage TraySettingsQa => SettingsPage;
+
+    internal async Task StopTrayQaAsync()
+    {
+        // Finish pending unbinds and cancellation while the XAML dispatcher still owns the window.
+        await NavigateAsync("overview");
+        await StopReadmeQaAsync();
+        await WaitForNextRenderAsync();
+    }
 
     internal async Task VerifyBladePowerUiAsync()
     {

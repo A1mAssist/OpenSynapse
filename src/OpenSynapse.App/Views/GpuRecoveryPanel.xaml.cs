@@ -16,10 +16,20 @@ public sealed partial class GpuRecoveryPanel : UserControl
     private GlobalHotkey? _draft;
     private bool _subscribed, _available, _confirming;
 
+    internal bool HasDraft => _confirming || _host?.GpuRecoveryBusy == true || _draft != _host?.BehaviorSettings.GpuRecoveryHotkey;
+
     public GpuRecoveryPanel()
     {
         InitializeComponent();
-        ShortcutText.AddHandler(KeyDownEvent, new KeyEventHandler(RecordShortcut), true);
+        RecoveryExpander.Expanding += (_, _) =>
+        {
+            if (RecoveryControls is not null) return;
+            FindName(nameof(RecoveryControls));
+            ShortcutText.AddHandler(KeyDownEvent, new KeyEventHandler(RecordShortcut), true);
+            ShortcutText.Text = _draft?.Format() ?? string.Empty;
+            Subscribe();
+            RefreshStatus();
+        };
         Loaded += (_, _) => Subscribe();
         Unloaded += (_, _) =>
         {
@@ -35,7 +45,7 @@ public sealed partial class GpuRecoveryPanel : UserControl
         {
             _host = host;
             _draft = host.BehaviorSettings.GpuRecoveryHotkey;
-            ShortcutText.Text = _draft?.Format() ?? string.Empty;
+            if (ShortcutText is not null) ShortcutText.Text = _draft?.Format() ?? string.Empty;
         }
         Subscribe();
         RefreshStatus();
@@ -43,7 +53,7 @@ public sealed partial class GpuRecoveryPanel : UserControl
 
     private void Subscribe()
     {
-        if (!IsLoaded || _subscribed || _host is null) return;
+        if (RecoveryControls is null || !IsLoaded || _subscribed || _host is null) return;
         _host.GpuRecoveryChanged += RefreshStatus;
         _subscribed = true;
     }
@@ -57,6 +67,7 @@ public sealed partial class GpuRecoveryPanel : UserControl
 
     private void RefreshStatus()
     {
+        if (RecoveryControls is null) return;
         var busy = _host?.GpuRecoveryBusy == true;
         RecoverButton.IsEnabled = _available && !busy && !_confirming;
         SaveButton.IsEnabled = !busy && !_confirming;

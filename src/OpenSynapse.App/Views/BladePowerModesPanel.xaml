@@ -8,7 +8,7 @@
       <ToggleSwitch x:Name="LinkToggle" local:Localized.Uid="BladePowerLinkToggle" AutomationProperties.AutomationId="BladePowerLinkToggle" />
       <TextBlock x:Name="UnsupportedText" local:Localized.Uid="BladePowerLinkUnsupported" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
       <Expander x:Name="BindingsExpander" local:Localized.Uid="BladePowerLinkBindings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="BladePowerLinkBindings">
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="24">
+        <Grid x:Name="BindingControls" x:Load="False" ColumnDefinitions="*,*" ColumnSpacing="24">
           <StackPanel Spacing="10">
             <TextBlock local:Localized.Uid="BladePowerLinkForward" FontWeight="SemiBold" TextWrapping="Wrap" />
             <StackPanel x:Name="ForwardRows" Spacing="10" />
@@ -20,7 +20,7 @@
         </Grid>
       </Expander>
       <Expander x:Name="HotkeysExpander" local:Localized.Uid="BladePowerLinkHotkeys" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="BladePowerModeHotkeys">
-        <StackPanel Spacing="12">
+        <StackPanel x:Name="HotkeyControls" x:Load="False" Spacing="12">
           <TextBlock local:Localized.Uid="BladePowerLinkHotkeyHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
           <StackPanel x:Name="HotkeyRows" Spacing="10" />
         </StackPanel>

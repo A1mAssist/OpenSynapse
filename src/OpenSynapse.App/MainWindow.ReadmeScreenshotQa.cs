@@ -42,12 +42,19 @@ public sealed partial class MainWindow
         Localized.RefreshTree(RootLayout);
         Closed += async (_, _) =>
         {
-            _lifetime.Cancel();
-            _devicesPage?.Shutdown();
-            _settingsPage?.Shutdown();
-            await _viewModel.DisposeAsync();
+            await StopReadmeQaAsync();
             _lifetime.Dispose();
         };
+    }
+
+    private async Task StopReadmeQaAsync()
+    {
+        if (_lifetime.IsCancellationRequested) return;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _lifetime.Cancel();
+        _devicesPage?.Shutdown();
+        _settingsPage?.Shutdown();
+        await _viewModel.DisposeAsync();
     }
 
     internal FrameworkElement ReadmeScreenshotRoot => RootLayout;

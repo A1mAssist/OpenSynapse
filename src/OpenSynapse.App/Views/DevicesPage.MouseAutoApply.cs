@@ -12,13 +12,38 @@ public sealed partial class DevicesPage : UserControl
     private SettingAutoApply _hidDpiStagesApply = null!;
     private SettingAutoApply _bleDpiStagesApply = null!;
 
-    private void InitializeMouseAutoApply()
+    private void InitializeCardAutoApply(string name)
     {
-        HidChromaFrameRate.Attach(_mouseApplyQueue, () => Host?.LifetimeToken ?? default);
-        AttachHid(HidPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
-        AttachHid(HidDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
-        _hidDpiStagesApply = AttachHid(HidDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
-        AttachHid(HidDynamicSensitivityAutoApply, device => device.PrepareDynamicSensitivityAutoApply(Lifetime));
+        switch (name)
+        {
+            case nameof(HidPolling): AttachHid(HidPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime)); break;
+            case nameof(HidDpiAutoApply): AttachHid(HidDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime)); break;
+            case nameof(HidDpiStagesAutoApply):
+                _hidDpiStagesApply = AttachHid(HidDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
+                ObserveTriggerEditor(HidDpiStagesAutoApply);
+                break;
+            case nameof(HidDynamicSensitivityAutoApply): AttachHid(HidDynamicSensitivityAutoApply, device => device.PrepareDynamicSensitivityAutoApply(Lifetime)); break;
+            case nameof(HidPower): InitializeHidPower(); break;
+            case nameof(BlePolling): AttachBle(BlePollingAutoApply, device => device.PreparePollingAutoApply(Lifetime)); break;
+            case nameof(BleDpi):
+                AttachBle(BleDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
+                ObserveTriggerEditor(BleDpiAutoApply);
+                break;
+            case nameof(BleDpiStagesAutoApply):
+                _bleDpiStagesApply = AttachBle(BleDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
+                ObserveTriggerEditor(BleDpiStagesAutoApply);
+                break;
+            case nameof(BlePower):
+                AttachBle(BlePowerAutoApply, device => device.PreparePowerAutoApply(Lifetime));
+                AttachBle(BlePowerPlanAutoApply, device => device.PreparePowerPlanAutoApply(Lifetime));
+                break;
+            case nameof(BleBatteryChemistryAutoApply): AttachBle(BleBatteryChemistryAutoApply, device => device.PrepareBatteryChemistryAutoApply(Lifetime)); break;
+            default: InitializeKeyboardAutoApply(name); break;
+        }
+    }
+
+    private void InitializeHidPower()
+    {
         AttachHid(HidIdleAutoApply, device => device.PrepareIdleAutoApply(Lifetime));
         AttachHid(HidLowBatteryAutoApply, device => device.PrepareLowBatteryAutoApply(Lifetime));
         AttachHid(HidAutoSleepAutoApply, device => device.PrepareAutoSleepAutoApply(Lifetime));
@@ -27,18 +52,6 @@ public sealed partial class DevicesPage : UserControl
         AttachHid(HidIndicatorAutoApply, device => device.PrepareIndicatorAutoApply(Lifetime));
         AttachHid(HidIndicatorV2AutoApply, device => device.PrepareIndicatorV2AutoApply(Lifetime));
         AttachHid(HidBatteryChemistryAutoApply, device => device.PrepareBatteryChemistryAutoApply(Lifetime));
-    }
-
-    private void InitializeBleAutoApply()
-    {
-        AttachBle(BlePollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
-        AttachBle(BleDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime));
-        _bleDpiStagesApply = AttachBle(BleDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
-        AttachBle(BlePowerAutoApply, device => device.PreparePowerAutoApply(Lifetime));
-        AttachBle(BlePowerPlanAutoApply, device => device.PreparePowerPlanAutoApply(Lifetime));
-        AttachBle(BleBatteryChemistryAutoApply, device => device.PrepareBatteryChemistryAutoApply(Lifetime));
-        AttachBleKeyboard(BleSmartIlluminationAutoApply, device => device.PrepareSmartIlluminationAutoApply(Lifetime));
-        AttachBleKeyboard(BleKeysAutoApply, device => device.PrepareKeysAutoApply(Lifetime));
     }
 
     private SettingAutoApply AttachHid(StackPanel group, Func<RazerHidDeviceViewModel, Func<Task<string?>>?> prepare) =>
