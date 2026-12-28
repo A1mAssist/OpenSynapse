@@ -36,7 +36,8 @@ public sealed partial class MainViewModel
 
         if (_lastDeviceTelemetry is { } telemetry)
         {
-            ApplyDeviceTelemetry(telemetry);
+            DeviceTelemetryTimeText = AppStrings.FormatText("HardwareQueryTime", telemetry.CapturedAt.ToLocalTime());
+            if (Refresh.DiagnosticsRebuildEnabled) Diagnostics.EnsureRazerHidRows();
         }
         Blade.RefreshLocalization();
 

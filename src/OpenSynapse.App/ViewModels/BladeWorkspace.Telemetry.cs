@@ -69,6 +69,28 @@ public sealed partial class BladeWorkspace
         }
     }
 
+    // Localization must not replay an old full snapshot over live observations or uncommitted editors.
+    internal void RefreshLocalization()
+    {
+        IsApplyingTelemetry = true;
+        try
+        {
+            _performanceModeCards = null;
+            if (BladeDescriptor is { Access: DeviceAccessState.Available } && LastTelemetry is not null)
+            {
+                _blade.RefreshLabels();
+                ApplyFanTelemetry(_blade._bladeTelemetryFanMode, _blade._bladeTelemetryFanModeRaw,
+                    _blade._bladeTelemetryFanTargetRpm, CurrentFanCpuRpm, CurrentFanGpuRpm, _hasThermalPerformanceReading);
+                OneTimeFullChargeText = FormatOptionalState(ConfirmedOneTimeFullCharge);
+                StartupAnimationText = FormatOptionalState(_blade._bladeStartupAnimationEnabled);
+                TouchpadText = CanSetTouchpad ? FormatOptionalState(_blade._confirmedBladeTouchpadEnabled) : AppStrings.Text("Text_72C29287");
+                StatusText = AppStrings.Text(CanSetBrightness || CanSetPerformanceMode || CanSetChargeLimit ? "Text_A98448E8" : "Text_874ADE24");
+            }
+            NotifyStateChanged();
+        }
+        finally { IsApplyingTelemetry = false; }
+    }
+
     internal void ApplyTelemetry(RazerDeviceTelemetry telemetry)
     {
         ApplyControls(telemetry.BladeSupport, telemetry.BladeKeyboardBrightness, telemetry.BladePerformanceMode, new(

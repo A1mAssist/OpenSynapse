@@ -63,6 +63,16 @@ public partial class App
         await Switch(false);
         Check(hardware.Charge == 80 && document.ActiveProfileName == "Daily", "external change or manual profile");
 
+        var live = new RazerDeviceLiveTelemetry(BladePerformanceMode.Balanced, BladeFanMode.Automatic,
+            3000, 2620, 2480, null, null, null, false, [], DateTimeOffset.UtcNow)
+        {
+            BladeSettings = new(95, true, hardware.Cpu, hardware.Gpu, null, null, null, null, null),
+        };
+        main.Blade.ApplyLiveTelemetry(live);
+        main.RefreshLocalization();
+        Check(main.Blade.ChargeLimitText == "95%" && main.Blade.ConfirmedPerformanceMode == BladePerformanceMode.Balanced &&
+            main.Blade.CurrentFanCpuRpm == 2620, "language change replayed stale telemetry");
+
         static void Check(bool ok, string reason)
         {
             if (!ok) throw new InvalidOperationException("Blade rule QA: " + reason);

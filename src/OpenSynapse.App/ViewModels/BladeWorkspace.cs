@@ -913,8 +913,6 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     private void RefreshInternalDisplayRateEditor() =>
         _display().SelectProfileRefreshRate(EditableRefreshRateProfile.RefreshRateHertz);
 
-    internal void RefreshLocalization() => OnPropertyChanged(string.Empty);
-
     /// <summary>
     /// Re-evaluates every binding after a low-frequency state change (device,
     /// capability probe). High-frequency paths must keep notifying individual properties.
