@@ -90,39 +90,15 @@ public sealed partial class BladeWorkspace
             }
             CanSetBrightness = true;
         }
-        if (telemetry.BladePerformanceMode is BladePerformanceMode performanceMode)
-        {
-            if (AcceptsPerformanceModeTelemetry(performanceMode))
-            {
-                SetPerformanceMode(performanceMode);
-            }
-            CanSetPerformanceMode = true;
-        }
+        ApplyControls(telemetry.BladePerformanceMode, new(
+            telemetry.BladeChargeLimitPercent, telemetry.BladeOneTimeFullChargeEnabled,
+            telemetry.BladeCpuBoostMode, telemetry.BladeGpuBoostMode, telemetry.BladeMaxFanMode,
+            telemetry.BladeCpuPowerBoostEnabled, telemetry.BladeLocalDimmingEnabled,
+            telemetry.BladeKeyboardEffect, telemetry.BladeAdapterPower), full: true);
         if (_blade._bladeFanRange != telemetry.BladeFanRange)
         {
             _blade._bladeFanRange = telemetry.BladeFanRange;
             _fan().RefreshBladeFanCurveEditor();
-        }
-        if (telemetry.BladeCpuBoostMode is BladeCpuBoostMode cpuBoost)
-        {
-            if (AcceptsCpuBoostTelemetry(cpuBoost))
-            {
-                SetCpuBoost(cpuBoost);
-            }
-        }
-        if (telemetry.BladeGpuBoostMode is BladeGpuBoostMode gpuBoost)
-        {
-            if (AcceptsGpuBoostTelemetry(gpuBoost))
-            {
-                SetGpuBoost(gpuBoost);
-            }
-        }
-        if (telemetry.BladeMaxFanMode is BladeMaxFanMode maxFan)
-        {
-            if (AcceptsMaxFanTelemetry(maxFan))
-            {
-                SetMaxFan(maxFan);
-            }
         }
         if (telemetry.BladeLogoMode is BladeLogoMode logo)
         {
@@ -217,47 +193,6 @@ public sealed partial class BladeWorkspace
             OnPropertyChanged(nameof(CanApplyNativeDisplayMode));
             OnPropertyChanged(nameof(NativeDisplayModeVisibility));
         }
-        if (telemetry.BladeLocalDimmingEnabled is bool localDimmingEnabled)
-        {
-            _blade._bladeLocalDimmingEnabled = localDimmingEnabled;
-            LocalDimmingEnabled = localDimmingEnabled;
-            OnPropertyChanged(nameof(CanSetLocalDimming));
-            OnPropertyChanged(nameof(CanApplyLocalDimming));
-            OnPropertyChanged(nameof(LocalDimmingVisibility));
-        }
-        else
-        {
-            _blade._bladeLocalDimmingEnabled = null;
-            LocalDimmingEnabled = false;
-            OnPropertyChanged(nameof(CanSetLocalDimming));
-            OnPropertyChanged(nameof(CanApplyLocalDimming));
-            OnPropertyChanged(nameof(LocalDimmingVisibility));
-        }
-        if (telemetry.BladeCpuPowerBoostEnabled is bool cpuPowerBoostEnabled)
-        {
-            _blade._bladeCpuPowerBoostEnabled = cpuPowerBoostEnabled;
-            CpuPowerBoostEnabled = cpuPowerBoostEnabled;
-            OnPropertyChanged(nameof(CanSetCpuPowerBoost));
-            OnPropertyChanged(nameof(CanApplyCpuPowerBoost));
-            OnPropertyChanged(nameof(CpuPowerBoostVisibility));
-        }
-        else
-        {
-            _blade._bladeCpuPowerBoostEnabled = null;
-            CpuPowerBoostEnabled = false;
-            OnPropertyChanged(nameof(CanSetCpuPowerBoost));
-            OnPropertyChanged(nameof(CanApplyCpuPowerBoost));
-            OnPropertyChanged(nameof(CpuPowerBoostVisibility));
-        }
-        if (telemetry.BladeOneTimeFullChargeEnabled is bool oneTimeFullChargeEnabled)
-        {
-            SetOneTimeFullChargeState(oneTimeFullChargeEnabled);
-        }
-        if (telemetry.BladeChargeLimitPercent is int chargeLimit)
-        {
-            SetChargeLimit(chargeLimit);
-            CanSetChargeLimit = true;
-        }
         if (ActiveDescriptors.Any(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) && device.Access == DeviceAccessState.Available))
         {
             ApplyTouchpadState();
@@ -316,16 +251,70 @@ public sealed partial class BladeWorkspace
         }
     }
 
+    internal bool IsApplyingTelemetry { get; private set; }
+
+    private void ApplyControls(BladePerformanceMode? mode, BladeLiveSettings? settings, bool full)
+    {
+        // Do not turn a focused control's binding update into another hardware write.
+        IsApplyingTelemetry = true;
+        try
+        {
+            var active = IsSelectedPerformancePowerActive;
+            if (mode is { } performance)
+            {
+                if (AcceptsPerformanceModeTelemetry(performance))
+                    SetPerformanceMode(performance, updateEditor: active);
+                CanSetPerformanceMode = true;
+            }
+            if (settings is null) return;
+            if (settings.CpuBoost is { } cpu && AcceptsCpuBoostTelemetry(cpu))
+            {
+                if (active) SetCpuBoost(cpu);
+                else _blade.ConfirmCpuBoost(cpu);
+            }
+            if (settings.GpuBoost is { } gpu && AcceptsGpuBoostTelemetry(gpu))
+            {
+                if (active) SetGpuBoost(gpu);
+                else _blade.ConfirmGpuBoost(gpu);
+            }
+            if (settings.MaxFan is { } max && AcceptsMaxFanTelemetry(max))
+            {
+                if (active) SetMaxFan(max);
+                else _blade._confirmedBladeMaxFanEnabled = max == BladeMaxFanMode.Enabled;
+            }
+            if (full || settings.LocalDimmingEnabled is bool && !CanApplyLocalDimming &&
+                settings.LocalDimmingEnabled != _blade._bladeLocalDimmingEnabled)
+            {
+                _blade._bladeLocalDimmingEnabled = settings.LocalDimmingEnabled;
+                LocalDimmingEnabled = settings.LocalDimmingEnabled == true;
+                OnPropertyChanged(nameof(CanSetLocalDimming));
+                OnPropertyChanged(nameof(CanApplyLocalDimming));
+                OnPropertyChanged(nameof(LocalDimmingVisibility));
+            }
+            if (full || settings.CpuPowerBoostEnabled is bool && !CanApplyCpuPowerBoost &&
+                settings.CpuPowerBoostEnabled != _blade._bladeCpuPowerBoostEnabled)
+            {
+                _blade._bladeCpuPowerBoostEnabled = settings.CpuPowerBoostEnabled;
+                CpuPowerBoostEnabled = settings.CpuPowerBoostEnabled == true;
+                OnPropertyChanged(nameof(CanSetCpuPowerBoost));
+                OnPropertyChanged(nameof(CanApplyCpuPowerBoost));
+                OnPropertyChanged(nameof(CpuPowerBoostVisibility));
+            }
+            if (settings.OneTimeFullChargeEnabled is bool once && (full || once != ConfirmedOneTimeFullCharge))
+                SetOneTimeFullChargeState(once);
+            if (settings.ChargeLimitPercent is int limit && (full || ChargeLimitIndex == _blade._confirmedBladeChargeLimitIndex))
+            {
+                if (full || (uint)ChargeLimitIndex >= BladeChargeLimits.Length || BladeChargeLimits[ChargeLimitIndex] != limit)
+                    SetChargeLimit(limit);
+                CanSetChargeLimit = true;
+            }
+        }
+        finally { IsApplyingTelemetry = false; }
+    }
+
     internal void ApplyLiveTelemetry(RazerDeviceLiveTelemetry telemetry)
     {
-        if (telemetry.BladePerformanceMode is BladePerformanceMode performanceMode)
-        {
-            if (AcceptsPerformanceModeTelemetry(performanceMode))
-            {
-                SetPerformanceMode(performanceMode);
-            }
-            CanSetPerformanceMode = true;
-        }
+        ApplyControls(telemetry.BladePerformanceMode, telemetry.BladeSettings, full: false);
         // Game mode and the touchpad toggle only change through the Fn keys, so
         // they are not part of the fan/performance readout the device page polls.
         // Reading them here keeps a failed first read at boot from sticking.

@@ -170,10 +170,14 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         };
     }
 
-    public async ValueTask<RazerDeviceLiveTelemetry> ReadLiveAsync(
+    public ValueTask<RazerDeviceLiveTelemetry> ReadLiveAsync(
         IReadOnlyList<DeviceDescriptor> devices,
         CancellationToken cancellationToken = default,
-        bool readLighting = true)
+        bool readLighting = true) => ReadLiveAsync(devices, cancellationToken, readLighting, readBladeSettings: false);
+
+    public async ValueTask<RazerDeviceLiveTelemetry> ReadLiveAsync(
+        IReadOnlyList<DeviceDescriptor> devices, CancellationToken cancellationToken,
+        bool readLighting, bool readBladeSettings)
     {
         ArgumentNullException.ThrowIfNull(devices);
         var blade = _resolver.FindReadyBlade(devices);
@@ -189,7 +193,7 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
                 blade, cancellationToken,
                 readCpuFan: !_unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
                 readGpuFan: !_unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),
-                readLighting: readLighting);
+                readLighting: readLighting, readSettings: readBladeSettings);
         var mouseResult = mouse is null
             ? null
             : await _razerHidReader.ReadLiveAsync(mouse, cancellationToken);
@@ -218,6 +222,7 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
             DateTimeOffset.UtcNow,
             bladeResult?.LightingSuspended ?? false)
         {
+            BladeSettings = bladeResult?.Settings,
             BladeFanModeRaw = bladeResult?.FanModeRaw,
             BladeCpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
             BladeGpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),

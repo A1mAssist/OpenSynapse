@@ -183,12 +183,11 @@ public sealed partial class DevicesPage : UserControl
     private async void CpuPowerLimitInstallPawnIoClick(object sender, RoutedEventArgs e) =>
         await Launcher.LaunchUriAsync(new Uri(CpuPowerLimitWorkspace.PawnIoDownloadUri));
 
+    private bool CanAutoApplyBlade => Host is not null && DataContext is MainViewModel { Blade.IsApplyingTelemetry: false };
+
     private async void AutoApplyComboSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingBladeCombos || sender is not ComboBox combo || combo.Tag is not string setting)
-        {
-            return;
-        }
+        if (!CanAutoApplyBlade || _syncingBladeCombos || sender is not ComboBox { Tag: string setting } combo) return;
 
         if (combo.SelectedIndex < 0)
         {
@@ -418,10 +417,8 @@ public sealed partial class DevicesPage : UserControl
 
     private async void AutoApplyMaxFanToggled(object sender, RoutedEventArgs e)
     {
-        if (sender is ToggleSwitch { FocusState: not FocusState.Unfocused })
-        {
+        if (CanAutoApplyBlade && sender is ToggleSwitch { FocusState: not FocusState.Unfocused })
             await ViewModel.Blade.ApplyMaxFanAsync(Lifetime);
-        }
     }
 
     private async void AutoApplyBladeLightingSettingsToggled(object sender, RoutedEventArgs e)
@@ -451,10 +448,7 @@ public sealed partial class DevicesPage : UserControl
 
     private async void AutoApplyPlatformToggleToggled(object sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleSwitch { FocusState: not FocusState.Unfocused, Tag: string setting } toggle)
-        {
-            return;
-        }
+        if (!CanAutoApplyBlade || sender is not ToggleSwitch { FocusState: not FocusState.Unfocused, Tag: string setting } toggle) return;
 
         switch (setting)
         {

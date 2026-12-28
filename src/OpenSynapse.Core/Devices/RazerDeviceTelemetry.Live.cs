@@ -8,4 +8,8 @@ public partial interface IRazerDeviceTelemetryReader
         bool readLighting = true) =>
         ValueTask.FromResult(new RazerDeviceLiveTelemetry(
             null, null, null, null, null, null, null, null, false, [], DateTimeOffset.UtcNow));
+
+    ValueTask<RazerDeviceLiveTelemetry> ReadLiveAsync(
+        IReadOnlyList<DeviceDescriptor> devices, CancellationToken cancellationToken,
+        bool readLighting, bool readBladeSettings) => ReadLiveAsync(devices, cancellationToken, readLighting);
 }

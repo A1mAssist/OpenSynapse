@@ -256,9 +256,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (Interlocked.Exchange(ref _deviceWatchActive, active ? 1 : 0) == 0 && active) SignalDeviceWatch();
     }
 
-    internal void SetDeviceReadoutSamplingEnabled(bool enabled)
+    internal void SetDeviceReadoutSamplingEnabled(bool enabled, bool bladeVisible = false)
     {
-        if (enabled == _readout.SamplingEnabled) return;
+        if (enabled == _readout.SamplingEnabled && bladeVisible == _readout.BladeVisible) return;
+        _readout.BladeVisible = bladeVisible;
         _readout.SamplingEnabled = enabled;
         if (enabled) SignalDeviceWatch();
     }

@@ -39,14 +39,8 @@ internal sealed partial class BladeTelemetryReader
         byte? bladeBrightness = null;
         bool? bladeVcLed = null;
         BladePerformanceMode? bladePerformanceMode = null;
-        BladeLighting2023Effect? bladeKeyboardEffect = null;
         BladeFanMode? bladeFanMode = null;
         int? bladeFanTargetRpm = null;
-        int? bladeChargeLimitPercent = null;
-        BladeCpuBoostMode? bladeCpuBoostMode = null;
-        BladeGpuBoostMode? bladeGpuBoostMode = null;
-        BladeMaxFanMode? bladeMaxFanMode = null;
-        bool? bladeCpuPowerBoostEnabled = null;
         int? bladeCurrentFanCpuRpm = null;
         int? bladeCurrentFanGpuRpm = null;
         byte? bladeAdvancedFanCpuModeRaw = null;
@@ -57,12 +51,9 @@ internal sealed partial class BladeTelemetryReader
         bool? bladeStartupAnimationEnabled = null;
         BladeNativeDisplayMode? bladeNativeDisplayMode = null;
         BladeSkuHardwareConfiguration? bladeSkuHardwareConfiguration = null;
-        bool? bladeOneTimeFullChargeEnabled = null;
-        bool? bladeLocalDimmingEnabled = null;
         bool? bladeFnKeyMultimediaPrimary = null;
         BladeFanTargetRange? bladeFanRange = null;
         string? bladeMcuVersion = null;
-        BladeAdapterPowerSnapshot? bladeAdapterPower = null;
         bool? bladeAutoSleepEnabled = null;
         BladeTimeToDimTelemetry? bladeTimeToDim = null;
         bool? bladeIndicatorLedEnabled = null;
@@ -94,22 +85,6 @@ internal sealed partial class BladeTelemetryReader
                     _unsupportedBrightnessDevicePath = blade.Descriptor.Id;
                 }
                 errors.Add($"Keyboard brightness: {exception.Message}");
-            }
-        }
-
-        if (readLighting && owns(CapabilityIds.KeyboardEffectGet))
-        {
-            try
-            {
-                bladeKeyboardEffect = (await _client.QueryAsync(
-                    blade, CapabilityIds.KeyboardEffectGet, cancellationToken)) is { } effectResponse
-                    ? BladeLighting2023Protocol.ParseEffect(effectResponse)
-                    : null;
-                _validation.KeyboardEffectPath = blade.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Keyboard effect: {exception.Message}");
             }
         }
 
@@ -209,62 +184,8 @@ internal sealed partial class BladeTelemetryReader
             }
         }
 
-        if (bladeThermalReadSucceeded && owns(CapabilityIds.BoostGet))
-        {
-            try
-            {
-                var boostState = await _power.ReadBoostStateAsync(blade, cancellationToken);
-                bladeCpuBoostMode = boostState.Cpu;
-                bladeGpuBoostMode = boostState.Gpu;
-                _validation.BoostPath = blade.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"CPU/GPU Boost: {exception.Message}");
-            }
-        }
-
-        if (owns(CapabilityIds.ChargeLimitGet))
-        {
-            try
-            {
-                bladeChargeLimitPercent = await BladePowerTelemetryShared.ReadChargeLimitAsync(
-                    _client, blade, cancellationToken);
-                _validation.ChargeLimitPath = blade.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Charge limit: {exception.Message}");
-            }
-        }
-
-        if (owns(CapabilityIds.PowerModeGet))
-        {
-            try
-            {
-                var powerModeMask = await _power.ReadPowerModeMaskAsync(blade, cancellationToken);
-                // Synapse shares this bitmask across models, so a readable Max Fan bit
-                // is not evidence of support. Only an audited model may expose it.
-                if (blade.SupportsMaxFan)
-                {
-                    bladeMaxFanMode = BladePowerTelemetryShared.ToMaxFanMode(powerModeMask);
-                }
-                if (blade.SupportsCpuPowerBoost)
-                {
-                    bladeCpuPowerBoostEnabled =
-                        (powerModeMask & BladePowerModeProtocol.CpuPowerBoostBit) != 0;
-                }
-                bladeOneTimeFullChargeEnabled =
-                    (powerModeMask & BladePowerModeProtocol.OneTimeFullChargeBit) != 0;
-                bladeLocalDimmingEnabled =
-                    (powerModeMask & BladePowerModeProtocol.LocalDimmingBit) != 0;
-                _validation.PowerModePath = blade.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Power Mode Control: {exception.Message}");
-            }
-        }
+        var settings = await ReadSettingsAsync(blade, errors, bladeThermalReadSucceeded, readLighting, live: false, cancellationToken);
+        var bladeLocalDimmingEnabled = settings.LocalDimmingEnabled;
 
         if (owns(CapabilityIds.GamingModeGet))
         {
@@ -333,20 +254,6 @@ internal sealed partial class BladeTelemetryReader
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
                 errors.Add($"MCU firmware version: {exception.Message}");
-            }
-        }
-
-        if (owns(CapabilityIds.AdapterPowerGet))
-        {
-            try
-            {
-                var response = await _client.QueryAsync(blade, CapabilityIds.AdapterPowerGet, cancellationToken);
-                bladeAdapterPower = BladeAdapterPowerProtocol.Parse(
-                    response, RazerCapabilityClient.CreateRequest(blade, CapabilityIds.AdapterPowerGet));
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Adapter power: {exception.Message}");
             }
         }
 
@@ -470,14 +377,14 @@ internal sealed partial class BladeTelemetryReader
         return new BladeTelemetryReadResult(
             bladeBrightness,
             bladePerformanceMode,
-            bladeKeyboardEffect,
+            settings.KeyboardEffect,
             bladeFanMode,
             bladeFanTargetRpm,
-            bladeChargeLimitPercent,
-            bladeCpuBoostMode,
-            bladeGpuBoostMode,
-            bladeMaxFanMode,
-            bladeCpuPowerBoostEnabled,
+            settings.ChargeLimitPercent,
+            settings.CpuBoost,
+            settings.GpuBoost,
+            settings.MaxFan,
+            settings.CpuPowerBoostEnabled,
             bladeCurrentFanCpuRpm,
             bladeCurrentFanGpuRpm,
             bladeAdvancedFanCpuModeRaw,
@@ -488,11 +395,11 @@ internal sealed partial class BladeTelemetryReader
             bladeStartupAnimationEnabled,
             bladeNativeDisplayMode,
             bladeSkuHardwareConfiguration,
-            bladeOneTimeFullChargeEnabled,
+            settings.OneTimeFullChargeEnabled,
             bladeLocalDimmingEnabled,
             bladeFnKeyMultimediaPrimary,
             bladeMcuVersion,
-            bladeAdapterPower,
+            settings.AdapterPower,
             bladeAutoSleepEnabled,
             bladeTimeToDim,
             bladeIndicatorLedEnabled,

@@ -8,8 +8,20 @@ internal sealed class DeviceReadoutSchedule
 {
     private int _snapshotRequested;
     private long? _lastSnapshotStart;
+    private long? _lastSettingsStart;
     internal volatile bool SamplingEnabled = true;
     internal volatile bool DiagnosticsVisible;
+    internal volatile bool BladeVisible;
+
+    // Foreground changes can also wake the watch loop. Do not issue another
+    // batch for each wake, or for an overlay that only needs fan readings.
+    internal bool TakeBladeSettings(long now)
+    {
+        if (!(DiagnosticsVisible || BladeVisible) || _lastSettingsStart is long last && now - last < 1_000)
+            return false;
+        _lastSettingsStart = now;
+        return true;
+    }
 
     internal void RequestSnapshot() => Interlocked.Exchange(ref _snapshotRequested, 1);
 
@@ -39,6 +51,7 @@ internal sealed class DeviceReadoutSchedule
                 _lastSnapshotStart is not long last || now - last >= 30_000;
             if (full) _lastSnapshotStart = now;
         }
+        if (full) _lastSettingsStart = now;
         return full ? DeviceReadoutKind.Full : DeviceReadoutKind.Live;
     }
 }

@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.App.Runtime;
 using OpenSynapse.Windows.Devices;
@@ -36,7 +37,8 @@ public sealed partial class RefreshWorkspace
                 if (kind == DeviceReadoutKind.Full)
                     snapshot = await _deviceTelemetryReader.ReadAsync(devices, token, readLighting);
                 else if (kind == DeviceReadoutKind.Live)
-                    live = await _deviceTelemetryReader.ReadLiveAsync(devices, token, readLighting);
+                    live = await _deviceTelemetryReader.ReadLiveAsync(
+                        devices, token, readLighting, readBladeSettings: _readout.TakeBladeSettings(started));
             }, token);
         }
         catch (Exception exception) when (!requireFull && kind != DeviceReadoutKind.Skip && IsExpectedRuntimeException(exception))
@@ -65,6 +67,15 @@ public sealed partial class RefreshWorkspace
                 confirmedPerformanceMode: live.BladePerformanceMode is not null);
             _blade.ApplyLiveTelemetry(live);
             if (DiagnosticsRebuildEnabled) _diagnostics.UpdateLiveTelemetry(devices, live, _deviceQueryStatus);
+            // A dock can swap supplies without changing the Windows AC bit.
+            // Re-evaluate with a complete snapshot, not a partial profile input.
+            if (live.BladeSettings?.AdapterPower is { } adapter &&
+                _lastTelemetry?.BladeAdapterPower is { } previous && adapter != previous)
+            {
+                var ac = _powerSourceProvider.IsPluggedIn;
+                if (PowerSourceResolver.ResolveEvidence(ac, adapter) != PowerSourceResolver.ResolveEvidence(ac, previous))
+                    RequestPowerSourceRefresh();
+            }
         }
         if (!requireFull && kind != DeviceReadoutKind.Skip) UpdateDeviceQueryError();
         return snapshot;

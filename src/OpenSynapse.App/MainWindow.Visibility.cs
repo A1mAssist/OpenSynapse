@@ -19,14 +19,13 @@ public sealed partial class MainWindow
         var overlay = _overlayPreviewSettings ?? _behaviorSettings.GetPerformanceOverlay();
         var overlayOpen = _performanceOverlayEnabled || _overlayEditorOpen;
         var overlayReadouts = overlayOpen && overlay.NeedsBladeReadouts;
+        var bladeVisible = visible && IsPageCurrent("devices") && _devicesPage?.IsBladePanelVisible == true;
         _viewModel.Telemetry.SetPerformanceSamplingEnabled(
             (overlayOpen && overlay.NeedsSystemTelemetry) || curveWindowOpen ||
-            (visible &&
-             ((IsPageCurrent("overview") && _viewModel.Home.IsCardVisible("telemetry")) ||
-              (IsPageCurrent("devices") && _devicesPage?.IsBladePanelVisible == true))));
+            bladeVisible || (visible && IsPageCurrent("overview") && _viewModel.Home.IsCardVisible("telemetry")));
         _viewModel.Refresh.SetDeviceReadoutSamplingEnabled(
             curveWindowOpen || overlayReadouts ||
-            (visible && (IsPageCurrent("devices") || IsPageCurrent("diagnostics"))));
+            (visible && (IsPageCurrent("devices") || IsPageCurrent("diagnostics"))), bladeVisible);
         var diagnostics = visible && IsPageCurrent("diagnostics");
         if (diagnostics != _viewModel.Refresh.DiagnosticsRebuildEnabled)
         {

@@ -32,8 +32,19 @@ internal sealed class DiagnosticReadouts
         if (Current is not { } current) return false;
         // Use the reconciled warnings: a timeout cannot resolve a known zone split.
         var warnings = status.ThermalWarnings.ToArray();
+        var settings = live.BladeSettings;
         var next = current with
         {
+            BladeChargeLimitPercent = settings?.ChargeLimitPercent ?? current.BladeChargeLimitPercent,
+            BladeOneTimeFullChargeEnabled = settings?.OneTimeFullChargeEnabled ?? current.BladeOneTimeFullChargeEnabled,
+            BladeCpuBoostMode = settings?.CpuBoost ?? current.BladeCpuBoostMode,
+            BladeGpuBoostMode = settings?.GpuBoost ?? current.BladeGpuBoostMode,
+            BladeMaxFanMode = settings?.MaxFan ?? current.BladeMaxFanMode,
+            BladeCpuPowerBoostEnabled = settings?.CpuPowerBoostEnabled ?? current.BladeCpuPowerBoostEnabled,
+            BladeLocalDimmingEnabled = settings?.LocalDimmingEnabled ?? current.BladeLocalDimmingEnabled,
+            BladeAdapterPower = settings?.AdapterPower ?? current.BladeAdapterPower,
+            BladeKeyboardEffect = live.BladeLightingSuspended ? current.BladeKeyboardEffect :
+                settings?.KeyboardEffect ?? current.BladeKeyboardEffect,
             BladePerformanceMode = live.BladePerformanceMode,
             BladePerformanceModeConflict = warnings.Contains(BladeCapabilityErrors.FanZonesPerformanceMismatch),
             BladeFanMode = live.BladeFanMode,

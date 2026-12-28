@@ -6,6 +6,7 @@ internal sealed class BladeValidationState
     public string? PerformancePath { get; set; }
     public string? BoostPath { get; set; }
     public string? ChargeLimitPath { get; set; }
+    public string? AdapterPowerPath { get; set; }
     public string? PowerModePath { get; set; }
     public string? KeyboardEffectPath { get; set; }
     public string? LocalDimmingPath { get; set; }
@@ -19,6 +20,7 @@ internal sealed class BladeValidationState
         PerformancePath = null;
         BoostPath = null;
         ChargeLimitPath = null;
+        AdapterPowerPath = null;
         PowerModePath = null;
         KeyboardEffectPath = null;
         LocalDimmingPath = null;

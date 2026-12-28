@@ -916,7 +916,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     internal void RefreshLocalization() => OnPropertyChanged(string.Empty);
 
     /// <summary>
-    /// Re-evaluates every binding after a low-frequency state change (mode, device,
+    /// Re-evaluates every binding after a low-frequency state change (device,
     /// capability probe). High-frequency paths must keep notifying individual properties.
     /// </summary>
     private void NotifyStateChanged() => OnPropertyChanged(string.Empty);
@@ -935,10 +935,11 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         }
     }
 
-    internal void SetPerformanceMode(BladePerformanceMode mode, bool confirm = true)
+    internal void SetPerformanceMode(BladePerformanceMode mode, bool confirm = true, bool updateEditor = true)
     {
         var previous = (_blade._bladePerformanceModeText, _blade._bladePerformanceModeIndex, _blade._confirmedBladePerformanceModeIndex);
-        _blade.SetPerformanceMode(mode, confirm);
+        if (updateEditor) _blade.SetPerformanceMode(mode, confirm);
+        else _blade.ConfirmPerformanceMode(mode);
         if (confirm) _coolingPad()?.SyncFanOwnership();
         if (previous == (_blade._bladePerformanceModeText, _blade._bladePerformanceModeIndex, _blade._confirmedBladePerformanceModeIndex))
         {
@@ -952,8 +953,9 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         OnPropertyChanged(nameof(CanSetCpuBoost));
         OnPropertyChanged(nameof(CanSetGpuBoost));
         OnPropertyChanged(nameof(CanSetMaxFan));
+        // A blanket notification rebuilds TwoWay combo sources and resets the power profile.
+        OnPropertyChanged(nameof(GpuBoostVisibility));
         OnPropertyChanged(nameof(CustomPerformanceVisibility));
-        NotifyStateChanged();
     }
 
     private void SetGameMode(BladeGameModeTelemetry? gameMode)
@@ -1054,7 +1056,9 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
 
     private void SetCpuBoost(BladeCpuBoostMode mode, bool confirm = true)
     {
+        var previous = (CpuBoostText, CpuBoostIndex, _blade._hasBladeCpuBoost);
         _blade.SetCpuBoost(mode, confirm);
+        if (previous == (CpuBoostText, CpuBoostIndex, _blade._hasBladeCpuBoost)) return;
         OnPropertyChanged(nameof(CpuBoostText));
         OnPropertyChanged(nameof(CpuBoostIndex));
         OnPropertyChanged(nameof(CanSetCpuBoost));
@@ -1064,7 +1068,9 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
 
     private void SetGpuBoost(BladeGpuBoostMode mode, bool confirm = true)
     {
+        var previous = (GpuBoostText, GpuBoostIndex, _blade._hasBladeGpuBoost);
         _blade.SetGpuBoost(mode, confirm);
+        if (previous == (GpuBoostText, GpuBoostIndex, _blade._hasBladeGpuBoost)) return;
         OnPropertyChanged(nameof(GpuBoostText));
         OnPropertyChanged(nameof(GpuBoostIndex));
         OnPropertyChanged(nameof(CanSetGpuBoost));
@@ -1074,7 +1080,9 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
 
     private void SetMaxFan(BladeMaxFanMode mode, bool confirm = true)
     {
+        var previous = (MaxFanText, MaxFanEnabled, _blade._hasBladeMaxFan);
         _blade.SetMaxFan(mode, confirm);
+        if (previous == (MaxFanText, MaxFanEnabled, _blade._hasBladeMaxFan)) return;
         OnPropertyChanged(nameof(MaxFanText));
         OnPropertyChanged(nameof(MaxFanEnabled));
         OnPropertyChanged(nameof(CanSetMaxFan));

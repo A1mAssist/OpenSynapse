@@ -1,5 +1,6 @@
 #if DEBUG
 using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Storage;
 
 namespace OpenSynapse.App;
@@ -58,8 +59,10 @@ public partial class App
                 await CaptureAsync(panel, "menu-" + state);
                 if (state != "restored") await CaptureAsync(root, "settings-" + state);
             }
-            await File.WriteAllTextAsync(result, "PASS: on / off / restored; settings persisted, battery retained.");
             menu.CloseMenuHost();
+            await window.NavigateReadmeScreenshotAsync("devices");
+            await window.VerifyBladePowerUiAsync();
+            await File.WriteAllTextAsync(result, "PASS: on / off / restored; settings persisted, battery retained; Blade performance controls and profile selection.");
             window.Close();
         }
         catch (Exception error) { await File.WriteAllTextAsync(result, "FAIL " + error); }
@@ -70,6 +73,35 @@ public partial class App
 public sealed partial class MainWindow
 {
     internal Views.SettingsPage TraySettingsQa => SettingsPage;
+
+    internal async Task VerifyBladePowerUiAsync()
+    {
+        var blade = _viewModel.Blade;
+        blade.PropertyChanged += OnViewModelPropertyChanged;
+        try
+        {
+            var live = new RazerDeviceLiveTelemetry(BladePerformanceMode.Balanced, BladeFanMode.Automatic,
+                3000, 2620, 2480, null, null, null, false, [], DateTimeOffset.UtcNow)
+            {
+                BladeSettings = new(65, true, BladeCpuBoostMode.High, BladeGpuBoostMode.Low, null, null, null, null, null),
+            };
+            blade.ApplyLiveTelemetry(live);
+            await Task.Yield();
+            if (blade.ChargeLimitText != "65%" || !blade.OneTimeFullChargeEnabled ||
+                blade.CpuBoostIndex != 2 || blade.GpuBoostIndex != 0 ||
+                _devicesPage.FindName("ChargeLimitCombo") is not Microsoft.UI.Xaml.Controls.ComboBox { SelectedIndex: 3 })
+                throw new InvalidOperationException("Blade controls missed a live reading.");
+
+            blade.PerformancePowerProfileIndex = 3;
+            var draft = (blade.PerformanceModeIndex, blade.CpuBoostIndex, blade.GpuBoostIndex);
+            blade.ApplyLiveTelemetry(live with { BladePerformanceMode = BladePerformanceMode.Custom,
+                BladeSettings = live.BladeSettings with { CpuBoost = BladeCpuBoostMode.Low, GpuBoost = BladeGpuBoostMode.High } });
+            if (blade.ConfirmedPerformanceMode != BladePerformanceMode.Custom || blade.PerformancePowerProfileIndex != 3 ||
+                draft != (blade.PerformanceModeIndex, blade.CpuBoostIndex, blade.GpuBoostIndex))
+                throw new InvalidOperationException("An AC mode change replaced the battery editor.");
+        }
+        finally { blade.PropertyChanged -= OnViewModelPropertyChanged; }
+    }
 }
 
 public sealed partial class TrayMenuWindow

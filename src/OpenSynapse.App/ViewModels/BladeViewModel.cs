@@ -175,11 +175,11 @@ internal sealed class BladeViewModel
                 ? AppStrings.Text("BladeFanSpeedUnavailable")
                 : "--";
 
-    private static int IndexOf(IReadOnlyList<BladePerformanceMode> modes, BladePerformanceMode mode)
+    private static int IndexOf<T>(IReadOnlyList<T> modes, T mode)
     {
         for (var index = 0; index < modes.Count; index++)
         {
-            if (modes[index] == mode)
+            if (EqualityComparer<T>.Default.Equals(modes[index], mode))
             {
                 return index;
             }
@@ -249,8 +249,7 @@ internal sealed class BladeViewModel
             _ => "--",
         };
         // Index into the model-admitted list, because that is what the ComboBox shows.
-        _bladeCpuBoostIndex = BladeModelCapabilities
-            .CpuBoostModesFor(_bladeProductId).ToList().IndexOf(mode);
+        _bladeCpuBoostIndex = IndexOf(BladeModelCapabilities.CpuBoostModesFor(_bladeProductId), mode);
         if (confirm)
         {
             _confirmedBladeCpuBoostIndex = _bladeCpuBoostIndex;
@@ -259,8 +258,7 @@ internal sealed class BladeViewModel
     }
 
     internal void ConfirmCpuBoost(BladeCpuBoostMode mode) =>
-        _confirmedBladeCpuBoostIndex = BladeModelCapabilities
-            .CpuBoostModesFor(_bladeProductId).ToList().IndexOf(mode);
+        _confirmedBladeCpuBoostIndex = IndexOf(BladeModelCapabilities.CpuBoostModesFor(_bladeProductId), mode);
 
     internal void SetGpuBoost(BladeGpuBoostMode mode, bool confirm = true)
     {

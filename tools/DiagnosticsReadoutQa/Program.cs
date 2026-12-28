@@ -27,6 +27,17 @@ foreach (var lite in new[] { false, true })
     Console.WriteLine($"PASS {(lite ? "Lite" : "normal")}: Full at 0/30/60s, Live every {step}ms between");
 }
 
+schedule = new DeviceReadoutSchedule();
+Check(!schedule.TakeBladeSettings(0), "overlay-only poll must not read unrelated settings");
+schedule.BladeVisible = true;
+Check(Read(10) == Live && schedule.TakeBladeSettings(10), "Blade controls should refresh on entry");
+Check(!schedule.TakeBladeSettings(20) && schedule.TakeBladeSettings(1010), "coalesce rapid foreground wakes");
+schedule.BladeVisible = false;
+schedule.DiagnosticsVisible = true;
+Check(Read(2000) == Full && !schedule.TakeBladeSettings(2001), "full read satisfies controls");
+Check(Read(3000) == Live && schedule.TakeBladeSettings(3000), "diagnostic controls must not wait for full scan");
+Console.WriteLine("PASS visible Blade settings at 1s; no overlay-only or duplicate probes");
+
 schedule.DiagnosticsVisible = false;
 status.FullReadStarted(60_000);
 status.TelemetryReadCompleted(["Fan target: timeout"], fullRead: true);
@@ -86,6 +97,19 @@ Check(rows.Capture([blade, viper], full) is { BladeCurrentFanCpuRpm: 3100, Blade
     BladeFanMode: BladeFanMode.Manual, BladePerformanceMode: BladePerformanceMode.Gaming,
     BladeKeyboardBrightness: 220, BladeGameMode.GameMode: 1, ViperBatteryPercent: 62, ViperDpiX: 1600 } &&
     full.ViperBatteryPercent == 70, "localization replay or profile cache overwritten");
+var settings = new BladeLiveSettings(65, true, BladeCpuBoostMode.High, BladeGpuBoostMode.Low,
+    BladeMaxFanMode.Disabled, true, false, BladeLighting2023Effect.Wave, new(7, 14, 100, 250));
+var controls = live with { BladeSettings = settings };
+Check(rows.ApplyLive(controls, status) && !rows.ApplyLive(controls, status) &&
+    rows.Current is { BladeChargeLimitPercent: 65, BladeOneTimeFullChargeEnabled: true,
+        BladeCpuBoostMode: BladeCpuBoostMode.High, BladeGpuBoostMode: BladeGpuBoostMode.Low,
+        BladeKeyboardEffect: BladeLighting2023Effect.Wave, BladeAdapterPower.IsLimitedAdapter: true } &&
+    full.BladeChargeLimitPercent == 80 && full.BladeCpuBoostMode is null, "live controls must not replace profile inputs");
+Check(!rows.ApplyLive(live, status), "an ordinary poll must retain the new settings");
+rows.ApplyLive(controls with { BladeLightingSuspended = true, BladeSettings = settings with
+    { OneTimeFullChargeEnabled = false, KeyboardEffect = BladeLighting2023Effect.Off } }, status);
+Check(rows.Current is { BladeOneTimeFullChargeEnabled: false, BladeKeyboardEffect: BladeLighting2023Effect.Wave },
+    "a suspended keyboard must not block power updates or lose the last effect");
 status.TelemetryReadCompleted([BladeCapabilityErrors.FanZonesFanMismatch], fullRead: false);
 status.TelemetryReadCompleted(["Fan mode: timeout"], fullRead: false);
 rows.ApplyLive(live with { BladeFanMode = null, ViperWirelessLinkDown = true, ViperBatteryPercent = null }, status);
