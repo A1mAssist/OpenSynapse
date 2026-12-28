@@ -187,10 +187,16 @@ public sealed partial class RazerMappingView
     private void UpdateTriggerTooltip(AnalogKeyKeyViewModel key)
     {
         if (!_keyboardPathsByButton.TryGetValue(key.KeyId, out var path) || path.Tag is not string name) return;
-        var tooltip = _editingTriggers ? $"{name} · {key.AnalogKeyTooltipText}" : name;
         AutomationProperties.SetAutomationId(path, _editingTriggers ? $"AnalogKey{key.KeyId}" : $"MappingKey{key.KeyId}");
-        AutomationProperties.SetHelpText(path, tooltip);
-        ToolTipService.SetToolTip(path, tooltip);
+        if (_editingTriggers) SetKeyTooltip(path, name, key.AnalogKeyTooltipText);
+    }
+
+    private static void SetKeyTooltip(FrameworkElement key, string name, string? action)
+    {
+        var tooltip = string.IsNullOrWhiteSpace(action) || action == name ? name : $"{name} · {action}";
+        if (AutomationProperties.GetHelpText(key) == tooltip) return;
+        AutomationProperties.SetHelpText(key, tooltip);
+        ToolTipService.SetToolTip(key, tooltip);
     }
 
     private void TriggerFallbackClick(object sender, RoutedEventArgs e)
@@ -269,24 +275,35 @@ public sealed partial class RazerMappingView
         var selected = mapping.SelectedRow?.ButtonId;
         var joystick = _editingTriggers && _triggerModel is RazerHidDeviceViewModel { AnalogJoystickVisibility: Visibility.Visible } hid
             ? hid.SelectedAnalogJoystickKeyId : null;
-        var macroButtons = _editingTriggers ? [] : mapping.Rows
-            .Where(row => row.Group == RazerHidMappingGroup.Macro &&
-                row.OptionIndex >= 0 && row.OptionIndex < row.OptionNames.Count ||
-                row.Group == RazerHidMappingGroup.Keep && row.AssignedMacroSlot is not null)
-            .Select(row => row.ButtonId).ToHashSet();
-        var macroFill = new SolidColorBrush(Color.FromArgb(36, accentColor.R, accentColor.G, accentColor.B));
+        var assignments = _editingTriggers ? null : mapping.Rows.ToDictionary(item => item.ButtonId);
+        var mappedColor = mapping.LayerIndex == 0 ? accentColor : Color.FromArgb(255, 253, 134, 17);
+        var mappedFill = new SolidColorBrush(Color.FromArgb(96, mappedColor.R, mappedColor.G, mappedColor.B));
+        var mappedStroke = new SolidColorBrush(mappedColor);
+        var neutral = Application.Current.Resources["LineStrongBrush"] as Brush;
         var selectedFill = new SolidColorBrush(Color.FromArgb(72, accentColor.R, accentColor.G, accentColor.B));
         var emptyFill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-        foreach (var (keyName, element) in _keyboardKeyPaths)
+        foreach (var (keyName, (element, opacity)) in _keyboardKeyPaths)
         {
             var hasButton = layout.ButtonIdsByKeyName.TryGetValue(keyName, out var mapped);
-            var key = hasButton ? _triggerKeys.GetValueOrDefault(mapped) : null;
+            var key = hasButton && _editingTriggers ? _triggerKeys.GetValueOrDefault(mapped) : null;
+            var assignment = hasButton ? assignments?.GetValueOrDefault(mapped) : null;
+            var custom = assignment?.IsMapped == true;
+            if (!_editingTriggers) SetKeyTooltip(element, keyName, assignment?.KeyActionText);
             var isSelected = _editingTriggers ? key?.IsSelected == true : hasButton && selected == mapped;
             var isJoystick = hasButton && joystick == mapped;
+            element.Opacity = custom || isSelected || isJoystick ? 1 : opacity;
             element.IsHitTestVisible = !_editingTriggers || key is not null;
-            element.Fill = isSelected ? selectedFill : hasButton && macroButtons.Contains(mapped) ? macroFill : emptyFill;
-            element.Stroke = isSelected || isJoystick ? accent : Application.Current.Resources["LineStrongBrush"] as Brush;
-            element.StrokeThickness = isJoystick ? 2.8 : isSelected ? 1.8 : 0.6;
+            element.Fill = custom ? mappedFill : isSelected ? selectedFill : emptyFill;
+            element.Stroke = isSelected || isJoystick ? accent : custom ? mappedStroke : neutral;
+            element.StrokeThickness = isJoystick ? 2.8 : isSelected ? 2 : custom ? 1.2 : 0.6;
+        }
+        foreach (var media in KeyboardCanvas.Children.OfType<Button>())
+        {
+            if (media.Tag is not byte id) continue;
+            var assignment = assignments?.GetValueOrDefault(id);
+            SetKeyTooltip(media, AutomationProperties.GetName(media), assignment?.KeyActionText);
+            media.Background = !_editingTriggers && selected == id ? selectedFill :
+                assignment?.IsMapped == true ? mappedFill : emptyFill;
         }
     }
 

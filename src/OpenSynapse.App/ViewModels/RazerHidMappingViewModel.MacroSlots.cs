@@ -340,8 +340,20 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         row.SetMacroSlotWarning(AppStrings.Text("RazerMappingMacroSlotOverwrite"));
     }
 
+    internal event Action? KeyboardAssignmentChanged;
+
     private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (!IsBusy && (_deviceKind == RazerMappingDeviceKind.Keyboard || KeyboardLayout is not null) &&
+            args.PropertyName == nameof(RazerHidMappingRowViewModel.SelectedActionText) &&
+            sender is RazerHidMappingRowViewModel key)
+        {
+            key.CustomDraft = !key.CanApply ? null
+                : key.Group == RazerHidMappingGroup.Macro || IsBuiltInAction(key) ? true
+                : key.CreateAction() is { } action ? IsCustomKey(key.ButtonId, Mode, action.FunctionId, action.Data) : null;
+            KeyboardAssignmentChanged?.Invoke();
+        }
+
         if ((IsJoroFn || HasDedicatedMacroKeys) && !IsBusy && sender is RazerHidMappingRowViewModel edited &&
             args.PropertyName is (nameof(RazerHidMappingRowViewModel.SelectedActionText) or
                 nameof(RazerHidMappingRowViewModel.SoftwareTriggerModeIndex) or

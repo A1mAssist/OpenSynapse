@@ -201,7 +201,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HyperShiftSoftwareUnavailableText));
             RefreshProfileCycle();
             // Keep the old rows visible until the read completes to avoid a layout jump.
-            if (_hasReadAnyLayer)
+            if (_hasReadAnyLayer || _readStarting != 0)
             {
                 _ = ReadAsync();
             }

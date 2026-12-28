@@ -25,6 +25,7 @@ public sealed partial class RazerMappingView
                 var name = AppStrings.Text(RazerKeyboardExtraKeyCatalog.DescribeResourceKey(mapping.ProductId, id)!);
                 var button = new Button
                 {
+                    Tag = id,
                     Width = bounds.Width / ids.Count, Height = bounds.Height,
                     MinWidth = 0, MinHeight = 0, Padding = new Thickness(0),
                     Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(0, 0, 0, 0)),

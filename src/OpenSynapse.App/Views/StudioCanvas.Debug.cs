@@ -21,6 +21,31 @@ public sealed partial class StudioCanvas
     }
 
     internal int DebugHostCount => _hosts.Count;
+    internal string? DebugFrontDevice => _hosts.MaxBy(host => Canvas.GetZIndex(host.Element))?.InstanceId;
+
+    internal void DebugClickBody(string instanceId) => FinishMarquee(new Rect(), instanceId, additive: false);
+
+    internal void DebugPickLed(string instanceId, bool additive = false)
+    {
+        var entry = _ledEntries.First(item => SameInstance(item.InstanceId, instanceId));
+        SelectLed(entry.Host, entry.Led, additive);
+        if (!_hosts.Contains(entry.Host)) throw new InvalidOperationException("Picking a device rebuilt the canvas.");
+    }
+
+    internal void DebugMoveDevice(string instanceId, double dx, double dy)
+    {
+        BeginMove(_hosts.Single(host => SameInstance(host.InstanceId, instanceId)), new Point());
+        MoveTo(new Point(dx * _zoom / 100, dy * _zoom / 100));
+        EndMove();
+    }
+
+    internal string? DebugPenTarget(string instanceId)
+    {
+        var bounds = _ledEntries.First(item => SameInstance(item.InstanceId, instanceId)).AbsoluteBounds();
+        return LedAt(new Point((bounds.X + bounds.Width / 2) * _zoom / 100,
+            (bounds.Y + bounds.Height / 2) * _zoom / 100))?.InstanceId;
+    }
+
     internal Point DebugViewOffset => new(Scroller.HorizontalOffset, Scroller.VerticalOffset);
 
     internal void DebugPanBy(double x, double y)
