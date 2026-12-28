@@ -50,7 +50,7 @@ public sealed partial class MainWindow
             window.SettingsRequested += () =>
             {
                 _settingsPage?.InitializeBehaviorSettingsUi();
-                RequestNavigation("settings");
+                RequestExternalNavigation("settings");
             };
             window.CloseRequested += () =>
             {

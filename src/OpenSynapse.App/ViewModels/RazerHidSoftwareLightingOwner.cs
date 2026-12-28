@@ -1,4 +1,5 @@
 using OpenSynapse.Windows.Devices;
+using static OpenSynapse.Windows.Devices.RazerHidDeviceConnectionSiblings;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -21,15 +22,20 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
         _diagnostic = diagnostic;
     }
 
-    internal RazerHidDeviceViewModel? Take(string instanceId) =>
-        _devices.Remove(instanceId, out var device) ? device : null;
+    internal async ValueTask<RazerHidDeviceViewModel?> TakeAsync(RazerHidDeviceConnection connection)
+    {
+        if (!_devices.Remove(connection.InstanceId, out var device)) return null;
+        if (ConnectionMatches(device.Connection, connection)) return device;
+        await device.DisposeAsync();
+        return null;
+    }
 
     internal async Task<bool> RetainIfRunningAsync(
         RazerHidDeviceViewModel device, IReadOnlyList<RazerHidDeviceConnection> connections)
     {
         if (device.Connection.IsDisconnected || !device.HasRunningSoftwareLighting ||
             !connections.Any(connection => connection.IsReady &&
-                connection.IsSameEndpoint(device.Connection)))
+                ConnectionMatches(device.Connection, connection)))
         {
             return false;
         }
@@ -68,15 +74,13 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
         var work = new List<(RazerHidDeviceConnection Connection, RazerHidDeviceViewModel Device)>();
         foreach (var connection in connections)
         {
-            if (!connection.IsReady ||
+            if (!connection.IsReady || connection.IsDisconnected ||
                 (instanceIds is not null && !instanceIds.Contains(connection.InstanceId)))
             {
                 continue;
             }
 
-            var selectedMatches = selected is { Connection.IsDisconnected: false } current &&
-                StringComparer.OrdinalIgnoreCase.Equals(current.InstanceId, connection.InstanceId) &&
-                StringComparer.OrdinalIgnoreCase.Equals(current.Connection.DevicePath, connection.DevicePath);
+            var selectedMatches = selected is not null && ConnectionMatches(selected.Connection, connection);
             // A software frame pump owns these LEDs until the user stops it or the
             // device disconnects. Every caller of this method is a background replay
             // (startup, window/display refresh, Chroma or rule hand-back); an explicit
@@ -87,7 +91,7 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
                 continue;
             }
             if (_devices.TryGetValue(connection.InstanceId, out var retained) &&
-                StringComparer.OrdinalIgnoreCase.Equals(retained.Connection.DevicePath, connection.DevicePath) &&
+                ConnectionMatches(retained.Connection, connection) &&
                 retained.HasRunningSoftwareLighting)
             {
                 continue;
@@ -103,7 +107,7 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
                 }
             }
             else if (_devices.TryGetValue(connection.InstanceId, out var cached) &&
-                StringComparer.OrdinalIgnoreCase.Equals(cached.Connection.DevicePath, connection.DevicePath))
+                ConnectionMatches(cached.Connection, connection))
             {
                 device = cached;
             }
@@ -172,15 +176,10 @@ internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
         IReadOnlySet<string>? instanceIds = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var livePaths = connections
-            .Where(connection => connection.IsReady)
-            .ToDictionary(connection => connection.InstanceId, connection => connection.DevicePath,
-                StringComparer.OrdinalIgnoreCase);
         foreach (var (instanceId, device) in _devices.ToArray())
         {
             if (instanceIds is not null && !instanceIds.Contains(instanceId)) continue;
-            if (!device.Connection.IsDisconnected && livePaths.TryGetValue(instanceId, out var devicePath) &&
-                StringComparer.OrdinalIgnoreCase.Equals(devicePath, device.Connection.DevicePath))
+            if (connections.Any(connection => connection.IsReady && ConnectionMatches(device.Connection, connection)))
             {
                 continue;
             }

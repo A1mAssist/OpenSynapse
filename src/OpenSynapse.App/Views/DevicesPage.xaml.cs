@@ -256,7 +256,6 @@ public sealed partial class DevicesPage : UserControl
         {
             ("coolingpad", nameof(MainViewModel.ConnectedDevices)) => !ViewModel.CoolingPad.IsConnected,
             ("kiyo", nameof(MainViewModel.ConnectedDevices)) => !ViewModel.Kiyo.IsConnected,
-            ("hue", nameof(MainViewModel.ConnectedDevices)) => !ViewModel.Hue.IsConfigured,
             ("razer-hid", nameof(RazerHidWorkspace.SelectedDevice)) => ViewModel.RazerHid.SelectedDevice is null,
             ("keyboard", nameof(UsbAccessoriesWorkspace.SelectedKeyboard)) => ViewModel.Accessories.SelectedKeyboard is null,
             ("gamepad", nameof(UsbAccessoriesWorkspace.SelectedGamepad)) => ViewModel.Accessories.SelectedGamepad is null,
@@ -268,13 +267,13 @@ public sealed partial class DevicesPage : UserControl
             ("blackshark", nameof(MainViewModel.SelectedBlackShark)) => ViewModel.SelectedBlackShark is null,
             _ => false,
         };
-        if ((_deviceRoute == "hue" && propertyName == nameof(MainViewModel.ConnectedDevices)) || Missing())
+        if (Missing())
         {
             var revision = _deviceSelectionRevision;
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (revision == _deviceSelectionRevision && Missing())
-                    SelectDevice(_deviceRoute is "razer-hid" or "kraken" or "blackshark" ? "blade" : "none");
+                    SelectDevice("none");
             });
         }
         if (propertyName == nameof(UsbAccessoriesWorkspace.SelectedHeadsetAudio))

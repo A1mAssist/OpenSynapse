@@ -27,6 +27,7 @@ public partial class App
             DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),
             DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileSwitchQaNoIo>(),
             DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(),
+            razerHidDeviceService: new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, new ProfileSwitchQaTransport()),
             profileStore: new ProfileStore(), macroInputSink: new KeypadQaSink()) : null;
         _navigationPaneQaWindow = new MainWindow(AppBehaviorSettings.Load(), model);
         if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_QA_NO_FOREGROUND") == "1")
@@ -46,6 +47,65 @@ public partial class App
 
 public sealed partial class MainWindow
 {
+    private Func<object, Task>? _deviceBoundQa;
+
+    private async Task VerifyNavigationRaceAsync()
+    {
+        var devices = _viewModel.RazerHid.Devices;
+        var a = devices[0];
+        var b = devices[1];
+        void AssertSelected(RazerHidDeviceRowViewModel expected)
+        {
+            if (!ReferenceEquals(_displayedDeviceSource, expected) || DevicesPage.CurrentDeviceRoute() != "razer-hid" ||
+                !DevicesPage.IsEnabled || _viewModel.RazerHid.SelectedDevice is not { } detail ||
+                !ReferenceEquals(expected.Detail, detail) || detail.InstanceId != expected.Connection.InstanceId ||
+                !ReferenceEquals(RootNavigationView.SelectedItem, FindDeviceNavigationItem(expected)))
+                throw new InvalidOperationException("The selected device and the bound HID controls disagree.");
+        }
+        await NavigateAsync("devices", a);
+        AssertSelected(a);
+        var bound = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _deviceBoundQa = source =>
+        {
+            if (!ReferenceEquals(source, b)) return Task.CompletedTask;
+            bound.TrySetResult();
+            return resume.Task;
+        };
+        try
+        {
+            var first = NavigateAsync("devices", b);
+            await bound.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!ReferenceEquals(_viewModel.RazerHid.SelectedDevice, b.Detail) || b.Detail is null)
+                throw new InvalidOperationException("B was not bound before selecting A.");
+            var last = NavigateAsync("devices", a);
+            resume.TrySetResult();
+            await Task.WhenAll(first, last);
+        }
+        finally { _deviceBoundQa = null; resume.TrySetResult(); }
+        AssertSelected(a);
+        async Task RescanAsync(RazerHidDeviceRowViewModel expected)
+        {
+            _viewModel.PrepareReadmeScreenshotDevices();
+            RefreshDeviceNavigation();
+            for (var i = 0; i < 100 && _navigationPending; i++) await Task.Delay(10);
+            AssertSelected(expected);
+        }
+        var old = a.Connection;
+        var replacement = new RazerHidDeviceRowViewModel(old);
+        devices[0] = replacement;
+        await RescanAsync(replacement);
+        if (!ReferenceEquals(a.Detail, replacement.Detail)) throw new InvalidOperationException("Live detail was reloaded.");
+        old.IsDisconnected = true;
+        devices.RemoveAt(0);
+        await RescanAsync(b);
+        var returned = new RazerHidDeviceRowViewModel(new(old.Definition, old.DevicePath, old.InstanceId,
+            old.EndpointState, old.Capabilities, old.LightingZones, old.Error));
+        devices.Insert(0, returned);
+        await RescanAsync(returned);
+        if (ReferenceEquals(a.Detail, returned.Detail)) throw new InvalidOperationException("Disconnected detail was reused.");
+    }
+
     // Load the production shell without starting discovery or hardware writes.
     internal MainWindow(AppBehaviorSettings settings, MainViewModel? emptyModel = null)
     {
@@ -97,19 +157,33 @@ public sealed partial class MainWindow
                     .Where(definition => definition.Category == DeviceCategory.Keyboard)
                     .Take(two ? 2 : 1)
                     .ToArray();
-                var rows = connected
-                    ? definitions.Select(definition => new ConnectedDeviceRowViewModel(
-                        new RazerHidDeviceRowViewModel(new(definition,
+                var devices = _viewModel.RazerHid.Devices;
+                devices.Clear();
+                if (connected)
+                    foreach (var definition in definitions)
+                        devices.Add(new RazerHidDeviceRowViewModel(new(definition,
                             $"qa-{definition.ProductId:X4}", $"qa-{definition.ProductId:X4}",
                             RazerHidEndpointState.RecognizedButUnresolved,
                             RazerHidDeviceService.GetCapabilities(definition),
-                            RazerHidDeviceService.GetLightingZoneCapabilities(definition), null)))).ToArray()
-                    : [];
-                typeof(MainViewModel).GetField("_connectedDevicesCache", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .SetValue(_viewModel, rows);
+                            RazerHidDeviceService.GetLightingZoneCapabilities(definition), null)));
+                _viewModel.PrepareReadmeScreenshotDevices();
                 RefreshDeviceNavigation();
-                DevicesNavigationItem.IsExpanded = rows.Length > 0;
+                DevicesNavigationItem.IsExpanded = devices.Count > 0;
             }
+            var race = new Button { Content = "A→B→A" };
+            AutomationProperties.SetAutomationId(race, "CheckDeviceRace");
+            race.Click += async (_, _) =>
+            {
+                try
+                {
+                    await NavigateAsync("overview");
+                    SetDevices(true, true);
+                    await VerifyNavigationRaceAsync();
+                    result.Text = "PASS CheckDeviceRace";
+                }
+                catch (Exception error) { result.Text = "FAIL " + error.Message; }
+            };
+            checks.Children.Add(race);
             AddCheck("ConnectDevice", () => SetDevices(true));
             AddCheck("DisconnectDevices", () => SetDevices(false));
             AddCheck("ConnectTwoDevices", () => SetDevices(true, two: true));

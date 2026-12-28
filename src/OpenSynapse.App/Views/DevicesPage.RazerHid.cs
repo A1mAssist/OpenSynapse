@@ -109,6 +109,12 @@ public sealed partial class DevicesPage : UserControl
                     0x1532, row.Connection.Definition.ProductId, row.Connection.InstanceId));
                 ApplicationRulesPanel.BindDeviceRules();
                 await ViewModel.RazerHid.SelectDeviceAsync(row, Lifetime);
+                if (row.Connection.IsDisconnected || row.Detail is null ||
+                    !ReferenceEquals(row.Detail, ViewModel.RazerHid.SelectedDevice))
+                {
+                    SelectDevice("none");
+                    break;
+                }
                 await SyncChromaLightingAsync();
                 break;
             case RazerHidKrakenDeviceRowViewModel row:

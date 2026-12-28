@@ -253,11 +253,15 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     internal void SetDeviceWatchActive(bool active)
     {
-        Volatile.Write(ref _deviceWatchActive, active ? 1 : 0);
-        if (active) SignalDeviceWatch();
+        if (Interlocked.Exchange(ref _deviceWatchActive, active ? 1 : 0) == 0 && active) SignalDeviceWatch();
     }
 
-    internal void SetDeviceReadoutSamplingEnabled(bool enabled) => _readout.SamplingEnabled = enabled;
+    internal void SetDeviceReadoutSamplingEnabled(bool enabled)
+    {
+        if (enabled == _readout.SamplingEnabled) return;
+        _readout.SamplingEnabled = enabled;
+        if (enabled) SignalDeviceWatch();
+    }
     internal void SetDiagnosticsRebuildEnabled(bool enabled) => _readout.DiagnosticsVisible = enabled;
     internal bool DiagnosticsRebuildEnabled => _readout.DiagnosticsVisible;
     internal bool IsDeviceIoPaused => _razerHid.IsDeviceIoPaused;

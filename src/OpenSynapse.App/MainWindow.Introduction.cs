@@ -231,22 +231,15 @@ public sealed partial class MainWindow
         switch (step.Kind)
         {
             case IntroductionStepKind.Navigation:
-                RootNavigationView.SelectedItem = _viewModel.IsLiteMode
-                    ? DevicesNavigationItem
-                    : OverviewNavigationItem;
+                await NavigateAsync("overview");
                 return DevicesNavigationItem;
             case IntroductionStepKind.DeviceCards:
-                RootNavigationView.SelectedItem = DevicesNavigationItem;
+                await NavigateAsync("devices");
                 RootNavigationView.IsPaneOpen = true;
                 DevicesNavigationItem.IsExpanded = true;
                 return DevicesNavigationItem;
             case IntroductionStepKind.DeviceControls:
-                RootNavigationView.SelectedItem = DevicesNavigationItem;
-                if (step.Device is { } device)
-                {
-                    await SelectDeviceNavigationAsync(device.Source);
-                }
-
+                await NavigateAsync("devices", step.Device?.Source);
                 DevicesPage.ScrollToTop();
                 var anchor = step.Device is { Category: DeviceCategory.Laptop }
                     ? DevicesPage.BladeIntroductionAnchor
@@ -254,7 +247,7 @@ public sealed partial class MainWindow
                 DevicesPage.RevealIntroductionAnchor(anchor);
                 return anchor;
             default:
-                RootNavigationView.SelectedItem = DevicesNavigationItem;
+                await NavigateAsync("devices");
                 DevicesPage.ScrollToTop();
                 return DevicesPage.NoDevicesAnchor;
         }
@@ -264,16 +257,13 @@ public sealed partial class MainWindow
     {
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        void OnRendering(object? sender, object args)
-        {
-            CompositionTarget.Rendering -= OnRendering;
-            rendered.TrySetResult();
-        }
+        void OnRendering(object? sender, object args) => rendered.TrySetResult();
 
         CompositionTarget.Rendering += OnRendering;
         try
         {
-            await rendered.Task;
+            // A minimized or occluded window may stop receiving frames.
+            await Task.WhenAny(rendered.Task, Task.Delay(64));
         }
         finally
         {

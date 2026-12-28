@@ -123,7 +123,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("The README screenshot device navigation item is unavailable.");
         }
 
-        RootNavigationView.SelectedItem = item;
+        await NavigateAsync(page, (item.Tag as ConnectedDeviceRowViewModel)?.Source);
         if (page == "overview" && OverviewLoadFailed)
             throw new InvalidOperationException("The overview failed to load; refusing to capture its error page.");
         for (var attempt = 0; attempt < 120; attempt++)

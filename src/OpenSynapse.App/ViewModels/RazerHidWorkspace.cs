@@ -561,19 +561,12 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         CancellationToken cancellationToken = default,
         bool forceReload = false)
     {
-        if (_deviceService is null)
-        {
-            return;
-        }
+        if (_deviceService is null || row.Connection.IsDisconnected) return;
 
         // Tab switches re-enter this method with the same row. Reuse the live view
         // model instead of disposing it and reading every hardware value again.
-        if (!forceReload &&
-            SelectedDevice is { Connection.IsDisconnected: false } selectedDevice &&
-            StringComparer.OrdinalIgnoreCase.Equals(
-                selectedDevice.InstanceId, row.Connection.InstanceId) &&
-            StringComparer.OrdinalIgnoreCase.Equals(
-                selectedDevice.Connection.DevicePath, row.Connection.DevicePath))
+        if (!forceReload && SelectedDevice is { } selectedDevice &&
+            ConnectionMatches(selectedDevice.Connection, row.Connection))
         {
             row.AttachDetail(selectedDevice);
             SelectedKraken = null;
@@ -593,7 +586,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         {
             await previous.DisposeAsync();
         }
-        var selected = _softwareLightingOwner.Take(row.Connection.InstanceId) ??
+        var selected = await _softwareLightingOwner.TakeAsync(row.Connection) ??
             CreateDeviceViewModel(row.Connection);
         row.AttachDetail(selected);
         SelectedKraken = null;

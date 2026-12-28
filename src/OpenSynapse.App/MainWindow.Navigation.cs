@@ -14,38 +14,31 @@ namespace OpenSynapse.App;
 public sealed partial class MainWindow
 {
     private int _studioRefreshQueued;
-    internal void RequestProfileRulesNavigation()
-    {
-        RequestNavigation("profiles");
-        _dispatcherQueue.TryEnqueue(() => ProfilesPage.ShowRules(true));
-    }
     private bool _studioDevicesDirty;
     private string _studioDeviceSignature = string.Empty;
+    private int _navigationRevision;
+    private bool _navigationPending;
 
-    internal void RequestNavigation(string page) => _dispatcherQueue.TryEnqueue(() =>
+    internal void RequestProfileRulesNavigation() => RequestNavigation("rules");
+    internal void RequestNavigation(string page) => RequestNavigation(page, null);
+    internal void RequestDeviceNavigation(object source, OpenSynapse.Core.Macros.MacroSoftwareBinding? binding = null) =>
+        RequestNavigation("devices", source, binding);
+
+    internal void RequestExternalNavigation(string page) => RequestNavigation(page, null, activate: true);
+    internal void RequestTrayDeviceNavigation(object source) => RequestNavigation("devices", source, activate: true);
+
+    private void RequestNavigation(string page, object? source,
+        OpenSynapse.Core.Macros.MacroSoftwareBinding? binding = null, bool activate = false)
     {
-        if (_viewModel.IsLiteMode && page is "overview")
+        void Open()
         {
-            page = "devices";
+            if (_lifetime.IsCancellationRequested) return;
+            if (activate || !IsMainWindowVisible) RestoreAndActivate();
+            _ = NavigateAsync(page, source, binding: binding);
         }
-
-        if (StringComparer.Ordinal.Equals(page, "about"))
-        {
-            page = "settings";
-            _dispatcherQueue.TryEnqueue(() => SettingsPage.ShowAbout());
-        }
-
-        var item = RootNavigationView.MenuItems
-            .Concat(RootNavigationView.FooterMenuItems)
-            .OfType<NavigationViewItem>()
-            .FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Tag as string, page));
-        if (item is not null)
-        {
-            RootNavigationView.SelectedItem = item;
-        }
-
-        RestoreAndActivate();
-    });
+        if (_dispatcherQueue.HasThreadAccess) Open();
+        else _dispatcherQueue.TryEnqueue(Open);
+    }
 
     private void ApplyLiteMode()
     {
@@ -65,32 +58,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        RootNavigationView.SelectedItem = DevicesNavigationItem;
-        if (PageHost is not null)
-        {
-            ShowPage("devices");
-        }
-    }
-
-    internal void RequestDeviceNavigation(object source) => RequestDeviceNavigation(source, null);
-    internal void RequestDeviceNavigation(object source, OpenSynapse.Core.Macros.MacroSoftwareBinding? binding)
-    {
-        _dispatcherQueue.TryEnqueue(async () =>
-        {
-            ShowPage("devices");
-            _lightingStudioPage?.OnNavigatedFrom();
-            _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
-            DevicesNavigationItem.IsExpanded = true;
-            await SelectDeviceNavigationAsync(source);
-            if (binding is not null && ReferenceEquals(_displayedDeviceSource, source))
-            {
-                try { await DevicesPage.FocusMappingAsync(binding); }
-                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-                catch (Exception error) when (RuntimeErrors.IsExpected(error))
-                { _viewModel.ReportApplicationError(error.Message); }
-            }
-            RestoreAndActivate();
-        });
+        SetNavigationSelection(DevicesNavigationItem);
     }
 
     private void OnOverviewDeviceRequested(object source) => RequestDeviceNavigation(source);
@@ -217,7 +185,6 @@ public sealed partial class MainWindow
     {
         var page = Environment.GetEnvironmentVariable("OPENSSYNAPSE_START_PAGE");
         if (string.IsNullOrWhiteSpace(page)) return;
-        _pendingHelpTopic = Environment.GetEnvironmentVariable("OPENSSYNAPSE_HELP_TOPIC");
         if (int.TryParse(Environment.GetEnvironmentVariable("OPENSSYNAPSE_START_PAGE_DELAY_MS"), out var delay) &&
             delay > 0)
         {
@@ -234,90 +201,124 @@ public sealed partial class MainWindow
             return;
         }
 
-        RootNavigationView.SelectedItem = RootNavigationView.MenuItems
-            .Concat(RootNavigationView.FooterMenuItems)
-            .OfType<NavigationViewItem>()
-            .FirstOrDefault(item => StringComparer.Ordinal.Equals(item.Tag as string, page));
+        _ = NavigateAsync(page, topicId: Environment.GetEnvironmentVariable("OPENSSYNAPSE_HELP_TOPIC"));
     }
 #endif
 
-    private async void NavigationChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void NavigationChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (_suppressDeviceNavigationInvoke) return;
-        if (_syncingDeviceNavigation) return;
-        var selected = args.SelectedItemContainer as NavigationViewItem;
-        var device = selected?.Tag as ConnectedDeviceRowViewModel;
-        var page = device is null ? selected?.Tag as string : "devices";
-        if (string.IsNullOrWhiteSpace(page) || PageHost is null)
-        {
-            return;
-        }
+        if (_suppressDeviceNavigationInvoke || _syncingDeviceNavigation || PageHost is null ||
+            args.SelectedItemContainer is not NavigationViewItem selected) return;
+        if (selected.Tag is ConnectedDeviceRowViewModel row) _ = NavigateAsync("devices", row.Source);
+        else if (selected.Tag is string page) _ = NavigateAsync(page);
+    }
 
-        if (device is not null && _devicesPage is null && RootLayout.IsLoaded && IsMainWindowVisible)
-        {
-            // Paint the selection before building the device controls for the first time.
-            await WaitForNextRenderAsync();
-            if (_lifetime.IsCancellationRequested || !ReferenceEquals(sender.SelectedItem, selected) ||
-                selected?.Tag is not ConnectedDeviceRowViewModel current) return;
-            device = current;
-        }
+    private void SetNavigationSelection(NavigationViewItem? item)
+    {
+        if (ReferenceEquals(RootNavigationView.SelectedItem, item)) return;
+        _syncingDeviceNavigation = true;
+        try { RootNavigationView.SelectedItem = item; }
+        finally { _syncingDeviceNavigation = false; }
+    }
 
-        ShowPage(page);
-        if (page == "help")
+    private bool IsCurrentRequest(int revision) =>
+        revision == _navigationRevision && !_lifetime.IsCancellationRequested;
+
+    private async Task NavigateAsync(string destination, object? source = null, string? topicId = null,
+        OpenSynapse.Core.Macros.MacroSoftwareBinding? binding = null, bool expand = true)
+    {
+        var page = destination switch
         {
-            var topicId = _pendingHelpTopic;
-            _pendingHelpTopic = null;
-            HelpPage.OnNavigatedTo(topicId);
-        }
-        if (page == "studio")
+            "overview" when _viewModel.IsLiteMode => "devices",
+            "about" => "settings",
+            "rules" => "profiles",
+            _ => destination,
+        };
+        var item = RootNavigationView.MenuItems.Concat(RootNavigationView.FooterMenuItems)
+            .OfType<NavigationViewItem>().FirstOrDefault(candidate => candidate.Tag as string == page);
+        if (item is null || _lifetime.IsCancellationRequested) return;
+        var revision = ++_navigationRevision;
+        _navigationPending = true;
+        try
         {
-            LightingStudioPage.OnNavigatedTo();
-            // Do not consume a queued device change before the live output sees it.
-            if (LightingStudioPage.ViewModel is { HasManualOutput: true } or { HasProfileEffect: true })
-                RequestStudioDeviceRefresh();
-            else UpdateStudioDeviceSignature();
-        }
-        else
-        {
-            _lightingStudioPage?.OnNavigatedFrom();
-        }
-        if (page == "devices")
-        {
-            DevicesNavigationItem.IsExpanded = DevicesNavigationItem.MenuItems.Count > 0;
-            var target = device ?? DefaultNavigationDevice();
-            if (target is not null) _ = SelectDeviceNavigationAsync(target.Source);
-            var devices = DevicesPage;
-            if (target is null)
+            if (page == "devices")
             {
-                devices.SelectDevice("none");
-                devices.SetDeviceHeader(null);
+                if (source is not null && expand) _requestedDeviceKey = DeviceNavigationKey(source);
+                source ??= DefaultNavigationDevice()?.Source;
+                if (source is not null)
+                {
+                    item = FindDeviceNavigationItem(source);
+                    if (item?.Tag is ConnectedDeviceRowViewModel current) source = current.Source;
+                    else if (source is not PhilipsHueViewModel)
+                    {
+                        binding = null;
+                        source = DefaultNavigationDevice()?.Source;
+                    }
+                    item ??= source is null ? DevicesNavigationItem : FindDeviceNavigationItem(source);
+                }
+                if (expand) DevicesNavigationItem.IsExpanded = DevicesNavigationItem.MenuItems.Count > 0;
             }
-            devices.RefreshAdvancedFeaturesVisibility();
-            if (devices.IsBladePanelVisible)
+            SetNavigationSelection(item);
+            // Let the native selection paint before a cold XAML tree takes over the UI thread.
+            if (RootLayout.IsLoaded && IsMainWindowVisible && !_pageUseOrder.Contains(page))
+                await WaitForNextRenderAsync();
+            if (!IsCurrentRequest(revision)) return;
+
+            var previous = _currentPage;
+            var previousSource = _displayedDeviceSource;
+            if (previous != page || !_pageUseOrder.Contains(page)) ShowPage(page);
+            if (previous == "studio" && page != "studio") _lightingStudioPage?.OnNavigatedFrom();
+            _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
+            if (page == "studio" && previous != page)
             {
-                devices.RefreshDedicatedGpuMode();
+                LightingStudioPage.OnNavigatedTo();
+                // Do not consume a queued device change before the live output sees it.
+                if (LightingStudioPage.ViewModel is { HasManualOutput: true } or { HasProfileEffect: true })
+                    RequestStudioDeviceRefresh();
+                else UpdateStudioDeviceSignature();
             }
+            if (page == "devices")
+            {
+                var selection = SelectDeviceNavigationAsync(source, revision);
+                if (!selection.IsCompleted) UpdatePerformanceSamplingState();
+                await selection;
+                if (!IsCurrentRequest(revision)) return;
+            }
+            UpdatePerformanceSamplingState();
+            if (destination == "about") SettingsPage.ShowAbout();
+            if (destination == "rules") ProfilesPage.ShowRules(true);
+            if (page == "help")
+            {
+                HelpPage.SetReturnToFeature(topicId is null ? null : () => RequestNavigation(previous, previousSource));
+                HelpPage.OnNavigatedTo(topicId);
+            }
+            if (binding is not null && source is not null && ReferenceEquals(_displayedDeviceSource, source))
+                await DevicesPage.FocusMappingAsync(binding, () => IsCurrentRequest(revision));
         }
-        UpdatePerformanceSamplingState();
-        _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
-        if (page == "diagnostics")
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) when (RuntimeErrors.IsExpected(error))
         {
-            // Rebuild from the current snapshot and wake the readout pass. A full HID
-            // discovery here made every visit to diagnostics stall on a device rescan.
-            _viewModel.Diagnostics.EnsureRazerHidRows();
-            _viewModel.Refresh.RequestDeviceReadout();
-            _ = RetryColdDiagnosticsAsync();
+            if (IsCurrentRequest(revision)) _viewModel.ReportApplicationError(error.Message);
+        }
+        finally
+        {
+            if (revision == _navigationRevision) _navigationPending = false;
+            if (_deviceNavigationRefreshPending && !_navigationPending && _deviceNavigationGate.CurrentCount != 0)
+            {
+                _deviceNavigationRefreshPending = false;
+                _dispatcherQueue.TryEnqueue(RefreshDeviceNavigation);
+            }
         }
     }
 
     // A scan that loses a device to the operation gate leaves that card at zero
     // capabilities and never retries it; one delayed rescan recovers it.
-    private async Task RetryColdDiagnosticsAsync()
+    private async Task RetryColdDiagnosticsAsync(int revision)
     {
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(1), _lifetime.Token);
-            if (!IsPageCurrent("diagnostics")) return;
+            if (revision != _diagnosticsRevision || !_viewModel.Refresh.DiagnosticsRebuildEnabled) return;
             var cold = _viewModel.Diagnostics.Rows.Any(row =>
                 row.ProtocolDetails.Count > 0 &&
                 row.ProtocolDetails.All(detail => !detail.IsAvailable));
@@ -344,9 +345,10 @@ public sealed partial class MainWindow
         // that fallback replace the child the user actually selected.
         if (!ReferenceEquals(args.InvokedItemContainer, DevicesNavigationItem) ||
             DevicesNavigationItem.SelectsOnInvoked) return;
+        var revision = _navigationRevision;
         _dispatcherQueue.TryEnqueue(() =>
         {
-            if (_lifetime.IsCancellationRequested) return;
+            if (!IsCurrentRequest(revision)) return;
             if (!DevicesNavigationItem.IsExpanded) return;
             if (RootNavigationView.SelectedItem is NavigationViewItem selected &&
                 DevicesNavigationItem.MenuItems.Contains(selected)) return;

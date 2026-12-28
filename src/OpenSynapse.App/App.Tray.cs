@@ -182,8 +182,8 @@ public partial class App
                 return blade.PerformanceModeIndex == index;
             };
             _trayMenuWindow.ShowRequested += window.RequestActivation;
-            _trayMenuWindow.NavigationRequested += window.RequestNavigation;
-            _trayMenuWindow.DeviceRequested += window.RequestDeviceNavigation;
+            _trayMenuWindow.NavigationRequested += window.RequestExternalNavigation;
+            _trayMenuWindow.DeviceRequested += window.RequestTrayDeviceNavigation;
             _trayMenuWindow.ExitRequested += window.RequestExit;
             _trayIcon.Unavailable += () =>
             {

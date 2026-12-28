@@ -10,7 +10,7 @@ namespace OpenSynapse.Windows.Devices;
 internal static class RazerHidDeviceConnectionSiblings
 {
     internal static bool ConnectionMatches(RazerHidDeviceConnection previous, RazerHidDeviceConnection current) =>
-        !previous.IsDisconnected && previous.IsSameEndpoint(current) &&
+        !previous.IsDisconnected && !current.IsDisconnected && previous.IsSameEndpoint(current) &&
         StringComparer.OrdinalIgnoreCase.Equals(previous.MouseSerial, current.MouseSerial) &&
         previous.Definition.ProductId == current.Definition.ProductId &&
         previous.EditionId == current.EditionId &&

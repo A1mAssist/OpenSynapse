@@ -19,15 +19,17 @@ public sealed partial class DevicesPage
             "headsetaudio" or "kraken" or "blackshark" => "devices.headset-thx",
             _ => "getting-started.connect-device",
         });
-    internal async Task FocusMappingAsync(MacroSoftwareBinding binding)
+    internal async Task FocusMappingAsync(MacroSoftwareBinding binding, Func<bool> isCurrent)
     {
         InitializeDeviceSections();
         var panel = CurrentDeviceRoute() switch
         {
             "keyboard" => KeyboardPanel,
             "ble" => BlePanel,
-            _ => RazerHidDevicePanel,
+            "razer-hid" => RazerHidDevicePanel,
+            _ => null,
         };
+        if (panel is null) return;
         if (_deviceSections.TryGetValue(panel, out var sections)) sections.Select("DeviceGroupKeys");
         var mapping = CurrentDeviceRoute() switch
         {
@@ -37,6 +39,7 @@ public sealed partial class DevicesPage
         };
         if (mapping is null) return;
         await mapping.FocusButtonAsync(binding.Layer, binding.ButtonId, Lifetime);
+        if (!isCurrent()) return;
         var view = FindMapping(panel);
         if (view is null) return;
         view.ExpandEditor();
