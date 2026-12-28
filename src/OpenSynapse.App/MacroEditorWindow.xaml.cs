@@ -442,10 +442,7 @@ public sealed partial class MacroEditorWindow : Window
             return;
         }
 
-        if (!_viewModel.Macros.CanStartMacroRecording)
-        {
-            return;
-        }
+        if (!_viewModel.Macros.CanStartMacroRecording) return;
 
         var append = false;
         if (_viewModel.Macros.EditableMacro is { } selected &&
@@ -465,10 +462,7 @@ public sealed partial class MacroEditorWindow : Window
                 XamlRoot = RootLayout.XamlRoot,
             };
             var result = await dialog.ShowAsync();
-            if (result == ContentDialogResult.None)
-            {
-                return;
-            }
+            if (result == ContentDialogResult.None) return;
 
             append = result == ContentDialogResult.Secondary;
         }

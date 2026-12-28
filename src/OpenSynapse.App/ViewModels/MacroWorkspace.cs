@@ -281,7 +281,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         set => MacroRecordingFixedDelayMilliseconds = Math.Round(value * 1000, MidpointRounding.AwayFromZero);
     }
 
-    public double MacroRecordingFixedDelayMilliseconds
+    internal double MacroRecordingFixedDelayMilliseconds
     {
         get => _macroRecordingFixedDelayMilliseconds;
         set
