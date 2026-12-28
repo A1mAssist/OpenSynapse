@@ -1,6 +1,5 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -225,6 +224,7 @@ public sealed partial class RazerMappingView : UserControl
         _loadRequested = false;
         Mapping?.ReleaseVisual();
         UnbindRows();
+        _connectorsPending = false;
         ConnectorCanvas.Children.Clear();
     }
 
@@ -435,8 +435,11 @@ public sealed partial class RazerMappingView : UserControl
 
     private void RequestConnectors()
     {
+        // LayoutUpdated draws with the arranged callouts. A queued dispatcher callback can
+        // outlive an evicted editor and touch its canvas after XAML has shut down.
+        if (!IsLoaded) return;
         _connectorsPending = true;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, DrawConnectors);
+        InvalidateArrange();
     }
 
     private void DrawConnectors()
