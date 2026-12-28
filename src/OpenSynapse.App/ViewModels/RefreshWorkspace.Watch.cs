@@ -16,10 +16,9 @@ public sealed partial class RefreshWorkspace
 
     private bool CanReadTelemetry => IsDisplayAvailable && !IsDeviceIoPaused && Volatile.Read(ref _sessionLocked) == 0;
 
-    // Both callers hold the operation gate through publication. Only the reader (including
-    // its mutable validation state) and the start decision run off the UI thread.
+    // Callers hold the operation gate through publication.
     private async Task<RazerDeviceTelemetry?> ReadTelemetryAsync(
-        CancellationToken token, bool requireFull, bool afterWrite = false)
+        CancellationToken token, bool requireFull, bool allowCached = true)
     {
         var devices = PeripheralDescriptors.ToArray();
         var readLighting = IsDisplayAvailable;
@@ -54,8 +53,7 @@ public sealed partial class RefreshWorkspace
 
         if (snapshot is not null)
         {
-            // A post-write verification must report what the hardware actually returned.
-            if (!afterWrite) snapshot = MergeReadoutTelemetry(snapshot);
+            if (allowCached) snapshot = MergeReadoutTelemetry(snapshot);
             _lastTelemetry = snapshot;
             _deviceQueryStatus.TelemetryReadCompleted(snapshot.Errors, fullRead: true);
             _applyDeviceTelemetry(snapshot);

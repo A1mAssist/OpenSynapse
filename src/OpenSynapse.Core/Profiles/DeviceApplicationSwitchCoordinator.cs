@@ -184,6 +184,8 @@ public sealed class DeviceApplicationSwitchCoordinator
             if (!succeeded)
             {
                 state.Status = DeviceApplicationSwitchStatus.ApplyFailed;
+                // A partial write invalidates even the previously applied profile.
+                state.AppliedProfileName = null;
                 // A failed rule apply is still owned by that rule; otherwise the next
                 // pass would hand lighting back while the game is still foreground.
                 if (ruleId is not null) state.ActiveRuleId = ruleId;

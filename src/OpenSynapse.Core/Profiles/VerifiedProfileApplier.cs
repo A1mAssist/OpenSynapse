@@ -48,7 +48,8 @@ public sealed class VerifiedProfileApplier
             string label,
             T requested,
             T? current,
-            Func<T, CancellationToken, ValueTask<T>> setter)
+            Func<T, CancellationToken, ValueTask<T>> setter,
+            bool modeChanged = false)
             where T : struct
         {
             if (current is not T currentValue)
@@ -56,15 +57,16 @@ public sealed class VerifiedProfileApplier
                 deviceErrors.Add($"{label} was not read back successfully; profile application was skipped.");
                 return;
             }
-            if (EqualityComparer<T>.Default.Equals(requested, currentValue))
+            if (!modeChanged && EqualityComparer<T>.Default.Equals(requested, currentValue))
             {
                 return;
             }
 
             try
             {
-                await setter(requested, cancellationToken);
-                applied++;
+                var actual = await setter(requested, cancellationToken);
+                if (EqualityComparer<T>.Default.Equals(requested, actual)) applied++;
+                else deviceErrors.Add($"{label}: wrote {requested}, read {actual}.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -133,7 +135,8 @@ public sealed class VerifiedProfileApplier
                         {
                             effectivePerformanceMode = await reader.SetBladePerformanceModeAsync(
                                 devices, requested, cancellationToken, coolingPadConnected);
-                            applied++;
+                            if (effectivePerformanceMode == requested) applied++;
+                            else bladeErrors.Add($"Blade performance mode: wrote {requested}, read {effectivePerformanceMode}.");
                         }
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -155,6 +158,8 @@ public sealed class VerifiedProfileApplier
             }
             else if (effectivePerformanceMode == BladePerformanceMode.Custom)
             {
+                // Entering Custom can reset the EC levels, even if they matched before the switch.
+                var enteringCustom = telemetry.BladePerformanceMode != effectivePerformanceMode;
                 if (profile.Blade.CpuBoostMode is byte rawCpuBoost)
                 {
                     if (!Enum.IsDefined(typeof(BladeCpuBoostMode), rawCpuBoost))
@@ -168,7 +173,7 @@ public sealed class VerifiedProfileApplier
                             "Blade CPU Boost",
                             (BladeCpuBoostMode)rawCpuBoost,
                             telemetry.BladeCpuBoostMode,
-                            (value, token) => reader.SetBladeCpuBoostModeAsync(devices, value, token));
+                            (value, token) => reader.SetBladeCpuBoostModeAsync(devices, value, token), enteringCustom);
                     }
                 }
 
@@ -185,20 +190,20 @@ public sealed class VerifiedProfileApplier
                             "Blade GPU Boost",
                             (BladeGpuBoostMode)rawGpuBoost,
                             telemetry.BladeGpuBoostMode,
-                            (value, token) => reader.SetBladeGpuBoostModeAsync(devices, value, token));
+                            (value, token) => reader.SetBladeGpuBoostModeAsync(devices, value, token), enteringCustom);
                     }
                 }
 
                 if (profile.Blade.ResolvedFanControlMode is (
                         BladeFanControlMode.Curve or BladeFanControlMode.Fixed) &&
-                    telemetry.BladeMaxFanMode == BladeMaxFanMode.Enabled)
+                    (telemetry.BladeMaxFanMode == BladeMaxFanMode.Enabled || enteringCustom && telemetry.BladeMaxFanMode.HasValue))
                 {
                     await ApplyValueAsync(
                         bladeErrors,
                         "Blade Max Fan",
                         BladeMaxFanMode.Disabled,
                         telemetry.BladeMaxFanMode,
-                        (value, token) => reader.SetBladeMaxFanModeAsync(devices, value, token));
+                        (value, token) => reader.SetBladeMaxFanModeAsync(devices, value, token), enteringCustom);
                 }
 
                 if (profile.Blade.MaxFanMode is byte rawMaxFan &&
@@ -217,7 +222,7 @@ public sealed class VerifiedProfileApplier
                             "Blade Max Fan",
                             (BladeMaxFanMode)rawMaxFan,
                             telemetry.BladeMaxFanMode,
-                            (value, token) => reader.SetBladeMaxFanModeAsync(devices, value, token));
+                            (value, token) => reader.SetBladeMaxFanModeAsync(devices, value, token), enteringCustom);
                     }
                 }
             }

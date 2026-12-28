@@ -217,11 +217,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         get => _lastRefreshText;
         private set
         {
-            if (EqualityComparer<string>.Default.Equals(_lastRefreshText, value))
-            {
-                return;
-            }
-
+            if (_lastRefreshText == value) return;
             _lastRefreshText = value;
             OnPropertyChanged();
         }
@@ -524,10 +520,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken)
     {
-        if (!await TryEnterOperationAsync(cancellationToken))
-        {
-            return false;
-        }
+        if (!await TryEnterOperationAsync(cancellationToken)) return false;
 
         try
         {
@@ -743,7 +736,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             _profiles.ApplicationStarted();
             BeginMouseProfileReplay(powerState);
             var profileApply = await ApplyLoadedProfileAsync(telemetry, powerState, cancellationToken, ruleTargets);
-            await ApplyDeviceApplicationRulesCoreAsync(_activeApplicationProvider.ExecutablePath, cancellationToken, profileOutputErrors);
+            var bladeRuleTargeted = blade is not null && ruleTargets.Contains(blade.Id);
+            var bladeChanged = await ApplyDeviceApplicationRulesCoreAsync(_activeApplicationProvider.ExecutablePath,
+                cancellationToken, profileOutputErrors, bladeRuleTargeted && !telemetry.BladeHidContended ? telemetry : null);
             await _razerHid.RefreshSelectedStateAsync(cancellationToken);
             if (applyDisplayProfile || _mouseDpiReplay != MouseDpiReplayKind.Reconnect)
             {
@@ -758,7 +753,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             }
             var viper = snapshot.Devices.FirstOrDefault(device =>
                 device.ProtocolFamily == DeviceProtocolFamilies.Viper);
-            var bladeRuleTargeted = blade is not null && ruleTargets.Contains(blade.Id);
             var viperRuleTargeted = viper is not null && _razerHid.CurrentConnections.Any(connection =>
                 connection.Definition.ProductId == viper.ProductId &&
                 ruleTargets.Contains(connection.InstanceId));
@@ -800,10 +794,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                 operationErrors.Add(viperMappingError);
             }
             _setDeviceOperationError(string.Join(Environment.NewLine, operationErrors));
-            if (profileApply is { AppliedCount: > 0 } || fanApply.Changed)
+            if (profileApply is { AppliedCount: > 0 } || fanApply.Changed || bladeChanged)
             {
                 readingTelemetry = true;
-                telemetry = await ReadTelemetryAsync(cancellationToken, requireFull: true, afterWrite: true);
+                telemetry = await ReadTelemetryAsync(cancellationToken, requireFull: true, allowCached: false);
                 if (telemetry is null)
                 {
                     _profiles.ApplicationInterrupted();
