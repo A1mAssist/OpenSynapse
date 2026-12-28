@@ -7071,4 +7071,20 @@
   <data name="CapsLockLightSolid" xml:space="preserve"><value>Solid color when locked</value></data>
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Applies only to per-key lighting from Studio, software effects or Chroma. Turning Caps Lock off restores the key’s effect. Onboard effects stay in control otherwise.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Couldn’t save the indicator setting. The previous setting was restored.</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>UI font</value></data>
+  <data name="UiFontDescription.Text" xml:space="preserve"><value>Choose the font used for OpenSynapse interface text. Imported fonts are added to your Windows user font library. Supports TTF, OTF, and TTC.</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Import fonts…</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (bundled)</value></data>
+  <data name="UiFontImporting" xml:space="preserve"><value>Importing fonts…</value></data>
+  <data name="UiFontImportSuccess" xml:space="preserve"><value>Imported {0} font file(s). Switched to {1}.</value></data>
+  <data name="UiFontImportPartial" xml:space="preserve"><value>{0} of {1} files were imported. {2}</value></data>
+  <data name="UiFontImportAlreadyAvailable" xml:space="preserve"><value>That font is already available. Choose it from the list.</value></data>
+  <data name="UiFontImportUnsupported" xml:space="preserve"><value>{0}: unsupported font format.</value></data>
+  <data name="UiFontImportTooLarge" xml:space="preserve"><value>{0}: the file is larger than 64 MB.</value></data>
+  <data name="UiFontImportInvalid" xml:space="preserve"><value>{0}: not a valid font file.</value></data>
+  <data name="UiFontImportFailed" xml:space="preserve"><value>Couldn't import {0}. Check that the file is readable and that Windows can install fonts for your user.</value></data>
+  <data name="UiFontImportError" xml:space="preserve"><value>Couldn't import the selected fonts: {0}</value></data>
+  <data name="UiFontPickerError" xml:space="preserve"><value>Couldn't open the font picker: {0}</value></data>
+  <data name="UiFontApplyError" xml:space="preserve"><value>Couldn't apply the UI font: {0}</value></data>
+  <data name="UiFontUnavailable" xml:space="preserve"><value>That font is no longer available. Choose another font from the list.</value></data>
 </root>
