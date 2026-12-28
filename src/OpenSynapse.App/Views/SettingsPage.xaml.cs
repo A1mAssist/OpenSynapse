@@ -48,6 +48,9 @@ public sealed partial class SettingsPage : UserControl
     public SettingsPage()
     {
         InitializeComponent();
+        ThemeModePicker.SetOptions(new("ThemeModeSystem/Content", Glyph: "\uE770"),
+            new("ThemeModeLight/Content", Glyph: "\uE706"), new("ThemeModeDark/Content", Glyph: "\uE708"));
+        ThemeModePicker.SelectionCommitted += ThemeModeSelectionChanged;
         Loading += (_, _) => _sections ??= new PageSections((StackPanel)PageScrollViewer.Content, "SettingsGroupGeneral");
         _updateManager = new UpdateManager(
             UpdateSourceFactory.Create(AppUpdateSettings.UpdateSource));
@@ -67,7 +70,7 @@ public sealed partial class SettingsPage : UserControl
         var settings = Host.BehaviorSettings;
         _behaviorUiReady = false;
         LiteModeToggle.IsOn = settings.LiteModeEnabled;
-        ThemeModeComboBox.SelectedIndex = (int)settings.GetThemeMode();
+        ThemeModePicker.SelectedIndex = (int)settings.GetThemeMode();
         AdvancedFeaturesToggle.IsOn = settings.AdvancedFeaturesEnabled;
         BladePerformanceCompatibilityToggle.IsOn = settings.BladePerformanceCompatibilityEnabled;
         ModeNotificationToggle.IsOn = settings.ModeChangeNotificationsEnabled;
@@ -542,14 +545,10 @@ public sealed partial class SettingsPage : UserControl
         }
     }
 
-    private void ThemeModeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ThemeModeSelectionChanged(object? sender, EventArgs e)
     {
-        if (!_behaviorUiReady || sender is not ComboBox comboBox)
-        {
-            return;
-        }
-
-        var selected = comboBox.SelectedIndex switch
+        if (!_behaviorUiReady) return;
+        var selected = ThemeModePicker.SelectedIndex switch
         {
             (int)AppThemeMode.Light => AppThemeMode.Light,
             (int)AppThemeMode.Dark => AppThemeMode.Dark,
@@ -573,10 +572,8 @@ public sealed partial class SettingsPage : UserControl
             InvalidOperationException or System.Security.SecurityException)
         {
             settings.SetThemeMode(previous);
-            _behaviorUiReady = false;
-            comboBox.SelectedIndex = (int)previous;
+            ThemeModePicker.SelectedIndex = (int)previous;
             AppThemeService.SetTheme(previous);
-            _behaviorUiReady = true;
             ViewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError",
                 exception.Message));
         }

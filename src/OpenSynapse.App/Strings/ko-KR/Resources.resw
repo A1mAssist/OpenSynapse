@@ -6097,4 +6097,6 @@
   <data name="CapsLockLightSolid" xml:space="preserve"><value>잠금 시 단색 유지</value></data>
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>스튜디오, 소프트웨어 효과 또는 Chroma에서 키별 조명을 제어할 때만 적용됩니다. Caps Lock을 해제하면 원래 효과로 돌아갑니다. 온보드 효과는 변경되지 않습니다.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>표시등 설정을 저장하지 못해 이전 설정으로 복원했습니다.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>프로필 라이브러리</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>자동 전환</value></data>
 </root>

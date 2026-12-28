@@ -11770,4 +11770,6 @@
   <data name="CapsLockLightSolid" xml:space="preserve"><value>Постоянный цвет при включении</value></data>
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Только для поклавишной подсветки в Студии, программных эффектах и Chroma. При отключении Caps Lock подсветка клавиши восстанавливается. Встроенные эффекты не меняются.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройку индикатора. Восстановлена предыдущая настройка.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Библиотека</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Автопереключение</value></data>
 </root>

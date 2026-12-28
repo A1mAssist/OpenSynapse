@@ -16,7 +16,12 @@ public sealed partial class ProfilesPage : UserControl
     private MainViewModel ViewModel => (MainViewModel)DataContext;
     private CancellationToken Lifetime => Host?.LifetimeToken ?? default;
 
-    public ProfilesPage() => InitializeComponent();
+    public ProfilesPage()
+    {
+        InitializeComponent();
+        ProfileTabs.SetOptions(new("ProfileLibraryTab/Content", "LibraryTab"), new("ProfileRulesTab/Content", "RulesTab"));
+        ProfileTabs.SelectionRequested += (_, index) => ShowRules(index == 1);
+    }
 
     private void ProfilesPageLoaded(object sender, RoutedEventArgs e)
     {
@@ -123,13 +128,10 @@ public sealed partial class ProfilesPage : UserControl
 
     internal void ShowRules(bool show)
     {
-        LibraryTab.IsChecked = !show;
-        RulesTab.IsChecked = show;
+        ProfileTabs.SelectedIndex = show ? 1 : 0;
         LibraryLayout.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         RulesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
-    private void LibraryTabClick(object sender, RoutedEventArgs e) => ShowRules(false);
-    private void RulesTabClick(object sender, RoutedEventArgs e) => ShowRules(true);
     private async void ActivateProfileClick(object sender, RoutedEventArgs e) =>
         await ViewModel.Profiles.SelectProfileAsync(ViewModel.Profiles.BrowsedProfileName, Lifetime);
     private void RetryApplicationClick(object sender, RoutedEventArgs e) => ViewModel.Profiles.RetryApplication();

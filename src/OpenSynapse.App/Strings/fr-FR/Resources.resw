@@ -6097,4 +6097,6 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="CapsLockLightSolid" xml:space="preserve"><value>Couleur fixe si verrouillé</value></data>
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Uniquement pour l’éclairage par touche de Studio, des effets logiciels ou de Chroma. Déverrouiller les majuscules rétablit l’effet de la touche. Les effets intégrés restent inchangés.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Impossible d’enregistrer le réglage du voyant. Le réglage précédent a été rétabli.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Bibliothèque</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Basculement automatique</value></data>
 </root>
