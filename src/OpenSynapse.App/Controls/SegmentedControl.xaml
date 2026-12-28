@@ -6,13 +6,16 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
+          <x:Double x:Key="SegmentOutlineOpacity">0.14</x:Double>
+          <SolidColorBrush x:Key="SegmentSurface" Color="Transparent" />
           <SolidColorBrush x:Key="SegmentOnAccent" Color="#111111" />
-          <SolidColorBrush x:Key="SegmentVeil" Color="#40808080" />
+          <SolidColorBrush x:Key="SegmentVeil" Color="#28808080" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
-          <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="{ThemeResource SystemColorWindowColor}" />
-          <SolidColorBrush x:Key="LineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <x:Double x:Key="SegmentOutlineOpacity">1</x:Double>
+          <SolidColorBrush x:Key="SegmentSurface" Color="{ThemeResource SystemColorWindowColor}" />
           <SolidColorBrush x:Key="DataBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="MutedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
           <SolidColorBrush x:Key="AccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
           <SolidColorBrush x:Key="SegmentOnAccent" Color="{ThemeResource SystemColorHighlightTextColor}" />
           <SolidColorBrush x:Key="SegmentVeil" Color="Transparent" />
@@ -21,15 +24,15 @@
       <Style x:Key="Segment" TargetType="RadioButton">
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="CornerRadius" Value="13" />
-        <Setter Property="FocusVisualMargin" Value="-2" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="FocusVisualMargin" Value="0" />
         <Setter Property="UseSystemFocusVisuals" Value="True" />
         <Setter Property="AllowFocusOnInteraction" Value="False" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="RadioButton">
-              <Grid Background="Transparent" CornerRadius="13">
+              <Grid Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
                 <VisualStateManager.VisualStateGroups>
                   <VisualStateGroup x:Name="CommonStates">
                     <VisualState x:Name="Normal" />
@@ -50,10 +53,10 @@
                     </VisualState>
                   </VisualStateGroup>
                 </VisualStateManager.VisualStateGroups>
-                <Border x:Name="Veil" Background="{ThemeResource SegmentVeil}" Opacity="0" CornerRadius="13" />
+                <Border x:Name="Veil" Background="{ThemeResource SegmentVeil}" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" />
                 <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Margin="12,4"
                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                  FontFamily="{StaticResource AppFontSemiBoldFamily}" Foreground="{ThemeResource DataBrush}" />
+                                  FontFamily="{StaticResource AppFontSemiBoldFamily}" Foreground="{ThemeResource MutedBrush}" />
               </Grid>
             </ControlTemplate>
           </Setter.Value>
@@ -63,11 +66,11 @@
   </UserControl.Resources>
   <Grid RowDefinitions="Auto,Auto">
     <TextBlock x:Name="Caption" Margin="0,0,0,6" Visibility="Collapsed" TextWrapping="Wrap" />
-    <Border Grid.Row="1" CornerRadius="16" BorderThickness="1"
-            BorderBrush="{ThemeResource LineBrush}" Background="{ThemeResource SurfaceRaisedBrush}" />
+    <Border Grid.Row="1" CornerRadius="20" BorderThickness="1" Opacity="{ThemeResource SegmentOutlineOpacity}"
+            BorderBrush="{ThemeResource DataBrush}" Background="{ThemeResource SegmentSurface}" />
     <Grid x:Name="Track" Grid.Row="1" Margin="4">
       <Canvas IsHitTestVisible="False">
-        <Border x:Name="Indicator" CornerRadius="13" Background="{ThemeResource AccentBrush}">
+        <Border x:Name="Indicator" CornerRadius="16" Background="{ThemeResource AccentBrush}">
           <Border.RenderTransform><TranslateTransform x:Name="Offset" /></Border.RenderTransform>
         </Border>
       </Canvas>
