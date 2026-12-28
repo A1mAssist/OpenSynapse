@@ -105,8 +105,6 @@
     <Button Click="ApplyClick"
             IsEnabled="{Binding CanApplyAnalogJoystick}"
             Style="{StaticResource RazerHidSaveButtonStyle}"
-            HorizontalAlignment="Right">
-      <TextBlock local:Localized.Uid="GamepadRemapApply" />
-    </Button>
+            HorizontalAlignment="Right" local:Localized.Uid="GamepadRemapApply" />
   </StackPanel>
 </UserControl>
