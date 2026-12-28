@@ -651,14 +651,14 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     }
     public string CpuBoostText { get => _blade._bladeCpuBoostText; private set => SetField(ref _blade._bladeCpuBoostText, value); }
     public int CpuBoostIndex { get => _blade._bladeCpuBoostIndex; set => SetField(ref _blade._bladeCpuBoostIndex, value); }
-    public bool CanSetCpuBoost => _blade._hasBladeCpuBoost && IsCustomMode && CanSetFan;
+    public bool CanSetCpuBoost => _blade._hasBladeCpuBoost && !BoostRejected && IsCustomMode && CanSetFan;
     public IReadOnlyList<string> GpuBoostOptions => AppStrings.Texts("Text_CB5F70D1", "Text_28619638", "Text_5C1F32A7");
     public string GpuBoostText { get => _blade._bladeGpuBoostText; private set => SetField(ref _blade._bladeGpuBoostText, value); }
     public int GpuBoostIndex { get => _blade._bladeGpuBoostIndex; set => SetField(ref _blade._bladeGpuBoostIndex, value); }
-    public bool CanSetGpuBoost => _blade._hasBladeGpuBoost && IsCustomMode && CanSetFan;
+    public bool CanSetGpuBoost => _blade._hasBladeGpuBoost && !BoostRejected && IsCustomMode && CanSetFan;
     public string MaxFanText { get => _blade._bladeMaxFanText; private set => SetField(ref _blade._bladeMaxFanText, value); }
     public bool MaxFanEnabled { get => _blade._bladeMaxFanEnabled; set => SetField(ref _blade._bladeMaxFanEnabled, value); }
-    public bool CanSetMaxFan => _blade._hasBladeMaxFan && _blade.SupportsMaxFan && IsCustomMode && CanSetFan;
+    public bool CanSetMaxFan => _blade._hasBladeMaxFan && _blade.SupportsMaxFan && !PowerModeRejected && IsCustomMode && CanSetFan;
 
     /// <summary>
     /// Raises the view-model properties whose visibility or option list depends on the
@@ -688,7 +688,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         _blade.PerformanceModes.Contains(mode);
 
     /// <summary>Collapses the Max Fan column entirely on models without that switch.</summary>
-    public Visibility MaxFanVisibility => _blade.SupportsMaxFan
+    public Visibility MaxFanVisibility => _blade.SupportsMaxFan && !PowerModeRejected
         ? Visibility.Visible
         : Visibility.Collapsed;
 
@@ -719,15 +719,15 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public Visibility VcLedCardVisibility => CanSetVcLed
         ? Visibility.Visible
         : Visibility.Collapsed;
-    public Visibility CpuBoostVisibility => _blade._hasBladeCpuBoost
+    public Visibility CpuBoostVisibility => _blade._hasBladeCpuBoost && !BoostRejected
         ? Visibility.Visible
         : Visibility.Collapsed;
-    public Visibility GpuBoostVisibility => _blade._hasBladeGpuBoost && IsCustomMode
+    public Visibility GpuBoostVisibility => _blade._hasBladeGpuBoost && !BoostRejected && IsCustomMode
         ? Visibility.Visible
         : Visibility.Collapsed;
     public Visibility CustomPerformanceVisibility =>
-        IsCustomMode &&
-        (_blade._hasBladeCpuBoost || _blade._hasBladeGpuBoost || _blade._hasBladeMaxFan)
+        IsCustomMode && ((!BoostRejected && (_blade._hasBladeCpuBoost || _blade._hasBladeGpuBoost)) ||
+                         (!PowerModeRejected && _blade._hasBladeMaxFan))
             ? Visibility.Visible
             : Visibility.Collapsed;
     public IReadOnlyList<string> LogoOptions => AppStrings.Texts("Text_39B523BD", "Text_6295D9CB", "Text_7EDA32B9");

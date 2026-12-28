@@ -32,9 +32,13 @@ public static class RazerDeviceTelemetryMerge
     /// </summary>
     public static RazerDeviceTelemetry KeepLastBladeValues(
         RazerDeviceTelemetry telemetry,
-        RazerDeviceTelemetry? previous) =>
-        telemetry.BladeHidContended && previous is not null
-            ? telemetry with
+        RazerDeviceTelemetry? previous)
+    {
+        if (telemetry.BladeHidContended && previous is not null && SameBlade(telemetry, previous))
+        {
+            if (telemetry.BladeSupport is { Rejected.Count: > 0 } support && support != previous.BladeSupport)
+                previous = ApplyBladeSupport(previous, support);
+            return telemetry with
             {
                 BladeKeyboardBrightness =
                     telemetry.BladeKeyboardBrightness ?? previous.BladeKeyboardBrightness,
@@ -104,8 +108,55 @@ public static class RazerDeviceTelemetryMerge
                     telemetry.BladeGpuCardDetectionWritable || previous.BladeGpuCardDetectionWritable,
                 BladeFanRange =
                     telemetry.BladeFanRange ?? previous.BladeFanRange,
-            }
-            : telemetry;
+            };
+        }
+        return telemetry;
+    }
+
+    private static bool SameBlade(RazerDeviceTelemetry telemetry, RazerDeviceTelemetry previous) =>
+        telemetry.BladeSupport is null || previous.BladeSupport is null ||
+        telemetry.BladeSupport.Matches(previous.BladeSupport.Device);
+
+    // A retained value is evidence for a missed sample, never for a rejected command.
+    // Copy the declaration set so the full snapshot used by profiles stays intact.
+    public static RazerDeviceTelemetry ApplyBladeSupport(RazerDeviceTelemetry telemetry, BladeReadSupport support)
+    {
+        var rejected = support.Rejected;
+        var id = support.Device.Id;
+        var declarations = telemetry.DeclaredCapabilities;
+        if (declarations?.GetValueOrDefault(id) is { } declared && declared.Overlaps(rejected))
+        {
+            declarations = new Dictionary<string, IReadOnlySet<string>>(declarations, StringComparer.OrdinalIgnoreCase)
+            {
+                [id] = declared.Where(key => !rejected.Contains(key)).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            };
+        }
+
+        var thermal = rejected.Contains(CapabilityIds.ThermalStateGet);
+        var power = rejected.Contains(CapabilityIds.PowerModeGet);
+        var boost = rejected.Contains(CapabilityIds.BoostGet);
+        return telemetry with
+        {
+            BladeSupport = support,
+            DeclaredCapabilities = declarations,
+            CapabilitySummaries = null,
+            BladeKeyboardBrightness = rejected.Contains(CapabilityIds.KeyboardBrightnessGet) ? null : telemetry.BladeKeyboardBrightness,
+            BladeKeyboardEffect = rejected.Contains(CapabilityIds.KeyboardEffectGet) ? null : telemetry.BladeKeyboardEffect,
+            BladePerformanceMode = thermal ? null : telemetry.BladePerformanceMode,
+            BladeFanMode = thermal ? null : telemetry.BladeFanMode,
+            BladeFanModeRaw = thermal ? null : telemetry.BladeFanModeRaw,
+            BladeFanTargetRpm = rejected.Contains(CapabilityIds.FanTargetGet) ? null : telemetry.BladeFanTargetRpm,
+            BladeGameMode = rejected.Contains(CapabilityIds.GamingModeGet) ? null : telemetry.BladeGameMode,
+            BladeChargeLimitPercent = rejected.Contains(CapabilityIds.ChargeLimitGet) ? null : telemetry.BladeChargeLimitPercent,
+            BladeCpuBoostMode = boost ? null : telemetry.BladeCpuBoostMode,
+            BladeGpuBoostMode = boost ? null : telemetry.BladeGpuBoostMode,
+            BladeOneTimeFullChargeEnabled = power ? null : telemetry.BladeOneTimeFullChargeEnabled,
+            BladeMaxFanMode = power ? null : telemetry.BladeMaxFanMode,
+            BladeCpuPowerBoostEnabled = power ? null : telemetry.BladeCpuPowerBoostEnabled,
+            BladeLocalDimmingEnabled = power ? null : telemetry.BladeLocalDimmingEnabled,
+            BladeAdapterPower = rejected.Contains(CapabilityIds.AdapterPowerGet) ? null : telemetry.BladeAdapterPower,
+        };
+    }
 
     /// <summary>
     /// While the display is off the lighting rows are deliberately not read.
@@ -116,7 +167,7 @@ public static class RazerDeviceTelemetryMerge
         RazerDeviceTelemetry telemetry,
         RazerDeviceTelemetry? previous) =>
         (telemetry.BladeLightingSuspended || telemetry.BladeLightingHardwareControlDisabled) &&
-        previous is not null
+        previous is not null && SameBlade(telemetry, previous)
             ? telemetry with
             {
                 BladeKeyboardBrightness =

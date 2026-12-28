@@ -76,9 +76,7 @@ public sealed partial class BladeWorkspace
     /// The 2023 generation writes brightness and effects through the telemetry reader, so it
     /// needs no lighting controller. Every other generation still requires one.
     /// </summary>
-    public bool CanSetLightingSettings =>
-        BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId) &&
-        CanApplyLightingDialect;
+    public bool CanSetLightingSettings => CanSetLighting;
     internal object LightingAutoApplyContext =>
         (BladeDescriptor?.Id, Profile, GetLightingProfileName(), LightingPowerProfileIndex, SelectedLightingPowerState);
     internal bool CanTakeOverLighting => LightingEnabled && IsDisplayAvailable &&
@@ -281,7 +279,7 @@ public sealed partial class BladeWorkspace
     /// </summary>
     public bool CanSetLighting =>
         BladeModelCapabilities.AllowsControlWrites(_blade._bladeProductId) &&
-        CanApplyLightingDialect;
+        CanApplyLightingDialect && !(UsesFirmwareKeyboardLighting && Rejected(CapabilityIds.KeyboardEffectGet));
 
     /// <summary>
     /// Both Blade generations have an admitted keyboard-lighting report, so the card is

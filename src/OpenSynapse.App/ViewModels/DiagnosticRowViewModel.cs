@@ -43,14 +43,23 @@ public sealed class DiagnosticRowViewModel(
 
     public void UpdateProtocolDetails(IReadOnlyList<DeviceProtocolDetailViewModel> details)
     {
+        var hadDetails = ProtocolDetails.Count != 0;
         for (var i = 0; i < details.Count; i++)
         {
             var detail = details[i];
-            var existing = i < ProtocolDetails.Count && ProtocolDetails[i].CapabilityKey == detail.CapabilityKey
-                ? ProtocolDetails[i]
-                : ProtocolDetails.FirstOrDefault(item => item.CapabilityKey == detail.CapabilityKey);
-            existing?.UpdateFrom(detail);
+            // The descriptor fixes the order; a refusal removes rows and a full probe can restore them.
+            var index = i;
+            while (index < ProtocolDetails.Count && ProtocolDetails[index].CapabilityKey != detail.CapabilityKey) index++;
+            if (index == ProtocolDetails.Count) ProtocolDetails.Insert(i, detail);
+            else
+            {
+                for (; index > i; index--) ProtocolDetails.RemoveAt(i);
+                ProtocolDetails[i].UpdateFrom(detail);
+            }
         }
+        while (ProtocolDetails.Count > details.Count) ProtocolDetails.RemoveAt(ProtocolDetails.Count - 1);
+        if (hadDetails != (ProtocolDetails.Count != 0))
+            PropertyChanged?.Invoke(this, new(nameof(ProtocolDetailsVisibility)));
     }
 
     /// <summary>

@@ -16,8 +16,7 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
     private readonly RazerHidTelemetryReader _razerHidReader;
     private readonly ViperTelemetryReader _viperReader;
     private readonly Func<IReadOnlyList<DeviceDescriptor>, Task<bool>> _recoverAfterHyperboost;
-    private string? _fanDevicePath;
-    private readonly HashSet<byte> _unsupportedFanIds = [];
+    private readonly BladeValidationState _unverified = new();
 
     public RazerDeviceTelemetryReader()
         : this(new RazerFeatureTransport(), RazerDeviceRegistry.BuiltIn)
@@ -52,32 +51,22 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         bool readLighting = true)
     {
         ArgumentNullException.ThrowIfNull(devices);
-        _bladeReader.ResetValidation();
+        _unverified.Reset();
         _razerHidReader.ResetValidation();
         // Viper mapping reads establish their own validation; the periodic
         // telemetry poll must not clear it before the user saves.
         var blade = _resolver.FindReadyBlade(devices);
         var mouse = _resolver.FindReadyDevice(devices, "viper-184");
+        var validation = _bladeReader.Validation;
+        if (blade is null) validation.Reset();
         var bladeResult = blade is null
             ? null
             : await _bladeReader.ReadAsync(blade, cancellationToken, readLighting);
+        var errors = new List<string>();
+        if (bladeResult is not null) validation.CollectErrors(bladeResult.Errors, errors);
         var mouseResult = mouse is null
             ? null
             : await _razerHidReader.ReadAsync(mouse, cancellationToken);
-
-        var errors = new List<string>();
-        var rejectedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // A full read always probes both tachometers, even on the same path.
-        _fanDevicePath = blade?.Descriptor.Id;
-        _unsupportedFanIds.Clear();
-        if (bladeResult is not null)
-        {
-            CollectBladeErrors(bladeResult.Errors, errors, rejectedCapabilities);
-            // The manifest has a single capability for two independent readouts.
-            if (_unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId) &&
-                _unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId))
-                rejectedCapabilities.Add(CapabilityIds.CurrentFanRpmGet);
-        }
         if (mouseResult is not null)
         {
             errors.AddRange(mouseResult.Errors);
@@ -135,8 +124,9 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
                 bladeResult?.BladeLightingHardwareControlDisabled ?? false,
             BladeVcLed: bladeResult?.BladeVcLed)
         {
-            BladeCpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
-            BladeGpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),
+            BladeSupport = validation.Support,
+            BladeCpuTachometerUnsupported = validation.CpuTachometerUnsupported,
+            BladeGpuTachometerUnsupported = validation.GpuTachometerUnsupported,
             BladeFanModeRaw = bladeResult?.BladeFanModeRaw,
             BladeFanModeConflict = errors.Contains(BladeCapabilityErrors.FanZonesFanMismatch),
             BladePerformanceModeConflict = errors.Contains(BladeCapabilityErrors.FanZonesPerformanceMismatch),
@@ -149,7 +139,7 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         if (blade is not null)
         {
             var capabilities = blade.Manifest.Capabilities.Keys
-                .Where(capability => !rejectedCapabilities.Contains(capability))
+                .Where(capability => !validation.Rejected(capability))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             declaredCapabilities[blade.Descriptor.Id] = capabilities;
             capabilitySummaries[blade.Descriptor.Id] =
@@ -182,27 +172,16 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         ArgumentNullException.ThrowIfNull(devices);
         var blade = _resolver.FindReadyBlade(devices);
         var mouse = _resolver.FindReadyDevice(devices, "viper-184");
-        if (!StringComparer.OrdinalIgnoreCase.Equals(_fanDevicePath, blade?.Descriptor.Id))
-        {
-            _fanDevicePath = blade?.Descriptor.Id;
-            _unsupportedFanIds.Clear();
-        }
+        var validation = LiveValidation(blade?.Descriptor);
         var bladeResult = blade is null
             ? null
             : await _bladeReader.ReadLiveAsync(
-                blade, cancellationToken,
-                readCpuFan: !_unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
-                readGpuFan: !_unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),
-                readLighting: readLighting, readSettings: readBladeSettings);
+                blade, validation, cancellationToken, readLighting, readBladeSettings);
+        var errors = new List<string>();
+        if (bladeResult is not null) validation.CollectErrors(bladeResult.Errors, errors);
         var mouseResult = mouse is null
             ? null
             : await _razerHidReader.ReadLiveAsync(mouse, cancellationToken);
-
-        var errors = new List<string>();
-        if (bladeResult is not null)
-        {
-            CollectBladeErrors(bladeResult.Errors, errors);
-        }
         if (mouseResult is not null)
         {
             errors.AddRange(mouseResult.Errors);
@@ -224,23 +203,26 @@ public sealed partial class RazerDeviceTelemetryReader : IRazerDeviceTelemetryRe
         {
             BladeSettings = bladeResult?.Settings,
             BladeFanModeRaw = bladeResult?.FanModeRaw,
-            BladeCpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.CpuFanId),
-            BladeGpuTachometerUnsupported = _unsupportedFanIds.Contains(BladeThermalProtocol.GpuFanId),
+            BladeSupport = validation.Support,
+            BladeCpuTachometerUnsupported = validation.CpuTachometerUnsupported,
+            BladeGpuTachometerUnsupported = validation.GpuTachometerUnsupported,
         };
     }
 
-    private void CollectBladeErrors(
-        IReadOnlyList<string> readings, List<string> errors, HashSet<string>? rejectedCapabilities = null)
+    private BladeValidationState LiveValidation(DeviceDescriptor? device)
     {
-        foreach (var error in readings)
+        var validation = _bladeReader.Validation;
+        if (validation.Support?.Matches(device) == true) return validation;
+        // A probe of a different path must not borrow or revoke the discovered
+        // Blade's write admission. Reuse of its path by a new instance does revoke it.
+        if (device is null || StringComparer.OrdinalIgnoreCase.Equals(validation.Support?.Device.Id, device.Id))
         {
-            if (!BladeCapabilityErrors.TryGetUnsupportedCapability(error, out var capability, out var fanId))
-                errors.Add(error);
-            else if (fanId is byte id)
-                _unsupportedFanIds.Add(id);
-            else
-                rejectedCapabilities?.Add(capability);
+            validation.Reset(device);
+            _unverified.Reset();
+            return validation;
         }
+        if (_unverified.Support?.Matches(device) != true) _unverified.Reset(device);
+        return _unverified;
     }
 
     public ValueTask<byte> SetBladeKeyboardBrightnessAsync(

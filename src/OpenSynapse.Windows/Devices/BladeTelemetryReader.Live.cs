@@ -18,24 +18,23 @@ internal sealed partial class BladeTelemetryReader
         byte? FanModeRaw = null,
         BladeLiveSettings? Settings = null);
 
-    private string? _unsupportedBrightnessDevicePath;
-
     public async ValueTask<BladeLiveTelemetryReadResult> ReadLiveAsync(
         ResolvedRazerDevice blade,
+        BladeValidationState validation,
         CancellationToken cancellationToken = default,
-        bool readCpuFan = true,
-        bool readGpuFan = true,
         bool readLighting = true,
         bool readSettings = false)
     {
         readLighting &= !LightingHardwareControlDisabled;
         ArgumentNullException.ThrowIfNull(blade);
         var errors = new List<string>();
-        var thermal = await ReadThermalStateAsync(
-            blade, errors, updateValidation: false, cancellationToken);
+        bool CanRead(string capability) => blade.Owns(capability) && !validation.Rejected(capability);
+        var thermal = CanRead(CapabilityIds.ThermalStateGet)
+            ? await ReadThermalStateAsync(blade, errors, updateValidation: false, cancellationToken)
+            : default;
 
         int? fanTargetRpm = null;
-        if (blade.Owns(CapabilityIds.FanTargetGet))
+        if (CanRead(CapabilityIds.FanTargetGet))
         {
             try
             {
@@ -52,7 +51,7 @@ internal sealed partial class BladeTelemetryReader
 
         int? currentFanCpuRpm = null;
         int? currentFanGpuRpm = null;
-        if (readCpuFan && blade.Owns(CapabilityIds.CurrentFanRpmGet))
+        if (!validation.CpuTachometerUnsupported && blade.Owns(CapabilityIds.CurrentFanRpmGet))
         {
             try
             {
@@ -65,7 +64,7 @@ internal sealed partial class BladeTelemetryReader
             }
         }
 
-        if (readGpuFan && blade.Owns(CapabilityIds.CurrentFanRpmGet))
+        if (!validation.GpuTachometerUnsupported && blade.Owns(CapabilityIds.CurrentFanRpmGet))
         {
             try
             {
@@ -79,7 +78,7 @@ internal sealed partial class BladeTelemetryReader
         }
 
         BladeGameModeTelemetry? gameMode = null;
-        if (blade.Owns(CapabilityIds.GamingModeGet))
+        if (CanRead(CapabilityIds.GamingModeGet))
         {
             try
             {
@@ -97,9 +96,7 @@ internal sealed partial class BladeTelemetryReader
         byte? brightness = null;
         var lightingSuspended = !readLighting &&
             (blade.Owns(CapabilityIds.KeyboardBrightnessGet) || blade.Owns(CapabilityIds.KeyboardEffectGet));
-        if (readLighting && blade.Owns(CapabilityIds.KeyboardBrightnessGet) &&
-            !StringComparer.OrdinalIgnoreCase.Equals(
-                _unsupportedBrightnessDevicePath, blade.Descriptor.Id))
+        if (readLighting && CanRead(CapabilityIds.KeyboardBrightnessGet))
         {
             try
             {
@@ -107,18 +104,11 @@ internal sealed partial class BladeTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
-                if (IsUnsupportedBrightness(exception))
-                {
-                    _unsupportedBrightnessDevicePath = blade.Descriptor.Id;
-                }
-                else
-                {
-                    errors.Add($"Keyboard brightness: {exception.Message}");
-                }
+                errors.Add($"Keyboard brightness: {exception.Message}");
             }
         }
 
-        var settings = readSettings
+        var settings = readSettings && validation == _validation
             ? await ReadSettingsAsync(blade, errors, thermal.Succeeded, readLighting, live: true, cancellationToken)
             : null;
         return new BladeLiveTelemetryReadResult(
@@ -140,7 +130,8 @@ internal sealed partial class BladeTelemetryReader
     {
         // Only discovery validates a report. Never probe rejected commands on a live tick.
         bool CanRead(string capability, string? validatedPath) => blade.Owns(capability) &&
-            (!live || StringComparer.OrdinalIgnoreCase.Equals(validatedPath, blade.Descriptor.Id));
+            (!live || StringComparer.OrdinalIgnoreCase.Equals(validatedPath, blade.Descriptor.Id) &&
+                !_validation.Rejected(capability));
 
         BladeLighting2023Effect? bladeKeyboardEffect = null;
         int? bladeChargeLimitPercent = null;
@@ -243,10 +234,6 @@ internal sealed partial class BladeTelemetryReader
             bladeCpuBoostMode, bladeGpuBoostMode, bladeMaxFanMode, bladeCpuPowerBoostEnabled,
             bladeLocalDimmingEnabled, bladeKeyboardEffect, bladeAdapterPower);
     }
-
-    private static bool IsUnsupportedBrightness(Exception exception) =>
-        exception is NotSupportedException ||
-        exception.Message.Contains("does not support this command", StringComparison.OrdinalIgnoreCase);
 
     private async ValueTask<ThermalState> ReadThermalStateAsync(
         ResolvedRazerDevice blade,

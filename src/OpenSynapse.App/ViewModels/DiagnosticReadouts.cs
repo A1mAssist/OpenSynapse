@@ -30,6 +30,11 @@ internal sealed class DiagnosticReadouts
     internal bool ApplyLive(RazerDeviceLiveTelemetry live, DeviceQueryStatus status)
     {
         if (Current is not { } current) return false;
+        if (live.BladeSupport is { } support && support != current.BladeSupport)
+        {
+            if (current.BladeSupport is { } discovered && !discovered.Matches(support.Device)) return false;
+            current = RazerDeviceTelemetryMerge.ApplyBladeSupport(current, support);
+        }
         // Use the reconciled warnings: a timeout cannot resolve a known zone split.
         var warnings = status.ThermalWarnings.ToArray();
         var settings = live.BladeSettings;
@@ -61,7 +66,7 @@ internal sealed class DiagnosticReadouts
             ViperBatteryPercent = live.ViperWirelessLinkDown ? current.ViperBatteryPercent : live.ViperBatteryPercent,
         };
         if (current.BladeHidContended) next = RazerDeviceTelemetryMerge.KeepLastBladeValues(next, current);
-        if (next == current) return false;
+        if (next == Current) return false;
         // DeviceRowViewModel recalculates the counts from the projected values.
         Current = next with { CapabilitySummaries = null };
         return true;

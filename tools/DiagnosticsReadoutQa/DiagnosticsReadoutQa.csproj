@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="BladeReader/**/*.cs" />
     <ProjectReference Include="../../src/OpenSynapse.Core/OpenSynapse.Core.csproj" />
     <Compile Include="../../src/OpenSynapse.App/ViewModels/DeviceOperationGate.cs" />
     <Compile Include="../../src/OpenSynapse.App/ViewModels/DeviceQueryStatus.cs" />

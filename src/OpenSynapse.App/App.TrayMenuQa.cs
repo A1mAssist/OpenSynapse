@@ -93,6 +93,15 @@ public sealed partial class MainWindow
                 _devicesPage.FindName("ChargeLimitCombo") is not Microsoft.UI.Xaml.Controls.ComboBox { SelectedIndex: 3 })
                 throw new InvalidOperationException("Blade controls missed a live reading.");
 
+            var device = _viewModel.CurrentDeviceDescriptors.Single(d => DeviceProtocolFamilies.IsBlade(d.ProtocolFamily));
+            blade.ApplyLiveTelemetry(live with
+            {
+                BladeSupport = new(device, System.Collections.Immutable.ImmutableHashSet.Create(CapabilityIds.ChargeLimitGet)),
+                BladeSettings = live.BladeSettings with { ChargeLimitPercent = null },
+            });
+            if (blade.CanSetChargeLimit || blade.ChargeLimitIndex != -1)
+                throw new InvalidOperationException("A rejected charge limit remained actionable.");
+
             blade.PerformancePowerProfileIndex = 3;
             var draft = (blade.PerformanceModeIndex, blade.CpuBoostIndex, blade.GpuBoostIndex);
             blade.ApplyLiveTelemetry(live with { BladePerformanceMode = BladePerformanceMode.Custom,

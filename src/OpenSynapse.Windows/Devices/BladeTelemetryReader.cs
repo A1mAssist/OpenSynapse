@@ -35,7 +35,7 @@ internal sealed partial class BladeTelemetryReader
         bool readLighting = true)
     {
         readLighting &= !LightingHardwareControlDisabled;
-        ResetValidation();
+        _validation.Reset(blade.Descriptor);
         byte? bladeBrightness = null;
         bool? bladeVcLed = null;
         BladePerformanceMode? bladePerformanceMode = null;
@@ -80,10 +80,6 @@ internal sealed partial class BladeTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
-                if (IsUnsupportedBrightness(exception))
-                {
-                    _unsupportedBrightnessDevicePath = blade.Descriptor.Id;
-                }
                 errors.Add($"Keyboard brightness: {exception.Message}");
             }
         }
@@ -417,7 +413,7 @@ internal sealed partial class BladeTelemetryReader
             BladeFanModeRaw: thermal.Fan?.UnmappedValue);
     }
 
-    public void ResetValidation() => _validation.Reset();
+    internal BladeValidationState Validation => _validation;
 
     public ValueTask<byte> SetBladeKeyboardBrightnessAsync(
         IReadOnlyList<DeviceDescriptor> devices,

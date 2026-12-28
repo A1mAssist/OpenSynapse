@@ -240,7 +240,8 @@ public sealed partial class DiagnosticsWorkspace
         {
             group.AddProtocolDetail(detail);
         }
-        if (group.ProtocolDetails.Count > 0) _telemetryRows[row.Id] = group;
+        if (group.ProtocolDetails.Count > 0 || DeviceProtocolFamilies.IsBlade(row.ProtocolFamily))
+            _telemetryRows[row.Id] = group;
         return group;
     }
 
