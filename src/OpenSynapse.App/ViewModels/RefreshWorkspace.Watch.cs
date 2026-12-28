@@ -54,7 +54,7 @@ public sealed partial class RefreshWorkspace
         if (snapshot is not null)
         {
             if (allowCached) snapshot = MergeReadoutTelemetry(snapshot);
-            _lastTelemetry = snapshot;
+            LastTelemetry = snapshot;
             _deviceQueryStatus.TelemetryReadCompleted(snapshot.Errors, fullRead: true);
             _applyDeviceTelemetry(snapshot);
         }
@@ -65,18 +65,26 @@ public sealed partial class RefreshWorkspace
                 confirmedPerformanceMode: live.BladePerformanceMode is not null);
             _blade.ApplyLiveTelemetry(live);
             if (DiagnosticsRebuildEnabled) _diagnostics.UpdateLiveTelemetry(devices, live, _deviceQueryStatus);
-            // A dock can swap supplies without changing the Windows AC bit.
-            // Re-evaluate with a complete snapshot, not a partial profile input.
-            if (live.BladeSettings?.AdapterPower is { } adapter &&
-                _lastTelemetry?.BladeAdapterPower is { } previous && adapter != previous)
+            if (live.BladeSupport is { } support && LastTelemetry is { } previous &&
+                support != previous.BladeSupport && support.Matches(previous.BladeSupport?.Device))
             {
-                var ac = _powerSourceProvider.IsPluggedIn;
-                if (PowerSourceResolver.ResolveEvidence(ac, adapter) != PowerSourceResolver.ResolveEvidence(ac, previous))
-                    RequestPowerSourceRefresh();
+                LastTelemetry = RazerDeviceTelemetryMerge.ApplyBladeSupport(previous, support);
+                if (previous.BladeAdapterPower is not null && LastTelemetry.BladeAdapterPower is null) RequestPowerSourceRefresh();
             }
+            if (live.BladeSettings?.AdapterPower is { } adapter) UpdateAdapterPower(adapter);
         }
         if (!requireFull && kind != DeviceReadoutKind.Skip) UpdateDeviceQueryError();
         return snapshot;
+    }
+
+    // A dock can swap supplies without changing the Windows AC bit.
+    internal void UpdateAdapterPower(BladeAdapterPowerSnapshot? adapter)
+    {
+        if (LastTelemetry is not { } current || adapter == current.BladeAdapterPower) return;
+        LastTelemetry = current with { BladeAdapterPower = adapter };
+        var ac = _powerSourceProvider.IsPluggedIn;
+        if (adapter is not null && PowerSourceResolver.ResolveEvidence(ac, adapter) !=
+            PowerSourceResolver.ResolveEvidence(ac, current.BladeAdapterPower)) RequestPowerSourceRefresh();
     }
 
     private async Task RearmPeripheralLightingAsync(CancellationToken cancellationToken)

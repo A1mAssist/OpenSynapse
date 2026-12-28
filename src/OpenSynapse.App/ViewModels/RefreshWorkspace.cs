@@ -76,7 +76,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private Action _rulesChanged;
     private PowerSourceKind? _lastPowerState;
     private PowerSourceKind? _lastDisplayPowerState;
-    private RazerDeviceTelemetry? _lastTelemetry;
+    internal RazerDeviceTelemetry? LastTelemetry { get; private set; }
     private bool _bladeHidContended;
     private readonly DeviceQueryStatus _deviceQueryStatus = new();
     private string _deviceFingerprint = string.Empty;
@@ -509,9 +509,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     /// </summary>
     internal void RehydrateCachedDevices()
     {
-        if (_devices.Count > 0 || ActiveDescriptors.Count == 0 || _lastTelemetry is null) return;
+        if (_devices.Count > 0 || ActiveDescriptors.Count == 0 || LastTelemetry is null) return;
         _refreshDeviceSelector();
-        PopulateDeviceRows(ActiveDescriptors, _lastTelemetry);
+        PopulateDeviceRows(ActiveDescriptors, LastTelemetry);
     }
 
     /// <summary>
@@ -943,9 +943,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private RazerDeviceTelemetry MergeReadoutTelemetry(RazerDeviceTelemetry telemetry)
     {
         _bladeHidContended = telemetry.BladeHidContended;
-        var merged = RazerDeviceTelemetryMerge.KeepLastBladeValues(telemetry, _lastTelemetry);
-        merged = RazerDeviceTelemetryMerge.KeepSuspendedBladeLighting(merged, _lastTelemetry);
-        merged = RazerDeviceTelemetryMerge.KeepLastViperValues(merged, _lastTelemetry);
+        var merged = RazerDeviceTelemetryMerge.KeepLastBladeValues(telemetry, LastTelemetry);
+        merged = RazerDeviceTelemetryMerge.KeepSuspendedBladeLighting(merged, LastTelemetry);
+        merged = RazerDeviceTelemetryMerge.KeepLastViperValues(merged, LastTelemetry);
         return telemetry.BladeHidContended
             ? RazerDeviceTelemetryMerge.RecalculateCapabilitySummaries(
                 merged,

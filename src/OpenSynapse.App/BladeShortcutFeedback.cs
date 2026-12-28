@@ -29,6 +29,7 @@ public partial class App
         BladeWorkspace blade, BladePerformanceMode? mode, CancellationToken token)
     {
         var target = mode ?? blade.NextPerformanceMode();
+        if (mode is null && target == BladePerformanceMode.Hyperboost) target = null; // Pending adapter check.
         return _performanceFeedback.Begin(this, SwitchingTo(target is { } next ? PerformanceModeName(next) : null),
             token, blade);
     }

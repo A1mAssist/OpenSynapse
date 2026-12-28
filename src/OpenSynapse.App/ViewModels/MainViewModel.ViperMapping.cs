@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
         }
 
         // The receiver is online but the mouse is asleep: retry quietly once it wakes.
-        if (_lastDeviceTelemetry?.ViperWirelessLinkDown == true)
+        if (Refresh.LastTelemetry?.ViperWirelessLinkDown == true)
         {
             _viperMappingFingerprint = string.Empty;
             return null;

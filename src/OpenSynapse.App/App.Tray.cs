@@ -144,11 +144,12 @@ public partial class App
         PerformanceSnapshot = () => _behaviorSettings.TrayPerformanceModesEnabled &&
             viewModel.Blade.CanWritePerformanceMode && viewModel.Blade.PerformanceModes.Count > 0
                 ? viewModel.Blade.PerformanceModeCards
-                    .Where(card => viewModel.Blade.CanApplyPerformanceModeFromTray(card.Mode))
+                    .Where(card => viewModel.Blade.CanOfferPerformanceModeFromTray(card.Mode))
                     .Select(static card => new TrayPerformanceMode(
-                        card.Index, card.Name, card.IconGlyph, card.IsSelected))
+                        card.Index, card.Name, card.IconGlyph, card.IsSelected, card.Mode == BladePerformanceMode.Hyperboost))
                     .ToArray()
                 : [],
+        VerifyPower = viewModel.Blade.VerifyHyperBoostPowerAsync,
     };
 
     private void InitializeTray(MainWindow window, MainViewModel viewModel)
@@ -179,9 +180,7 @@ public partial class App
                     return false;
                 }
 
-                blade.PerformanceModeIndex = index;
-                await blade.ApplyPerformanceModeAsync(cancellationToken);
-                return blade.PerformanceModeIndex == index;
+                return await blade.ApplyActivePerformanceModeAsync(blade.PerformanceModes[index], cancellationToken);
             };
             _trayMenuWindow.ShowRequested += window.RequestActivation;
             _trayMenuWindow.NavigationRequested += window.RequestExternalNavigation;

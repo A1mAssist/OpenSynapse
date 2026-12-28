@@ -8,6 +8,8 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class BladeWorkspace
 {
     private readonly Func<PowerSourceResolver.PowerSourceEvidence> _powerSourceEvidence;
+    private readonly DeviceOperationGate _deviceOperationGate;
+    private readonly Action<BladeAdapterPowerSnapshot?> _publishAdapterPower;
     private const long PerformanceUiHoldMs = 3000;
     private long _performanceModeEditVersion;
     private long _performanceModeSettledVersion;
@@ -45,86 +47,30 @@ public sealed partial class BladeWorkspace
         IsVersionPending(ref _maxFanEditVersion, ref _maxFanSettledVersion) ||
         Environment.TickCount64 < Volatile.Read(ref _maxFanHoldUntil);
 
-    private bool AcceptsPerformanceModeTelemetry(BladePerformanceMode mode)
+    private static bool AcceptsTelemetry(ref long edit, ref long settled, ref long holdUntil, bool matches)
     {
-        if (IsVersionPending(ref _performanceModeEditVersion, ref _performanceModeSettledVersion))
-        {
-            return false;
-        }
-        if (Environment.TickCount64 >= Volatile.Read(ref _performanceModeHoldUntil))
-        {
-            return true;
-        }
-        if (_performanceModeExpected != mode)
-        {
-            return false;
-        }
-        Volatile.Write(ref _performanceModeHoldUntil, 0);
+        if (IsVersionPending(ref edit, ref settled)) return false;
+        if (Environment.TickCount64 >= Volatile.Read(ref holdUntil)) return true;
+        if (!matches) return false;
+        Volatile.Write(ref holdUntil, 0);
         return true;
     }
 
-    private bool AcceptsCpuBoostTelemetry(BladeCpuBoostMode mode)
-    {
-        if (IsVersionPending(ref _cpuBoostEditVersion, ref _cpuBoostSettledVersion))
-        {
-            return false;
-        }
-        if (Environment.TickCount64 >= Volatile.Read(ref _cpuBoostHoldUntil))
-        {
-            return true;
-        }
-        if (_cpuBoostExpected != mode)
-        {
-            return false;
-        }
-        Volatile.Write(ref _cpuBoostHoldUntil, 0);
-        return true;
-    }
+    private bool AcceptsPerformanceModeTelemetry(BladePerformanceMode mode) =>
+        AcceptsTelemetry(ref _performanceModeEditVersion, ref _performanceModeSettledVersion,
+            ref _performanceModeHoldUntil, _performanceModeExpected == mode);
 
-    private bool AcceptsGpuBoostTelemetry(BladeGpuBoostMode mode)
-    {
-        if (IsVersionPending(ref _gpuBoostEditVersion, ref _gpuBoostSettledVersion))
-        {
-            return false;
-        }
-        if (Environment.TickCount64 >= Volatile.Read(ref _gpuBoostHoldUntil))
-        {
-            return true;
-        }
-        if (_gpuBoostExpected != mode)
-        {
-            return false;
-        }
-        Volatile.Write(ref _gpuBoostHoldUntil, 0);
-        return true;
-    }
+    private bool AcceptsCpuBoostTelemetry(BladeCpuBoostMode mode) =>
+        AcceptsTelemetry(ref _cpuBoostEditVersion, ref _cpuBoostSettledVersion,
+            ref _cpuBoostHoldUntil, _cpuBoostExpected == mode);
 
-    private bool AcceptsMaxFanTelemetry(BladeMaxFanMode mode)
-    {
-        if (IsVersionPending(ref _maxFanEditVersion, ref _maxFanSettledVersion))
-        {
-            return false;
-        }
-        if (Environment.TickCount64 >= Volatile.Read(ref _maxFanHoldUntil))
-        {
-            return true;
-        }
-        if (_maxFanExpected != mode)
-        {
-            return false;
-        }
-        Volatile.Write(ref _maxFanHoldUntil, 0);
-        return true;
-    }
+    private bool AcceptsGpuBoostTelemetry(BladeGpuBoostMode mode) =>
+        AcceptsTelemetry(ref _gpuBoostEditVersion, ref _gpuBoostSettledVersion,
+            ref _gpuBoostHoldUntil, _gpuBoostExpected == mode);
 
-    private long BeginPerformanceModeUi(BladePerformanceMode mode)
-    {
-        var version = Interlocked.Increment(ref _performanceModeEditVersion);
-        _performanceModeExpected = mode;
-        Volatile.Write(ref _performanceModeHoldUntil, 0);
-        SetPerformanceMode(mode, confirm: false);
-        return version;
-    }
+    private bool AcceptsMaxFanTelemetry(BladeMaxFanMode mode) =>
+        AcceptsTelemetry(ref _maxFanEditVersion, ref _maxFanSettledVersion,
+            ref _maxFanHoldUntil, _maxFanExpected == mode);
 
     private long BeginCpuBoostUi(BladeCpuBoostMode mode)
     {
@@ -161,10 +107,11 @@ public sealed partial class BladeWorkspace
         }
         Volatile.Write(ref _performanceModeSettledVersion, version);
         Volatile.Write(ref _performanceModeHoldUntil, 0);
-        if (ConfirmedPerformanceMode is { } confirmed)
+        if (IsSelectedPerformancePowerActive && ConfirmedPerformanceMode is { } confirmed)
         {
             SetPerformanceMode(confirmed, confirm: false);
         }
+        else if (!IsSelectedPerformancePowerActive) RefreshPerformanceEditor();
     }
 
     private void RestoreCpuBoostUi(long version)
@@ -284,6 +231,30 @@ public sealed partial class BladeWorkspace
 
     internal PowerSourceResolver.PowerSourceEvidence CurrentPowerSourceEvidence => _powerSourceEvidence();
 
+    internal async Task<bool> VerifyHyperBoostPowerAsync(CancellationToken token)
+    {
+        var blade = BladeDescriptor;
+        if (blade is null || !await _deviceOperationGate.TryEnterAsync(token)) return false;
+        try
+        {
+            if (IsDisposed || !IsDisplayAvailable || blade != BladeDescriptor || !CanWritePerformanceMode) return false;
+            BladeAdapterPowerSnapshot? power = null;
+            try
+            {
+                power = await Task.Run(() => _deviceTelemetryReader.ReadBladeAdapterPowerAsync([blade], token).AsTask(), token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
+            catch (Exception error) when (RuntimeErrors.IsExpected(error) || error is InvalidDataException)
+            {
+                _diagnosticLog.TryWrite("blade-performance", $"Adapter check failed: {error.Message}");
+            }
+            if (token.IsCancellationRequested || IsDisposed || !IsDisplayAvailable || blade != BladeDescriptor) return false;
+            _publishAdapterPower(power);
+            return power is not null && PowerSourceResolver.IsVerifiedFullPower(CurrentPowerSourceEvidence);
+        }
+        finally { _deviceOperationGate.Release(); }
+    }
+
     /// <summary>
     /// Asks the user to accept the cooling risk before HyperBoost is written without a
     /// Razer Cooling Pad. The UI owns the dialog, so the ViewModel stays headless.
@@ -323,21 +294,28 @@ public sealed partial class BladeWorkspace
             return;
         }
 
-        var requested = modes[PerformanceModeIndex];
-        var version = BeginPerformanceModeUi(requested);
-        await _performanceModeWrites.Enqueue(
-            token => ApplyPerformanceModeCoreAsync(requested, activeMode: null, version, token),
-            cancellationToken);
+        await QueuePerformanceModeAsync(modes[PerformanceModeIndex], PerformanceRequest.Editor, cancellationToken);
     }
 
-    internal Task<bool> ApplyActivePerformanceModeAsync(BladePerformanceMode mode, CancellationToken cancellationToken)
+    internal Task<bool> ApplyActivePerformanceModeAsync(BladePerformanceMode mode, CancellationToken cancellationToken) =>
+        QueuePerformanceModeAsync(mode, PerformanceRequest.Active, cancellationToken);
+
+    private enum PerformanceRequest { Editor, Active, Cycle }
+
+    private async Task<bool> QueuePerformanceModeAsync(BladePerformanceMode mode, PerformanceRequest source,
+        CancellationToken cancellationToken, BladePerformanceMode? fallback = null)
     {
+        if (cancellationToken.IsCancellationRequested) return false;
+        var edit = source == PerformanceRequest.Editor ? EditablePerformanceProfile : null;
         var version = Interlocked.Increment(ref _performanceModeEditVersion);
         _performanceModeExpected = mode;
         Volatile.Write(ref _performanceModeHoldUntil, 0);
-        return _performanceModeWrites.Enqueue(
-            token => ApplyPerformanceModeCoreAsync(mode, mode, version, token),
-            cancellationToken);
+        if (source == PerformanceRequest.Editor || source == PerformanceRequest.Cycle && fallback is null && IsSelectedPerformancePowerActive)
+            SetPerformanceMode(mode, confirm: false);
+        var applied = await _performanceModeWrites.Enqueue(
+            token => ApplyPerformanceModeCoreAsync(mode, source, version, token, fallback, edit), cancellationToken);
+        if (!applied && cancellationToken.IsCancellationRequested) RestorePerformanceModeUi(version);
+        return applied;
     }
 
     internal async Task WaitForPerformanceModeIdleAsync(CancellationToken cancellationToken = default)
@@ -353,13 +331,17 @@ public sealed partial class BladeWorkspace
 
     private async Task<bool> ApplyPerformanceModeCoreAsync(
         BladePerformanceMode requested,
-        BladePerformanceMode? activeMode,
+        PerformanceRequest source,
         long version,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        BladePerformanceMode? fallback,
+        BladeProfileSettings? edit)
     {
+        if (version != PerformanceModeEditVersion) return false;
+        var active = source != PerformanceRequest.Editor;
         var modes = _blade.PerformanceModes;
         if (!CanWritePerformanceMode ||
-            !modes.Contains(requested))
+            !modes.Contains(requested) || source == PerformanceRequest.Cycle && ConfirmedPerformanceMode is null)
         {
             _diagnosticLog.TryWrite(
                 "blade-performance",
@@ -371,12 +353,6 @@ public sealed partial class BladeWorkspace
             return false;
         }
 
-        if (activeMode is not null && !CanApplyPerformanceModeFromTray(requested))
-        {
-            SetDeviceOperationError(AppStrings.Text("BladeHyperboostPowerSource"));
-            RestorePerformanceModeUi(version);
-            return false;
-        }
         if (requested == BladePerformanceMode.Hyperboost &&
             !BladeModelCapabilities.IsHyperBoostAvailable(_blade._bladeProductId))
         {
@@ -391,16 +367,28 @@ public sealed partial class BladeWorkspace
         // HyperBoost is a preset that only holds on the supplied adapter. On battery or
         // a lower-wattage supply the EC throttles straight back, so refuse it here rather
         // than writing a mode the hardware cannot sustain.
-        if (requested == BladePerformanceMode.Hyperboost &&
-            !PowerSourceResolver.IsVerifiedFullPower(CurrentPowerSourceEvidence))
+        if (requested == BladePerformanceMode.Hyperboost)
         {
-            _diagnosticLog.TryWrite(
-                "blade-performance",
-                $"HyperBoost refused: power={CurrentPowerSource}, adapter=" +
-                $"{DescribeAdapterPower(LastTelemetry?.BladeAdapterPower)}.");
-            RestorePerformanceModeUi(version);
-            SetDeviceOperationError(AppStrings.Text("BladeHyperboostPowerSource"));
-            return false;
+            var allowed = (!active || CanOfferPerformanceModeFromTray(requested)) &&
+                await VerifyHyperBoostPowerAsync(cancellationToken);
+            if (version != PerformanceModeEditVersion || cancellationToken.IsCancellationRequested) return false;
+            if (!allowed || active && !CanApplyPerformanceModeFromTray(requested))
+            {
+                _diagnosticLog.TryWrite("blade-performance",
+                    $"HyperBoost refused: power={CurrentPowerSource}, adapter={DescribeAdapterPower(LastTelemetry?.BladeAdapterPower)}.");
+                if (fallback is not { } alternate || alternate == ConfirmedPerformanceMode || !_blade.PerformanceModes.Contains(alternate))
+                {
+                    RestorePerformanceModeUi(version);
+                    SetDeviceOperationError(AppStrings.Text("BladeHyperboostPowerSource"));
+                    return false;
+                }
+                requested = alternate;
+            }
+            if (source == PerformanceRequest.Cycle && IsSelectedPerformancePowerActive)
+            {
+                _performanceModeExpected = requested;
+                SetPerformanceMode(requested, confirm: false);
+            }
         }
         if (requested == BladePerformanceMode.Hyperboost &&
             HyperboostNeedsCoolingPadWarning &&
@@ -421,17 +409,20 @@ public sealed partial class BladeWorkspace
                 return;
             }
 
-            if (activeMode is null && !IsSelectedPerformancePowerActive)
+            var target = edit ?? PerformanceProfile(0);
+            if (edit is not null && !ReferenceEquals(edit, PerformanceProfile(0)))
             {
-                await BladePerformanceProfileEdit.SaveModeAsync(EditablePerformanceProfile, (byte)requested,
+                await BladePerformanceProfileEdit.SaveModeAsync(edit, (byte)requested,
                     SaveProfileAsync, cancellationToken, AppStrings.Text("Text_CC12A6F5"));
-                SetPerformanceMode(requested, confirm: false);
                 Volatile.Write(ref _performanceModeSettledVersion, version);
                 RefreshPerformanceEditor();
                 applied = true;
                 return;
             }
 
+            if (requested == BladePerformanceMode.Hyperboost && (!PowerSourceResolver.IsVerifiedFullPower(CurrentPowerSourceEvidence) ||
+                active && !CanOfferPerformanceModeFromTray(requested)))
+                throw new InvalidOperationException(AppStrings.Text("BladeHyperboostPowerSource"));
             var previousMode = ConfirmedPerformanceMode;
             var enteringHyperBoost = BladeModelCapabilities.RequiresAutomaticFanControl(
                 _blade._bladeProductId, requested);
@@ -444,15 +435,13 @@ public sealed partial class BladeWorkspace
                 if (stopError is not null) throw new InvalidOperationException(stopError);
             }
 
-            var target = activeMode is not null
-                ? CurrentPowerOverrides?.Blade ?? GetActiveProfile().Global.Blade
-                : EditablePerformanceProfile;
             var previousFan = (target.FanMode, target.FanTargetRpm, target.FanCurve);
             BladePerformanceMode actual;
             try
             {
-                actual = await _deviceTelemetryReader.SetBladePerformanceModeAsync(
-                    ActiveDescriptors, requested, cancellationToken, _bladeCoolingPadConnected);
+                actual = source == PerformanceRequest.Cycle
+                    ? await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(ActiveDescriptors, requested, cancellationToken, _bladeCoolingPadConnected)
+                    : await _deviceTelemetryReader.SetBladePerformanceModeAsync(ActiveDescriptors, requested, cancellationToken, _bladeCoolingPadConnected);
             }
             catch
             {
@@ -478,7 +467,7 @@ public sealed partial class BladeWorkspace
             var leavingHyperBoost = previousMode is { } fromMode &&
                 BladeModelCapabilities.RequiresAutomaticFanControl(
                     _blade._bladeProductId, fromMode);
-            CompletePerformanceModeUi(version, actual, visible: true);
+            CompletePerformanceModeUi(version, actual, visible: IsSelectedPerformancePowerActive);
             if (!BladeModelCapabilities.RequiresAutomaticFanControl(
                     _blade._bladeProductId, actual))
             {
@@ -511,9 +500,9 @@ public sealed partial class BladeWorkspace
                     effectivePerformanceMode: actual);
                 if (resumed.Error is not null) throw new InvalidOperationException(resumed.Error);
             }
-            RequestDeviceRefresh();
+            if (source != PerformanceRequest.Cycle) RequestDeviceRefresh();
             applied = actual == requested;
-            if (version == Volatile.Read(ref _performanceModeEditVersion))
+            if (applied && version == PerformanceModeEditVersion)
                 PerformanceModeChangedByUser?.Invoke(actual);
         }, cancellationToken, () => RestorePerformanceModeUi(version));
         return applied;
@@ -573,9 +562,11 @@ public sealed partial class BladeWorkspace
                 return;
             }
             var previous = target.CpuBoostMode;
-            var actual = await _deviceTelemetryReader.SetBladeCpuBoostModeAsync(
-                ActiveDescriptors, requested, cancellationToken);
-            CompleteCpuBoostUi(version, actual);
+            var active = ReferenceEquals(target, PerformanceProfile(0));
+            var actual = active ? await _deviceTelemetryReader.SetBladeCpuBoostModeAsync(
+                ActiveDescriptors, requested, cancellationToken) : requested;
+            if (active) CompleteCpuBoostUi(version, actual);
+            else Volatile.Write(ref _cpuBoostSettledVersion, version);
             target.CpuBoostMode = (byte)actual;
             if (!await SaveProfileAsync(cancellationToken))
             {
@@ -620,9 +611,11 @@ public sealed partial class BladeWorkspace
                 return;
             }
             var previous = target.GpuBoostMode;
-            var actual = await _deviceTelemetryReader.SetBladeGpuBoostModeAsync(
-                ActiveDescriptors, requested, cancellationToken);
-            CompleteGpuBoostUi(version, actual);
+            var active = ReferenceEquals(target, PerformanceProfile(0));
+            var actual = active ? await _deviceTelemetryReader.SetBladeGpuBoostModeAsync(
+                ActiveDescriptors, requested, cancellationToken) : requested;
+            if (active) CompleteGpuBoostUi(version, actual);
+            else Volatile.Write(ref _gpuBoostSettledVersion, version);
             target.GpuBoostMode = (byte)actual;
             if (!await SaveProfileAsync(cancellationToken))
             {
@@ -637,6 +630,10 @@ public sealed partial class BladeWorkspace
         return applied;
     }
 
+    private BladeProfileSettings ResolvedPerformanceProfile(PowerSourceKind power) => BladeDescriptor is { } blade
+        ? ProfileResolver.Resolve(Profile, blade, power, _getDeviceProfileName(blade)).Blade
+        : EditablePerformanceProfile;
+
     /// <summary>
     /// The EC re-applies the mode's stored levels when the performance byte is
     /// written. Entering Custom must re-send the levels the profile names, or the
@@ -644,23 +641,11 @@ public sealed partial class BladeWorkspace
     /// </summary>
     private async Task ReapplyCustomPowerLevelsAsync(CancellationToken cancellationToken)
     {
-        if (!IsCustomMode)
-        {
-            return;
-        }
-
-        var blade = ActiveDescriptors.FirstOrDefault(device =>
-            DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
-        var profile = blade is null
-            ? EditablePerformanceProfile
-            : ProfileResolver.Resolve(Profile, blade, CurrentPowerSource).Blade;
-        if (!_blade.SupportsCpuBoost)
-        {
-            return;
-        }
+        if (!IsCustomMode || BoostRejected) return;
+        var profile = ResolvedPerformanceProfile(CurrentPowerSource);
 
         var failures = new List<string>();
-        if (profile.CpuBoostMode is byte rawCpu &&
+        if (_blade.SupportsCpuBoost && profile.CpuBoostMode is byte rawCpu &&
             Enum.IsDefined(typeof(BladeCpuBoostMode), rawCpu))
         {
             try
@@ -669,7 +654,8 @@ public sealed partial class BladeWorkspace
                     ActiveDescriptors, (BladeCpuBoostMode)rawCpu, cancellationToken);
                 if (AcceptsCpuBoostTelemetry(actual))
                 {
-                    SetCpuBoost(actual);
+                    if (IsSelectedPerformancePowerActive) SetCpuBoost(actual);
+                    else _blade.ConfirmCpuBoost(actual);
                 }
             }
             catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
@@ -678,7 +664,7 @@ public sealed partial class BladeWorkspace
             }
         }
 
-        if (profile.GpuBoostMode is byte rawGpu &&
+        if (_blade.SupportsGpuBoost && profile.GpuBoostMode is byte rawGpu &&
             Enum.IsDefined(typeof(BladeGpuBoostMode), rawGpu))
         {
             try
@@ -687,7 +673,8 @@ public sealed partial class BladeWorkspace
                     ActiveDescriptors, (BladeGpuBoostMode)rawGpu, cancellationToken);
                 if (AcceptsGpuBoostTelemetry(actual))
                 {
-                    SetGpuBoost(actual);
+                    if (IsSelectedPerformancePowerActive) SetGpuBoost(actual);
+                    else _blade.ConfirmGpuBoost(actual);
                 }
             }
             catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
@@ -728,7 +715,7 @@ public sealed partial class BladeWorkspace
                     // Max Fan lives in the Custom performance card, so it follows the performance
                     // power profile the same way the performance mode itself does. Writing the
                     // global slot would silently drop a per-power-source setting.
-                    if (!IsSelectedPerformancePowerActive)
+                    if (!ReferenceEquals(target, PerformanceProfile(0)))
                     {
                         await BladePerformanceProfileEdit.SaveMaxFanAsync(target, (byte)requested,
                             SaveProfileAsync, token, AppStrings.Text("Text_CC12A6F5"));
@@ -817,15 +804,14 @@ public sealed partial class BladeWorkspace
 
     internal long PerformanceModeEditVersion => Volatile.Read(ref _performanceModeEditVersion);
 
-    internal BladePerformanceMode? NextPerformanceMode()
+    internal BladePerformanceMode? NextPerformanceMode(bool skipHyperBoost = false)
     {
         var modes = _blade.PerformanceModes;
         if (!CanWritePerformanceMode || ConfirmedPerformanceMode is not { } previousMode) return null;
 
         var cycleModes = _bladePerformanceCycleModes;
         // A shortcut, like the tray, cannot ask for the cooling-pad disclaimer.
-        if (!BladeModelCapabilities.IsHyperBoostAvailable(_blade._bladeProductId) ||
-            !CanApplyPerformanceModeFromTray(BladePerformanceMode.Hyperboost))
+        if (skipHyperBoost || !CanOfferPerformanceModeFromTray(BladePerformanceMode.Hyperboost))
         {
             cycleModes = [.. cycleModes.Where(mode => mode != BladePerformanceMode.Hyperboost)];
             if (cycleModes.Count == 0) cycleModes = [BladePerformanceMode.Performance];
@@ -833,7 +819,7 @@ public sealed partial class BladeWorkspace
 
         cycleModes = [.. cycleModes.Where(modes.Contains)];
         if (cycleModes.Count == 0) cycleModes = [modes[0]];
-        var visibleMode = PerformanceModeIndex >= 0 && PerformanceModeIndex < modes.Count
+        var visibleMode = IsSelectedPerformancePowerActive && PerformanceModeIndex >= 0 && PerformanceModeIndex < modes.Count
             ? modes[PerformanceModeIndex]
             : previousMode;
         return BladePerformanceModeCycle.GetNext(visibleMode, modes, cycleModes);
@@ -847,101 +833,8 @@ public sealed partial class BladeWorkspace
                 throw new InvalidOperationException(AppStrings.Text("Text_2263C356")), cancellationToken);
             return;
         }
-        PerformanceModeIndex = _blade.PerformanceModes.ToList().IndexOf(nextMode);
-        // Paint the switch before the write: the EC answers in ~100 ms and the
-        // shortcut must not feel like a blocking call.
-        var version = BeginPerformanceModeUi(nextMode);
-        await _performanceModeWrites.Enqueue(
-            async token =>
-            {
-                var applied = false;
-                await RunDeviceOperationAsync(AppStrings.Text("Text_98C30F5D"), async () =>
-        {
-            if (version != Volatile.Read(ref _performanceModeEditVersion))
-            {
-                return;
-            }
-            if (!CanWritePerformanceMode || _blade._confirmedBladePerformanceModeIndex < 0)
-            {
-                throw new InvalidOperationException(AppStrings.Text("Text_2263C356"));
-            }
-
-            var priorMode = ConfirmedPerformanceMode ??
-                throw new InvalidOperationException(AppStrings.Text("Text_2263C356"));
-            var enteringHyperBoost = BladeModelCapabilities.RequiresAutomaticFanControl(
-                _blade._bladeProductId, nextMode);
-            if (enteringHyperBoost)
-            {
-                var stopError = await _fan().StopAsync("hyperboost-entry", restoreAutomatic: true);
-                if (stopError is not null) throw new InvalidOperationException(stopError);
-            }
-            var target = CurrentPowerOverrides?.Blade ?? GetActiveProfile().Global.Blade;
-            var previousFan = (target.FanMode, target.FanTargetRpm, target.FanCurve);
-            BladePerformanceMode actual;
-            try
-            {
-                actual = await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(
-                    ActiveDescriptors,
-                    nextMode,
-                    token,
-                    _bladeCoolingPadConnected);
-            }
-            catch
-            {
-                if (enteringHyperBoost && BladeDescriptor is { } stoppedBlade &&
-                    !BladeModelCapabilities.RequiresAutomaticFanControl(
-                        _blade._bladeProductId, priorMode))
-                {
-                    var restart = await _fan().ApplyProfileAsync(
-                        stoppedBlade, CurrentPowerSource, CancellationToken.None,
-                        effectivePerformanceMode: priorMode);
-                    if (restart.Error is not null)
-                    {
-                        _diagnosticLog.TryWrite("blade-fan",
-                            $"Fan control restart after failed HyperBoost shortcut failed: {restart.Error}");
-                    }
-                }
-                throw;
-            }
-
-            var leavingHyperBoost = BladeModelCapabilities.RequiresAutomaticFanControl(
-                _blade._bladeProductId, priorMode);
-            CompletePerformanceModeUi(version, actual, visible: true);
-            if (!BladeModelCapabilities.RequiresAutomaticFanControl(
-                    _blade._bladeProductId, actual))
-            {
-                await _fan().ReapplyAfterPerformanceModeChangeAsync(token);
-            }
-            var clearedFan = ClearFixedFanWhenLeavingCustom(actual, target);
-            await ReapplyCustomPowerLevelsAsync(cancellationToken);
-            try
-            {
-                await BladePerformanceProfileEdit.SaveModeAsync(target, (byte)actual, SaveProfileAsync,
-                    token, AppStrings.Text("Text_CC12A6F5"));
-            }
-            catch
-            {
-                (target.FanMode, target.FanTargetRpm, target.FanCurve) = previousFan;
-                throw;
-            }
-            if (clearedFan && ReferenceEquals(target, EditablePerformanceProfile)) _fan().ClearPendingMode();
-            if (leavingHyperBoost && BladeDescriptor is { } resumedBlade &&
-                !BladeModelCapabilities.RequiresAutomaticFanControl(
-                    _blade._bladeProductId, actual))
-            {
-                var resumed = await _fan().ApplyProfileAsync(
-                    resumedBlade, CurrentPowerSource, token,
-                    effectivePerformanceMode: actual);
-                if (resumed.Error is not null) throw new InvalidOperationException(resumed.Error);
-            }
-            if (version == Volatile.Read(ref _performanceModeEditVersion))
-            {
-                PerformanceModeChangedByUser?.Invoke(actual);
-            }
-            applied = true;
-                }, token, () => RestorePerformanceModeUi(version));
-                return applied;
-            }, cancellationToken);
+        var fallback = nextMode == BladePerformanceMode.Hyperboost ? NextPerformanceMode(skipHyperBoost: true) : null;
+        await QueuePerformanceModeAsync(nextMode, PerformanceRequest.Cycle, cancellationToken, fallback);
     }
 
     internal async Task ToggleGamingModeAsync(CancellationToken cancellationToken = default)

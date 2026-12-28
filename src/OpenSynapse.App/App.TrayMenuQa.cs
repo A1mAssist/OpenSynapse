@@ -59,6 +59,7 @@ public partial class App
                 await CaptureAsync(panel, "menu-" + state);
                 if (state != "restored") await CaptureAsync(root, "settings-" + state);
             }
+            await menu.VerifyPowerRowQaAsync();
             menu.CloseMenuHost();
             await window.NavigateReadmeScreenshotAsync("devices");
             await window.VerifyBladePowerUiAsync();
@@ -116,6 +117,21 @@ public sealed partial class MainWindow
 
 public sealed partial class TrayMenuWindow
 {
+    internal async Task VerifyPowerRowQaAsync()
+    {
+        var first = new TaskCompletionSource<bool>();
+        VerifyPower = _ => first.Task;
+        PopulatePerformanceRows([new(0, "Balanced", "", true), new(1, "HyperBoost", "", false, RequiresPower: true)]);
+        var boost = _performanceRows[1];
+        var pending = RefreshPerformancePowerAsync();
+        if (boost.IsEnabled || !_performanceRows[0].IsEnabled) throw new InvalidOperationException("Unverified tray mode.");
+        VerifyPower = _ => Task.FromResult(true);
+        await RefreshPerformancePowerAsync();
+        first.SetResult(false);
+        await pending;
+        if (boost != _performanceRows[1] || !boost.IsEnabled) throw new InvalidOperationException("Stale tray power check.");
+    }
+
     internal FrameworkElement LayoutTrayQa(bool enabled)
     {
         // Use the real menu layout without opening a desktop popup or installing its input hooks.

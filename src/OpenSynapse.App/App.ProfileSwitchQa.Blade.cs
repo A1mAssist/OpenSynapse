@@ -73,6 +73,48 @@ public partial class App
         Check(main.Blade.ChargeLimitText == "95%" && main.Blade.ConfirmedPerformanceMode == BladePerformanceMode.Balanced &&
             main.Blade.CurrentFanCpuRpm == 2620, "language change replayed stale telemetry");
 
+        var boost = BladePerformanceMode.Hyperboost;
+        main.Blade.SetPadlessHyperBoostAccepted(false);
+        Check(!main.Blade.CanOfferPerformanceModeFromTray(boost), "tray bypassed pad warning");
+        main.Blade.SetPadlessHyperBoostAccepted(true);
+        main.Blade.ApplyProfileShortcuts([BladePerformanceMode.Balanced, boost], daily);
+        hardware.Watts = 100;
+        Check(!await main.Blade.VerifyHyperBoostPowerAsync(default) && !main.Blade.CanApplyPerformanceModeFromTray(boost),
+            "low power allowed HyperBoost");
+        var writes = hardware.ModeWrites;
+        await main.Blade.CyclePerformanceModeAsync();
+        Check(hardware.ModeWrites == writes, "low power shortcut rewrote the same fallback");
+        hardware.Watts = 250;
+        await main.Blade.CyclePerformanceModeAsync();
+        Check(hardware.Mode == boost && main.Blade.CanApplyPerformanceModeFromTray(boost), "shortcut skipped a new full adapter");
+        hardware.Watts = 100;
+        Check(!await main.Blade.ApplyActivePerformanceModeAsync(boost, default) && !main.Blade.CanApplyPerformanceModeFromTray(boost),
+            "shortcut used stale full power");
+        hardware.Watts = 250;
+        Check(await main.Blade.VerifyHyperBoostPowerAsync(default), "tray did not recover after adapter change");
+        hardware.Watts = -1;
+        Check(!await main.Blade.VerifyHyperBoostPowerAsync(default) && !main.Blade.CanApplyPerformanceModeFromTray(boost),
+            "adapter failure retained old evidence");
+        Check(!await main.Blade.VerifyHyperBoostPowerAsync(new CancellationToken(true)), "cancelled check accepted");
+
+        hardware.Watts = 250;
+        await Switch(true);
+        main.Blade.ApplyLiveTelemetry(live with { BladePerformanceMode = BladePerformanceMode.Custom });
+        main.Blade.PerformancePowerProfileIndex = 3;
+        main.Blade.CpuBoostIndex = main.Blade.GpuBoostIndex = 0;
+        await main.Blade.ApplyCpuBoostAsync();
+        await main.Blade.ApplyGpuBoostAsync();
+        var battery = document.Profiles["Game"].OnBattery.Blade;
+        Check(hardware.Cpu == BladeCpuBoostMode.High && hardware.Gpu == BladeGpuBoostMode.High &&
+            battery.CpuBoostMode == (byte)BladeCpuBoostMode.Low && battery.GpuBoostMode == (byte)BladeGpuBoostMode.Low,
+            "inactive power editor touched the running hardware or wrong profile");
+        var selection = main.Blade.PerformanceModeIndex;
+        Check(await main.Blade.ApplyActivePerformanceModeAsync(BladePerformanceMode.Balanced, default) &&
+            main.Blade.PerformanceModeIndex == selection && main.Blade.PerformancePowerProfileIndex == 3 &&
+            document.Profiles["Game"].PluggedIn.Blade.PerformanceMode == (byte)BladePerformanceMode.Balanced &&
+            document.Profiles["Daily"].PluggedIn.Blade.PerformanceMode == (byte)boost && document.ActiveProfileName == "Daily",
+            "active shortcut overwrote the battery editor or manual profile");
+
         static void Check(bool ok, string reason)
         {
             if (!ok) throw new InvalidOperationException("Blade rule QA: " + reason);
@@ -83,7 +125,8 @@ public partial class App
 
     public class BladeRuleQaReader : ProfileSwitchQaNoIo
     {
-        internal int Reads, Charge = 80;
+        internal int Reads, ModeWrites, Charge = 80;
+        internal int Watts = 250;
         internal bool RejectCharge;
         internal BladePerformanceMode Mode = BladePerformanceMode.Balanced;
         internal BladeCpuBoostMode Cpu = BladeCpuBoostMode.High;
@@ -98,7 +141,12 @@ public partial class App
                     return ValueTask.FromResult(new RazerDeviceTelemetry(null, Mode, BladeFanMode.Automatic,
                         null, Charge, null, null, null, null, null, [], DateTimeOffset.UtcNow,
                         BladeCpuBoostMode: Cpu, BladeGpuBoostMode: Gpu, BladeAdapterPower: new(14, 14, 250, 250)));
+                case nameof(IRazerDeviceTelemetryReader.ReadBladeAdapterPowerAsync):
+                    if (Watts < 0) throw new IOException("QA failed adapter check");
+                    return ValueTask.FromResult<BladeAdapterPowerSnapshot?>(new(14, 14, Watts, 250));
+                case nameof(IRazerDeviceTelemetryReader.SetBladePerformanceModeFastAsync):
                 case nameof(IRazerDeviceTelemetryReader.SetBladePerformanceModeAsync):
+                    ModeWrites++;
                     Mode = (BladePerformanceMode)args![1]!;
                     if (Mode == BladePerformanceMode.Custom) (Cpu, Gpu) = (BladeCpuBoostMode.Low, BladeGpuBoostMode.Low);
                     return ValueTask.FromResult(Mode);

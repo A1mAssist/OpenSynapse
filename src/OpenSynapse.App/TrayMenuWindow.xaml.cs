@@ -369,6 +369,7 @@ public sealed partial class TrayMenuWindow : Window
         // The first show is the offscreen pre-render pass, not a real animation.
         StartOpenAnimation(animateFrom: _prerendered);
         _prerendered = true;
+        _ = RefreshPerformancePowerAsync();
         _ = RefreshBatteryAsync();
     }
 
@@ -456,11 +457,7 @@ public sealed partial class TrayMenuWindow : Window
 
     private void DismissMenu()
     {
-        if (!_menuOpen && !_showPending)
-        {
-            return;
-        }
-        HideMenu();
+        if (_menuOpen || _showPending) HideMenu();
     }
 
     private void HideMenu()
@@ -469,6 +466,7 @@ public sealed partial class TrayMenuWindow : Window
         _menuOpen = false;
         _showPending = false;
         _batteryRead?.Cancel();
+        _powerRead?.Cancel();
         RemoveHooks();
         SetLayeredWindowAttributes(_windowHandle, 0, 0, LwaAlpha);
         AppWindow?.Hide();
