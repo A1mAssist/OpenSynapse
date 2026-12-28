@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Lighting;
 using Windows.Foundation;
-using Windows.UI;
 using static OpenSynapse.Core.Lighting.StudioLedSelection;
 
 namespace OpenSynapse.App.Views;
@@ -83,8 +82,8 @@ public sealed partial class StudioCanvas
 
     internal void DebugPaintAll(byte red, byte green, byte blue)
     {
-        var color = Color.FromArgb(255, red, green, blue);
-        foreach (var entry in _ledEntries) entry.Brush.Color = color;
+        var color = new StudioRgb(red, green, blue);
+        foreach (var entry in _ledEntries) SetLedColor(entry, color);
     }
 
     internal void DebugSelectBlock(int row, int column, int rowCount, int columnCount)

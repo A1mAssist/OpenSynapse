@@ -70,7 +70,8 @@ public sealed partial class StudioCanvas
 
     private static void SetLedColor(LedEntry entry, StudioRgb rgb)
     {
-        var color = Color.FromArgb(255, rgb.R, rgb.G, rgb.B);
-        if (!entry.Brush.Color.Equals(color)) entry.Brush.Color = color;
+        if (entry.LastColor == rgb) return;
+        entry.Brush.Color = Color.FromArgb(255, rgb.R, rgb.G, rgb.B);
+        entry.LastColor = rgb;
     }
 }

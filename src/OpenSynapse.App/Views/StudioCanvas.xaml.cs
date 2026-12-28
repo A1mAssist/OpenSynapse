@@ -353,6 +353,7 @@ public sealed partial class StudioCanvas : UserControl
 
     private void SurfacePointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (!_panActive && !_penActive && _moveHost is null && !_marqueeActive) return;
         var point = e.GetCurrentPoint(Surface).Position;
         var panPoint = e.GetCurrentPoint(Scroller).Position;
 #if DEBUG
@@ -582,6 +583,8 @@ public sealed partial class StudioCanvas : UserControl
         string? SelectionGroup,
         HostState Host)
     {
+        public StudioRgb? LastColor;
+
         public Rect AbsoluteBounds()
         {
             var x = Bounds.X + Host.BaseX + (Host.VisualWidth - Host.Width) / 2;
