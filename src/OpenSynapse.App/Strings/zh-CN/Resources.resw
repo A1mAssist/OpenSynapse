@@ -2297,6 +2297,8 @@
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>托盘菜单外设电量</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>在右键菜单中显示已连接鼠标和键盘的电量。</value></data>
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>托盘菜单外设电量</value></data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>托盘菜单性能模式</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>在托盘图标的右键菜单中显示性能模式切换选项。</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve"><value>任务栏状态条</value></data>
   <data name="TaskbarStatusDescription.Text" xml:space="preserve"><value>在任务栏显示已连接外设的电量。</value></data>
   <data name="TaskbarStatusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>任务栏状态条</value></data>

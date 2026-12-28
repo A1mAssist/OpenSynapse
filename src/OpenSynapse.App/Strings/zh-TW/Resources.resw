@@ -2278,6 +2278,8 @@
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>系統匣選單外設電量</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>在右鍵選單中顯示已連線滑鼠和鍵盤的電量。</value></data>
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>系統匣選單外設電量</value></data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>系統匣選單效能模式</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>在系統匣圖示的右鍵選單中顯示效能模式切換選項。</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve"><value>工作列狀態條</value></data>
   <data name="TaskbarStatusDescription.Text" xml:space="preserve"><value>在工作列顯示已連線外設的電量。</value></data>
   <data name="TaskbarStatusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>工作列狀態條</value></data>

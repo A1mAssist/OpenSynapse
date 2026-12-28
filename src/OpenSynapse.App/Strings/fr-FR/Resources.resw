@@ -1896,6 +1896,8 @@
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>Batterie des périphériques dans le menu de notification</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>Affichez le pourcentage de batterie des souris et claviers connectés dans le menu de la zone de notification.</value></data>
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Batterie des périphériques dans le menu de notification</value></data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>Modes de performance dans le menu de notification</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>Afficher les modes de performance par un clic droit sur l’icône de la zone de notification.</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve"><value>Bande d’état de la barre des tâches</value></data>
   <data name="TaskbarStatusDescription.Text" xml:space="preserve"><value>Affichez la batterie des périphériques connectés dans la barre des tâches.</value></data>
   <data name="TaskbarStatusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Bande d’état de la barre des tâches</value></data>

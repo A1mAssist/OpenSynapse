@@ -3055,6 +3055,8 @@
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Заряд устройств в области уведомлений</value>
   </data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>Режимы производительности в меню значка</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>Показывать выбор режима производительности при щелчке правой кнопкой мыши по значку в области уведомлений.</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve">
     <value>Строка состояния на панели задач</value>
   </data>

@@ -160,6 +160,7 @@ public partial class App
                 : Array.Empty<PeripheralBattery>();
             _trayMenuWindow.BatteryReader = viewModel.Tray.ReadBatteriesAsync;
             _trayMenuWindow.PerformanceSnapshot = () =>
+                _behaviorSettings.TrayPerformanceModesEnabled &&
                 viewModel.Blade.CanWritePerformanceMode && viewModel.Blade.PerformanceModes.Count > 0
                     ? viewModel.Blade.PerformanceModeCards
                         .Where(card => viewModel.Blade.CanApplyPerformanceModeFromTray(card.Mode))

@@ -40,6 +40,7 @@ public sealed class AppBehaviorSettings
     public bool MacroPlaybackNotificationsEnabled { get; set; } = true;
     public bool LowBatteryNotificationsEnabled { get; set; } = true;
     public bool TrayBatteryLevelsEnabled { get; set; } = true;
+    public bool TrayPerformanceModesEnabled { get; set; } = true;
     public bool TaskbarStatusEnabled { get; set; }
     public bool TaskbarStatusClickOpensApp { get; set; }
     public TaskbarStatusAppearance TaskbarAppearance { get; set; } = new();

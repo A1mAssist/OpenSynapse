@@ -74,7 +74,7 @@ public sealed partial class SettingsPage : UserControl
         MacroPlaybackNotificationToggle.IsOn = settings.MacroPlaybackNotificationsEnabled;
         LowBatteryNotificationToggle.IsOn = settings.LowBatteryNotificationsEnabled;
         InitializeNotificationOsdUi();
-        TrayBatteryToggle.IsOn = settings.TrayBatteryLevelsEnabled;
+        InitializeTrayMenuUi();
         TaskbarStatusToggle.IsOn = settings.TaskbarStatusEnabled;
         TaskbarStatusClickToggle.IsOn = settings.TaskbarStatusClickOpensApp;
         TaskbarStatusClickToggle.IsEnabled = settings.TaskbarStatusEnabled;

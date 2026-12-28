@@ -140,7 +140,16 @@
                       <TextBlock local:Localized.Uid="TrayBatteryTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                       <TextBlock local:Localized.Uid="TrayBatteryDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ToggleSwitch local:Localized.Uid="TrayBatteryToggle" x:Name="TrayBatteryToggle" Grid.Column="1" Toggled="TrayBatteryToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
+                    <ToggleSwitch local:Localized.Uid="TrayBatteryToggle" x:Name="TrayBatteryToggle" Grid.Column="1" Toggled="TrayMenuToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4">
+                      <TextBlock x:Name="TrayPerformanceTitle" local:Localized.Uid="TrayPerformanceTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock local:Localized.Uid="TrayPerformanceDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="TrayPerformanceToggle" Grid.Column="1" Toggled="TrayMenuToggled" OnContent="" OffContent="" MinWidth="44" VerticalAlignment="Center" AutomationProperties.LabeledBy="{Binding ElementName=TrayPerformanceTitle}" AutomationProperties.AutomationId="TrayPerformanceToggle" />
                   </Grid>
                 </Border>
                 <Border x:Name="TaskbarStatusCard" Style="{StaticResource CardStyle}" Padding="16" Tag="SettingsGroupDisplay">

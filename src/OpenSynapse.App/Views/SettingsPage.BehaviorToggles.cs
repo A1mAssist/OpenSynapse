@@ -33,22 +33,31 @@ public sealed partial class SettingsPage
         }
     }
 
-    private void TrayBatteryToggled(object sender, RoutedEventArgs e)
+    private void InitializeTrayMenuUi()
     {
-        if (!_behaviorUiReady || sender is not ToggleSwitch toggle) return;
+        TrayBatteryToggle.IsOn = Host.BehaviorSettings.TrayBatteryLevelsEnabled;
+        TrayPerformanceToggle.IsOn = Host.BehaviorSettings.TrayPerformanceModesEnabled;
+    }
+
+    private void TrayMenuToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_behaviorUiReady) return;
         var settings = Host.BehaviorSettings;
-        var previous = settings.TrayBatteryLevelsEnabled;
+        var battery = settings.TrayBatteryLevelsEnabled;
+        var performance = settings.TrayPerformanceModesEnabled;
         try
         {
-            settings.TrayBatteryLevelsEnabled = toggle.IsOn;
+            settings.TrayBatteryLevelsEnabled = TrayBatteryToggle.IsOn;
+            settings.TrayPerformanceModesEnabled = TrayPerformanceToggle.IsOn;
             settings.Save();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             InvalidOperationException or System.Security.SecurityException)
         {
-            settings.TrayBatteryLevelsEnabled = previous;
+            settings.TrayBatteryLevelsEnabled = battery;
+            settings.TrayPerformanceModesEnabled = performance;
             _behaviorUiReady = false;
-            toggle.IsOn = previous;
+            InitializeTrayMenuUi();
             _behaviorUiReady = true;
             ViewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError", exception.Message));
         }
