@@ -143,22 +143,19 @@ public sealed partial class StudioEffectInspector : UserControl
         _ => null,
     };
 
+    private static Button ColorSwatch(Brush brush) => new()
+    {
+        Width = 24, Height = 24, MinWidth = 24, MinHeight = 24,
+        Padding = new Thickness(0), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(0),
+        Background = brush,
+    };
+
     private FrameworkElement BuildColorRow(string labelKey, bool secondary)
     {
         var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var (hex, tooltipKey) in Palette)
         {
-            var swatch = new Button
-            {
-                Width = 24,
-                Height = 24,
-                MinWidth = 24,
-                MinHeight = 24,
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(0),
-                Background = ToBrush(hex),
-            };
+            var swatch = ColorSwatch(ToBrush(hex));
             var label = AppStrings.Text(tooltipKey);
             AutomationProperties.SetName(swatch, label);
             ToolTipService.SetToolTip(swatch, label);
@@ -183,8 +180,10 @@ public sealed partial class StudioEffectInspector : UserControl
         var flyout = new Flyout { Placement = FlyoutPlacementMode.Top };
         custom.Click += (_, _) =>
         {
-            flyout.Content = BuildColorEditor(secondary ? parameters.Secondary : parameters.Primary,
-                color => SetColor(color.ToHex(), secondary));
+            flyout.Content = BuildColorEditor(secondary ? parameters.Secondary : parameters.Primary, color =>
+            {
+                if (_parameters == parameters) SetColor(color.ToHex(), secondary);
+            });
             flyout.ShowAt(custom);
         };
         AutomationProperties.SetAutomationId(custom,
@@ -202,37 +201,28 @@ public sealed partial class StudioEffectInspector : UserControl
     private FrameworkElement BuildPaletteRow()
     {
         var row = new StackPanel { Spacing = 3 };
-        if (_parameters is null) return row;
+        if (_parameters is not { } parameters) return row;
 
         var strip = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 28, ItemHeight = 28 };
-        var stops = _parameters.ColorStops;
+        var stops = parameters.ColorStops;
         for (var index = 0; index < stops.Count; index++)
         {
             var stopIndex = index;
-            var swatch = new Button
+            var swatch = ColorSwatch(ToBrush(stops[index].Color));
+            var flyout = new Flyout { Placement = FlyoutPlacementMode.Left };
+            flyout.Opening += (_, _) =>
             {
-                Width = 24,
-                Height = 24,
-                MinWidth = 24,
-                MinHeight = 24,
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(0),
-                Background = ToBrush(stops[index].Color),
-            };
-            swatch.Flyout = new Flyout
-            {
-                Placement = FlyoutPlacementMode.Left,
-                Content = BuildColorEditor(stops[index].Color, color =>
+                if (_parameters != parameters || stopIndex >= stops.Count) return;
+                flyout.Content ??= BuildColorEditor(stops[stopIndex].Color, color =>
                 {
-                    if (stopIndex >= _parameters.ColorStops.Count) return;
-                    _parameters.ColorStops[stopIndex] = new StudioColorStop(
-                        _parameters.ColorStops[stopIndex].Stop, color);
-                    _parameters.ColorStopsCustom = true;
+                    if (_parameters != parameters || !swatch.IsLoaded || stopIndex >= stops.Count) return;
+                    stops[stopIndex] = new StudioColorStop(stops[stopIndex].Stop, color);
+                    parameters.ColorStopsCustom = true;
                     swatch.Background = ToBrush(color);
                     RaiseChanged();
-                }),
+                });
             };
+            swatch.Flyout = flyout;
             strip.Children.Add(swatch);
         }
 
@@ -241,11 +231,10 @@ public sealed partial class StudioEffectInspector : UserControl
             var add = new Button { Content = "+", Width = 24, Height = 24, MinWidth = 24, MinHeight = 24, Padding = new Thickness(0) };
             add.Click += (_, _) =>
             {
-                var color = _parameters.ColorStops.Count == 0
-                    ? _parameters.Primary
-                    : _parameters.ColorStops[^1].Color;
-                _parameters.ColorStops.Add(new StudioColorStop(100, color));
-                _parameters.ColorStopsCustom = true;
+                if (_parameters != parameters || stops.Count >= 10) return;
+                var color = stops.Count == 0 ? parameters.Primary : stops[^1].Color;
+                stops.Add(new StudioColorStop(100, color));
+                parameters.ColorStopsCustom = true;
                 RaiseChanged();
                 Refresh();
             };
@@ -257,8 +246,9 @@ public sealed partial class StudioEffectInspector : UserControl
             var remove = new Button { Content = "-", Width = 24, Height = 24, MinWidth = 24, MinHeight = 24, Padding = new Thickness(0) };
             remove.Click += (_, _) =>
             {
-                _parameters.ColorStops.RemoveAt(_parameters.ColorStops.Count - 1);
-                _parameters.ColorStopsCustom = true;
+                if (_parameters != parameters || stops.Count <= 1) return;
+                stops.RemoveAt(stops.Count - 1);
+                parameters.ColorStopsCustom = true;
                 RaiseChanged();
                 Refresh();
             };
@@ -279,10 +269,11 @@ public sealed partial class StudioEffectInspector : UserControl
         ToolTipService.SetToolTip(reset, AppStrings.Text("LightingStudioResetPalette"));
         reset.Click += (_, _) =>
         {
-            var defaults = StudioEffectCatalog.CreateDefault(_parameters.Effect);
-            _parameters.ColorStops.Clear();
-            _parameters.ColorStops.AddRange(defaults.ColorStops);
-            _parameters.ColorStopsCustom = defaults.ColorStopsCustom;
+            if (_parameters != parameters) return;
+            var defaults = StudioEffectCatalog.CreateDefault(parameters.Effect);
+            stops.Clear();
+            stops.AddRange(defaults.ColorStops);
+            parameters.ColorStopsCustom = defaults.ColorStopsCustom;
             RaiseChanged();
             Refresh();
         };

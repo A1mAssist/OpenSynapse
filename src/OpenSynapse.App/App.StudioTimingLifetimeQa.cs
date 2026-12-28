@@ -30,6 +30,8 @@ public partial class App
             checks.Add("PASS source changes preserve shared screen capture and release preview-only capture");
             await VerifyStudioViewPlaybackAsync(root, output);
             checks.Add("PASS hidden playback, shared sampling, resumed frame, canvas scope, grid and viewport");
+            await VerifyPaletteEditorsAsync(root);
+            checks.Add("PASS lazy color pickers and layer isolation");
             checks.Add(await VerifyStudioTimingLifetimeAsync(root));
             checks.Add(await VerifyStudioLifetimeAsync());
             checks.Add(await VerifyStudioDisposeRaceAsync());
@@ -44,6 +46,38 @@ public partial class App
             _studioScopeQaWindow?.Close();
             Exit();
         }
+    }
+
+    private static async Task VerifyPaletteEditorsAsync(StackPanel root)
+    {
+        var wave = StudioEffectCatalog.CreateDefault(StudioEffectKind.Wave);
+        var inspector = new StudioEffectInspector { Parameters = wave };
+        root.Children.Add(inspector);
+        try
+        {
+            root.UpdateLayout();
+            var rows = (Grid)inspector.FindName("Rows");
+            var palette = rows.Children.OfType<StackPanel>().SelectMany(row => row.Children)
+                .OfType<VariableSizedWrapGrid>().Single();
+            var colors = palette.Children.OfType<Button>().Where(button => button.Flyout is Flyout).ToArray();
+            if (colors.Length != wave.ColorStops.Count || colors.Any(button => ((Flyout)button.Flyout).Content != null))
+                throw new InvalidOperationException("Opening a layer eagerly created a color picker.");
+            var flyout = (Flyout)colors[1].Flyout;
+            flyout.ShowAt(colors[1]);
+            await Task.Delay(100);
+            var picker = (ColorPicker)flyout.Content;
+            picker.Color = global::Windows.UI.Color.FromArgb(255, 1, 2, 3);
+            if (wave.ColorStops[1].Color != new StudioRgb(1, 2, 3) || !wave.ColorStopsCustom)
+                throw new InvalidOperationException("The opened picker did not update its palette stop.");
+            flyout.Hide();
+            var next = StudioEffectCatalog.CreateDefault(StudioEffectKind.Wave);
+            var initial = next.ColorStops[1];
+            inspector.Parameters = next;
+            picker.Color = global::Windows.UI.Color.FromArgb(255, 4, 5, 6);
+            if (next.ColorStops[1] != initial || wave.ColorStops[1].Color != new StudioRgb(1, 2, 3))
+                throw new InvalidOperationException("A retired picker modified a layer.");
+        }
+        finally { root.Children.Remove(inspector); }
     }
 
     private sealed class StudioViewQaScreen : IDisplayCaptureSession
