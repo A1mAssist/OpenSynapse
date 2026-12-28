@@ -184,7 +184,7 @@ public sealed partial class MainWindow
                 catch (Exception error) { result.Text = "FAIL " + error.Message; }
             };
             checks.Children.Add(race);
-            AddCheck("Telemetry", () =>
+            void VerifyTelemetry()
             {
                 var telemetry = new SystemTelemetryViewModel();
                 var sensors = new CpuSensorData { MaxCoreVolts = 1.1 };
@@ -208,7 +208,31 @@ public sealed partial class MainWindow
                 telemetry.Apply(sample with { CpuSensors = null });
                 if (updates != 3 || telemetry.HasCpuSensorDetails || telemetry.CpuLiveText != telemetry.CpuTemperatureText)
                     throw new InvalidOperationException("Losing sensor data removed the standard reading or left stale details.");
-            });
+
+                var row = new DeviceProtocolDetailViewModel("rpm", true, "2500");
+                var brush = row.StatusBrush;
+                var changes = new List<string?>();
+                row.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+                row.UpdateFrom(new("rpm", true, "2700"));
+                row.UpdateFrom(new("rpm", true, "2700"));
+                if (!changes.SequenceEqual([nameof(row.Detail)]) || row.StatusBrush != brush)
+                    throw new InvalidOperationException("Changing only RPM invalidated the status or redrew an unchanged reading.");
+                row.UpdateFrom(new("rpm", false, "—", suspended: true));
+                if (!row.IsAvailable || row.StatusBrush == brush || !changes.Contains(nameof(row.StatusBrush)))
+                    throw new InvalidOperationException("A paused reading did not switch to neutral status.");
+                var paused = row.StatusBrush;
+                row.UpdateFrom(new("rpm", false, "—", failed: true));
+                if (row.IsAvailable || row.StatusBrush == paused || !changes.Contains(nameof(row.IsAvailable)))
+                    throw new InvalidOperationException("A failed reading retained its previous status.");
+            }
+            AddCheck("Telemetry", VerifyTelemetry);
+            if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_TELEMETRY_QA_OUT") is { Length: > 0 } output)
+                _dispatcherQueue.TryEnqueue(() =>
+                {
+                    try { VerifyTelemetry(); File.WriteAllText(output, "PASS: telemetry and diagnostic row updates"); }
+                    catch (Exception error) { File.WriteAllText(output, "FAIL " + error); }
+                    finally { Close(); }
+                });
             AddCheck("ConnectDevice", () => SetDevices(true));
             AddCheck("DisconnectDevices", () => SetDevices(false));
             AddCheck("ConnectTwoDevices", () => SetDevices(true, two: true));
