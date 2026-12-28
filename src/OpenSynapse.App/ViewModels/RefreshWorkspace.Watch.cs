@@ -370,28 +370,24 @@ public sealed partial class RefreshWorkspace
         return completion.Task;
     }
 
+    private PeriodicTimer? _touchpadTimer;
+    private TimeSpan TouchpadWatchInterval => ActiveDescriptors.Any(device =>
+        DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) && device.Access == DeviceAccessState.Available)
+        ? TimeSpan.FromSeconds(1) : Timeout.InfiniteTimeSpan;
+
     public async Task RunBladeTouchpadWatchLoopAsync(CancellationToken cancellationToken)
     {
-        if (_liteMode)
-        {
-            return;
-        }
-
+        if (_liteMode) return;
+        using var timer = new PeriodicTimer(TouchpadWatchInterval);
+        _touchpadTimer = timer;
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
-                if (!IsDisplayAvailable || _razerHid.IsDeviceIoPaused)
-                {
-                    continue;
-                }
-                // Mirror the OS touchpad state onto the EC here every second. The write
-                // itself is gated in ApplyTouchpadState, so this is one registry read
-                // unless a boot-time write still needs retrying.
+                if (!CanReadTelemetry || timer.Period == Timeout.InfiniteTimeSpan) continue;
                 try
                 {
-                    RefreshBladeTouchpadState();
+                    _blade.RefreshTouchpadState();
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -408,15 +404,9 @@ public sealed partial class RefreshWorkspace
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-    }
-
-    private void RefreshBladeTouchpadState()
-    {
-        if (ActiveDescriptors.Any(device =>
-                DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) &&
-                device.Access == DeviceAccessState.Available))
+        finally
         {
-            _blade.RefreshTouchpadState();
+            _touchpadTimer = null;
         }
     }
 }

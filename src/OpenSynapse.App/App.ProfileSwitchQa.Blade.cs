@@ -30,7 +30,24 @@ public partial class App
         gaming.PerformanceMode = (byte)BladePerformanceMode.Performance;
         gaming.ChargeLimitPercent = 95;
         Set(main, "_profile", document);
-        Set(main, "_deviceDescriptors", new[] { blade });
+        using (var stop = new CancellationTokenSource())
+        {
+            var watch = main.Refresh.RunBladeTouchpadWatchLoopAsync(stop.Token);
+            var timer = (PeriodicTimer)typeof(RefreshWorkspace).GetField("_touchpadTimer",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(main.Refresh)!;
+            Check(timer.Period == Timeout.InfiniteTimeSpan, "touchpad polling without a Blade");
+            var scan = new DeviceSnapshot([blade], DateTimeOffset.UtcNow);
+            main.Refresh.PublishDiscovery(scan);
+            Check(timer.Period == TimeSpan.FromSeconds(1), "touchpad did not resume on discovery");
+            var row = main.Devices.Single();
+            main.Refresh.PublishDiscovery(scan with { Devices = [blade with { }] });
+            Check(ReferenceEquals(row, main.Devices.Single()), "unchanged scan replaced the device row");
+            main.Refresh.PublishDiscovery(DeviceSnapshot.Empty());
+            Check(timer.Period == Timeout.InfiniteTimeSpan && main.Devices.Count == 0, "removed Blade still active");
+            stop.Cancel();
+            await watch;
+            main.Refresh.PublishDiscovery(scan);
+        }
         main.Blade.UpdateDevice(blade, "QA");
         var coordinator = new DeviceApplicationSwitchCoordinator();
         var game = Path.GetFullPath("C:/Games/blade-qa.exe");

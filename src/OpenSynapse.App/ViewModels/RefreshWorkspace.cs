@@ -237,6 +237,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
     private void SignalDeviceWatch()
     {
+        if (_deviceWatchSignal.CurrentCount != 0) return;
         try
         {
             _deviceWatchSignal.Release();
@@ -619,18 +620,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                         .ToArray(),
                 };
             }
-            var nextFingerprint = CreateDeviceFingerprint(snapshot);
-            if (!StringComparer.Ordinal.Equals(_deviceFingerprint, nextFingerprint))
-            {
-                _resetDeviceTelemetry();
-                _clearSerials();
-            }
-            _deviceFingerprint = nextFingerprint;
-            _setDeviceDescriptors(snapshot.Devices);
-            // Show discovered base devices before the slower HID/accessory probes. A
-            // responsive Blade must not look missing while another endpoint times out.
-            _refreshDeviceSelector();
-            PopulateDeviceRows(snapshot.Devices);
+            PublishDiscovery(snapshot);
 
             var blade = _liteMode
                 ? null
@@ -953,11 +943,30 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             : merged;
     }
 
+    internal void PublishDiscovery(DeviceSnapshot snapshot)
+    {
+        var fingerprint = CreateDeviceFingerprint(snapshot);
+        var changed = _deviceFingerprint != fingerprint;
+        if (changed)
+        {
+            _resetDeviceTelemetry();
+            _clearSerials();
+            _deviceFingerprint = fingerprint;
+        }
+        _setDeviceDescriptors(snapshot.Devices);
+        if (_touchpadTimer is { } timer && timer.Period != TouchpadWatchInterval)
+            timer.Period = TouchpadWatchInterval;
+        // Show new devices before the slower probes, but never replace live rows with placeholders on a rescan.
+        if (!changed && (_devices.Count > 0 || snapshot.Devices.Count == 0)) return;
+        _refreshDeviceSelector();
+        PopulateDeviceRows(snapshot.Devices);
+    }
+
     private void PopulateDeviceRows(IReadOnlyList<DeviceDescriptor> devices, RazerDeviceTelemetry? telemetry = null)
     {
         var pending = telemetry is null;
         telemetry ??= new(null, null, null, null, null, null, null, null, null, null, [], DateTimeOffset.UtcNow);
-        _devices.Clear();
+        if (_devices.Count > 0) _devices.Clear();
         foreach (var device in devices
                      .Where(device => !_liteMode || !DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))
                      .Where(device => DeviceVisibilityPolicy.IsVisible(device, telemetry))
