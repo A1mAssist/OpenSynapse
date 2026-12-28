@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using OpenSynapse.App.ViewModels;
 
 namespace OpenSynapse.App.Views;
 
@@ -35,7 +36,7 @@ public sealed partial class DevicesPage
 
         // FindName materializes this x:Load subtree. Keep it for pending edits and later visits.
         var panel = (FrameworkElement)FindName(PanelNames[route]);
-        InitializePresetLighting(route);
+        if (route != "blade") InitializePresetLighting(route);
         switch (route)
         {
             case "razer-hid":
@@ -62,44 +63,66 @@ public sealed partial class DevicesPage
                 HeadsetAudioPanel.Attach(ViewModel.Accessories, Lifetime);
                 HeadsetAudioPanel.Host = Host;
                 break;
-            case "blade":
-                InitializeBladePanel();
-                break;
         }
-        if (route is "blade" or "razer-hid" or "kraken") UpdateRecentLightingColorVisibility();
-        _loadedPanels.Add(route, panel);
+        if (route is "razer-hid" or "kraken") UpdateRecentLightingColorVisibility();
         if (Host is not null)
         {
             Localized.RefreshTree(panel);
             InitializeDeviceSections();
         }
+        if (route == "blade") InitializeBladePanel();
+        _loadedPanels.Add(route, panel);
         return panel;
     }
 
+    // PageSections moves only the lightweight hosts. Realize each bound tree in its final parent once.
+    private void LoadBladeContent(string name) => Localized.RefreshTree((FrameworkElement)FindName(name));
+
     private void InitializeBladePanel()
     {
+        FindName(nameof(DeviceGroupPerformance));
+        // This label is the only literal fallback in the performance section that can overwrite its UID.
+        Localized.Refresh(BladeCpuPowerBoostLabel);
         GpuModeStatusText.Text = AppStrings.Text("GpuModeReading");
-        BladeBrightnessSlider.AddHandler(
-            UIElement.PointerPressedEvent,
-            new PointerEventHandler(BladeBrightnessPointerPressed),
-            handledEventsToo: true);
-        BladeBrightnessSlider.AddHandler(
-            UIElement.PointerReleasedEvent,
-            new PointerEventHandler(BladeBrightnessPointerReleased),
-            handledEventsToo: true);
-        BladeBrightnessSlider.AddHandler(
-            UIElement.PointerCaptureLostEvent,
-            new PointerEventHandler(BladeBrightnessPointerCaptureLost),
-            handledEventsToo: true);
         if (Host is null) return;
-        CpuPowerEditor.Lifetime = Lifetime;
-        ProfileShortcuts.Host = Host;
         GpuRecovery.Initialize(Host);
         RefreshAdvancedFeaturesVisibility();
-        SyncBladeComboSelections();
-        SyncTouchpadToggle();
         ViewModel.Blade.RefreshTouchpadState();
         ViewModel.Blade.PropertyChanged += BladeFanTelemetryChanged;
-        _bladeFanTelemetryHooked = true;
+    }
+
+    private void EnsureBladeSection(string key)
+    {
+        switch (key)
+        {
+            case nameof(DeviceGroupKeys) when DeviceGroupKeys is null:
+                LoadBladeContent(key);
+                if (Host is null) break;
+                ProfileShortcuts.Host = Host;
+                ProfileShortcuts.InitializeBehaviorSettingsUi();
+                SyncTouchpadToggle();
+                break;
+            case nameof(DeviceGroupLighting) when DeviceGroupLighting is null:
+                LoadBladeContent(key);
+                InitializePresetLighting("blade");
+                BladeBrightnessSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(BladeBrightnessPointerPressed), true);
+                BladeBrightnessSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(BladeBrightnessPointerReleased), true);
+                BladeBrightnessSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(BladeBrightnessPointerCaptureLost), true);
+                UpdateRecentLightingColorVisibility();
+                SyncBladeComboSelections();
+                break;
+            case nameof(DeviceGroupPower) when DeviceGroupPower is null:
+                LoadBladeContent(key);
+                SyncBladeComboSelections();
+                break;
+            case nameof(DeviceGroupOther) when DeviceGroupOther is null:
+                LoadBladeContent(key);
+                if (DataContext is MainViewModel) ArrangeBladeAuxCards();
+                break;
+            case "DeviceGroupThx":
+                if (BladeThxAudio is null) LoadBladeContent(nameof(BladeThxAudio));
+                if (Host is not null) _ = ViewModel.ThxAudio.EnsureLoadedAsync();
+                break;
+        }
     }
 }

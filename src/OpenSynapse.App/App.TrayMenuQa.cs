@@ -80,6 +80,7 @@ public sealed partial class MainWindow
         blade.PropertyChanged += OnViewModelPropertyChanged;
         try
         {
+            await _devicesPage!.VerifyBladeSectionsQaAsync();
             var live = new RazerDeviceLiveTelemetry(BladePerformanceMode.Balanced, BladeFanMode.Automatic,
                 3000, 2620, 2480, null, null, null, false, [], DateTimeOffset.UtcNow)
             {

@@ -13,7 +13,11 @@ public sealed partial class DevicesPage : UserControl
 
     internal bool IsBladePanelVisible => _deviceRoute == "blade";
     internal void ProfileShortcutsChanged(string? property) => ProfileShortcuts?.OnViewModelPropertyChanged(property);
-    internal void RefreshPowerModeLocalization() => BladePowerModes?.Initialize(Host, force: true);
+    internal void RefreshPowerModeLocalization()
+    {
+        if (Host is not null) BladePowerModes?.Initialize(Host, force: true);
+        QueueBladeComboSync();
+    }
     private void ManageProfilesClick(object sender, RoutedEventArgs e) => Host.RequestNavigation("profiles");
     internal FrameworkElement IntroductionDeviceAnchor =>
         CurrentDeviceRoute() switch
@@ -42,7 +46,6 @@ public sealed partial class DevicesPage : UserControl
     private CancellationToken Lifetime => Host.LifetimeToken;
     private Task SuspendStudioLightingAsync() => Host.SuspendStudioLightingAsync();
     private bool _razerDriversRequested;
-    private bool _bladeFanTelemetryHooked;
     private bool _syncingBladeCombos;
     private bool _syncingTouchpadToggle;
     private bool _liteMode;
@@ -61,7 +64,7 @@ public sealed partial class DevicesPage : UserControl
             sections.SelectionChanged += key =>
             {
                 if (key == "DeviceGroupDpi" || key == "DeviceGroupKeys" && (panel == KeyboardPanel || panel == RazerHidDevicePanel)) QueueTriggerRefresh();
-                if (key == "DeviceGroupThx" && panel == BladeDevicePanel) _ = ViewModel.ThxAudio.EnsureLoadedAsync();
+                if (panel == BladeDevicePanel) EnsureBladeSection(key);
             };
         }
     }
@@ -79,6 +82,10 @@ public sealed partial class DevicesPage : UserControl
     public DevicesPage() : this(null)
     {
         foreach (var route in PanelNames.Keys) EnsureDevicePanel(route);
+        foreach (var key in new[] { nameof(DeviceGroupKeys), nameof(DeviceGroupLighting), nameof(DeviceGroupPower), nameof(DeviceGroupOther), "DeviceGroupThx" })
+            EnsureBladeSection(key);
+        FindName(nameof(AdvancedFeaturesPanel));
+        FindName(nameof(BladeColorControls));
     }
 
     internal DevicesPage(MainWindow? host)
@@ -190,13 +197,12 @@ public sealed partial class DevicesPage : UserControl
         if (device != "keyboard") ViewModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
         UpdateDevicePolling();
         if (device is "keyboard" or "razer-hid" or "ble") QueueTriggerRefresh();
-        if (device == "blade")
+        if (device == "blade" && Host is not null)
         {
-            ProfileShortcuts.Visibility = Visibility.Visible;
-            ProfileShortcuts.InitializeBehaviorSettingsUi();
+            ProfileShortcuts?.InitializeBehaviorSettingsUi();
             BladePowerModes.Initialize(Host);
             UpdateBladeSensorPrompt();
-            ArrangeBladeAuxCards();
+            if (BladeAuxCardsGrid is not null) ArrangeBladeAuxCards();
             RefreshDedicatedGpuMode();
             _ = EnsureDisplayColorCalibrationAsync();
         }
@@ -219,8 +225,8 @@ public sealed partial class DevicesPage : UserControl
         if (propertyName == nameof(ProfilesWorkspace.CanDeleteProfile))
             ProfileContextCard.Visibility = ViewModel.Profiles.CanDeleteProfile && CurrentDeviceRoute().Length > 0
                 ? Visibility.Visible : Visibility.Collapsed;
-        if (BladeDevicePanel is not null && propertyName is nameof(BladeWorkspace.ChargeLimitIndex)
-            or nameof(BladeWorkspace.LightingModeIndex)
+        if (ChargeLimitCombo is not null && propertyName == nameof(BladeWorkspace.ChargeLimitIndex) ||
+            LightingEffectCombo is not null && propertyName is nameof(BladeWorkspace.LightingModeIndex)
             or nameof(BladeWorkspace.LightingRenderModeIndex)
             or nameof(BladeWorkspace.WaveDirectionIndex)
             or nameof(BladeWorkspace.ReactiveSpeedIndex)
@@ -229,23 +235,10 @@ public sealed partial class DevicesPage : UserControl
             or nameof(BladeWorkspace.AnimationSpeedIndex)
             or nameof(BladeWorkspace.LogoIndex)
             or nameof(BladeWorkspace.LightingModeOptions))
-        {
-            if (_activeLightingColorFlyout is not null)
-            {
-                // Rebuilding the effect combos steals focus from an open color
-                // flyout and WinUI light-dismisses it.
-                _syncBladeCombosAfterColorFlyout = true;
-            }
-            else
-            {
-                QueueBladeComboSync();
-            }
-        }
-        if (BladeDevicePanel is not null && propertyName == nameof(BladeWorkspace.TouchpadEnabled))
-        {
+            QueueBladeComboSync();
+        if (TouchpadToggle is not null && propertyName == nameof(BladeWorkspace.TouchpadEnabled))
             DispatcherQueue.TryEnqueue(SyncTouchpadToggle);
-        }
-        if (BladeDevicePanel is not null && propertyName == nameof(BladeWorkspace.GpuModeState) &&
+        if (GpuModeCard is not null && propertyName == nameof(BladeWorkspace.GpuModeState) &&
             ViewModel.Blade.GpuModeState is { } gpuModeState)
         {
             DispatcherQueue.TryEnqueue(() => ApplyGpuModeState(gpuModeState));
@@ -294,7 +287,7 @@ public sealed partial class DevicesPage : UserControl
                 }
             });
         }
-        if (BladeDevicePanel is not null && propertyName is nameof(BladeWorkspace.GamingModeVisibility)
+        if (BladeAuxCardsGrid is not null && propertyName is nameof(BladeWorkspace.GamingModeVisibility)
             or nameof(BladeWorkspace.CanSetStartupAnimation)
             or nameof(BladeWorkspace.CanSetOneTimeFullCharge))
         {
@@ -356,35 +349,30 @@ public sealed partial class DevicesPage : UserControl
     internal void SetLiteMode(bool liteMode)
     {
         _liteMode = liteMode;
-        if (liteMode)
-        {
-            if (IsBladePanelVisible) SelectDevice("none");
-            if (AdvancedFeaturesPanel is not null) AdvancedFeaturesPanel.Visibility = Visibility.Collapsed;
-        }
+        if (liteMode && IsBladePanelVisible) SelectDevice("none");
+        RefreshAdvancedFeaturesVisibility();
     }
 
     internal void Shutdown()
     {
         UpdateDevicePolling(false);
         Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemPowerModeChanged;
-        if (DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
+        if (DataContext is not MainViewModel viewModel) return;
         viewModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
-
-        if (_bladeFanTelemetryHooked)
-        {
-            _bladeFanTelemetryHooked = false;
-            viewModel.Blade.PropertyChanged -= BladeFanTelemetryChanged;
-        }
+        viewModel.Blade.PropertyChanged -= BladeFanTelemetryChanged;
     }
 
     private bool _bladeComboSyncQueued;
 
     private void QueueBladeComboSync()
     {
-        if (_bladeComboSyncQueued) return;
+        if (_bladeComboSyncQueued || ChargeLimitCombo is null && LightingEffectCombo is null) return;
+        // Rebuilding combos steals focus and dismisses an open color flyout.
+        if (_activeLightingColorFlyout is not null)
+        {
+            _syncBladeCombosAfterColorFlyout = true;
+            return;
+        }
         _bladeComboSyncQueued = DispatcherQueue.TryEnqueue(() =>
         {
             _bladeComboSyncQueued = false;
@@ -394,17 +382,18 @@ public sealed partial class DevicesPage : UserControl
 
     private void SyncBladeComboSelections()
     {
-        if (DataContext is not MainViewModel viewModel || _syncingBladeCombos)
-        {
-            return;
-        }
+        if (DataContext is not MainViewModel viewModel || _syncingBladeCombos) return;
         _syncingBladeCombos = true;
         try
         {
-            SetComboItems(ChargeLimitCombo, viewModel.Blade.ChargeLimitOptions);
+            if (ChargeLimitCombo is not null)
+            {
+                SetComboItems(ChargeLimitCombo, viewModel.Blade.ChargeLimitOptions);
+                ChargeLimitCombo.SelectedIndex = viewModel.Blade.ChargeLimitIndex;
+            }
+            if (LightingEffectCombo is null) return;
             SetComboItems(LightingEffectCombo, viewModel.Blade.LightingModeOptions);
             SetComboItems(LogoModeCombo, viewModel.Blade.LogoOptions);
-            ChargeLimitCombo.SelectedIndex = viewModel.Blade.ChargeLimitIndex;
             LightingEffectCombo.SelectedIndex = viewModel.Blade.LightingModeIndex;
             LogoModeCombo.SelectedIndex = viewModel.Blade.LogoIndex;
             SetSelectedIndex(LightingRenderModeCombo, viewModel.Blade.LightingRenderModeIndex, 2);
@@ -437,10 +426,7 @@ public sealed partial class DevicesPage : UserControl
 
     internal void SyncTouchpadToggle()
     {
-        if (DataContext is not MainViewModel viewModel || _syncingTouchpadToggle)
-        {
-            return;
-        }
+        if (TouchpadToggle is null || DataContext is not MainViewModel viewModel || _syncingTouchpadToggle) return;
         _syncingTouchpadToggle = true;
         try
         {
@@ -460,10 +446,14 @@ public sealed partial class DevicesPage : UserControl
 
     internal void RefreshAdvancedFeaturesVisibility()
     {
-        if (AdvancedFeaturesPanel is null) return;
-        AdvancedFeaturesPanel.Visibility = !_liteMode && Host.BehaviorSettings.AdvancedFeaturesEnabled
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        if (DeviceGroupPerformance is null || Host is null) return;
+        var show = !_liteMode && Host.BehaviorSettings.AdvancedFeaturesEnabled;
+        if (show && AdvancedFeaturesPanel is null)
+        {
+            LoadBladeContent(nameof(AdvancedFeaturesPanel));
+            CpuPowerEditor.Lifetime = Lifetime;
+        }
+        if (AdvancedFeaturesPanel is not null) AdvancedFeaturesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal void CenterOn(FrameworkElement target)

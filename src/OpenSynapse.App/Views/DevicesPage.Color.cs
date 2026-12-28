@@ -5,8 +5,11 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
-    private async void BladeColorExpanding(Expander sender, ExpanderExpandingEventArgs args) =>
+    private async void BladeColorExpanding(Expander sender, ExpanderExpandingEventArgs args)
+    {
+        if (BladeColorControls is null) LoadBladeContent(nameof(BladeColorControls));
         await EnsureDisplayColorCalibrationAsync();
+    }
 
     private async void BladeColorRefreshClick(object sender, RoutedEventArgs args) =>
         await ViewModel.Display.RefreshColorAsync(Lifetime);

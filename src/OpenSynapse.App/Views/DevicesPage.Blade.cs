@@ -137,9 +137,6 @@ public sealed partial class DevicesPage : UserControl
         foreach (var preset in BuiltInLightingPresets) LightingPresetOptions.Add(preset);
     }
 
-    private async void ApplyPerformanceModeClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Blade.ApplyPerformanceModeAsync(Lifetime);
-
     private async void CpuCurveApplyClick(object sender, RoutedEventArgs e) =>
         await ViewModel.CpuCurve.ApplyAsync(Lifetime);
 
@@ -195,10 +192,7 @@ public sealed partial class DevicesPage : UserControl
             return;
         }
 
-        if (!combo.IsDropDownOpen && combo.FocusState == FocusState.Unfocused)
-        {
-            return;
-        }
+        if (!combo.IsDropDownOpen && combo.FocusState == FocusState.Unfocused) return;
 
         switch (setting)
         {
@@ -222,7 +216,7 @@ public sealed partial class DevicesPage : UserControl
                 await ViewModel.Blade.ApplyLogoAsync(Lifetime);
                 break;
             case "refreshRate":
-            await ViewModel.Display.ApplyInternalDisplayRefreshRateAsync(Lifetime);
+                await ViewModel.Display.ApplyInternalDisplayRefreshRateAsync(Lifetime);
                 break;
             case "nativeDisplayMode":
             {
@@ -295,19 +289,11 @@ public sealed partial class DevicesPage : UserControl
         SyncBladeFanFixedRpmSlider();
     }
 
-    private void BladeFanFixedRpmSliderLoaded(object sender, RoutedEventArgs e)
-    {
-        SyncBladeFanFixedRpmSlider();
-        UpdateBladeFanFixedRpmVisual();
-    }
+    private void BladeFanFixedRpmSliderLoaded(object sender, RoutedEventArgs e) => SyncBladeFanFixedRpmSlider();
 
     private void SyncBladeFanFixedRpmSlider()
     {
-        if (DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
-
+        if (DataContext is not MainViewModel viewModel) return;
         var fan = viewModel.Fan;
         BladeFanFixedRpmSlider.Minimum = fan.BladeFanFixedMinimumRpm;
         BladeFanFixedRpmSlider.Maximum = fan.BladeFanFixedMaximumRpm;
@@ -323,22 +309,12 @@ public sealed partial class DevicesPage : UserControl
 
     private void UpdateBladeFanFixedRpmVisual()
     {
-        if (BladeFanFixedRpmSlider is null ||
-            BladeFanSliderVisual is null ||
-            BladeFanFixedRpmThumb is null ||
-            BladeFanFixedRpmThumbTransform is null)
-        {
-            return;
-        }
+        if (BladeFanFixedRpmSlider is null || BladeFanSliderVisual is null ||
+            BladeFanFixedRpmThumb is null || BladeFanFixedRpmThumbTransform is null) return;
 
         var width = BladeFanSliderVisual.ActualWidth;
         var range = BladeFanFixedRpmSlider.Maximum - BladeFanFixedRpmSlider.Minimum;
-        var ratio = range > 0
-            ? Math.Clamp(
-                (BladeFanFixedRpmSlider.Value - BladeFanFixedRpmSlider.Minimum) / range,
-                0,
-                1)
-            : 0;
+        var ratio = range > 0 ? Math.Clamp((BladeFanFixedRpmSlider.Value - BladeFanFixedRpmSlider.Minimum) / range, 0, 1) : 0;
         var travel = Math.Max(0, width - BladeFanFixedRpmThumb.Width);
         BladeFanFixedRpmThumbTransform.X = ratio * travel;
 
@@ -356,12 +332,8 @@ public sealed partial class DevicesPage : UserControl
 
     private void UpdateBladeFanCurrentMarker(double range, double width)
     {
-        if (BladeFanFixedRpmCurrentMarker is null ||
-            BladeFanFixedRpmCurrentMarkerTransform is null ||
-            DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
+        if (BladeFanFixedRpmCurrentMarker is null || BladeFanFixedRpmCurrentMarkerTransform is null ||
+            DataContext is not MainViewModel viewModel) return;
 
         double? current = viewModel.Blade.CurrentFanCpuRpm is int cpuRpm
             ? viewModel.Blade.CurrentFanGpuRpm is int gpuRpm ? (cpuRpm + gpuRpm) / 2.0 : (double?)cpuRpm
@@ -648,21 +620,6 @@ public sealed partial class DevicesPage : UserControl
         public SolidColorBrush TertiaryBrush => new(Tertiary);
     }
 
-    private async void ApplyChargeLimitClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Blade.ApplyChargeLimitAsync(Lifetime);
-
-    private async void ApplyCpuBoostClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Blade.ApplyCpuBoostAsync(Lifetime);
-
-    private async void ApplyGpuBoostClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Blade.ApplyGpuBoostAsync(Lifetime);
-
-    private async void ApplyMaxFanClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Blade.ApplyMaxFanAsync(Lifetime);
-
-    private async void ApplyLogoClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.Blade.ApplyLogoAsync(Lifetime);
-
     private async void CheckFirmwareUpdateClick(object sender, RoutedEventArgs e) =>
         await ViewModel.Firmware.CheckUpdateAsync(Lifetime);
 
@@ -682,10 +639,7 @@ public sealed partial class DevicesPage : UserControl
 
     private async void ToggleTouchpadToggled(object sender, RoutedEventArgs e)
     {
-        if (_touchpadToggleInFlight || _syncingTouchpadToggle || sender is not ToggleSwitch)
-        {
-            return;
-        }
+        if (Host is null || _touchpadToggleInFlight || _syncingTouchpadToggle || sender is not ToggleSwitch) return;
 
         _touchpadToggleInFlight = true;
         try
@@ -701,29 +655,14 @@ public sealed partial class DevicesPage : UserControl
 
     internal void ArrangeBladeAuxCards()
     {
-        var cards = new (Border Card, bool Visible)[]
-        {
-            (BladeGamingModeCard, ViewModel.Blade.GamingModeVisibility == Visibility.Visible),
-            (BladeStartupAnimationCard, ViewModel.Blade.CanSetStartupAnimation),
-            (BladeOneTimeFullChargeCard, ViewModel.Blade.CanSetOneTimeFullCharge),
-        };
-        var visible = new List<Border>(cards.Length);
-        foreach (var (card, isVisible) in cards)
-        {
-            card.Visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
-            if (isVisible) visible.Add(card);
-        }
-        BladeAuxCardsGrid.Visibility = visible.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        BladeAuxCardsGrid.ColumnDefinitions.Clear();
-        for (var index = 0; index < visible.Count; index++)
-        {
-            BladeAuxCardsGrid.ColumnDefinitions.Add(
-                new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        }
-        for (var index = 0; index < visible.Count; index++)
-        {
-            Grid.SetColumn(visible[index], index);
-            Grid.SetColumnSpan(visible[index], 1);
-        }
+        // Keep the capability bindings on each card; only pack the visible columns.
+        var count = 0;
+        if (ViewModel.Blade.GamingModeVisibility == Visibility.Visible) Grid.SetColumn(BladeGamingModeCard, count++);
+        if (ViewModel.Blade.CanSetStartupAnimation) Grid.SetColumn(BladeStartupAnimationCard, count++);
+        if (ViewModel.Blade.CanSetOneTimeFullCharge) Grid.SetColumn(BladeOneTimeFullChargeCard, count++);
+        BladeAuxCardsGrid.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var columns = BladeAuxCardsGrid.ColumnDefinitions;
+        while (columns.Count > count) columns.RemoveAt(columns.Count - 1);
+        while (columns.Count < count) columns.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
     }
 }

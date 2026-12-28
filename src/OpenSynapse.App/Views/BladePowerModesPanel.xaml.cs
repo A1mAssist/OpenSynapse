@@ -22,6 +22,8 @@ public sealed partial class BladePowerModesPanel : UserControl
     public BladePowerModesPanel()
     {
         InitializeComponent();
+        BindingsExpander.Expanding += (_, _) => EnsureBindings();
+        HotkeysExpander.Expanding += (_, _) => EnsureHotkeys();
         Loaded += (_, _) => Subscribe();
         Unloaded += (_, _) =>
         {
@@ -33,12 +35,15 @@ public sealed partial class BladePowerModesPanel : UserControl
 
     internal void Initialize(MainWindow host, bool force = false)
     {
+        var modes = host.ViewModel.Blade.PerformanceModes;
+        if (_host == host && _modes.SequenceEqual(modes))
+        {
+            if (force) RefreshRows();
+            return;
+        }
         _host = host;
         Subscribe();
-        var modes = host.ViewModel.Blade.PerformanceModes.ToArray();
-        if (!force && _modes.SequenceEqual(modes) && ForwardRows.Children.Count > 0) return;
-        Build(host.BehaviorSettings.BladePowerModes, modes,
-            mode => host.ViewModel.Blade.PerformanceModeCards.First(card => card.Mode == mode).Name);
+        Build(host.BehaviorSettings.BladePowerModes, modes.ToArray());
         RefreshStatus();
     }
 
@@ -56,41 +61,65 @@ public sealed partial class BladePowerModesPanel : UserControl
         _ => "BladePowerLinkPerformance",
     });
 
-    private void Build(BladePowerModeSettings settings, BladePerformanceMode[] modes, Func<BladePerformanceMode, string> name)
+    private string ModeName(BladePerformanceMode mode) =>
+        AppStrings.Text(BladeWorkspace.BladePerformanceModeTextKey(mode, _host?.ViewModel.Blade.BladeProductId ?? 0));
+
+    private void Build(BladePowerModeSettings settings, BladePerformanceMode[] modes)
     {
         _draft = settings.Clone();
         _modes = modes;
+        // Enabling the link and saving must work without opening the mapping editor.
+        foreach (var windows in Enum.GetValues<WindowsPowerMode>())
+            if (_draft.ReverseTarget(windows, modes) is { } target) _draft.Reverse[windows] = target;
         LinkToggle.IsOn = settings.Enabled && WindowsPowerModes.IsSupported;
         LinkToggle.IsEnabled = BindingsExpander.IsEnabled = WindowsPowerModes.IsSupported;
         UnsupportedText.Visibility = WindowsPowerModes.IsSupported ? Visibility.Collapsed : Visibility.Visible;
-        ForwardRows.Children.Clear(); ReverseRows.Children.Clear(); HotkeyRows.Children.Clear();
-        foreach (var mode in modes)
+        RefreshRows();
+    }
+
+    private void RefreshRows()
+    {
+        ForwardRows.Children.Clear();
+        ReverseRows.Children.Clear();
+        HotkeyRows.Children.Clear();
+        if (BindingsExpander.IsExpanded) EnsureBindings();
+        if (HotkeysExpander.IsExpanded) EnsureHotkeys();
+    }
+
+    private void EnsureBindings()
+    {
+        if (ReverseRows.Children.Count != 0) return;
+        foreach (var mode in _modes)
         {
             var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
             combo.Items.Add(new ComboBoxItem { Content = AppStrings.Text("BladePowerLinkUnchanged") });
             foreach (var windows in Enum.GetValues<WindowsPowerMode>())
                 combo.Items.Add(new ComboBoxItem { Content = WindowsModeName(windows), Tag = windows });
             combo.SelectedIndex = _draft.Forward.GetValueOrDefault(mode) is { } selected ? (int)selected + 1 : 0;
-            combo.SelectionChanged += (_, _) => _draft.Forward[mode] = (combo.SelectedItem as ComboBoxItem)?.Tag as WindowsPowerMode?;
-            AddLabeledControl(ForwardRows, name(mode), combo, $"BladePowerForward{mode}");
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (combo.SelectedItem is ComboBoxItem item) _draft.Forward[mode] = item.Tag as WindowsPowerMode?;
+            };
+            AddLabeledControl(ForwardRows, ModeName(mode), combo, $"BladePowerForward{mode}");
         }
         foreach (var windows in Enum.GetValues<WindowsPowerMode>())
         {
             var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-            foreach (var mode in modes) combo.Items.Add(new ComboBoxItem { Content = name(mode), Tag = mode });
-            if (_draft.ReverseTarget(windows, modes) is { } selected)
-            {
-                combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().First(item => Equals(item.Tag, selected));
-                _draft.Reverse[windows] = selected;
-            }
+            foreach (var mode in _modes) combo.Items.Add(new ComboBoxItem { Content = ModeName(mode), Tag = mode });
+            if (_draft.Reverse.TryGetValue(windows, out var target)) combo.SelectedIndex = Array.IndexOf(_modes, target);
             combo.SelectionChanged += (_, _) =>
             {
                 if ((combo.SelectedItem as ComboBoxItem)?.Tag is BladePerformanceMode selected) _draft.Reverse[windows] = selected;
             };
             AddLabeledControl(ReverseRows, WindowsModeName(windows), combo, $"BladePowerReverse{windows}");
         }
+    }
+
+    private void EnsureHotkeys()
+    {
+        if (HotkeyRows.Children.Count != 0) return;
         AddHotkey(null, AppStrings.Text("BladePowerLinkCycle"));
-        foreach (var mode in modes) AddHotkey(mode, name(mode));
+        foreach (var mode in _modes) AddHotkey(mode, ModeName(mode));
     }
 
     private static void AddLabeledControl(StackPanel panel, string label, FrameworkElement control, string id)
@@ -140,16 +169,22 @@ public sealed partial class BladePowerModesPanel : UserControl
     internal static string FormatHotkey(BladeModeHotkey? key)
         => key?.Format() ?? string.Empty;
 
+    private BladePowerModeSettings SettingsToSave()
+    {
+        if (LinkToggle.IsOn && Enum.GetValues<WindowsPowerMode>().Any(mode =>
+            !_draft.Reverse.TryGetValue(mode, out var target) || !_modes.Contains(target)))
+            throw new InvalidOperationException(AppStrings.Text("BladePowerLinkChooseReverse"));
+        var settings = _draft.Clone();
+        settings.Enabled = LinkToggle.IsOn;
+        return settings;
+    }
+
     private void SaveClick(object sender, RoutedEventArgs e)
     {
         if (_host is null) return;
         try
         {
-            _draft.Enabled = LinkToggle.IsOn;
-            if (_draft.Enabled && Enum.GetValues<WindowsPowerMode>().Any(mode =>
-                !_draft.Reverse.TryGetValue(mode, out var target) || !_modes.Contains(target)))
-                throw new InvalidOperationException(AppStrings.Text("BladePowerLinkChooseReverse"));
-            _host.SaveBladePowerModes(_draft.Clone());
+            _host.SaveBladePowerModes(SettingsToSave());
             RefreshStatus();
         }
         catch (Exception exception) when (RuntimeErrors.IsExpected(exception) || exception is UnauthorizedAccessException or System.Security.SecurityException)
@@ -161,11 +196,49 @@ public sealed partial class BladePowerModesPanel : UserControl
     private void RefreshStatus() => StatusText.Text = _host?.PowerModeStatus ?? string.Empty;
 
 #if DEBUG
+    internal void VerifyDeferredRows()
+    {
+        if (ForwardRows.Children.Count + ReverseRows.Children.Count + HotkeyRows.Children.Count != 0)
+            throw new InvalidOperationException("Blade power editors were created before expansion.");
+        var original = _draft.Clone();
+        var enabled = LinkToggle.IsOn;
+        try
+        {
+            LinkToggle.IsOn = LinkToggle.IsEnabled;
+            var initial = SettingsToSave();
+            if (initial.Enabled != LinkToggle.IsEnabled || !initial.Hotkeys.SequenceEqual(original.Hotkeys))
+                throw new InvalidOperationException("Collapsed power settings cannot be saved intact.");
+            BindingsExpander.IsExpanded = true;
+            UpdateLayout();
+            if (ForwardRows.Children.Count != _modes.Length || ReverseRows.Children.Count != Enum.GetValues<WindowsPowerMode>().Length ||
+                HotkeyRows.Children.Count != 0) throw new InvalidOperationException("Blade power mappings were not loaded independently.");
+            var combo = ((StackPanel)ForwardRows.Children[0]).Children.OfType<ComboBox>().Single();
+            combo.SelectedIndex = combo.SelectedIndex == 0 ? 1 : 0;
+            var index = combo.SelectedIndex;
+            var expected = index == 0 ? (WindowsPowerMode?)null : WindowsPowerMode.BestEfficiency;
+            BindingsExpander.IsExpanded = false;
+            HotkeysExpander.IsExpanded = true;
+            UpdateLayout();
+            if (HotkeyRows.Children.Count != _modes.Length + 1) throw new InvalidOperationException("Missing Blade hotkey editors.");
+            RefreshRows();
+            BindingsExpander.IsExpanded = true;
+            var reopened = ((StackPanel)ForwardRows.Children[0]).Children.OfType<ComboBox>().Single();
+            var saved = SettingsToSave();
+            if (reopened.SelectedIndex != index || saved.Forward[_modes[0]] != expected || !saved.Hotkeys.SequenceEqual(original.Hotkeys))
+                throw new InvalidOperationException("Localizing power editors lost the draft.");
+        }
+        finally
+        {
+            BindingsExpander.IsExpanded = HotkeysExpander.IsExpanded = false;
+            LinkToggle.IsOn = enabled;
+            _draft = original;
+            RefreshRows();
+        }
+    }
+
     internal void InitializePreview()
     {
-        Build(new(), [BladePerformanceMode.Balanced, BladePerformanceMode.Performance, BladePerformanceMode.Custom, BladePerformanceMode.Silent],
-            mode => AppStrings.Text(mode switch { BladePerformanceMode.Balanced => "Text_9753B259",
-                BladePerformanceMode.Performance => "Text_C1DB7AE1", BladePerformanceMode.Custom => "Text_598C5804", _ => "Text_60E54E25" }));
+        Build(new(), [BladePerformanceMode.Balanced, BladePerformanceMode.Performance, BladePerformanceMode.Custom, BladePerformanceMode.Silent]);
         SaveButton.IsEnabled = false;
     }
 #endif

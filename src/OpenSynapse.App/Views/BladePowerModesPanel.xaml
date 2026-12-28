@@ -19,7 +19,7 @@
           </StackPanel>
         </Grid>
       </Expander>
-      <Expander local:Localized.Uid="BladePowerLinkHotkeys" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="BladePowerModeHotkeys">
+      <Expander x:Name="HotkeysExpander" local:Localized.Uid="BladePowerLinkHotkeys" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="BladePowerModeHotkeys">
         <StackPanel Spacing="12">
           <TextBlock local:Localized.Uid="BladePowerLinkHotkeyHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
           <StackPanel x:Name="HotkeyRows" Spacing="10" />
