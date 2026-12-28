@@ -112,7 +112,7 @@ public sealed partial class StudioEffectInspector
             SelectedItem = config.Pattern.ToString(CultureInfo.InvariantCulture),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var blend = CreateEnumPicker(config.Blend, value => Commit(current => current with { Blend = value }));
+        var blend = CreateEnumPicker(() => config.Blend, value => Commit(current => current with { Blend = value }));
         blend.Header = CreateLabel(AppStrings.Text("LightingStudioGenerateBlend"));
         AutomationProperties.SetName(pattern, AppStrings.Text("LightingStudioGeneratePattern"));
         AutomationProperties.SetName(blend, AppStrings.Text("LightingStudioGenerateBlend"));

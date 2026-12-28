@@ -2,6 +2,9 @@
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
@@ -30,7 +33,7 @@ public partial class App
             checks.Add("PASS source changes preserve shared screen capture and release preview-only capture");
             await VerifyStudioViewPlaybackAsync(root, output);
             checks.Add("PASS hidden playback, shared sampling, resumed frame, canvas scope, grid and viewport");
-            await VerifyPaletteEditorsAsync(root);
+            checks.Add(await VerifyPaletteEditorsAsync(root));
             checks.Add("PASS lazy color pickers and layer isolation");
             checks.Add(await VerifyStudioTimingLifetimeAsync(root));
             checks.Add(await VerifyStudioLifetimeAsync());
@@ -48,7 +51,39 @@ public partial class App
         }
     }
 
-    private static async Task VerifyPaletteEditorsAsync(StackPanel root)
+    private static async Task InvokePaletteButtonAsync(Button button)
+    {
+        // UpdateLayout can finish before the replacement strip's buttons are loaded.
+        for (var i = 0; i < 100 && !button.IsLoaded; i++) await Task.Delay(10);
+        if (!button.IsLoaded || new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
+            throw new InvalidOperationException($"Palette button unavailable: loaded={button.IsLoaded}, content={button.Content}.");
+        invoke.Invoke();
+    }
+
+    private static async Task<ColorPicker> OpenPalettePickerAsync(Button button)
+    {
+        var flyout = (Flyout)button.Flyout;
+        var opened = false;
+        flyout.Opened += (_, _) => opened = true;
+        await InvokePaletteButtonAsync(button);
+        for (var i = 0; i < 100; i++)
+        {
+            if (opened && flyout.IsOpen && flyout.Content is ColorPicker { IsLoaded: true } picker) return picker;
+            await Task.Delay(10);
+        }
+        throw new InvalidOperationException($"Palette picker not ready: button loaded={button.IsLoaded}, " +
+            $"opened={opened}, open={flyout.IsOpen}, content={flyout.Content?.GetType().Name ?? "null"}.");
+    }
+
+    private static async Task ExpectPaletteClosedAsync(Flyout flyout, Action dismiss)
+    {
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        flyout.Closed += (_, _) => closed.TrySetResult();
+        dismiss();
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    }
+
+    private static async Task<string> VerifyPaletteEditorsAsync(StackPanel root)
     {
         var wave = StudioEffectCatalog.CreateDefault(StudioEffectKind.Wave);
         var inspector = new StudioEffectInspector { Parameters = wave };
@@ -57,25 +92,110 @@ public partial class App
         {
             root.UpdateLayout();
             var rows = (Grid)inspector.FindName("Rows");
-            var palette = rows.Children.OfType<StackPanel>().SelectMany(row => row.Children)
-                .OfType<VariableSizedWrapGrid>().Single();
-            var colors = palette.Children.OfType<Button>().Where(button => button.Flyout is Flyout).ToArray();
-            if (colors.Length != wave.ColorStops.Count || colors.Any(button => ((Flyout)button.Flyout).Content != null))
+            IEnumerable<T> Editors<T>() => rows.Children.OfType<StackPanel>().SelectMany(row => row.Children).OfType<T>();
+            VariableSizedWrapGrid Palette() => Editors<VariableSizedWrapGrid>().Single();
+            Button[] Colors() => Palette().Children.OfType<Button>().Where(button => button.Flyout is Flyout).ToArray();
+            var colors = Colors();
+            if (colors.Length != 7) throw new InvalidOperationException("Expected a seven-stop wave palette.");
+            var brush = (SolidColorBrush)colors[1].Background;
+            var width = Editors<Slider>().First();
+            var playback = Editors<ComboBox>().First();
+            var edits = 0;
+            inspector.Changed += (_, _) => edits++;
+            for (var i = 0; i < 3; i++) inspector.Refresh();
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 24; i++) inspector.Refresh();
+            var bytes = (GC.GetAllocatedBytesForCurrentThread() - start) / 24;
+            wave.Width = 146;
+            wave.PauseMs = 3000;
+            wave.Split = 75;
+            wave.PlaybackStart = StudioPlaybackStart.OnPress;
+            wave.Cycles = 4;
+            wave.ColorStops[1] = new(26, new StudioRgb(9, 8, 7));
+            inspector.Refresh();
+            if (edits != 0 || width != Editors<Slider>().First() || width.Value != 146 || Editors<Slider>().ElementAt(2).Value != 3 ||
+                playback.SelectedIndex != 1 || Editors<NumberBox>().Single().Value != 4 || !colors.SequenceEqual(Colors()) ||
+                rows.Children.OfType<CheckBox>().Single().IsChecked != true || wave.Split != 75 ||
+                brush != colors[1].Background || brush.Color is not { R: 9, G: 8, B: 7 })
+                throw new InvalidOperationException("Refreshing a wave rebuilt controls, kept stale values or edited the document.");
+            if (colors.Any(button => ((Flyout)button.Flyout).Content != null))
                 throw new InvalidOperationException("Opening a layer eagerly created a color picker.");
+            width.Value = 150;
+            if (edits != 1 || wave.Width != 150) throw new InvalidOperationException("Reused slider did not apply exactly once.");
             var flyout = (Flyout)colors[1].Flyout;
-            flyout.ShowAt(colors[1]);
-            await Task.Delay(100);
-            var picker = (ColorPicker)flyout.Content;
+            var picker = await OpenPalettePickerAsync(colors[1]);
+            if (picker.Color is not { R: 9, G: 8, B: 7 }) throw new InvalidOperationException("Picker opened with stale color.");
             picker.Color = global::Windows.UI.Color.FromArgb(255, 1, 2, 3);
-            if (wave.ColorStops[1].Color != new StudioRgb(1, 2, 3) || !wave.ColorStopsCustom)
+            inspector.Refresh();
+            if (flyout.Content != picker || wave.ColorStops[1].Color != new StudioRgb(1, 2, 3) || !wave.ColorStopsCustom)
                 throw new InvalidOperationException("The opened picker did not update its palette stop.");
-            flyout.Hide();
+            await ExpectPaletteClosedAsync(flyout, flyout.Hide);
             var next = StudioEffectCatalog.CreateDefault(StudioEffectKind.Wave);
             var initial = next.ColorStops[1];
+            var beforeSwitch = edits;
             inspector.Parameters = next;
+            playback.SelectedIndex = 2;
             picker.Color = global::Windows.UI.Color.FromArgb(255, 4, 5, 6);
-            if (next.ColorStops[1] != initial || wave.ColorStops[1].Color != new StudioRgb(1, 2, 3))
-                throw new InvalidOperationException("A retired picker modified a layer.");
+            if (edits != beforeSwitch || next.PlaybackStart != StudioPlaybackStart.Random || wave.PlaybackStart != StudioPlaybackStart.OnPress ||
+                next.ColorStops[1] != initial || wave.ColorStops[1].Color != new StudioRgb(1, 2, 3))
+                throw new InvalidOperationException("A retired picker or combo modified a layer.");
+
+            foreach (var (sign, count) in new[] { ("+", 8), ("-", 7) })
+            {
+                root.UpdateLayout();
+                var button = Palette().Children.OfType<Button>().Single(b => b.Content as string == sign);
+                await InvokePaletteButtonAsync(button);
+                for (var i = 0; i < 50 && next.ColorStops.Count != count; i++) await Task.Delay(10);
+                if (next.ColorStops.Count != count || Colors().Length != count || wave.ColorStops.Count != 7)
+                    throw new InvalidOperationException($"Palette {sign} did not rebind only the active layer.");
+            }
+
+            root.UpdateLayout();
+            var stop = Colors()[1];
+            var current = (Flyout)stop.Flyout;
+            var retired = await OpenPalettePickerAsync(stop);
+            var rgb = retired.Color;
+            if (retired == picker || rgb != ((SolidColorBrush)stop.Background).Color ||
+                new StudioRgb(rgb.R, rgb.G, rgb.B) != initial.Color)
+                throw new InvalidOperationException("Rebuilt palette opened a picker from the previous layer.");
+            var beforeReplace = edits;
+            next.ColorStops[1] = new(31, new StudioRgb(7, 6, 5));
+            await ExpectPaletteClosedAsync(current, inspector.Refresh);
+            if (stop != Colors()[1] || current.Content is not null ||
+                ((SolidColorBrush)stop.Background).Color is not { R: 7, G: 6, B: 5 })
+                throw new InvalidOperationException("Replacing one stop kept its previous picker active.");
+            var replacement = await OpenPalettePickerAsync(stop);
+            retired.Color = global::Windows.UI.Color.FromArgb(255, 8, 9, 10);
+            if (edits != beforeReplace || replacement.Color is not { R: 7, G: 6, B: 5 } ||
+                next.ColorStops[1] != new StudioColorStop(31, new StudioRgb(7, 6, 5)))
+                throw new InvalidOperationException("A retired picker overwrote the replacement stop.");
+            replacement.Color = global::Windows.UI.Color.FromArgb(255, 10, 11, 12);
+            if (edits != beforeReplace + 1 || next.ColorStops[1] != new StudioColorStop(31, new StudioRgb(10, 11, 12)))
+                throw new InvalidOperationException("Reopened picker did not edit the replacement stop exactly once.");
+            await ExpectPaletteClosedAsync(current, current.Hide);
+
+            var language = AppLanguageSettings.Current;
+            try
+            {
+                var oldLabel = AutomationProperties.GetName(Editors<Slider>().First());
+                AppLanguageSettings.Save(AppLanguageSettings.Effective == AppLanguageSettings.English
+                    ? AppLanguageSettings.Chinese : AppLanguageSettings.English);
+                AppStrings.Reset();
+                inspector.Refresh();
+                var label = AutomationProperties.GetName(Editors<Slider>().First());
+                if (label == oldLabel || label != AppStrings.Text("LightingStudioParamWidth"))
+                    throw new InvalidOperationException("Wave editor retained labels from the previous language.");
+            }
+            finally { AppLanguageSettings.Save(language); AppStrings.Reset(); }
+            inspector.Refresh();
+            next.Effect = StudioEffectKind.Reactive;
+            next.DurationMs = 1234;
+            inspector.Refresh();
+            next.DurationMs = 567;
+            inspector.Refresh();
+            if (Editors<VariableSizedWrapGrid>().Any() || !Editors<ComboBox>().Any(c => c.SelectedValue is 567))
+                throw new InvalidOperationException("Effect or custom duration did not refresh on the same object.");
+            return $"PASS wave control reuse, palette resize and localization; {bytes} UI bytes/refresh over 24 warm refreshes";
         }
         finally { root.Children.Remove(inspector); }
     }
