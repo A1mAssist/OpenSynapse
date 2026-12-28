@@ -20,6 +20,15 @@ public sealed partial class CapsLockLightPicker : UserControl
         Done.Click += (_, _) => Colors.Hide();
     }
 
+    private static OpenSynapse.Windows.Devices.RazerHidDeviceConnection? Target(object? context) => context switch
+    {
+        RazerHidDeviceViewModel hid => hid.Connection,
+        RazerKeyboardViewModel keyboard => keyboard.StudioConnection,
+        _ => null,
+    };
+
+    internal static bool Supports(object? context) => Target(context) is { } target && CapsLockOverlay.Index(target) >= 0;
+
     internal void Attach(SettingApplyQueue queue, Func<CapsLockLightSettings?> settings, Func<CancellationToken> token)
     {
         _apply = SettingAutoApply.Attach(CapsLight, queue, () => _instanceId, () =>
@@ -44,17 +53,11 @@ public sealed partial class CapsLockLightPicker : UserControl
 
         void Refresh()
         {
-            var target = DataContext switch
-            {
-                RazerHidDeviceViewModel hid => hid.Connection,
-                RazerKeyboardViewModel keyboard => keyboard.StudioConnection,
-                _ => null,
-            };
             _editingColor = null;
             if (Colors.IsOpen) Colors.Hide();
             _instanceId = null;
             Visibility = Visibility.Collapsed;
-            if (target is null || CapsLockOverlay.Index(target) < 0 || settings() is not { } owner) return;
+            if (Target(DataContext) is not { } target || CapsLockOverlay.Index(target) < 0 || settings() is not { } owner) return;
             _instanceId = target.InstanceId;
             Mode.ItemsSource = AppStrings.Texts("CapsLockLightFollow", "CapsLockLightDark", "CapsLockLightSolid");
             Show(owner.Get(_instanceId));

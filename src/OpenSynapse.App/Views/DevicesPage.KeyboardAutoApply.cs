@@ -5,35 +5,48 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage : UserControl
 {
-    private void InitializeKeyboardAutoApply()
+    private void InitializeKeyboardAutoApply(string name)
     {
-        foreach (var picker in new[] { KeyboardCapsLock, HidCapsLock })
-            picker.Attach(_mouseApplyQueue, () => (DataContext as MainViewModel)?.CapsLockLights,
-                () => Host?.LifetimeToken ?? default);
-        AttachKeyboard(KeyboardGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
-        AttachKeyboard(KeyboardGameModeOptionsAutoApply, device => device.PrepareGameModeOptionsAutoApply(Lifetime));
-        AttachKeyboard(KeyboardPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime));
-        AttachKeyboard(KeyboardBrightnessAutoApply, device => device.PrepareBrightnessAutoApply(Lifetime));
-        AttachKeyboard(KeyboardModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime));
-        AttachHidKeyboard(HidGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
-        AttachHidKeyboard(HidModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime));
-        AttachHidKeyboard(HidKnobAutoApply, device => device.PrepareKnobAutoApply(Lifetime));
-        AttachHidKeyboard(HidOledAutoApply, device => device.PrepareOledAutoApply(Lifetime));
-        AttachHidKeyboard(HidProfileDebounceAutoApply, device => device.PrepareProfileDebounceAutoApply(Lifetime));
-        AttachHidKeyboard(HidKeyswitchAutoApply, device => device.PrepareKeyswitchAutoApply(Lifetime));
-        HidMapping.AttachTriggers(HidTriggers, HidTriggers.Diagram);
-        KeyboardMapping.AttachTriggers(KeyboardTriggers, KeyboardTriggers.Diagram);
-        AttachBleKeyboard(BleSmartIlluminationAutoApply, device => device.PrepareSmartIlluminationAutoApply(Lifetime));
-        AttachBleKeyboard(BleKeysAutoApply, device => device.PrepareKeysAutoApply(Lifetime));
+        switch (name)
+        {
+            case nameof(KeyboardCapsLock):
+            case nameof(HidCapsLock):
+                (name == nameof(HidCapsLock) ? HidCapsLock : KeyboardCapsLock).Attach(_mouseApplyQueue,
+                    () => (DataContext as MainViewModel)?.CapsLockLights, () => Host?.LifetimeToken ?? default);
+                break;
+            case nameof(KeyboardGameModeAutoApply):
+                AttachKeyboard(KeyboardGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
+                AttachKeyboard(KeyboardGameModeOptionsAutoApply, device => device.PrepareGameModeOptionsAutoApply(Lifetime));
+                break;
+            case nameof(KeyboardPolling): AttachKeyboard(KeyboardPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime)); break;
+            case nameof(KeyboardLighting):
+                AttachKeyboard(KeyboardBrightnessAutoApply, device => device.PrepareBrightnessAutoApply(Lifetime));
+                InitializePresetLighting("keyboard");
+                break;
+            case nameof(KeyboardModTapAutoApply): AttachKeyboard(KeyboardModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime)); break;
+            case nameof(KeyboardOled) when Host is not null: KeyboardOledContentPanel.InitializePicker = Host.InitializePicker; break;
+            case nameof(KeyboardKeyEditor):
+                KeyboardMapping.AttachTriggers(KeyboardTriggers, KeyboardTriggers.Diagram);
+                ObserveTriggerEditor(KeyboardTriggers);
+                break;
+            case nameof(HidKeyEditor):
+                HidMapping.AttachTriggers(HidTriggers, HidTriggers.Diagram);
+                ObserveTriggerEditor(HidTriggers);
+                break;
+            case nameof(HidGameModeAutoApply): AttachHid(HidGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime)); break;
+            case nameof(HidModTapAutoApply): AttachHid(HidModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime)); break;
+            case nameof(HidKnobAutoApply): AttachHid(HidKnobAutoApply, device => device.PrepareKnobAutoApply(Lifetime)); break;
+            case nameof(HidOledAutoApply): AttachHid(HidOledAutoApply, device => device.PrepareOledAutoApply(Lifetime)); break;
+            case nameof(HidProfileDebounceAutoApply): AttachHid(HidProfileDebounceAutoApply, device => device.PrepareProfileDebounceAutoApply(Lifetime)); break;
+            case nameof(HidKeyswitch): AttachHid(HidKeyswitchAutoApply, device => device.PrepareKeyswitchAutoApply(Lifetime)); break;
+            case nameof(BleSmartIlluminationAutoApply): AttachBleKeyboard(BleSmartIlluminationAutoApply, device => device.PrepareSmartIlluminationAutoApply(Lifetime)); break;
+            case nameof(BleKeysAutoApply): AttachBleKeyboard(BleKeysAutoApply, device => device.PrepareKeysAutoApply(Lifetime)); break;
+        }
     }
 
     private void AttachKeyboard(StackPanel group, Func<RazerKeyboardViewModel, Func<Task<string?>>?> prepare) =>
         SettingAutoApply.Attach(group, _mouseApplyQueue, () => (group.DataContext as RazerKeyboardViewModel)?.KeyboardAutoApplyContext,
             () => group.DataContext is RazerKeyboardViewModel device ? prepare(device) : null);
-
-    private void AttachHidKeyboard(StackPanel group, Func<RazerHidDeviceViewModel, Func<Task<string?>>?> prepare) =>
-        SettingAutoApply.Attach(group, _mouseApplyQueue, () => (group.DataContext as RazerHidDeviceViewModel)?.KeyboardAutoApplyContext,
-            () => group.DataContext is RazerHidDeviceViewModel device ? prepare(device) : null);
 
     private void AttachBleKeyboard(StackPanel group, Func<RazerBleDeviceViewModel, Func<Task<string?>>?> prepare) =>
         SettingAutoApply.Attach(group, _mouseApplyQueue, () => (group.DataContext as RazerBleDeviceViewModel)?.KeyboardAutoApplyContext,

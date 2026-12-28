@@ -42,7 +42,8 @@ public sealed partial class LightingStudioPage
                 var after = DeviceCanvas.DebugViewOffset;
                 Check(Math.Abs(DeviceCanvas.ZoomPercent - zoom) < 0.001 &&
                     Math.Abs(after.X - panned.X) < 0.5 && Math.Abs(after.Y - panned.Y) < 0.5,
-                    $"Switching to {mode} preserves the panned viewport and zoom");
+                    $"Switching to {mode} preserves the panned viewport and zoom: " +
+                    $"{panned} @ {zoom:F2}% -> {after} @ {DeviceCanvas.ZoomPercent:F2}% (manual={_userAdjustedView})");
             }
 
             WriteDumpFile(path, JsonSerializer.Serialize(new { status = "passed", checks, zoom,

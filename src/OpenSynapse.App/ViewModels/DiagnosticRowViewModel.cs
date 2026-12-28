@@ -43,12 +43,23 @@ public sealed class DiagnosticRowViewModel(
 
     public void UpdateProtocolDetails(IReadOnlyList<DeviceProtocolDetailViewModel> details)
     {
-        foreach (var detail in details)
+        var hadDetails = ProtocolDetails.Count != 0;
+        for (var i = 0; i < details.Count; i++)
         {
-            var existing = ProtocolDetails.FirstOrDefault(item =>
-                string.Equals(item.CapabilityKey, detail.CapabilityKey, StringComparison.Ordinal));
-            existing?.UpdateFrom(detail);
+            var detail = details[i];
+            // The descriptor fixes the order; a refusal removes rows and a full probe can restore them.
+            var index = i;
+            while (index < ProtocolDetails.Count && ProtocolDetails[index].CapabilityKey != detail.CapabilityKey) index++;
+            if (index == ProtocolDetails.Count) ProtocolDetails.Insert(i, detail);
+            else
+            {
+                for (; index > i; index--) ProtocolDetails.RemoveAt(i);
+                ProtocolDetails[i].UpdateFrom(detail);
+            }
         }
+        while (ProtocolDetails.Count > details.Count) ProtocolDetails.RemoveAt(ProtocolDetails.Count - 1);
+        if (hadDetails != (ProtocolDetails.Count != 0))
+            PropertyChanged?.Invoke(this, new(nameof(ProtocolDetailsVisibility)));
     }
 
     /// <summary>
@@ -56,13 +67,14 @@ public sealed class DiagnosticRowViewModel(
     /// with nineteen unread rows; when the live tick fills them in the header and the
     /// accent colour have to follow.
     /// </summary>
-    internal void UpdateSummary(string newCapability, Brush newStatusBrush)
+    internal void UpdateSummary(DeviceRowViewModel source)
     {
         // The capability text encodes the state, so an unchanged text needs no repaint.
+        var newCapability = source.Capability;
         if (string.Equals(Capability, newCapability, StringComparison.Ordinal)) return;
 
         Capability = newCapability;
-        StatusBrush = newStatusBrush;
+        StatusBrush = source.StatusBrush;
         PropertyChanged?.Invoke(this, new(nameof(Capability)));
         PropertyChanged?.Invoke(this, new(nameof(StatusBrush)));
     }

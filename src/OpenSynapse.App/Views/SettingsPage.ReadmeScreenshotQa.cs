@@ -1,12 +1,125 @@
 #if DEBUG
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Storage;
+
 namespace OpenSynapse.App.Views;
 
 public sealed partial class SettingsPage
 {
     internal bool ReadmeKeyboardGamepadReady => _keyboardGamepadUiReady;
 
+    internal ToggleSwitch ShowTrayPerformanceToggle()
+    {
+        if (Sections.Selected != nameof(SettingsGroupGeneral) || SettingsGroupGeneral is null ||
+            SettingsGroupDisplay is not null || SettingsGroupAdvanced is not null || SettingsGroupLighting is not null ||
+            SettingsGroupAbout is not null || _taskbarBatterySourcesHooked || _chromaRestStatusTimer is not null)
+            throw new InvalidOperationException("Initial settings navigation must load only General.");
+        VerifyColdAbout();
+        VerifyDeferredLocalization();
+        Sections.Select(nameof(SettingsGroupDisplay));
+        UpdateLayout();
+        if (!_taskbarBatterySourcesHooked || _taskbarBatteryRows.Count == 0 ||
+            TaskbarAppearanceContent is not null || _taskbarAppearanceSaveTimer is not null || NotificationOsdContent is not null)
+            throw new InvalidOperationException("Display must observe batteries without constructing collapsed editors.");
+
+        TaskbarAppearanceExpander.IsExpanded = NotificationOsdExpander.IsExpanded = true;
+        UpdateLayout();
+        var settings = Host.BehaviorSettings;
+        var size = settings.TaskbarAppearance.FontSize;
+        var slider = TaskbarFontSize;
+        if (!_taskbarAppearanceUiReady || slider.Value != size || _taskbarFontsLoaded ||
+            NotificationOsdDurationPicker?.SelectedIndex != settings.NotificationOsdDurationSeconds)
+            throw new InvalidOperationException("Expanding settings did not restore the saved controls.");
+        slider.Value = size == 16 ? 15 : 16;
+        Sections.Select(nameof(SettingsGroupLighting));
+        RefreshTaskbarBatteryChoices();
+        if (_taskbarBatterySourcesHooked || _taskbarBatteryRows.Count != 0 ||
+            (_chromaRestStatusTimer?.IsRunning == true) != (settings.ExperimentalChromaRestEnabled && !settings.LightingHardwareControlDisabled))
+            throw new InvalidOperationException("Hidden battery choices or lighting session polling have the wrong lifetime.");
+        Sections.Select(nameof(SettingsGroupAdvanced));
+        if (_chromaRestStatusTimer?.IsRunning == true || AdvancedFeaturesToggle.IsOn != settings.AdvancedFeaturesEnabled)
+            throw new InvalidOperationException("Advanced options did not initialize independently of lighting.");
+        Sections.Select(nameof(SettingsGroupDisplay));
+        if (!ReferenceEquals(slider, TaskbarFontSize) || !TaskbarAppearanceExpander.IsExpanded ||
+            slider.Value == size || slider.Value != settings.TaskbarAppearance.FontSize)
+            throw new InvalidOperationException("Switching tabs discarded a pending appearance edit.");
+        slider.Value = size;
+        TaskbarAppearanceExpander.IsExpanded = NotificationOsdExpander.IsExpanded = false;
+
+        UpdateChromaRestStatusTimer(false);
+        if (_taskbarBatterySourcesHooked || _taskbarBatteryRows.Count != 0)
+            throw new InvalidOperationException("The hidden window kept its battery subscriptions.");
+        var saved = settings.TaskbarBatteryDisplay;
+        try
+        {
+            settings.TaskbarBatteryDisplay = [new() { Key = "offline:1" }, new() { Key = "offline:2" }];
+            UpdateChromaRestStatusTimer(true);
+            if (TaskbarBatterySelectionPanel?.Visibility != Visibility.Visible ||
+                TaskbarBatteryChoices.ItemsSource is not IEnumerable<TaskbarBatteryChoiceViewModel> choices ||
+                choices.Count(choice => choice.IsSelected) != 2)
+                throw new InvalidOperationException("Restoring Display missed saved disconnected batteries.");
+        }
+        finally
+        {
+            settings.TaskbarBatteryDisplay = saved;
+            RefreshTaskbarBatteryChoices();
+        }
+        return TrayPerformanceToggle;
+    }
+
+    private void VerifyDeferredLocalization()
+    {
+        var language = AppLanguageSettings.Current;
+        var theme = Host.BehaviorSettings.GetThemeMode();
+        var next = AppLanguageSettings.Effective == AppLanguageSettings.English
+            ? AppLanguageSettings.Chinese : AppLanguageSettings.English;
+        var nextTheme = theme == AppThemeMode.Light ? AppThemeMode.Dark : AppThemeMode.Light;
+        try
+        {
+            SelectLanguage(next);
+            ThemeModeComboBox.SelectedIndex = (int)nextTheme;
+            if (AppLanguageSettings.Current != next || AppThemeService.Mode != nextTheme ||
+                SettingsGroupDisplay is not null || SettingsGroupAbout is not null)
+                throw new InvalidOperationException("Changing language or theme initialized an unseen settings section.");
+            Sections.Select(nameof(SettingsGroupDisplay));
+            if (!Equals(TaskbarAppearanceExpander.Header, AppStrings.Text("TaskbarAppearanceTitle/Header")))
+                throw new InvalidOperationException("A deferred section used the previous language.");
+        }
+        finally
+        {
+            Sections.Select(nameof(SettingsGroupGeneral));
+            ThemeModeComboBox.SelectedIndex = (int)theme;
+            SelectLanguage(language);
+        }
+    }
+
+    private void VerifyColdAbout()
+    {
+        var page = new SettingsPage { Host = Host, DataContext = DataContext, Visibility = Visibility.Collapsed };
+        page.SetLiteMode(true);
+        page.Initialize();
+        page.InitializeBehaviorSettingsUi();
+        page.InitializeUpdateUi();
+        page.RefreshAboutLocalization();
+        page.UpdateChromaRestStatusTimer(true);
+        if (page._sections is not null || page.AutomaticUpdatesEnabled != AppUpdateSettings.AutomaticUpdatesEnabled)
+            throw new InvalidOperationException("Startup update checks must not require a visible settings page.");
+        page.SetUpdateBusy(true, "QA");
+        page.SetUpdateProgress(42);
+        page.Visibility = Visibility.Visible;
+        page.ShowAbout();
+        page.Sections.Select(nameof(SettingsGroupAdvanced));
+        if (page.Sections.Selected != nameof(SettingsGroupAbout) || page.SettingsGroupGeneral is not null ||
+            page.SettingsGroupAdvanced is not null || page.UpdateStatusText.Text != "QA" || page.UpdateProgressBar.Value != 42)
+            throw new InvalidOperationException("Direct About navigation lost update state or exposed Lite-only exclusions.");
+        page.SetUpdateBusy(false);
+        page.Shutdown();
+    }
+
     internal string ReadmeScreenshotLiteState =>
-        $"liteToggle={LiteModeToggle.IsOn},liteSetting={Host.BehaviorSettings.LiteModeEnabled}";
+        $"liteToggle={LiteModeToggle?.IsOn},liteSetting={Host.BehaviorSettings.LiteModeEnabled}";
 
     internal async Task RefreshReadmeKeyboardGamepadAsync()
     {

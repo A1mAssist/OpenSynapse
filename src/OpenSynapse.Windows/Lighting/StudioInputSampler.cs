@@ -28,6 +28,7 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _audioGate = new();
     private CancellationTokenSource? _stop;
+    private CancellationTokenSource? _screenStop;
     private Task? _framePump;
     private AmbientCaptureFrame? _latestFrame;
     private bool _started;
@@ -79,7 +80,7 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
     public ValueTask StartAsync(CancellationToken cancellationToken) =>
         StartAsync(StudioInputSources.All, cancellationToken);
 
-    /// <summary>Starts only the requested sources; changed selections are serialized with stop/start.</summary>
+    /// <summary>Updates the requested sources without restarting capture shared by both selections.</summary>
     public async ValueTask StartAsync(StudioInputSources sources, CancellationToken cancellationToken)
     {
         if ((sources & ~StudioInputSources.All) != 0) throw new ArgumentOutOfRangeException(nameof(sources));
@@ -88,49 +89,45 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            if (Volatile.Read(ref _started))
-            {
-                if (Volatile.Read(ref _sources) == (int)sources && _framePump is not { IsCompleted: true }) return;
-                await StopCoreAsync().ConfigureAwait(false);
-            }
-
-            var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            _stop = stop;
-            Volatile.Write(ref _sources, (int)sources);
-            Volatile.Write(ref _latestFrame, null);
-            lock (_audioGate)
-            {
-                _lastAudioTimestamp = 0;
-                Volatile.Write(ref _audioLevel, 0);
-            }
+            if (_stop is { IsCancellationRequested: true }) await StopCoreAsync().ConfigureAwait(false);
+            var previous = Volatile.Read(ref _started)
+                ? (StudioInputSources)Volatile.Read(ref _sources) : StudioInputSources.None;
+            var stop = _stop ??= CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             Volatile.Write(ref _started, true);
-            try
+
+            if (_screenStop is not null && (!sources.HasFlag(StudioInputSources.Screen) || _framePump is { IsCompleted: true }))
             {
-                if (sources.HasFlag(StudioInputSources.Audio))
-                {
-                    try
-                    {
-                        await _audio.StartAsync(stop.Token).ConfigureAwait(false);
-                        Volatile.Write(ref _audioStarted, true);
-                    }
-                    catch (Exception exception) when (IsAudioUnavailable(exception))
-                    {
-                        // Optional audio must not prevent screen or system effects starting.
-                    }
-                }
-                if (sources.HasFlag(StudioInputSources.Screen))
-                {
-                    await _display.StartAsync(stop.Token).ConfigureAwait(false);
-                    _framePump = Task.Run(
-                        () => PumpFramesAsync(stop.Token),
-                        CancellationToken.None);
-                }
+                await StopScreenAsync().ConfigureAwait(false);
+                previous &= ~StudioInputSources.Screen;
             }
-            catch
+            if (previous.HasFlag(StudioInputSources.Audio) && !sources.HasFlag(StudioInputSources.Audio))
             {
-                await StopCoreAsync().ConfigureAwait(false);
-                throw;
+                await StopAudioAsync().ConfigureAwait(false);
+                previous &= ~StudioInputSources.Audio;
             }
+            Volatile.Write(ref _sources, (int)previous);
+            if (sources.HasFlag(StudioInputSources.Audio) && !previous.HasFlag(StudioInputSources.Audio))
+            {
+                try
+                {
+                    await _audio.StartAsync(stop.Token).ConfigureAwait(false);
+                    Volatile.Write(ref _audioStarted, true);
+                }
+                catch (Exception exception) when (IsAudioUnavailable(exception))
+                {
+                    // Optional audio must not prevent screen or system effects starting.
+                }
+                Volatile.Write(ref _sources, (int)(previous | StudioInputSources.Audio));
+            }
+            if (sources.HasFlag(StudioInputSources.Screen) && _screenStop is null)
+            {
+                var screen = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                try { await _display.StartAsync(screen.Token).ConfigureAwait(false); }
+                catch { screen.Dispose(); throw; }
+                _screenStop = screen;
+                _framePump = Task.Run(() => PumpFramesAsync(screen.Token), CancellationToken.None);
+            }
+            Volatile.Write(ref _sources, (int)sources);
         }
         finally
         {
@@ -165,19 +162,22 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
     /// Takes one screen and audio snapshot for a matrix. The returned sampler
     /// indexes the snapshot; it never touches the capture adapters.
     /// </summary>
-    public StudioEffectInput Sample(int rows, int columns)
+    public StudioEffectInput Sample(int rows, int columns) => Sample(rows, columns, StudioInputSources.All);
+
+    internal StudioEffectInput Sample(int rows, int columns, StudioInputSources sources)
     {
         ValidateTarget(rows, columns);
-        var frame = Volatile.Read(ref _latestFrame);
+        var screen = sources.HasFlag(StudioInputSources.Screen);
+        var frame = screen ? Volatile.Read(ref _latestFrame) : null;
         var pixels = frame is null ? null : CreateSnapshot(frame, rows, columns);
-        var (level, audio) = ReadAudio();
+        var (level, audio) = sources.HasFlag(StudioInputSources.Audio) ? ReadAudio() : default;
         return new StudioEffectInput(
             level,
-            pixels is null ? static (_, _) => StudioRgb.Black : (column, row) => pixels[row * columns + column],
-            pixels is null ? static (_, _) => StudioRgb.Black : (u, v) => SampleUv(pixels, rows, columns, u, v),
-            _display.CaptureRegion,
+            !screen ? null : pixels is null ? static (_, _) => StudioRgb.Black : (column, row) => pixels[row * columns + column],
+            !screen ? null : pixels is null ? static (_, _) => StudioRgb.Black : (u, v) => SampleUv(pixels, rows, columns, u, v),
+            screen ? _display.CaptureRegion : null,
             Audio: audio,
-            System: ((StudioInputSources)Volatile.Read(ref _sources)).HasFlag(StudioInputSources.System)
+            System: (sources & (StudioInputSources)Volatile.Read(ref _sources) & StudioInputSources.System) != 0
                 ? _system() : null);
     }
 
@@ -357,32 +357,40 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
     private async Task StopCoreAsync()
     {
         var stop = _stop;
-        var pump = _framePump;
         _stop = null;
-        _framePump = null;
         Volatile.Write(ref _started, false);
         Volatile.Write(ref _sources, (int)StudioInputSources.None);
+        stop?.Cancel();
+        try { await StopScreenAsync().ConfigureAwait(false); }
+        finally
+        {
+            stop?.Dispose();
+            await StopAudioAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task StopAudioAsync()
+    {
         Volatile.Write(ref _audioStarted, false);
         lock (_audioGate)
         {
             _lastAudioTimestamp = 0;
             Volatile.Write(ref _audioLevel, 0);
         }
-        Volatile.Write(ref _latestFrame, null);
-        stop?.Cancel();
+        try { await _audio.StopAsync().ConfigureAwait(false); }
+        catch (Exception exception) when (IsAudioUnavailable(exception)) { }
+    }
+
+    private async Task StopScreenAsync()
+    {
+        if (_screenStop is not { } stop) return;
+        _screenStop = null;
+        var pump = _framePump;
+        _framePump = null;
+        stop.Cancel();
         try
         {
-            if (pump is not null)
-            {
-                try
-                {
-                    await pump.ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stop?.IsCancellationRequested ?? false)
-                {
-                }
-            }
-
+            if (pump is not null) await pump.ConfigureAwait(false);
             Volatile.Write(ref _latestFrame, null);
             try
             {
@@ -392,15 +400,10 @@ internal sealed class StudioInputSampler : ILightingInputAdapter
             {
             }
 
-            try
-            {
-                await _audio.StopAsync().ConfigureAwait(false);
-            }
-            catch (Exception exception) when (IsAudioUnavailable(exception)) { }
         }
         finally
         {
-            stop?.Dispose();
+            stop.Dispose();
         }
     }
 

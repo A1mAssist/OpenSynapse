@@ -12,7 +12,7 @@ public sealed partial class StudioCanvas
 
     public void SetZoom(double percent) => SetZoom(percent, null);
 
-    private void SetZoom(double percent, Point? anchor, bool animate = false)
+    private void SetZoom(double percent, Point? anchor, bool animate = false, bool keepViewAnchor = true)
     {
         if (!double.IsFinite(percent)) return;
         var clamped = Math.Clamp(percent, MinZoom, MaxZoom);
@@ -34,7 +34,7 @@ public sealed partial class StudioCanvas
             out var targetY);
         _zoom = clamped;
         ApplyZoom();
-        if (keepAnchor)
+        if (keepAnchor && keepViewAnchor)
         {
             // The scrollable extent only grows after layout; ChangeView would otherwise clamp to the old size.
             Scroller.UpdateLayout();

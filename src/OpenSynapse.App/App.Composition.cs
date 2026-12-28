@@ -22,6 +22,7 @@ public partial class App
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
 #if DEBUG
+        if (TryLaunchTrayMenuQa()) return;
         if (TryLaunchReadmeScreenshotQa()) return;
         if (TryLaunchMacroAgentQa()) return;
         if (TryLaunchMacroPreviewQa()) return;

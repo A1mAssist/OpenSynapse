@@ -5,8 +5,6 @@ namespace OpenSynapse.App;
 
 public sealed partial class MainWindow
 {
-    private string? _pendingHelpTopic;
-
     private void HelpAcceleratorInvoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
@@ -34,14 +32,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        _pendingHelpTopic = topicId;
-        var returnPage = _currentPage;
-        var returnDevice = _displayedDeviceSource;
-        HelpPage.SetReturnToFeature(() =>
-        {
-            if (returnPage == "devices" && returnDevice is not null) RequestDeviceNavigation(returnDevice);
-            else RequestNavigation(returnPage);
-        });
-        RequestNavigation("help");
+        _ = NavigateAsync("help", topicId: topicId);
     }
 }

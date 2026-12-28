@@ -77,7 +77,8 @@ public sealed partial class LightingStudioViewModel
             string.Equals(option.EffectiveInstanceId, previous, StringComparison.OrdinalIgnoreCase)) ?? Devices[0];
         foreach (var id in _previewKeys.Keys.Where(id => !live.ContainsKey(id)).ToArray())
             _previewKeys.Remove(id);
-        EnsureWorld();
+        foreach (var key in _hiddenWorldKeys.Keys.Where(key => !live.ContainsKey(key.InstanceId)).ToArray())
+            _hiddenWorldKeys.Remove(key);
         PrunePreviewClocks();
 
         OnPropertyChanged(nameof(CanApply));
@@ -89,7 +90,8 @@ public sealed partial class LightingStudioViewModel
         NotifyOnboardBindingChanged();
         UpdateOnboardProfileWatch();
         _ = LoadAllVisualsAsync();
-        _ = LoadDeviceImagesAsync();
+        if (_previewActive) _ = LoadDeviceImagesAsync();
+        _ = EnsureInputAsync();
         RefreshBladeWorldSource();
         _ = RetryPendingRestoresAsync();
         if (IsApplied)
@@ -179,17 +181,18 @@ public sealed partial class LightingStudioViewModel
     private void AddVisual(StudioDeviceVisual visual)
     {
         var existing = DeviceVisuals.FirstOrDefault(item =>
-            string.Equals(item.InstanceId, visual.InstanceId, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null) DeviceVisuals.Remove(existing);
-        DeviceVisuals.Add(visual);
+            StudioLedSelection.SameInstance(item.InstanceId, visual.InstanceId));
+        if (ReferenceEquals(existing, visual)) return;
+        if (existing is null) DeviceVisuals.Add(visual);
+        else DeviceVisuals[DeviceVisuals.IndexOf(existing)] = visual;
         InvalidateWorld();
-        EnsureWorld();
         _hidRouter?.SetLayout(visual.InstanceId, visual.Layout);
         if (IsApplied && _hidRouter is not null) RefreshHidSnapshots();
         RefreshBladeWorldSource();
         if (string.Equals(visual.InstanceId, _selectedDevice?.EffectiveInstanceId,
                 StringComparison.OrdinalIgnoreCase))
         {
+            ShowSelectedVisual(visual);
             OnPropertyChanged(nameof(PreviewRows));
             OnPropertyChanged(nameof(PreviewColumns));
         }
@@ -329,7 +332,20 @@ public sealed partial class LightingStudioViewModel
         _visualCancellation = null;
         if (option is null || option.EffectiveProductId == 0)
         {
-            SetDeviceVisual(null);
+            ShowSelectedVisual(null);
+            return;
+        }
+
+        // A canvas press must not reinsert its own host or cancel the drag by rebuilding the canvas.
+        // LoadAllVisualsAsync still upgrades placeholders in place as manifests arrive.
+        var current = DeviceVisuals.FirstOrDefault(visual =>
+            visual.ProductId == option.EffectiveProductId && visual.EditionId == option.EditionId &&
+            StudioLedSelection.SameInstance(visual.InstanceId, option.EffectiveInstanceId));
+        if (current is not null)
+        {
+            ShowSelectedVisual(current);
+            if (_statusText == AppStrings.Text("LightingStudioStatusLoadingLayout"))
+                StatusText = AppStrings.Text("LightingStudioStatusHint");
             return;
         }
 
@@ -351,13 +367,8 @@ public sealed partial class LightingStudioViewModel
             return;
         }
 
-        var offline = DeviceVisuals.FirstOrDefault(visual =>
-                visual.ProductId == option.EffectiveProductId && visual.EditionId == option.EditionId &&
-                string.Equals(visual.InstanceId, option.EffectiveInstanceId, StringComparison.OrdinalIgnoreCase))
-            ?? _visualLoader.LoadOfflineVisual(
-                option.EffectiveProductId,
-                option.EffectiveInstanceId ?? string.Empty,
-                option.Name, option.EditionId);
+        var offline = _visualLoader.LoadOfflineVisual(
+            option.EffectiveProductId, option.EffectiveInstanceId ?? string.Empty, option.Name, option.EditionId);
         var placeholder = offline ?? FallbackVisual(option);
         if (placeholder is not null)
         {
@@ -416,7 +427,7 @@ public sealed partial class LightingStudioViewModel
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT"))) return;
 #endif
         _imagesCancellation?.Cancel();
-        var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         _imagesCancellation = cancellation;
         var tasks = Devices
             .Where(device => device.EffectiveProductId != 0)
@@ -428,6 +439,10 @@ public sealed partial class LightingStudioViewModel
         }
         catch (OperationCanceledException)
         {
+        }
+        finally
+        {
+            if (_imagesCancellation == cancellation) _imagesCancellation = null;
         }
     }
 
@@ -463,9 +478,14 @@ public sealed partial class LightingStudioViewModel
 
     private void SetDeviceVisual(StudioDeviceVisual? visual)
     {
-        _deviceVisual = visual;
         if (visual is not null) AddVisual(visual);
+        else ShowSelectedVisual(null);
+    }
+
+    private void ShowSelectedVisual(StudioDeviceVisual? visual)
+    {
+        if (ReferenceEquals(_deviceVisual, visual)) return;
+        _deviceVisual = visual;
         OnPropertyChanged(nameof(DeviceVisual));
-        DocumentChanged?.Invoke(this, EventArgs.Empty);
     }
 }

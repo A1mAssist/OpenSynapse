@@ -260,6 +260,7 @@ public sealed partial class RazerHidDeviceViewModel
     internal sealed class KeyboardAutoApplyQaTransport(Func<byte[], byte[]>? respond = null, bool yieldReply = false) : IRazerFeatureTransport
     {
         internal List<byte[]> Requests { get; } = [];
+        internal Func<string, CancellationToken, Task>? BeforeReply { get; set; }
 
         public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize,
             byte commandClass, byte commandId, ReadOnlyMemory<byte> arguments, TimeSpan deviceWait,
@@ -270,6 +271,7 @@ public sealed partial class RazerHidDeviceViewModel
             TimeSpan deviceWait, CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false)
         {
             Requests.Add(request.ToArray());
+            if (BeforeReply is not null) await BeforeReply(devicePath, cancellationToken);
             if (yieldReply) await Task.Yield();
             if (respond is not null) return respond(request.ToArray());
             throw new InvalidOperationException("Selection and context checks must not reach the transport.");

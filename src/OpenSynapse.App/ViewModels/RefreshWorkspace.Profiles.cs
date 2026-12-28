@@ -15,6 +15,7 @@ public sealed partial class RefreshWorkspace
     private DeviceApplicationRuleDocument? _lastRuleDocument;
     private HashSet<DeviceBindingKey>? _lastRuleDevices;
     private readonly DeviceApplicationRuleLogState _ruleLogState = new();
+    private (DeviceApplicationSwitchChange Change, string? Error, long RetryAt)? _bladeRuleFailure;
     private bool _studioRebindRequested;
     private bool _resumeProfileRequested;
     private PowerSourceKind? _lastProfilePower;
@@ -40,7 +41,7 @@ public sealed partial class RefreshWorkspace
         await _deviceOperationGate.WaitAsync(token);
         try
         {
-            await ApplyDeviceApplicationRulesCoreAsync(executablePath, token);
+            if (await ApplyDeviceApplicationRulesCoreAsync(executablePath, token)) RequestDeviceReadout();
         }
         finally
         {
@@ -76,9 +77,11 @@ public sealed partial class RefreshWorkspace
         connection.Definition.ProductId == LeviathanV2XProtocol.ProductId;
 
     [NotProfileScoped]
-    private async Task ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token, List<string>? errors = null)
+    private async Task<bool> ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token,
+        List<string>? errors = null, RazerDeviceTelemetry? bladeRead = null)
     {
-        if (!IsDisplayAvailable) return;
+        if (!IsDisplayAvailable) return false;
+        var bladeChanged = false;
         var connections = GetApplicationRuleDevices();
         var foregroundChanged = !StringComparer.OrdinalIgnoreCase.Equals(_lastObservedForegroundExecutablePath, executablePath);
         if (foregroundChanged) ResetRuleLightingOverride?.Invoke();
@@ -87,6 +90,7 @@ public sealed partial class RefreshWorkspace
         var deviceSet = connections.Select(connection => connection.Binding).ToHashSet();
         var devicesChanged = _lastRuleDevices is null || !_lastRuleDevices.SetEquals(deviceSet);
         var manualChange = Interlocked.Exchange(ref _applicationSwitchRequested, 0) == 2;
+        if (foregroundChanged || documentChanged || devicesChanged || manualChange || errors is not null) _bladeRuleFailure = null;
         var changes = _applicationSwitch.Update(rules, connections, Profile, executablePath,
             foregroundChanged: foregroundChanged,
             manualChange: manualChange);
@@ -226,8 +230,12 @@ public sealed partial class RefreshWorkspace
                 }
                 if (DeviceProtocolFamilies.IsBlade(device.Descriptor.ProtocolFamily))
                 {
-                    var (succeeded, error) = await ApplyBladeRuleProfileAsync(
-                        device.Descriptor, change.ProfileName, forceLighting, token);
+                    // A partial write wakes the readout loop. Do not let its verification retry the failed write immediately.
+                    var retryLater = _bladeRuleFailure is { } last && last.Change == change && Environment.TickCount64 < last.RetryAt;
+                    var (succeeded, error, changed) = retryLater ? (false, _bladeRuleFailure?.Error, false) :
+                        await ApplyBladeRuleProfileAsync(device.Descriptor, change.ProfileName, forceLighting, bladeRead, token);
+                    if (!retryLater) _bladeRuleFailure = succeeded ? null : (change, error, Environment.TickCount64 + 1_000);
+                    bladeChanged |= changed;
                     if (!succeeded)
                     {
                         switchErrors.Add(error ?? AppStrings.Text("ProfileRuleState_ApplyFailed"));
@@ -348,10 +356,8 @@ public sealed partial class RefreshWorkspace
 
         // The watch loop calls this every second. Rebuilding the rules page for an
         // unchanged document/device set was the per-second UI cost.
-        if (changes.Count > 0 || documentChanged || devicesChanged || hadFailure)
-        {
-            _rulesChanged();
-        }
+        if (changes.Count > 0 || documentChanged || devicesChanged || hadFailure) _rulesChanged();
+        return bladeChanged;
     }
 
     [NotProfileScoped]
@@ -375,28 +381,23 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private async Task<(bool Succeeded, string? Error)> ApplyBladeRuleProfileAsync(
-        DeviceDescriptor blade,
-        string profileName,
-        bool forceLighting,
-        CancellationToken token)
+    private async Task<(bool Succeeded, string? Error, bool Changed)> ApplyBladeRuleProfileAsync(
+        DeviceDescriptor blade, string profileName, bool forceLighting, RazerDeviceTelemetry? telemetry, CancellationToken token)
     {
-        var powerState = _currentPowerSource();
-        RazerDeviceTelemetry telemetry;
+        // Live values are display-only. The previous snapshot can predate both the
+        // game profile and external changes, so it cannot prove a restore is a no-op.
         try
         {
-            telemetry = _lastTelemetry ??
-                await _deviceTelemetryReader.ReadAsync(PeripheralDescriptors, token);
+            telemetry ??= await ReadTelemetryAsync(token, requireFull: true, allowCached: false);
         }
         catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
         {
-            return (false, RuntimeErrors.Format(exception));
+            return (false, RuntimeErrors.Format(exception), false);
         }
 
-        _lastTelemetry = telemetry;
-        var evidence = PowerSourceResolver.ResolveEvidence(
-            _powerSourceProvider.IsPluggedIn,
-            telemetry.BladeAdapterPower);
+        if (telemetry is null || !CanReadTelemetry) return (false, null, false);
+        var evidence = PowerSourceResolver.ResolveEvidence(_powerSourceProvider.IsPluggedIn, telemetry.BladeAdapterPower);
+        var powerState = evidence.Kind;
         var selected = DeviceProfileSelection.For(Profile, profileName);
         var configuredMode = ProfileResolver.Resolve(selected, blade, powerState).Blade.PerformanceMode;
         if (configuredMode is byte rawMode &&
@@ -409,7 +410,7 @@ public sealed partial class RefreshWorkspace
             (_blade.CoolingPadConnected || _blade.PadlessHyperBoostAccepted))
         {
             var stopError = await _fan.StopAsync("hyperboost-profile", restoreAutomatic: true);
-            if (stopError is not null) return (false, stopError);
+            if (stopError is not null) return (false, stopError, false);
         }
         var result = await _profileApplier.ApplyAsync(
             selected,
@@ -437,7 +438,7 @@ public sealed partial class RefreshWorkspace
             .Concat(lightingError is null ? Array.Empty<string>() : new[] { lightingError })
             .Concat(fan.Error is null ? Array.Empty<string>() : new[] { fan.Error }));
         return (result.Succeeded && lightingError is null && fan.Error is null,
-            text.Length == 0 ? null : text);
+            text.Length == 0 ? null : text, result.AppliedCount > 0 || fan.Changed);
     }
 
     /// <summary>
@@ -464,12 +465,10 @@ public sealed partial class RefreshWorkspace
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!ruleApplies && activeRuleKeys.Count == 0) return targets;
         foreach (var device in GetApplicationRuleDevices())
         {
-            if (ruleApplies || activeRuleKeys.Contains(Key(device.Binding)))
-            {
-                targets.Add(device.Binding.InstanceId);
-            }
+            if (ruleApplies || activeRuleKeys.Contains(Key(device.Binding))) targets.Add(device.Binding.InstanceId);
         }
 
         return targets;

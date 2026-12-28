@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.App.Runtime;
 using OpenSynapse.Windows.Devices;
@@ -12,6 +13,79 @@ public sealed partial class RefreshWorkspace
         Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
     private HashSet<string>? _lastAvailableDeviceIds;
     private HashSet<string>? _lastReadyRazerHidIds;
+
+    internal bool CanReadTelemetry => IsDisplayAvailable && !IsDeviceIoPaused && Volatile.Read(ref _sessionLocked) == 0;
+
+    // Callers hold the operation gate through publication.
+    private async Task<RazerDeviceTelemetry?> ReadTelemetryAsync(
+        CancellationToken token, bool requireFull, bool allowCached = true)
+    {
+        var devices = PeripheralDescriptors.ToArray();
+        var readLighting = IsDisplayAvailable;
+        var retry = !requireFull && _deviceQueryStatus.ShouldRetryFullRead(Environment.TickCount64);
+        var kind = DeviceReadoutKind.Skip;
+        var started = 0L;
+        RazerDeviceTelemetry? snapshot = null;
+        RazerDeviceLiveTelemetry? live = null;
+        try
+        {
+            await Task.Run(async () =>
+            {
+                started = Environment.TickCount64;
+                kind = _readout.BeginRead(devices, started, readLighting && CanReadTelemetry, requireFull, retry, token);
+                if (kind == DeviceReadoutKind.Full)
+                    snapshot = await _deviceTelemetryReader.ReadAsync(devices, token, readLighting);
+                else if (kind == DeviceReadoutKind.Live)
+                    live = await _deviceTelemetryReader.ReadLiveAsync(
+                        devices, token, readLighting, readBladeSettings: _readout.TakeBladeSettings(started));
+            }, token);
+        }
+        catch (Exception exception) when (!requireFull && kind != DeviceReadoutKind.Skip && IsExpectedRuntimeException(exception))
+        {
+            _deviceQueryStatus.TelemetryReadCompleted([RuntimeErrors.Format(exception)], kind == DeviceReadoutKind.Full);
+            UpdateDeviceQueryError();
+            throw;
+        }
+        finally
+        {
+            if (kind == DeviceReadoutKind.Full) _deviceQueryStatus.FullReadStarted(started);
+        }
+
+        if (snapshot is not null)
+        {
+            if (allowCached) snapshot = MergeReadoutTelemetry(snapshot);
+            LastTelemetry = snapshot;
+            _deviceQueryStatus.TelemetryReadCompleted(snapshot.Errors, fullRead: true);
+            _applyDeviceTelemetry(snapshot);
+        }
+        else if (live is not null)
+        {
+            _deviceQueryStatus.TelemetryReadCompleted(live.Errors, fullRead: false,
+                confirmedFanMode: live.BladeFanMode is not null || live.BladeFanModeRaw is not null,
+                confirmedPerformanceMode: live.BladePerformanceMode is not null);
+            _blade.ApplyLiveTelemetry(live);
+            if (DiagnosticsRebuildEnabled) _diagnostics.UpdateLiveTelemetry(devices, live, _deviceQueryStatus);
+            if (live.BladeSupport is { } support && LastTelemetry is { } previous &&
+                support != previous.BladeSupport && support.Matches(previous.BladeSupport?.Device))
+            {
+                LastTelemetry = RazerDeviceTelemetryMerge.ApplyBladeSupport(previous, support);
+                if (previous.BladeAdapterPower is not null && LastTelemetry.BladeAdapterPower is null) RequestPowerSourceRefresh();
+            }
+            if (live.BladeSettings?.AdapterPower is { } adapter) UpdateAdapterPower(adapter);
+        }
+        if (!requireFull && kind != DeviceReadoutKind.Skip) UpdateDeviceQueryError();
+        return snapshot;
+    }
+
+    // A dock can swap supplies without changing the Windows AC bit.
+    internal void UpdateAdapterPower(BladeAdapterPowerSnapshot? adapter)
+    {
+        if (LastTelemetry is not { } current || adapter == current.BladeAdapterPower) return;
+        LastTelemetry = current with { BladeAdapterPower = adapter };
+        var ac = _powerSourceProvider.IsPluggedIn;
+        if (adapter is not null && PowerSourceResolver.ResolveEvidence(ac, adapter) !=
+            PowerSourceResolver.ResolveEvidence(ac, current.BladeAdapterPower)) RequestPowerSourceRefresh();
+    }
 
     private async Task RearmPeripheralLightingAsync(CancellationToken cancellationToken)
     {
@@ -60,10 +134,11 @@ public sealed partial class RefreshWorkspace
                     : active
                         ? LiteModePolicy.DeviceReadoutInterval(_liteMode)
                         : TimeSpan.FromSeconds(10);
+                var delay = _readout.PollDelay(Environment.TickCount64, interval);
                 if (IsDisplayAvailable && startupRecovery.GetDelay(DateTimeOffset.UtcNow) is { } retryDelay &&
-                    retryDelay < interval)
-                    interval = retryDelay;
-                await _deviceWatchSignal.WaitAsync(interval, cancellationToken)
+                    retryDelay < delay)
+                    delay = retryDelay;
+                await _deviceWatchSignal.WaitAsync(delay, cancellationToken)
                     .ConfigureAwait(false);
                 // The refresh pass owns observable collections and view-model
                 // properties throughout; marshal the pass as a unit instead of
@@ -80,12 +155,14 @@ public sealed partial class RefreshWorkspace
                         Volatile.Write(ref _deviceRefreshReason, $"startup-recovery-{startupRecovery.Attempts}");
                         Interlocked.Exchange(ref _deviceRefreshRequested, 1);
                     }
+                    var poll = _readout.TakePoll(Environment.TickCount64, interval);
                     try
                     {
-                        await RunDeviceWatchPassAsync(cancellationToken);
+                        await RunDeviceWatchPassAsync(poll, cancellationToken);
                     }
                     finally
                     {
+                        if (poll) _readout.PollCompleted(Environment.TickCount64);
                         if (retryStartup)
                         {
                             startupRecovery.CompleteAttempt(DateTimeOffset.UtcNow, _startupDeviceDiscoveryPending);
@@ -103,7 +180,7 @@ public sealed partial class RefreshWorkspace
         }
     }
 
-    private async Task RunDeviceWatchPassAsync(CancellationToken cancellationToken)
+    private async Task RunDeviceWatchPassAsync(bool poll, CancellationToken cancellationToken)
     {
         try
         {
@@ -196,7 +273,7 @@ public sealed partial class RefreshWorkspace
                     applyDisplayProfile: powerChanged || profileChanged || displayProfileRequested,
                     discoveryPerformed: refreshRequested);
             }
-            else
+            else if (poll)
             {
                 // Nothing asked for a rescan, but the readouts on the device page are
                 // live numbers such as fan speed, so they still need a periodic read.
@@ -293,28 +370,24 @@ public sealed partial class RefreshWorkspace
         return completion.Task;
     }
 
+    private PeriodicTimer? _touchpadTimer;
+    private TimeSpan TouchpadWatchInterval => ActiveDescriptors.Any(device =>
+        DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) && device.Access == DeviceAccessState.Available)
+        ? TimeSpan.FromSeconds(1) : Timeout.InfiniteTimeSpan;
+
     public async Task RunBladeTouchpadWatchLoopAsync(CancellationToken cancellationToken)
     {
-        if (_liteMode)
-        {
-            return;
-        }
-
+        if (_liteMode) return;
+        using var timer = new PeriodicTimer(TouchpadWatchInterval);
+        _touchpadTimer = timer;
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
-                if (!IsDisplayAvailable || _razerHid.IsDeviceIoPaused)
-                {
-                    continue;
-                }
-                // Mirror the OS touchpad state onto the EC here every second. The write
-                // itself is gated in ApplyTouchpadState, so this is one registry read
-                // unless a boot-time write still needs retrying.
+                if (!CanReadTelemetry || timer.Period == Timeout.InfiniteTimeSpan) continue;
                 try
                 {
-                    RefreshBladeTouchpadState();
+                    _blade.RefreshTouchpadState();
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -331,15 +404,9 @@ public sealed partial class RefreshWorkspace
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-    }
-
-    private void RefreshBladeTouchpadState()
-    {
-        if (ActiveDescriptors.Any(device =>
-                DeviceProtocolFamilies.IsBlade(device.ProtocolFamily) &&
-                device.Access == DeviceAccessState.Available))
+        finally
         {
-            _blade.RefreshTouchpadState();
+            _touchpadTimer = null;
         }
     }
 }

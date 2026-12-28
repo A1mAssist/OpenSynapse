@@ -342,6 +342,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         if (Has(RazerHidBackendCapability.HyperPollingIndicatorWrite) && !IsHyperPollingBusy && !_hyperPollingIndicatorLoaded)
         {
             var mode = await _service.GetHyperPollingIndicatorAsync(Connection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             // A choice made during the initial read is a draft, not stale device state.
             if (!_hyperPollingIndicatorLoaded) HyperPollingIndicatorMode = mode;
             _hyperPollingIndicatorLoaded = true;

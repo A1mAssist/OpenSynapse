@@ -136,6 +136,7 @@ public sealed partial class RazerHidWorkspace
         {
             if (Volatile.Read(ref _deviceIoPaused) != 0) return;
             Volatile.Write(ref _deviceIoPaused, 1);
+            OnPropertyChanged(nameof(IsDeviceIoPaused));
             pauseStarted = true;
             _diagnosticLog.TryWrite("device-watch", "pausing Razer device I/O (session lock, display off or idle)");
             _deviceService?.SetHostMappingsPaused(true);
@@ -229,6 +230,7 @@ public sealed partial class RazerHidWorkspace
             // pause using a stale "active" decision from the caller.
             if (canResume?.Invoke() == false) return;
             Volatile.Write(ref _deviceIoPaused, 0);
+            OnPropertyChanged(nameof(IsDeviceIoPaused));
             _diagnosticLog.TryWrite("device-watch", "resumed Razer device I/O");
             _deviceService?.SetHostMappingsPaused(false);
             InvalidateInitialLightingRestore();

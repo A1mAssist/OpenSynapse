@@ -31,15 +31,25 @@ public partial class App
         {
             Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(async () =>
             {
+                var exitCode = 1;
                 try
                 {
                     await File.WriteAllTextAsync(resultPath, await VerifyMappingBindingsAsync(productId));
+                    exitCode = 0;
                 }
                 catch (Exception exception)
                 {
                     await File.WriteAllTextAsync(resultPath, "FAIL " + exception);
                 }
-                finally { Exit(); }
+                finally
+                {
+                    if (_mappingReviewQaWindow is { } window)
+                    {
+                        window.Close();
+                        Environment.Exit(exitCode);
+                    }
+                    else Exit();
+                }
             });
             return true;
         }

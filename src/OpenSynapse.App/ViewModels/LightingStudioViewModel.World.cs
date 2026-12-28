@@ -13,8 +13,11 @@ public sealed partial class LightingStudioViewModel
 
     private void InvalidateWorld()
     {
+        // The preview rebuilds on its next frame or key; live output has its own world.
         _worldDirty = true;
         _outputWorldDirty = true;
+        _layerCache.Clear();
+        _previewLayers = [];
         // Placements may have moved; rebuild the scene copy instead of reusing stale geometry.
         _sceneProfile = null;
     }
@@ -35,9 +38,12 @@ public sealed partial class LightingStudioViewModel
         }
         else
         {
-            if (!_worldDirty && _worldInitialized) return;
+            if (!_worldDirty)
+            {
+                SyncHiddenWorldKeys();
+                return;
+            }
             _worldDirty = false;
-            _worldInitialized = true;
         }
         var world = output ? _outputWorld : _world;
         var scope = output ? _activeScope : PendingScope;
@@ -46,6 +52,7 @@ public sealed partial class LightingStudioViewModel
         if (profile is null)
         {
             world.Update(null);
+            if (!output) _hiddenWorldKeys.Clear();
             _layerCache.Clear();
             return;
         }
@@ -107,6 +114,7 @@ public sealed partial class LightingStudioViewModel
         }
 
         world.Update(StudioWorldCanvas.Build(devices, profile));
+        if (!output) SyncHiddenWorldKeys();
         _layerCache.Clear();
     }
 }

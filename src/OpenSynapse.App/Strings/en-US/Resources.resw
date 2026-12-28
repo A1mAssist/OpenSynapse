@@ -1910,6 +1910,8 @@
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>Tray menu peripheral battery</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>Show battery percentages for connected mice and keyboards in the tray menu.</value></data>
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Tray menu peripheral battery</value></data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>Performance modes in the tray menu</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>Show performance mode shortcuts when you right-click the tray icon.</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve"><value>Taskbar status strip</value></data>
   <data name="TaskbarStatusDescription.Text" xml:space="preserve"><value>Show connected peripheral battery in the taskbar.</value></data>
   <data name="TaskbarStatusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Taskbar status strip</value></data>

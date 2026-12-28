@@ -43,7 +43,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private string _errorText = string.Empty;
     private bool _isBusy;
     private IReadOnlyList<DeviceDescriptor> _deviceDescriptors = Array.Empty<DeviceDescriptor>();
-    private RazerDeviceTelemetry? _lastDeviceTelemetry;
     private int _disposed;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher =
         Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
@@ -88,7 +87,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             performanceMonitor,
             () => _profile,
             SaveProfileAsync,
-            () => Blade?.ConfirmedPerformanceMode ?? _lastDeviceTelemetry?.BladePerformanceMode,
+            () => Blade?.ConfirmedPerformanceMode ?? Refresh?.LastTelemetry?.BladePerformanceMode,
             () => (ushort)(_deviceDescriptors.FirstOrDefault(device =>
                 DeviceProtocolFamilies.IsBlade(device.ProtocolFamily))?.ProductId ?? 0));
         Kiyo = new RazerKiyoViewModel(
@@ -128,7 +127,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             RunDeviceOperationAsync,
             () => _deviceDescriptors,
             () => CurrentPowerSourceEvidence,
-            () => _lastDeviceTelemetry,
+            _deviceOperationGate,
+            power => Refresh!.UpdateAdapterPower(power),
+            () => Refresh?.LastTelemetry,
             () => _internalDisplayRefreshRateCycleHertz,
             () => Refresh!.IsDisplayAvailable,
             () => Refresh!.IsBrightnessRestorePending,
@@ -360,8 +361,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             SetDeviceOperationError,
             ResetDeviceTelemetry,
             ApplyDeviceTelemetry,
-            Diagnostics.Rebuild,
-            () => Diagnostics.AccessoryErrorCount,
+            Diagnostics,
             () =>
             {
                 BlackSharkDevices.Clear();
@@ -694,10 +694,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         RefreshLocalizationCore();
     }
 
-    private PowerSourceKind CurrentPowerSource =>
-        PowerSourceResolver.Resolve(
-            _powerSourceProvider.IsPluggedIn,
-            _lastDeviceTelemetry?.BladeAdapterPower);
+    private PowerSourceKind CurrentPowerSource => CurrentPowerSourceEvidence.Kind;
 
     private IReadOnlySet<string> ConnectedProfileDeviceKeys()
     {
@@ -714,7 +711,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private PowerSourceResolver.PowerSourceEvidence CurrentPowerSourceEvidence =>
         PowerSourceResolver.ResolveEvidence(
             _powerSourceProvider.IsPluggedIn,
-            _lastDeviceTelemetry?.BladeAdapterPower);
+            Refresh?.LastTelemetry?.BladeAdapterPower);
 
     internal async Task InitializeProfileAsync(CancellationToken cancellationToken = default)
     {

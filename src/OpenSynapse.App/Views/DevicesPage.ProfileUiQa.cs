@@ -11,6 +11,72 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
+    // Run after the first Blade layout in the isolated README shell, before opening any other section.
+    internal async Task VerifyBladeSectionsQaAsync()
+    {
+        var sections = _deviceSections[BladeDevicePanel];
+        if (!CanAutoApplyBlade || sections.Selected != nameof(DeviceGroupPerformance) || DeviceGroupPerformance.ActualHeight <= 0 ||
+            DeviceGroupLighting is not null || DeviceGroupKeys is not null || DeviceGroupPower is not null ||
+            DeviceGroupOther is not null || BladeThxAudio is not null || BladeColorControls is not null ||
+            (AdvancedFeaturesPanel is not null) != Host.BehaviorSettings.AdvancedFeaturesEnabled)
+            throw new InvalidOperationException("Blade cold layout did not isolate the performance controls.");
+        BladePowerModes.VerifyDeferredRows();
+        DevicePanelCacheQa.CheckEditor(BladeFixedRpmPanel, BladeFixedRpmControls);
+        DevicePanelCacheQa.CheckEditor(BladeCustomPerformanceCard, BladeCustomPerformanceControls);
+        DevicePanelCacheQa.CheckEditor(GpuModeCard, GpuModeControls);
+        DevicePanelCacheQa.CheckEditor(RazerDriversCard, RazerDriversContent);
+        RestoreScrollOffset(1);
+        if (BladeDisplaySettingsContent is not { ActualHeight: > 0 } || BladeColorControls is not null)
+            throw new InvalidOperationException("Restored scroll position did not realize display controls independently.");
+        ScrollToTop();
+        await DevicePanelCacheQa.VerifyAsync((StackPanel)PageScrollViewer.Content);
+        var blade = ViewModel.Blade;
+        var brightness = blade.BrightnessPercent;
+        try
+        {
+            foreach (var (key, content) in new (string, Func<StackPanel?>)[] {
+                (nameof(DeviceGroupPower), () => DeviceGroupPower), (nameof(DeviceGroupKeys), () => DeviceGroupKeys),
+                (nameof(DeviceGroupOther), () => DeviceGroupOther), (nameof(DeviceGroupLighting), () => DeviceGroupLighting) })
+            {
+                sections.Select(key);
+                UpdateLayout();
+                await Task.Yield();
+                if (sections.Selected != key || content() is not { ActualHeight: > 0 } panel || panel.DataContext != ViewModel)
+                    throw new InvalidOperationException($"Blade section not bound or empty: {key}");
+            }
+            var effect = _bladeEffect;
+            var slider = BladeBrightnessSlider;
+            sections.SetContext("qa-second-blade");
+            if (sections.Selected != nameof(DeviceGroupPerformance)) throw new InvalidOperationException("Blade section leaked across devices.");
+            blade.BrightnessPercent = brightness < 50 ? 75 : 25;
+            sections.SetContext(_sectionContext);
+            RefreshPowerModeLocalization();
+            UpdateLayout();
+            await Task.Yield();
+            if (sections.Selected != nameof(DeviceGroupLighting) || slider != BladeBrightnessSlider || effect is null || effect != _bladeEffect ||
+                slider.Value != blade.BrightnessPercent || LightingEffectCombo.SelectedIndex != blade.LightingModeIndex ||
+                !BladeLightingPresets.Items.Cast<LightingPresetOption>().SequenceEqual(LightingPresetOptions) ||
+                ChargeLimitCombo.SelectedIndex != blade.ChargeLimitIndex || TouchpadToggle.IsOn != blade.TouchpadEnabled ||
+                ProfileShortcuts.Host != Host || BladeGamingModeCard.Visibility != blade.GamingModeVisibility)
+                throw new InvalidOperationException("Blade navigation lost a binding, selection, or lighting editor.");
+            sections.Select("DeviceGroupThx");
+            if ((sections.Selected == "DeviceGroupThx") != (ViewModel.ThxAudio.DeviceCardVisibility == Visibility.Visible) ||
+                (BladeThxAudio is not null) != (sections.Selected == "DeviceGroupThx"))
+                throw new InvalidOperationException("Blade THX navigation disagrees with device capabilities.");
+            RevealIntroductionAnchor(BladeIntroductionAnchor);
+            await Task.Yield();
+            if (sections.Selected != nameof(DeviceGroupPerformance)) throw new InvalidOperationException("Blade introduction is hidden.");
+        }
+        finally { blade.BrightnessPercent = brightness; sections.SetContext(_sectionContext); sections.Select(nameof(DeviceGroupPerformance)); }
+    }
+
+    internal (StackPanel Root, PageSections Sections, DevicePanelCache Cache) OpenPanelQa(string route)
+    {
+        var root = (StackPanel)EnsureDevicePanel(route);
+        root.Visibility = Visibility.Visible;
+        return (root, _deviceSections[root], _panelCache);
+    }
+
     internal static FrameworkElement CreateBladeFilterDriverPreview(MainViewModel model)
     {
         model.Blade.State._bladeProductId = 0x0233;
@@ -30,9 +96,11 @@ public sealed partial class DevicesPage
     {
         var page = new DevicesPage { DataContext = model };
         page.InitializeDeviceSections();
-        var onboardIndex = page.RazerHidDevicePanel.Children.IndexOf(page.KeyboardMappingOnboardCard);
-        var firmwareIndex = page.RazerHidDevicePanel.Children.IndexOf(page.HidPeripheralFirmwarePanel);
-        if (onboardIndex < 0 || firmwareIndex <= onboardIndex)
+        page.SelectDevice("razer-hid");
+        var cards = page.RazerHidDevicePanel.Children.OfType<StackPanel>().Single(group => group.Children.Contains(page.KeyboardMappingOnboardCard));
+        var onboardIndex = cards.Children.IndexOf(page.KeyboardMappingOnboardCard);
+        var firmwareIndex = cards.Children.IndexOf(page.HidFirmwareCard);
+        if (onboardIndex < 0 || firmwareIndex != onboardIndex + 1 || page.HidFirmwareCard.Child != page.HidPeripheralFirmwarePanel)
             throw new InvalidOperationException("The onboard profile card must appear before peripheral firmware.");
         var original = model.Profiles.Snapshot();
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
@@ -44,12 +112,12 @@ public sealed partial class DevicesPage
                 (page.RazerHidDevicePanel, page.HidDpiStagesAutoApply), (page.BlePanel, page.BleDpiAutoApply),
                 (page.BlePanel, page.BleDpiStagesAutoApply) })
             {
-                if (!panel.Children.OfType<FrameworkElement>().Any(card =>
+                if (!panel.Children.OfType<StackPanel>().SelectMany(group => group.Children).OfType<FrameworkElement>().Any(card =>
                     card.Tag as string == "DeviceGroupDpi" && Contains(card, control)))
                     throw new InvalidOperationException($"{control.Name} is outside the DPI section.");
             }
-            if (page.BladeBatteryCards.Tag as string != "DeviceGroupPower" ||
-                page.ProfileShortcuts.Tag as string != "DeviceGroupKeys")
+            if (!page.DeviceGroupPower.Children.Contains(page.BladeBatteryCards) || !page.DeviceGroupKeys.Children.Contains(page.ProfileShortcuts) ||
+                page.BladeColorControls is null || page.CpuPowerEditor is null || page.CanAutoApplyBlade)
                 throw new InvalidOperationException("Blade power or shortcut cards are in the wrong section.");
 
             await model.Profiles.RestoreLibraryAsync(OpenSynapse.Core.Profiles.ProfileDocument.CreateDefault(), default);

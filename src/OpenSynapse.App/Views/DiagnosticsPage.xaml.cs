@@ -36,7 +36,6 @@ public sealed partial class DiagnosticsPage : UserControl
     {
         try
         {
-            ViewModel.Refresh.SetDiagnosticsRebuildEnabled(true);
             await ViewModel.Refresh.RefreshDevicesAsync(Lifetime);
             if (ViewModel.Hue.IsConfigured) _ = ViewModel.RefreshHueAsync(Lifetime);
         }
@@ -58,7 +57,6 @@ public sealed partial class DiagnosticsPage : UserControl
         {
             // Entering the page requests a rebuild, but a fast click can land before the
             // watch loop drains that request. Refresh here so the copied report has rows.
-            ViewModel.Refresh.SetDiagnosticsRebuildEnabled(true);
             await ViewModel.Refresh.RefreshDevicesAsync(Lifetime);
         }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
@@ -69,8 +67,6 @@ public sealed partial class DiagnosticsPage : UserControl
         {
             // Keep the last captured rows; copying them is still useful.
         }
-        ViewModel.Diagnostics.EnsureRazerHidRows();
-
         try
         {
             var package = new DataPackage();

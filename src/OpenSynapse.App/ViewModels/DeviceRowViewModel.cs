@@ -14,6 +14,7 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
     private readonly int _total;
     private readonly bool _telemetryPending;
     private readonly bool _bladeHidContended;
+    private Brush? _statusBrush;
 
     public DeviceRowViewModel(DeviceDescriptor descriptor, RazerDeviceTelemetry telemetry, bool telemetryPending = false)
     {
@@ -49,42 +50,13 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
         (_successful, _total) = (summary.Available, summary.Supported);
         ProtocolDetails = CreateProtocolDetails(descriptor, telemetry, declaredCapabilities);
 
-        if (_telemetryPending)
-        {
-            _capabilityState = 4;
-            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 68, 214, 44));
-        }
-        else if (_bladeHidContended && telemetry.BladeLightingHardwareControlDisabled)
-        {
-            _capabilityState = 6;
-            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 160, 160, 160));
-        }
-        else if (_bladeHidContended)
-        {
-            _capabilityState = 5;
-            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 255, 181, 71));
-        }
+        if (_telemetryPending) _capabilityState = 4;
+        else if (_bladeHidContended) _capabilityState = telemetry.BladeLightingHardwareControlDisabled ? 6 : 5;
         else if (descriptor.Access != DeviceAccessState.Available ||
             descriptor.Capability != DeviceCapabilityState.PendingValidation)
-        {
             _capabilityState = 0;
-            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 255, 181, 71));
-        }
-        else if (_successful == _total && _total > 0)
-        {
-            _capabilityState = 1;
-            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 68, 214, 44));
-        }
-        else if (_successful > 0)
-        {
-            _capabilityState = 2;
-            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 240, 185, 90));
-        }
-        else
-        {
-            _capabilityState = 3;
-            StatusBrush = new SolidColorBrush(Color.FromArgb(255, 255, 107, 107));
-        }
+        else if (_successful == _total && _total > 0) _capabilityState = 1;
+        else _capabilityState = _successful > 0 ? 2 : 3;
 
         IsAvailable = _successful > 0;
         // The Viper reports its charge through telemetry; other families do not.
@@ -123,7 +95,15 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged, IDeviceBatteryR
     internal DateTimeOffset BatteryReadAt { get; private set; }
     public bool IsBatteryAvailable => BatteryPercent is not null;
     public string BatteryText => BatteryPercent is { } value ? $"{value}%" : string.Empty;
-    public Brush StatusBrush { get; }
+    // Live refresh also builds temporary comparison rows that never reach a XAML binding.
+    public Brush StatusBrush => _statusBrush ??= new SolidColorBrush(_capabilityState switch
+    {
+        1 or 4 => Color.FromArgb(255, 68, 214, 44),
+        2 => Color.FromArgb(255, 240, 185, 90),
+        3 => Color.FromArgb(255, 255, 107, 107),
+        6 => Color.FromArgb(255, 160, 160, 160),
+        _ => Color.FromArgb(255, 255, 181, 71),
+    });
     public IReadOnlyList<DeviceProtocolDetailViewModel> ProtocolDetails { get; }
 
     /// <summary>A failed read keeps the last value so the card does not blink on a timeout.</summary>
@@ -349,6 +329,7 @@ public sealed class DeviceProtocolDetailViewModel : INotifyPropertyChanged
     private readonly bool _capabilityIsLiteral;
     private bool _failed;
     private bool _suspended;
+    private Brush? _statusBrush;
 
     public DeviceProtocolDetailViewModel(
         string capabilityResourceKey,
@@ -366,13 +347,6 @@ public sealed class DeviceProtocolDetailViewModel : INotifyPropertyChanged
         // Paused rows are intentional, not failures; counting them as available keeps
         // capability totals and issue filters from treating them as missing.
         IsAvailable = isAvailable || suspended;
-        StatusBrush = new SolidColorBrush(suspended
-            ? SuspendedColor
-            : failed
-            ? Color.FromArgb(255, 255, 107, 107)
-            : isAvailable
-            ? Color.FromArgb(255, 68, 214, 44)
-            : Color.FromArgb(255, 255, 181, 71));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -387,24 +361,27 @@ public sealed class DeviceProtocolDetailViewModel : INotifyPropertyChanged
             ? "DiagnosticProtocolFailedStatus"
             : IsAvailable ? "DiagnosticProtocolAvailable" : "DiagnosticProtocolUnavailable");
     public string Detail => _detail;
-    public Brush StatusBrush { get; private set; }
+    public Brush StatusBrush => _statusBrush ??= new SolidColorBrush(_suspended ? SuspendedColor
+        : _failed ? Color.FromArgb(255, 255, 107, 107)
+        : IsAvailable ? Color.FromArgb(255, 68, 214, 44)
+        : Color.FromArgb(255, 255, 181, 71));
 
     internal void UpdateFrom(DeviceProtocolDetailViewModel other)
     {
-        if (IsAvailable == other.IsAvailable && _detail == other.Detail &&
-            _failed == other._failed && _suspended == other._suspended) return;
-        IsAvailable = other.IsAvailable;
+        var availabilityChanged = IsAvailable != other.IsAvailable;
+        var detailChanged = _detail != other.Detail;
         _detail = other.Detail;
-        _failed = other._failed;
-        _suspended = other._suspended;
-        StatusBrush = new SolidColorBrush(_suspended
-            ? SuspendedColor
-            : _failed
-                ? Color.FromArgb(255, 255, 107, 107)
-                : IsAvailable
-                    ? Color.FromArgb(255, 68, 214, 44)
-                    : Color.FromArgb(255, 255, 181, 71));
-        PropertyChanged?.Invoke(this, new(string.Empty));
+        if (availabilityChanged || _failed != other._failed || _suspended != other._suspended)
+        {
+            IsAvailable = other.IsAvailable;
+            _failed = other._failed;
+            _suspended = other._suspended;
+            _statusBrush = null;
+            if (availabilityChanged) PropertyChanged?.Invoke(this, new(nameof(IsAvailable)));
+            PropertyChanged?.Invoke(this, new(nameof(Status)));
+            PropertyChanged?.Invoke(this, new(nameof(StatusBrush)));
+        }
+        if (detailChanged) PropertyChanged?.Invoke(this, new(nameof(Detail)));
     }
 
     public void RefreshLocalization() => PropertyChanged?.Invoke(this, new(string.Empty));

@@ -239,11 +239,11 @@ public sealed partial class TrayMenuWindow : Window
         }
     }
 
-    /// <summary>
-    /// Reads the batteries once per open. The panel is already on screen, so this only
-    /// fills values in; it never delays the menu.
-    /// </summary>
-
+    private void PopulateMenuRows()
+    {
+        PopulateBatteryRows(BatterySnapshot?.Invoke() ?? []);
+        PopulatePerformanceRows(PerformanceSnapshot?.Invoke() ?? []);
+    }
 
     public event Action? ShowRequested;
     public event Action? ExitRequested;
@@ -297,8 +297,7 @@ public sealed partial class TrayMenuWindow : Window
         }
 
         _showPending = true;
-        PopulateBatteryRows(BatterySnapshot?.Invoke() ?? []);
-        PopulatePerformanceRows(PerformanceSnapshot?.Invoke() ?? []);
+        PopulateMenuRows();
         SetLayeredWindowAttributes(_windowHandle, 0, 0, LwaAlpha);
         if (!SetWindowPos(
                 _windowHandle,
@@ -370,6 +369,7 @@ public sealed partial class TrayMenuWindow : Window
         // The first show is the offscreen pre-render pass, not a real animation.
         StartOpenAnimation(animateFrom: _prerendered);
         _prerendered = true;
+        _ = RefreshPerformancePowerAsync();
         _ = RefreshBatteryAsync();
     }
 
@@ -457,11 +457,7 @@ public sealed partial class TrayMenuWindow : Window
 
     private void DismissMenu()
     {
-        if (!_menuOpen && !_showPending)
-        {
-            return;
-        }
-        HideMenu();
+        if (_menuOpen || _showPending) HideMenu();
     }
 
     private void HideMenu()
@@ -470,6 +466,7 @@ public sealed partial class TrayMenuWindow : Window
         _menuOpen = false;
         _showPending = false;
         _batteryRead?.Cancel();
+        _powerRead?.Cancel();
         RemoveHooks();
         SetLayeredWindowAttributes(_windowHandle, 0, 0, LwaAlpha);
         AppWindow?.Hide();

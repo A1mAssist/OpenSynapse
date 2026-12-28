@@ -8,32 +8,62 @@ namespace OpenSynapse.App.Views;
 public sealed partial class DevicesPage
 {
     private readonly DispatcherTimer _devicePollTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    private bool _devicePolling;
+    private CancellationTokenSource? _devicePoll;
+    private bool _refreshAfterPoll;
+    private bool _observingDpi;
     private bool _triggerRefreshQueued;
     private readonly DispatcherTimer _dpiHint = new() { Interval = TimeSpan.FromMilliseconds(100) };
+#if DEBUG
+    internal bool PollingForQa => _devicePollTimer.IsEnabled && _observingDpi;
+#endif
 
     private void InitializeDevicePolling()
     {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA") == "empty") _razerDriversRequested = true;
+#endif
         _devicePollTimer.Tick += async (_, _) => await PollVisibleDeviceAsync(triggersOnly: false);
         _dpiHint.Tick += (_, _) => { _dpiHint.Stop(); QueueTriggerRefresh(); };
-        Loaded += (_, _) =>
+        Loaded += (_, _) => UpdateDevicePolling();
+        Unloaded += (_, _) => UpdateDevicePolling(false);
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateDevicePolling());
+    }
+
+    internal void UpdateDevicePolling(bool visible = true)
+    {
+        var active = visible && CanPollDevice() && _deviceRoute is "keyboard" or "razer-hid" or "ble"
+            or "headsetaudio" or "awbleheadset" or "apbleheadset";
+        var observe = active && _deviceRoute == "razer-hid";
+        if (Host is not null && DataContext is MainViewModel model)
+            model.RazerHid.SetSelectionVisible(observe, observe ? Lifetime : default);
+        if (observe != _observingDpi)
         {
-            RazerPrivateKeyInput.Observed += ObserveDpiKey;
+            _observingDpi = observe;
+            if (observe) RazerPrivateKeyInput.Observed += ObserveDpiKey;
+            else RazerPrivateKeyInput.Observed -= ObserveDpiKey;
+            _dpiHint.Stop();
+        }
+        if (!active)
+        {
+            _devicePollTimer.Stop();
+            _refreshAfterPoll = false;
+            _devicePoll?.Cancel();
+            _devicePoll = null;
+        }
+        else if (!_devicePollTimer.IsEnabled)
+        {
             _devicePollTimer.Start();
             QueueTriggerRefresh();
-        };
-        Unloaded += (_, _) =>
-        {
-            RazerPrivateKeyInput.Observed -= ObserveDpiKey;
-            _devicePollTimer.Stop();
-            _dpiHint.Stop();
-        };
-        foreach (var element in new FrameworkElement[] { this, KeyboardPanel, RazerHidDevicePanel, KeyboardTriggers, HidTriggers })
-            element.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => QueueTriggerRefresh());
-        KeyboardTriggers.DataContextChanged += (_, _) => QueueTriggerRefresh();
-        HidTriggers.DataContextChanged += (_, _) => QueueTriggerRefresh();
-        HidDpiStagesAutoApply.DataContextChanged += (_, _) => QueueTriggerRefresh();
-        BleDpiAutoApply.DataContextChanged += (_, _) => QueueTriggerRefresh();
+        }
+    }
+
+    private void ObserveTriggerEditor(FrameworkElement? editor)
+    {
+        if (editor is null) return;
+        editor.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => QueueTriggerRefresh());
+        editor.DataContextChanged += (_, _) => QueueTriggerRefresh();
+        editor.Loaded += (_, _) => QueueTriggerRefresh();
+        if (editor.IsLoaded) QueueTriggerRefresh();
     }
 
     private void ObserveDpiKey(MacroInput input, bool down)
@@ -44,7 +74,7 @@ public sealed partial class DevicesPage
             key is not ("SensitivityStageUp" or "SensitivityStageDown" or "CycleUpSensitivityStages")) return;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (SelectedRazerHidDevice is not { } mouse || !CanRefreshTriggers(HidDpiStagesAutoApply, mouse) ||
+            if (!_observingDpi || SelectedRazerHidDevice is not { } mouse || !CanRefreshTriggers(HidDpiStagesAutoApply, mouse) ||
                 mouse.Connection.Definition.ProductId != input.DeviceId ||
                 !StringComparer.OrdinalIgnoreCase.Equals(mouse.InstanceId, input.InstanceId)) return;
             _dpiHint.Stop();
@@ -54,7 +84,7 @@ public sealed partial class DevicesPage
 
     private void QueueTriggerRefresh()
     {
-        if (_triggerRefreshQueued || !IsLoaded) return;
+        if (_triggerRefreshQueued || !_devicePollTimer.IsEnabled) return;
         _triggerRefreshQueued = DispatcherQueue.TryEnqueue(async () =>
         {
             _triggerRefreshQueued = false;
@@ -62,51 +92,65 @@ public sealed partial class DevicesPage
         });
     }
 
-    private bool CanRefreshTriggers(FrameworkElement editor, object? model) => model is not null &&
+    private bool CanRefreshTriggers(FrameworkElement? editor, object? model) => model is not null && editor is not null &&
         ReferenceEquals(editor.DataContext, model) && CanPollDevice() && SettingAutoApply.CanRefreshValues(editor);
 
-    private bool CanPollDevice() => IsLoaded && Visibility == Visibility.Visible && Host is { IsMainWindowVisible: true } &&
-        DataContext is MainViewModel && !Lifetime.IsCancellationRequested;
+    private bool CanPollDevice() => IsLoaded && IsEnabled && Visibility == Visibility.Visible &&
+        Host is { IsMainWindowVisible: true } && DataContext is MainViewModel model &&
+        !Lifetime.IsCancellationRequested && model.Refresh.CanReadTelemetry;
 
     private async Task PollVisibleDeviceAsync(bool triggersOnly)
     {
-        if (_devicePolling || !CanPollDevice()) return;
-        bool DpiVisible(FrameworkElement editor, object? model) =>
-            CanRefreshTriggers(editor, model) && ViewModel.Refresh.IsDisplayAvailable && !ViewModel.Refresh.IsDeviceIoPaused;
-        var interval = DpiVisible(HidDpiStagesAutoApply, SelectedRazerHidDevice) || DpiVisible(BleDpiAutoApply, ViewModel.SelectedBle)
+        if (!_devicePollTimer.IsEnabled || !CanPollDevice()) return;
+        if (_devicePoll is not null) { _refreshAfterPoll |= triggersOnly; return; }
+        var revision = _deviceSelectionRevision;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Lifetime);
+        bool Current() => !timeout.IsCancellationRequested && revision == _deviceSelectionRevision && CanPollDevice();
+        bool BleDpiVisible(object? model) => CanRefreshTriggers(BleDpiAutoApply, model) ||
+            CanRefreshTriggers(BleDpiStagesAutoApply, model);
+        var interval = _deviceRoute == "razer-hid" && CanRefreshTriggers(HidDpiStagesAutoApply, SelectedRazerHidDevice) ||
+            _deviceRoute == "ble" && BleDpiVisible(ViewModel.SelectedBle)
             ? TimeSpan.FromMilliseconds(850) : TimeSpan.FromSeconds(2);
         if (_devicePollTimer.Interval != interval) _devicePollTimer.Interval = interval;
-        _devicePolling = true;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Lifetime);
+        _devicePoll = timeout;
         timeout.CancelAfter(TimeSpan.FromSeconds(4));
         try
         {
-            if (KeyboardPanel.Visibility == Visibility.Visible && ViewModel.Accessories.SelectedKeyboard is { } keyboard)
+            if (_deviceRoute == "keyboard" && ViewModel.Accessories.SelectedKeyboard is { } keyboard)
             {
-                bool Visible() => CanRefreshTriggers(KeyboardTriggers, keyboard.Analog);
+                bool Visible() => Current() && ReferenceEquals(ViewModel.Accessories.SelectedKeyboard, keyboard) &&
+                    CanRefreshTriggers(KeyboardTriggers, keyboard.Analog);
                 if (!triggersOnly) await keyboard.RefreshLiveStateAsync(timeout.Token, Visible);
                 else if (keyboard.Analog is { SupportsAnalog: true } && Visible())
                     await keyboard.RefreshAnalogProfileAsync(timeout.Token, Visible);
             }
-            else if (RazerHidDevicePanel.Visibility == Visibility.Visible && SelectedRazerHidDevice is { } hid)
+            else if (_deviceRoute == "razer-hid" && SelectedRazerHidDevice is { ReadingBaseline: false } hid)
             {
-                if (DpiVisible(HidDpiStagesAutoApply, hid))
-                    await hid.RefreshDpiStageAsync(timeout.Token, triggersOnly, () => DpiVisible(HidDpiStagesAutoApply, hid));
-                else await hid.RefreshLiveAnalogKeysAsync(() => CanRefreshTriggers(HidTriggers, hid), timeout.Token);
+                bool Visible(FrameworkElement? editor) => Current() && ReferenceEquals(SelectedRazerHidDevice, hid) &&
+                    CanRefreshTriggers(editor, hid);
+                if (Visible(HidDpiStagesAutoApply))
+                    await hid.RefreshDpiStageAsync(timeout.Token, triggersOnly, () => Visible(HidDpiStagesAutoApply));
+                else if (Visible(HidTriggers)) await hid.RefreshLiveAnalogKeysAsync(() => Visible(HidTriggers), timeout.Token);
             }
-            else if (ViewModel.SelectedBle is { IsLayla: false } ble && DpiVisible(BleDpiAutoApply, ble))
-                await ble.RefreshDpiStagesIfDueAsync(timeout.Token, force: triggersOnly, visible: () => DpiVisible(BleDpiAutoApply, ble));
-            else if (triggersOnly) return;
-            else if (HeadsetAudioPanel.Visibility == Visibility.Visible)
-                await HeadsetAudioPanel.PollEqualizerAsync(CanPollDevice, timeout.Token);
-            else if (AwBleHeadsetPanel.Visibility == Visibility.Visible && ViewModel.SelectedAwBleHeadset is { } aw)
-                await aw.PollEqualizerAsync(() => CanPollDevice() &&
-                    AwBleHeadsetPanel.Visibility == Visibility.Visible && ReferenceEquals(ViewModel.SelectedAwBleHeadset, aw), timeout.Token);
-            else if (ApBleHeadsetPanel.Visibility == Visibility.Visible && ViewModel.SelectedApBleHeadset is { } ap)
-                await ap.PollEqualizerAsync(() => CanPollDevice() &&
-                    ApBleHeadsetPanel.Visibility == Visibility.Visible && ReferenceEquals(ViewModel.SelectedApBleHeadset, ap), timeout.Token);
+            else if (_deviceRoute == "ble" && ViewModel.SelectedBle is { IsLayla: false } ble && BleDpiVisible(ble))
+                await ble.RefreshDpiStagesIfDueAsync(timeout.Token, force: triggersOnly,
+                    visible: () => Current() && ReferenceEquals(ViewModel.SelectedBle, ble) && BleDpiVisible(ble));
+            else if (_deviceRoute == "headsetaudio" && HeadsetAudioPanel is { IsLoaded: true } headset)
+                await headset.PollEqualizerAsync(Current, timeout.Token);
+            else if (_deviceRoute == "awbleheadset" && ViewModel.SelectedAwBleHeadset is { } aw)
+                await aw.PollEqualizerAsync(() => Current() && ReferenceEquals(ViewModel.SelectedAwBleHeadset, aw), timeout.Token);
+            else if (_deviceRoute == "apbleheadset" && ViewModel.SelectedApBleHeadset is { } ap)
+                await ap.PollEqualizerAsync(() => Current() && ReferenceEquals(ViewModel.SelectedApBleHeadset, ap), timeout.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
-        finally { _devicePolling = false; }
+        finally
+        {
+            if (ReferenceEquals(_devicePoll, timeout))
+            {
+                _devicePoll = null;
+                if (_refreshAfterPoll) QueueTriggerRefresh();
+                _refreshAfterPoll = false;
+            }
+        }
     }
 }

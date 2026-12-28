@@ -137,6 +137,21 @@ public partial class App
         }
     }
 
+    private TrayMenuWindow CreateTrayMenu(MainViewModel viewModel) => new()
+    {
+        BatterySnapshot = () => _behaviorSettings.TrayBatteryLevelsEnabled
+            ? viewModel.Tray.ConnectedBatteries : [],
+        PerformanceSnapshot = () => _behaviorSettings.TrayPerformanceModesEnabled &&
+            viewModel.Blade.CanWritePerformanceMode && viewModel.Blade.PerformanceModes.Count > 0
+                ? viewModel.Blade.PerformanceModeCards
+                    .Where(card => viewModel.Blade.CanOfferPerformanceModeFromTray(card.Mode))
+                    .Select(static card => new TrayPerformanceMode(
+                        card.Index, card.Name, card.IconGlyph, card.IsSelected, card.Mode == BladePerformanceMode.Hyperboost))
+                    .ToArray()
+                : [],
+        VerifyPower = viewModel.Blade.VerifyHyperBoostPowerAsync,
+    };
+
     private void InitializeTray(MainWindow window, MainViewModel viewModel)
     {
         _trayIcon?.Dispose();
@@ -152,21 +167,10 @@ public partial class App
                 "OpenSynapse",
                 iconPath,
                 message => _diagnosticLog.TryWrite("tray", message));
-            _trayMenuWindow = new TrayMenuWindow();
+            _trayMenuWindow = CreateTrayMenu(viewModel);
             _trayIcon.ShowRequested += window.RequestActivation;
             _trayIcon.MenuRequested += _trayMenuWindow.ShowAt;
-            _trayMenuWindow.BatterySnapshot = () => _behaviorSettings.TrayBatteryLevelsEnabled
-                ? viewModel.Tray.ConnectedBatteries
-                : Array.Empty<PeripheralBattery>();
             _trayMenuWindow.BatteryReader = viewModel.Tray.ReadBatteriesAsync;
-            _trayMenuWindow.PerformanceSnapshot = () =>
-                viewModel.Blade.CanWritePerformanceMode && viewModel.Blade.PerformanceModes.Count > 0
-                    ? viewModel.Blade.PerformanceModeCards
-                        .Where(card => viewModel.Blade.CanApplyPerformanceModeFromTray(card.Mode))
-                        .Select(static card => new TrayPerformanceMode(
-                            card.Index, card.Name, card.IconGlyph, card.IsSelected))
-                        .ToArray()
-                    : Array.Empty<TrayPerformanceMode>();
             _trayMenuWindow.PerformanceApplier = async (index, cancellationToken) =>
             {
                 var blade = viewModel.Blade;
@@ -176,13 +180,11 @@ public partial class App
                     return false;
                 }
 
-                blade.PerformanceModeIndex = index;
-                await blade.ApplyPerformanceModeAsync(cancellationToken);
-                return blade.PerformanceModeIndex == index;
+                return await blade.ApplyActivePerformanceModeAsync(blade.PerformanceModes[index], cancellationToken);
             };
             _trayMenuWindow.ShowRequested += window.RequestActivation;
-            _trayMenuWindow.NavigationRequested += window.RequestNavigation;
-            _trayMenuWindow.DeviceRequested += window.RequestDeviceNavigation;
+            _trayMenuWindow.NavigationRequested += window.RequestExternalNavigation;
+            _trayMenuWindow.DeviceRequested += window.RequestTrayDeviceNavigation;
             _trayMenuWindow.ExitRequested += window.RequestExit;
             _trayIcon.Unavailable += () =>
             {

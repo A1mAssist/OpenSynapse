@@ -113,7 +113,11 @@ public sealed partial class LightingStudioViewModel
     {
         if (_studioPageVisible == active) return;
         _studioPageVisible = active;
-        if (!active) _ = _documents.FlushAsync();
+        if (!active)
+        {
+            CommitHistory();
+            _ = _documents.FlushAsync();
+        }
         UpdateOnboardProfileWatch();
     }
 
@@ -231,7 +235,7 @@ public sealed partial class LightingStudioViewModel
 
     private void UpdateOnboardProfileWatch()
     {
-        var shouldWatch = (_studioPageVisible || IsApplied) && _disposed == 0 &&
+        var shouldWatch = ((_studioPageVisible && _previewActive) || IsApplied) && _disposed == 0 &&
             _readOnboardProfileAsync is not null &&
             _profileLighting is null && _profileEffect is null &&
             !RuleOwnsLighting && IsExternalLightingActive?.Invoke() != true &&

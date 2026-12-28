@@ -453,13 +453,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (_headsetsDisposed || !HeadsetAudioDevices.Contains(row) ||
             !_headsetSessions.TryGetValue(row.Connection.DevicePath, out var session)) return;
         _preferredHeadsetConnection = row.Connection;
-        if (_selectedHeadsetAudioDevice is not null &&
-            SelectedHeadsetAudio is not null &&
-            StringComparer.OrdinalIgnoreCase.Equals(
-                _selectedHeadsetAudioDevice.Connection.DevicePath, row.Connection.DevicePath))
-        {
-            return;
-        }
+        if (ReferenceEquals(SelectedHeadsetAudio, session.ViewModel) &&
+            row.ProbeState is RazerHeadsetProbeState.Ready or RazerHeadsetProbeState.Partial) return;
 
         var selectionVersion = ++_headsetSelectionVersion;
         _selectedHeadsetAudioDevice = row;
@@ -468,7 +463,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (row.ProbeState is not (RazerHeadsetProbeState.Ready or RazerHeadsetProbeState.Partial))
             await session.RunAsync((vm, token) => vm.LoadAsync(token, forceRetry: true), cancellationToken);
         // A device refresh can clear the selection while LoadAsync runs.
-        if (selectionVersion == _headsetSelectionVersion && ReferenceEquals(SelectedHeadsetAudio, selected))
+        if (!cancellationToken.IsCancellationRequested && selectionVersion == _headsetSelectionVersion &&
+            ReferenceEquals(SelectedHeadsetAudio, selected))
         {
             UpdateHeadsetRow(row, selected);
         }
@@ -606,18 +602,13 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             KeyboardDevices.Add(row);
         }
 
+        _selectedKeyboardDevice = KeyboardDevices.FirstOrDefault(row =>
+            StringComparer.OrdinalIgnoreCase.Equals(row.Connection.DevicePath, selectedPath));
+        SelectedKeyboard = _selectedKeyboardDevice?.Detail;
         foreach (var row in KeyboardDevices)
         {
             await row.EnsureLoadedAsync(cancellationToken);
         }
-
-        _selectedKeyboardDevice = KeyboardDevices.FirstOrDefault(row =>
-            StringComparer.OrdinalIgnoreCase.Equals(row.Connection.DevicePath, selectedPath));
-        if (_selectedKeyboardDevice is null)
-        {
-            SelectedKeyboard = null;
-        }
-        else SelectedKeyboard = _selectedKeyboardDevice.Detail;
     }
 
     internal async Task RefreshKeyboardStatesAsync(CancellationToken cancellationToken)
@@ -650,19 +641,12 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         RazerKeyboardDeviceRowViewModel row,
         CancellationToken cancellationToken = default)
     {
-        if (_selectedKeyboardDevice is not null &&
-            SelectedKeyboard is not null &&
-            StringComparer.OrdinalIgnoreCase.Equals(
-                _selectedKeyboardDevice.Connection.DevicePath, row.Connection.DevicePath))
-        {
-            return;
-        }
-
         _selectedKeyboardDevice = row;
         SelectedKeyboard = row.Detail;
         await row.EnsureLoadedAsync(cancellationToken);
     }
 
+    private int _chromaSelectionVersion;
     private RazerChromaDeviceRowViewModel? _selectedChromaDevice;
     private RazerChromaViewModel? _selectedChroma;
 
@@ -725,17 +709,10 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
     public async Task SelectChromaAsync(
         RazerChromaDeviceRowViewModel row,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, CancellationToken selectionToken = default)
     {
-        if (_selectedChromaDevice is not null &&
-            SelectedChroma is not null &&
-            _selectedChromaDevice.Connection == row.Connection)
-        {
-            return;
-        }
-
-        var previous = SelectedChroma;
-        _selectedChromaDevice = row;
+        var version = ++_chromaSelectionVersion;
+        if (SelectedChroma?.Connection == row.Connection) return;
         MonitorStandButtonViewModel? monitorStand = null;
         if (row.Connection.ProductId is 0x0F59 or 0x0F5A)
         {
@@ -749,6 +726,9 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 .ConfigureAwait(true);
             pwmRuntime = session?.Runtime;
         }
+        if (selectionToken.IsCancellationRequested || cancellationToken.IsCancellationRequested ||
+            version != _chromaSelectionVersion || !ChromaDevices.Contains(row)) return;
+        var previous = SelectedChroma;
         var selected = new RazerChromaViewModel(
             row.Connection,
             message => _diagnosticLog.TryWrite("chroma", message),
@@ -759,12 +739,13 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             monitorStand,
             pwmRuntime,
             _currentPowerSource);
+        _selectedChromaDevice = row;
         SelectedChroma = selected;
         if (previous is not null)
         {
             await previous.DisposeAsync().ConfigureAwait(true);
         }
-        await selected.LoadAsync(cancellationToken);
+        if (ReferenceEquals(SelectedChroma, selected)) await selected.LoadAsync(cancellationToken);
     }
 
     internal bool HasMonitorStandControllers => !_monitorStands.IsEmpty;

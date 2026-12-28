@@ -119,6 +119,22 @@ internal sealed class BladeViewModel
 
     internal bool IsCustomMode => ConfirmedPerformanceMode == BladePerformanceMode.Custom;
 
+    internal void RefreshLabels()
+    {
+        var levels = BladeModelCapabilities.CpuBoostModesFor(_bladeProductId);
+        if ((uint)_bladePerformanceModeIndex < PerformanceModes.Count)
+            SetPerformanceMode(PerformanceModes[_bladePerformanceModeIndex], confirm: false);
+        if ((uint)_bladeCpuBoostIndex < levels.Count) SetCpuBoost(levels[_bladeCpuBoostIndex], confirm: false);
+        if ((uint)_bladeGpuBoostIndex < BladeGpuBoostModes.Length) SetGpuBoost(BladeGpuBoostModes[_bladeGpuBoostIndex], confirm: false);
+        if (_hasBladeMaxFan && _bladeMaxFanText != "--")
+            SetMaxFan(_bladeMaxFanEnabled ? BladeMaxFanMode.Enabled : BladeMaxFanMode.Disabled, confirm: false);
+        if ((uint)_bladeLogoIndex < BladeLogoModes.Length) SetLogo(BladeLogoModes[_bladeLogoIndex], confirm: false);
+        if ((uint)_confirmedBladeChargeLimitIndex < BladeChargeLimits.Length && BladeChargeLimits[_confirmedBladeChargeLimitIndex] == 100)
+            _bladeChargeLimitText = AppStrings.Text("Text_C85491EA");
+        if (_bladeGameModeState is byte mode) _bladeGameModeText = AppStrings.Text(mode == 0 ? "Text_5DBCDF6D" : "Text_F55AD712");
+        SetFnKey(_bladeFnKeyMultimediaPrimary);
+    }
+
     internal void SetPerformanceMode(BladePerformanceMode mode, bool confirm = true)
     {
         var index = IndexOf(PerformanceModes, mode);
@@ -175,11 +191,11 @@ internal sealed class BladeViewModel
                 ? AppStrings.Text("BladeFanSpeedUnavailable")
                 : "--";
 
-    private static int IndexOf(IReadOnlyList<BladePerformanceMode> modes, BladePerformanceMode mode)
+    private static int IndexOf<T>(IReadOnlyList<T> modes, T mode)
     {
         for (var index = 0; index < modes.Count; index++)
         {
-            if (modes[index] == mode)
+            if (EqualityComparer<T>.Default.Equals(modes[index], mode))
             {
                 return index;
             }
@@ -249,8 +265,7 @@ internal sealed class BladeViewModel
             _ => "--",
         };
         // Index into the model-admitted list, because that is what the ComboBox shows.
-        _bladeCpuBoostIndex = BladeModelCapabilities
-            .CpuBoostModesFor(_bladeProductId).ToList().IndexOf(mode);
+        _bladeCpuBoostIndex = IndexOf(BladeModelCapabilities.CpuBoostModesFor(_bladeProductId), mode);
         if (confirm)
         {
             _confirmedBladeCpuBoostIndex = _bladeCpuBoostIndex;
@@ -259,8 +274,7 @@ internal sealed class BladeViewModel
     }
 
     internal void ConfirmCpuBoost(BladeCpuBoostMode mode) =>
-        _confirmedBladeCpuBoostIndex = BladeModelCapabilities
-            .CpuBoostModesFor(_bladeProductId).ToList().IndexOf(mode);
+        _confirmedBladeCpuBoostIndex = IndexOf(BladeModelCapabilities.CpuBoostModesFor(_bladeProductId), mode);
 
     internal void SetGpuBoost(BladeGpuBoostMode mode, bool confirm = true)
     {

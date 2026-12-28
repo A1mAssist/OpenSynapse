@@ -5,13 +5,15 @@ using Microsoft.UI.Xaml.Media;
 
 namespace OpenSynapse.App;
 
-public sealed record TrayPerformanceMode(int Index, string Label, string Glyph, bool Selected);
+public sealed record TrayPerformanceMode(int Index, string Label, string Glyph, bool Selected, bool RequiresPower = false);
 
 public sealed partial class TrayMenuWindow
 {
     private const double PerformanceRowHeightDip = 30;
     private readonly List<Button> _performanceRows = [];
     private readonly List<TrayPerformanceMode> _performanceModes = [];
+    private CancellationTokenSource? _powerRead;
+    internal Func<CancellationToken, Task<bool>>? VerifyPower { get; set; }
 
     /// <summary>Modes to show; empty hides the panel, including a disconnected Blade.</summary>
     public Func<IReadOnlyList<TrayPerformanceMode>>? PerformanceSnapshot { get; set; }
@@ -79,6 +81,7 @@ public sealed partial class TrayMenuWindow
                 Style = (Style)MenuRoot.Resources["TrayMenuButtonStyle"],
                 Height = PerformanceRowHeightDip,
                 Tag = mode.Index,
+                IsEnabled = !mode.RequiresPower,
                 Content = layout,
             };
             AutomationProperties.SetName(row, mode.Label);
@@ -91,6 +94,24 @@ public sealed partial class TrayMenuWindow
         PerformanceSeparator.Visibility = Visibility.Visible;
     }
 
+    // Reserve the row so the popup never moves under the pointer during the query.
+    private async Task RefreshPerformancePowerAsync()
+    {
+        _powerRead?.Cancel();
+        var index = _performanceModes.FindIndex(mode => mode.RequiresPower);
+        if (index < 0 || VerifyPower is null) return;
+        var row = _performanceRows[index];
+        using var read = _powerRead = new CancellationTokenSource();
+        try
+        {
+            var ready = await VerifyPower(read.Token);
+            if (!read.IsCancellationRequested) row.IsEnabled = ready;
+        }
+        catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+        catch (Exception error) { _diagnosticLog.TryWrite("tray-power", error.ToString()); }
+        finally { if (ReferenceEquals(_powerRead, read)) _powerRead = null; }
+    }
+
     private async void PerformanceRowClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: int index } || PerformanceApplier is null)
@@ -98,7 +119,8 @@ public sealed partial class TrayMenuWindow
             return;
         }
 
-        SetPerformanceBusy(true);
+        _powerRead?.Cancel();
+        foreach (var row in _performanceRows) row.IsEnabled = false;
         try
         {
             await PerformanceApplier(index, CancellationToken.None);
@@ -107,19 +129,8 @@ public sealed partial class TrayMenuWindow
         {
             // ApplyPerformanceModeAsync reports device errors; keep the menu alive.
         }
-        finally
-        {
-            SetPerformanceBusy(false);
-        }
-
+        if (!_menuOpen || !_performanceRows.Contains((Button)sender)) return;
         PopulatePerformanceRows(PerformanceSnapshot?.Invoke() ?? []);
-    }
-
-    private void SetPerformanceBusy(bool busy)
-    {
-        foreach (var row in _performanceRows)
-        {
-            row.IsEnabled = !busy;
-        }
+        await RefreshPerformancePowerAsync();
     }
 }

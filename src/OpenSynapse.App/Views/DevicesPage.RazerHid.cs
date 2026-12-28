@@ -14,62 +14,6 @@ public sealed partial class DevicesPage : UserControl
     private void OpenBladeFanCurveWindowClick(object sender, RoutedEventArgs e) =>
         Host.OpenBladeFanCurveWindow();
 
-    private async void DeviceCardClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: DeviceRowViewModel row })
-        {
-            return;
-        }
-
-        if (DeviceProtocolFamilies.IsBlade(row.ProtocolFamily))
-        {
-            SelectDevice("blade");
-        }
-        else if (StringComparer.Ordinal.Equals(row.ProtocolFamily, DeviceProtocolFamilies.Viper))
-        {
-            await OpenViperAsRazerHidAsync(row.ProductId);
-        }
-    }
-
-    private async Task OpenViperAsRazerHidAsync(ushort productId)
-    {
-        var row = ViewModel.RazerHid.Devices.FirstOrDefault(candidate =>
-            candidate.Connection.Definition.ProductId == productId);
-        if (row is null)
-        {
-            // The registry row can outlive a failed HID endpoint; never leave the
-            // previous device's panel under a Viper header.
-            SelectDevice("none");
-            return;
-        }
-        SelectDevice("razer-hid");
-        await ViewModel.RazerHid.SelectDeviceAsync(row, Lifetime);
-        await SyncChromaLightingAsync();
-        UpdateDeviceSelector("razer-hid");
-    }
-
-    private async void RazerHidDeviceSelectorClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: RazerHidDeviceRowViewModel row })
-        {
-            return;
-        }
-
-        SelectDevice("razer-hid");
-        await ViewModel.RazerHid.SelectDeviceAsync(row, Lifetime);
-        await SyncChromaLightingAsync();
-        UpdateDeviceSelector("razer-hid");
-    }
-
-    private async void DeviceSelectorItemClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: DeviceSelectorItemViewModel item })
-        {
-            return;
-        }
-
-        await SelectDeviceSourceAsync(item.Source);
-    }
 
     private async void PairNewDeviceClick(object sender, RoutedEventArgs e)
     {
@@ -100,50 +44,60 @@ public sealed partial class DevicesPage : UserControl
 
     private async Task SelectDeviceSourceAsync(object? source)
     {
+        var token = Host.DeviceSelectionToken;
         ViewModel.SetPairingSource(source);
-        if (source is RazerHidDeviceRowViewModel applicationRow)
+        if (source is DeviceRowViewModel registry && registry.ProtocolFamily == DeviceProtocolFamilies.Viper)
         {
-            ViewModel.DeviceRules.Select(new OpenSynapse.Core.Profiles.DeviceBindingKey(
-                0x1532, applicationRow.Connection.Definition.ProductId, applicationRow.Connection.InstanceId));
-            ApplicationRulesPanel.BindDeviceRules();
+            source = ViewModel.RazerHid.Devices.FirstOrDefault(row => !row.Connection.IsDisconnected &&
+                row.Connection.Definition.ProductId == registry.ProductId);
+            if (source is null) { SelectDevice("none"); return; }
         }
         switch (source)
         {
             case RazerHidDeviceRowViewModel row:
+                if (!ViewModel.RazerHid.Devices.Contains(row)) { SelectDevice("none"); break; }
+                await ViewModel.RazerHid.SelectDeviceAsync(row, token);
+                token.ThrowIfCancellationRequested();
+                if (row.Connection.IsDisconnected || row.Detail is null ||
+                    !ReferenceEquals(row.Detail, ViewModel.RazerHid.SelectedDevice))
+                {
+                    SelectDevice("none");
+                    break;
+                }
                 SelectDevice("razer-hid");
                 ViewModel.DeviceRules.Select(new OpenSynapse.Core.Profiles.DeviceBindingKey(
                     0x1532, row.Connection.Definition.ProductId, row.Connection.InstanceId));
-                await ViewModel.RazerHid.SelectDeviceAsync(row, Lifetime);
-                await SyncChromaLightingAsync();
+                ApplicationRulesPanel?.BindDeviceRules();
+                QueueChromaLightingSync();
                 break;
             case RazerHidKrakenDeviceRowViewModel row:
                 SelectDevice("kraken");
-                await ViewModel.RazerHid.SelectKrakenAsync(row);
-                if (ViewModel.RazerHid.SelectedKraken is { } kraken)
-                {
-                    await kraken.LoadSerialAsync(Lifetime);
-                    await kraken.RefreshThxAsync(Lifetime);
-                }
+                await ViewModel.RazerHid.SelectKrakenAsync(row, token);
+                token.ThrowIfCancellationRequested();
+                if (ViewModel.RazerHid.SelectedKraken is { } kraken && ReferenceEquals(kraken.Connection, row.Connection))
+                    await kraken.RefreshThxAsync(token);
                 break;
             case BlackSharkDeviceRowViewModel row:
                 SelectDevice("blackshark");
-                await ViewModel.SelectBlackSharkAsync(row, Lifetime);
+                await ViewModel.SelectBlackSharkAsync(row, token);
                 break;
             case RazerGamepadDeviceRowViewModel row:
                 SelectDevice("gamepad");
-                await ViewModel.Accessories.SelectGamepadAsync(row, Lifetime);
+                // Initialization also applies the saved hardware profile; cancel only the navigation wait.
+                await ViewModel.Accessories.SelectGamepadAsync(row, Lifetime).WaitAsync(token);
                 break;
             case RazerHeadsetAudioDeviceRowViewModel row:
                 SelectDevice("headsetaudio");
-                await ViewModel.Accessories.SelectHeadsetAudioAsync(row, Lifetime);
+                await ViewModel.Accessories.SelectHeadsetAudioAsync(row, token);
                 break;
             case RazerKeyboardDeviceRowViewModel row:
                 SelectDevice("keyboard");
-                await ViewModel.Accessories.SelectKeyboardAsync(row, Lifetime);
+                // Discovery owns the keyboard's single cached initialization and profile replay.
+                await ViewModel.Accessories.SelectKeyboardAsync(row, Lifetime).WaitAsync(token);
                 break;
             case RazerChromaDeviceRowViewModel row:
                 SelectDevice("chroma");
-                await ViewModel.Accessories.SelectChromaAsync(row, Lifetime);
+                await ViewModel.Accessories.SelectChromaAsync(row, Lifetime, token);
                 break;
             case RazerIotWorkspace iot when iot.HasDevices:
                 SelectDevice("iot");
@@ -151,64 +105,38 @@ public sealed partial class DevicesPage : UserControl
                 break;
             case RazerBleDeviceRowViewModel row:
                 SelectDevice("ble");
-                await ViewModel.SelectBleAsync(row, Lifetime);
+                await ViewModel.SelectBleAsync(row, token);
                 break;
             case RazerAwBleHeadsetRowViewModel row:
                 SelectDevice("awbleheadset");
-                await ViewModel.SelectAwBleHeadsetAsync(row, Lifetime);
+                await ViewModel.SelectAwBleHeadsetAsync(row, token);
                 break;
             case RazerApBleHeadsetRowViewModel row:
                 SelectDevice("apbleheadset");
-                await ViewModel.SelectApBleHeadsetAsync(row, Lifetime);
+                await ViewModel.SelectApBleHeadsetAsync(row, token);
                 break;
             case RazerCoolingPadViewModel pad:
                 SelectDevice("coolingpad");
-                await pad.RefreshAsync(Lifetime);
-                if (!pad.IsConnected)
-                {
-                    SelectDevice("none");
-                }
+                await pad.RefreshAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (!pad.IsConnected) SelectDevice("none");
                 break;
             case RazerKiyoViewModel kiyo:
                 SelectDevice("kiyo");
-                await kiyo.RefreshAsync(Lifetime);
-                if (!kiyo.IsConnected)
-                {
-                    SelectDevice("none");
-                }
+                await kiyo.RefreshAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (!kiyo.IsConnected) SelectDevice("none");
                 break;
-            case DeviceRowViewModel row
-                when DeviceProtocolFamilies.IsBlade(row.ProtocolFamily):
+            case DeviceRowViewModel row when DeviceProtocolFamilies.IsBlade(row.ProtocolFamily):
                 SelectDevice("blade");
-                break;
-            case DeviceRowViewModel row
-                when StringComparer.Ordinal.Equals(row.ProtocolFamily, DeviceProtocolFamilies.Viper):
-                await OpenViperAsRazerHidAsync(row.ProductId);
                 break;
             case PhilipsHueViewModel:
                 SelectDevice("hue");
                 await ViewModel.Hue.EnsureLoadedAsync(Lifetime);
                 break;
         }
+        token.ThrowIfCancellationRequested();
         RefreshSelectorHighlight();
-    }
-    private async void RazerHidKrakenSelectorClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: RazerHidKrakenDeviceRowViewModel row }) return;
-        await ViewModel.RazerHid.SelectKrakenAsync(row);
-        SelectDevice("kraken");
-        if (ViewModel.RazerHid.SelectedKraken is { } kraken)
-        {
-            await kraken.LoadSerialAsync(Lifetime);
-            await kraken.RefreshThxAsync(Lifetime);
-        }
-    }
-
-    private async void BlackSharkSelectorClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: BlackSharkDeviceRowViewModel row }) return;
-        SelectDevice("blackshark");
-        await ViewModel.SelectBlackSharkAsync(row, Lifetime);
     }
 
     private async void RazerHidKrakenInstallThxClick(object sender, RoutedEventArgs e) =>
@@ -272,7 +200,7 @@ public sealed partial class DevicesPage : UserControl
         // Let the card finish its first measure/bind pass before restoring the read values.
         DispatcherQueue.TryEnqueue(
             Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            device.ReapplyIndicatorLedV2Selection);
+            () => { if (ReferenceEquals(device, SelectedRazerHidDevice)) device.ReapplyIndicatorLedV2Selection(); });
     }
 
     private async void RazerHidApplyGpuCardClick(object sender, RoutedEventArgs e) =>
@@ -307,7 +235,7 @@ public sealed partial class DevicesPage : UserControl
         picker.FileTypeFilter.Add(".chroma");
         Host.InitializePicker(picker);
         var file = await picker.PickSingleFileAsync();
-        if (file is null || string.IsNullOrWhiteSpace(file.Path))
+        if (file is null || string.IsNullOrWhiteSpace(file.Path) || !ReferenceEquals(device, SelectedRazerHidDevice))
         {
             return;
         }
@@ -326,8 +254,8 @@ public sealed partial class DevicesPage : UserControl
 
     private async void RazerHidLightingSettingsToggled(object sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleSwitch { FocusState: not FocusState.Unfocused } toggle ||
-            SelectedRazerHidDevice is not { } device || !device.CanEditLightingSettings)
+        if (sender is not ToggleSwitch { FocusState: not FocusState.Unfocused, DataContext: RazerHidDeviceViewModel device } toggle ||
+            !ReferenceEquals(device, SelectedRazerHidDevice) || !device.CanEditLightingSettings)
         {
             return;
         }
@@ -487,14 +415,14 @@ public sealed partial class DevicesPage : UserControl
 
     private async Task ConfirmDeleteOnboardProfileAsync()
     {
-        if (!await ConfirmOnboardProfileAsync(delete: true)) return;
-        await (SelectedRazerHidDevice?.DeleteOnboardProfileAsync(Lifetime) ?? Task.CompletedTask);
+        if (SelectedRazerHidDevice is { } device && await ConfirmOnboardProfileAsync(delete: true) &&
+            ReferenceEquals(device, SelectedRazerHidDevice)) await device.DeleteOnboardProfileAsync(Lifetime);
     }
 
     private async Task ConfirmResetOnboardProfileAsync()
     {
-        if (!await ConfirmOnboardProfileAsync(delete: false)) return;
-        await (SelectedRazerHidDevice?.ResetOnboardProfileAsync(Lifetime) ?? Task.CompletedTask);
+        if (SelectedRazerHidDevice is { } device && await ConfirmOnboardProfileAsync(delete: false) &&
+            ReferenceEquals(device, SelectedRazerHidDevice)) await device.ResetOnboardProfileAsync(Lifetime);
     }
 
     private async Task<bool> ConfirmOnboardProfileAsync(bool delete)
@@ -580,7 +508,7 @@ public sealed partial class DevicesPage : UserControl
             CloseButtonText = AppStrings.Text("Text_949856B3"),
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || !ReferenceEquals(device, SelectedRazerHidDevice)) return;
         var input = productId.Text.Trim();
         if (input.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) input = input[2..];
         if (input.Length != 4 || !ushort.TryParse(input, System.Globalization.NumberStyles.HexNumber,
@@ -609,14 +537,14 @@ public sealed partial class DevicesPage : UserControl
         {
             return;
         }
-        if (!await ConfirmCommandDialCustomModeAsync(row.DisplayName, delete: true)) return;
+        if (!await ConfirmCommandDialCustomModeAsync(row.DisplayName, delete: true) || !ReferenceEquals(device, SelectedRazerHidDevice)) return;
         await device.DeleteCommandDialCustomModeAsync(row, Lifetime);
     }
 
     private async void RazerHidCommandDialResetCustomModesClick(object sender, RoutedEventArgs e)
     {
         if (SelectedRazerHidDevice is not { } device) return;
-        if (!await ConfirmCommandDialCustomModeAsync(string.Empty, delete: false)) return;
+        if (!await ConfirmCommandDialCustomModeAsync(string.Empty, delete: false) || !ReferenceEquals(device, SelectedRazerHidDevice)) return;
         await device.ResetCommandDialCustomModesAsync(Lifetime);
     }
 

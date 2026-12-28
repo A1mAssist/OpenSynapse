@@ -83,8 +83,10 @@ public partial class App
                 case "settings":
                 case "settings-lite":
                     var settings = new SettingsPage { DataContext = page.DataContext };
+                    settings.FindName("SettingsGroupGeneral");
                     if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "settings-lite")
                     {
+                        settings.FindName("SettingsGroupAdvanced");
                         ((FrameworkElement)settings.FindName("BladePerformanceCompatibilityCard")).Visibility = Visibility.Visible;
                         settings.SetLiteMode(true);
                     }

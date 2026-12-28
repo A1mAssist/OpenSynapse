@@ -31,6 +31,9 @@ internal static class DeviceErrorPresenter
 
     internal static string FormatBladeModes(string detail)
     {
+        if (detail.Contains(BladeCapabilityErrors.HyperBoostPowerRequired, StringComparison.Ordinal))
+            detail = detail.Replace(BladeCapabilityErrors.HyperBoostPowerRequired,
+                AppStrings.Text("BladeHyperboostPowerSource"), StringComparison.Ordinal);
         // Keep the result of a rollback and any other failures in a compound error.
         if (detail.Contains(BladeCapabilityErrors.FanZonesPerformanceMismatch, StringComparison.Ordinal))
             detail = detail.Replace(BladeCapabilityErrors.FanZonesPerformanceMismatch,

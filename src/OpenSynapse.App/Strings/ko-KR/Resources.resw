@@ -1896,6 +1896,8 @@
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>트레이 메뉴 주변 장치 배터리</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>트레이 메뉴에 연결된 마우스와 키보드의 배터리 비율을 표시합니다.</value></data>
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>트레이 메뉴 주변 장치 배터리</value></data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>트레이 메뉴의 성능 모드</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>트레이 아이콘을 마우스 오른쪽 버튼으로 클릭하면 성능 모드 전환 옵션을 표시합니다.</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve"><value>작업 표시줄 상태 스트립</value></data>
   <data name="TaskbarStatusDescription.Text" xml:space="preserve"><value>작업 표시줄에 연결된 주변 장치 배터리를 표시합니다.</value></data>
   <data name="TaskbarStatusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>작업 표시줄 상태 스트립</value></data>

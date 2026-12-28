@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,7 +24,7 @@ public sealed partial class LightingStudioPage : UserControl
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(1000d / 60d) };
     private readonly DispatcherTimer _historyTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly Stopwatch _clock = new();
-    private Rectangle[] _cells = [];
+    private StudioRgb[] _fallbackColors = [];
     private SolidColorBrush[] _brushes = [];
     private (int Rows, int Columns) _previewSize;
     private LightingStudioViewModel? _viewModel;
@@ -41,8 +42,6 @@ public sealed partial class LightingStudioPage : UserControl
     private bool _fitOnResizePending;
     private bool _userAdjustedView;
     private bool _syncingZoomPicker;
-    private string? _fittedVisualSignature;
-    private string? _builtVisualSignature;
 #if DEBUG
     private StudioCanvasBenchmark? _studioBenchmark;
     private bool _studioBenchmarkOwnsCanvas;
@@ -63,6 +62,7 @@ public sealed partial class LightingStudioPage : UserControl
     {
         InitializeComponent();
         SetIconButtonLabels();
+        DeviceCanvas.DeviceInvoked += SelectCanvasDevice;
         // ListViewBase has its own drag plumbing, so keep receiving these even if it handles them.
         LayerList.AddHandler(DragOverEvent, new DragEventHandler(LayerDragOver), true);
         LayerList.AddHandler(DropEvent, new DragEventHandler(LayerDrop), true);
@@ -70,6 +70,27 @@ public sealed partial class LightingStudioPage : UserControl
         Inspector.AmbientScopeRequested += AmbientScopeRequested;
         Inspector.EditPresetRequested += (_, request) =>
             Host?.OpenPresetEditorWindow(request.Parameters, request.Preset);
+        Inspector.Changed += (_, _) =>
+        {
+            if (_bindingInspector || _viewModel?.IsEditing != true || Inspector.Parameters != _viewModel.SelectedParams) return;
+            _viewModel.NotifyEdited(captureHistory: false);
+            _historyTimer.Stop();
+            _historyTimer.Start();
+        };
+        DeviceCanvas.DeviceMoved += OnDeviceMoved;
+        DeviceCanvas.LedShiftClicked += (_, row, column) => _viewModel?.SetTidalCenter(row, column);
+        DeviceCanvas.BucketClicked += (instanceId, row, column) =>
+        {
+            if (_viewModel?.BucketSelection(instanceId, row, column) is { Count: > 0 } cells)
+                DeviceCanvas.SelectLeds(cells);
+        };
+        DeviceCanvas.ZoomChanged += (_, _) =>
+        {
+            if (!_fitting) _userAdjustedView = true;
+            SyncZoomPicker();
+        };
+        DeviceCanvas.ViewPanned += (_, _) => _userAdjustedView = true;
+        DeviceCanvas.SizeChanged += (_, _) => QueueCanvasFitOnResize();
         _timer.Tick += (_, _) => RenderPreview();
         _historyTimer.Tick += (_, _) =>
         {
@@ -77,15 +98,16 @@ public sealed partial class LightingStudioPage : UserControl
             _viewModel?.CommitHistory();
         };
         _captureSaveTimer.Tick += (_, _) => SavePendingCaptureRegion();
-        Loaded += (_, _) =>
-        {
-            SetPreviewSuspended(Host?.IsMainWindowVisible == false);
-        };
+        Loaded += (_, _) => UpdatePreviewActivity();
+        RegisterPropertyChangedCallback(VisibilityProperty, static (page, _) => ((LightingStudioPage)page).UpdatePreviewActivity());
         Unloaded += (_, _) =>
         {
-            SetPreviewSuspended(true);
-            _historyTimer.Stop();
-            _viewModel?.CommitHistory();
+            PausePreview();
+            if (_historyTimer.IsEnabled)
+            {
+                _historyTimer.Stop();
+                _viewModel?.CommitHistory();
+            }
             SavePendingCaptureRegion();
         };
     }
@@ -99,7 +121,7 @@ public sealed partial class LightingStudioPage : UserControl
         RailContent.MinHeight = Math.Max(0, e.NewSize.Height);
     }
 
-    internal void RefreshPresetInspector() => Inspector.Refresh();
+    internal void RefreshPresetInspector() => RequestPreview(inspector: true);
 
     internal void RefreshLocalization()
     {
@@ -107,7 +129,7 @@ public sealed partial class LightingStudioPage : UserControl
         UpdateProfileMenuState();
         UpdatePlayButton();
         _viewModel?.RefreshLocalization();
-        BindInspector();
+        RequestPreview(inspector: true);
     }
 
     /// <summary>
@@ -116,7 +138,7 @@ public sealed partial class LightingStudioPage : UserControl
     /// </summary>
     internal void HandleMappingInput(BladeMappingInputEvent input)
     {
-        if (_viewModel?.HandleMappingInput(input, _clock.Elapsed) > 0) RenderPreview();
+        if (_viewModel?.HandleMappingInput(input, _clock.Elapsed) > 0) RequestPreview();
     }
 
     internal void Initialize(
@@ -134,8 +156,7 @@ public sealed partial class LightingStudioPage : UserControl
         Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null,
         StudioCoolingPadOutputRouter? coolingPadRouter = null)
     {
-        StopStudioTiming();
-        _viewModel?.Dispose();
+        if (_viewModel is not null) Shutdown();
         _editorLoad = null;
         ResetCanvasFit();
         _inputSampler = inputSampler;
@@ -143,96 +164,82 @@ public sealed partial class LightingStudioPage : UserControl
             lighting, devices, matrixDevices, hidRouter, inputSampler, argbRouter,
             headsetRouter, chromaRouter, restoreAfterExternal, iotRouter, asrockRouter,
             onboardProfileReader, coolingPadRouter) { EditorReady = false };
-        SetPreviewSuspended(Host?.IsMainWindowVisible == false);
         RefreshDevicesWithTiming("initialize");
         _ = RefreshDevicesFromHostAsync();
-        _viewModel.DocumentChanged += (_, _) => RenderPreview();
-        _viewModel.PropertyChanged += (_, args) =>
-        {
-            StudioTimingOnPropertyChanged(args.PropertyName);
-            if (args.PropertyName == nameof(LightingStudioViewModel.DeviceVisual) ||
-                args.PropertyName == nameof(LightingStudioViewModel.DeviceVisuals) ||
-                args.PropertyName == nameof(LightingStudioViewModel.Profile)) RefreshCanvas();
-            else if (args.PropertyName is nameof(LightingStudioViewModel.SelectedRegionChoice) or
-                     nameof(LightingStudioViewModel.RegionChoices)) ApplyRegionHighlight();
-            else if (args.PropertyName == nameof(LightingStudioViewModel.SelectedParams)) BindInspector();
-            else if (args.PropertyName == nameof(LightingStudioViewModel.SelectedEffectChoice))
-            {
-                BindInspector();
-                var effect = _viewModel?.SelectedParams?.Effect;
-                if (effect is StudioEffectKind.Ripple or StudioEffectKind.Reactive or StudioEffectKind.Radiate)
-                {
-                    // A one-shot effect has no frames at t=0; start the preview clock so
-                    // selecting it actually shows the ring instead of a black canvas.
-                    _clock.Restart();
-                    StartPreviewTimer();
-                }
-                _viewModel?.TriggerPreviewEffect(_clock.Elapsed.TotalSeconds);
-            }
-            else if (args.PropertyName == nameof(LightingStudioViewModel.PreviewRows) ||
-                     args.PropertyName == nameof(LightingStudioViewModel.PreviewColumns)) BuildPreview();
-            else if (args.PropertyName == nameof(LightingStudioViewModel.IsEditing)) ApplyEditingState();
-            else if (args.PropertyName == nameof(LightingStudioViewModel.CanRemoveProfile))
-                UpdateProfileMenuState();
-            if (args.PropertyName is nameof(LightingStudioViewModel.SelectedDevice) or
-                nameof(LightingStudioViewModel.DeviceVisuals)) BindInspector();
-        };
-        Inspector.Changed += (_, _) =>
-        {
-            if (_bindingInspector || _viewModel?.IsEditing != true) return;
-            _viewModel?.NotifyEdited(captureHistory: false);
-            _historyTimer.Stop();
-            _historyTimer.Start();
-        };
+        _viewModel.DocumentChanged += OnDocumentChanged;
+        _viewModel.PropertyChanged += OnStudioPropertyChanged;
         DataContext = _viewModel;
         UpdateProfileMenuState();
-        DeviceCanvas.DeviceMoved += OnDeviceMoved;
-        DeviceCanvas.LedShiftClicked += (_, row, column) => _viewModel?.SetTidalCenter(row, column);
-        DeviceCanvas.BucketClicked += (instanceId, row, column) =>
-        {
-            if (_viewModel?.BucketSelection(instanceId, row, column) is { Count: > 0 } cells)
-            {
-                DeviceCanvas.SelectLeds(cells);
-            }
-        };
-        DeviceCanvas.ZoomChanged += (_, _) =>
-        {
-            if (!_fitting) _userAdjustedView = true;
-            SyncZoomPicker();
-        };
-        DeviceCanvas.ViewPanned += (_, _) => _userAdjustedView = true;
-        DeviceCanvas.SizeChanged += (_, _) => QueueCanvasFitOnResize();
         UpdatePlayButton();
         if (_inputSampler is not null && Host is not null)
         {
             _inputSampler.SetCaptureRegion(Host.BehaviorSettings.AmbientCaptureRegion);
         }
-        BindInspector();
         ApplyEditingState();
-        RefreshCanvas();
-        RenderPreview();
+        _viewModel.SetStudioPageActive(_studioPageActive);
+        UpdatePreviewActivity();
+    }
+
+    private void OnDocumentChanged(object? sender, EventArgs args) => RequestPreview();
+
+    private void OnStudioPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        StudioTimingOnPropertyChanged(args.PropertyName);
+        switch (args.PropertyName)
+        {
+            case nameof(LightingStudioViewModel.DeviceVisuals):
+                RequestPreview(canvas: true, inspector: true);
+                break;
+            case nameof(LightingStudioViewModel.Profile):
+                RequestPreview(canvas: true);
+                break;
+            case nameof(LightingStudioViewModel.SelectedRegionChoice):
+            case nameof(LightingStudioViewModel.RegionChoices):
+                RequestPreview(region: true);
+                break;
+            case nameof(LightingStudioViewModel.SelectedDevice):
+                if (CanPreview) DeviceCanvas.SetActiveDevice(_viewModel?.SelectedDevice?.EffectiveInstanceId);
+                RequestPreview(inspector: true);
+                break;
+            case nameof(LightingStudioViewModel.SelectedParams):
+                RequestPreview(inspector: true);
+                break;
+            case nameof(LightingStudioViewModel.SelectedEffectChoice):
+                if (_previewSuspended) break;
+                // One-shot effects have no visible frames at t=0.
+                if (_viewModel?.SelectedParams?.Effect is StudioEffectKind.Ripple or StudioEffectKind.Reactive or StudioEffectKind.Radiate)
+                    StartPreview();
+                _viewModel?.TriggerPreviewEffect(_clock.Elapsed.TotalSeconds);
+                RequestPreview(inspector: true);
+                break;
+            case nameof(LightingStudioViewModel.IsEditing):
+                ApplyEditingState();
+                break;
+            case nameof(LightingStudioViewModel.CanRemoveProfile):
+                UpdateProfileMenuState();
+                break;
+        }
     }
 
     private void QueueCanvasFitOnResize()
     {
-        if (!_canvasFitted || _userAdjustedView || _fitOnResizePending) return;
+        if (!_canvasFitted || _userAdjustedView || _fitOnResizePending || !CanPreview) return;
         _fitOnResizePending = true;
-        DispatcherQueue.TryEnqueue(() =>
+        if (!DispatcherQueue.TryEnqueue(() =>
         {
-            _fitOnResizePending = false;
-            FitCanvasNow();
-        });
+            try { FitCanvasNow(); }
+            finally { _fitOnResizePending = false; }
+        })) _fitOnResizePending = false;
     }
 
     private void FitCanvasNow()
     {
-        if (!_canvasFitted || _userAdjustedView) return;
+        if (!_canvasFitted || _userAdjustedView || !CanPreview || DeviceCanvas.Visibility != Visibility.Visible) return;
         _fitting = true;
         try
         {
-            DeviceCanvas.CancelPendingZoomView();
+            DeviceCanvas.UpdateLayout();
             DeviceCanvas.FitToView();
-            DeviceCanvas.CancelPendingZoomView();
         }
         finally
         {
@@ -242,28 +249,24 @@ public sealed partial class LightingStudioPage : UserControl
 
     internal void OnNavigatedTo()
     {
-        SetPreviewSuspended(Host?.IsMainWindowVisible == false);
+        _studioPageActive = true;
         _viewModel?.SetStudioPageActive(true);
+        UpdatePreviewActivity();
         StudioTimingMark("navigate-enter");
         // Entering the page always starts in browse mode; the editor is one click away.
         if (_viewModel?.IsEditing == true) _viewModel.ToggleEditing();
-        ApplyEditingState();
+        else ApplyEditingState();
         _editorLoad ??= LoadSavedProjectAsync();
         RefreshDevicesWithTiming("navigate");
         _ = RefreshDevicesFromHostAsync();
         _viewModel?.EnsureLayerRows();
-        if (_viewModel?.IsPlaying == true)
-        {
-            _clock.Restart();
-            StartPreviewTimer();
-        }
+        if (_viewModel?.IsPlaying == true) StartPreview();
 
 #if DEBUG
         AttachStudioSelectionDump();
         if (StartStudioSelectionQaIfRequested() || StartStudioBenchmarkIfRequested()) return;
         _ = RunStudioViewportQaIfRequestedAsync();
 #endif
-        RenderPreview();
         StudioTimingMark("navigate-exit");
     }
 
@@ -279,10 +282,7 @@ public sealed partial class LightingStudioPage : UserControl
         var loaded = await studio.LoadAsync();
         if (_viewModel != studio) return false;
         studio.EditorReady = true;
-        if (!loaded) return false;
-        BindInspector();
-        RenderPreview();
-        return true;
+        return loaded;
     }
 
     internal async Task<ProfileStudioLighting?> CaptureProfileStudioLightingAsync(CancellationToken token)
@@ -300,14 +300,11 @@ public sealed partial class LightingStudioPage : UserControl
 
     internal void OnNavigatedFrom()
     {
-        SetPreviewSuspended(true);
+        _studioPageActive = false;
+        PausePreview();
         _viewModel?.SetStudioPageActive(false);
-        _resumePreviewTimer = false;
+        _animatePreview = false;
         _historyTimer.Stop();
-        _viewModel?.CommitHistory();
-#if DEBUG
-        _studioBenchmark?.Stop();
-#endif
         // The hardware pump keeps running off-page on purpose; Studio effects
         // continue while the user browses other tabs. The device page suspends
         // it only when another lighting surface actually takes over.
@@ -320,11 +317,11 @@ public sealed partial class LightingStudioPage : UserControl
     {
         var rows = _viewModel?.PreviewRows ?? BladeLightingLayout.LogicalRows;
         var columns = _viewModel?.PreviewColumns ?? BladeLightingLayout.LogicalColumns;
-        if (_previewSize == (rows, columns) && _cells.Length == rows * columns) return;
+        if (_previewSize == (rows, columns)) return;
 
         PreviewCanvas.Children.Clear();
         _previewSize = (rows, columns);
-        _cells = new Rectangle[rows * columns];
+        _fallbackColors = new StudioRgb[rows * columns];
         _brushes = new SolidColorBrush[rows * columns];
         PreviewCanvas.Width = columns * CellSize;
         PreviewCanvas.Height = rows * CellSize;
@@ -345,7 +342,6 @@ public sealed partial class LightingStudioPage : UserControl
                 Canvas.SetLeft(cell, column * CellSize);
                 Canvas.SetTop(cell, row * CellSize);
                 PreviewCanvas.Children.Add(cell);
-                _cells[index] = cell;
                 _brushes[index] = brush;
             }
         }
@@ -354,8 +350,7 @@ public sealed partial class LightingStudioPage : UserControl
     private void ResetCanvasFit()
     {
         _canvasFitted = false;
-        _fittedVisualSignature = null;
-        _builtVisualSignature = null;
+        _canvasLayout = null;
         _userAdjustedView = false;
         DeviceCanvas.CancelPendingZoomView();
     }
@@ -363,9 +358,13 @@ public sealed partial class LightingStudioPage : UserControl
     private void RenderPreview()
     {
 #if DEBUG
-        if (_studioBenchmarkOwnsCanvas || _studioSelectionQa) return;
+        if (_studioBenchmarkOwnsCanvas || _studioSelectionQa)
+        {
+            _timer.Stop();
+            return;
+        }
 #endif
-        if (_viewModel is null || !CanPreview) return;
+        if (!PreparePreview() || _viewModel is null) return;
         if (DeviceCanvas.Visibility == Visibility.Visible)
         {
             DeviceCanvas.SetFrames(_viewModel.RenderDeviceFrames(_clock.Elapsed));
@@ -378,7 +377,9 @@ public sealed partial class LightingStudioPage : UserControl
         for (var index = 0; index < frame.Length && index < _brushes.Length; index++)
         {
             var color = frame[index];
+            if (_fallbackColors[index] == color) continue;
             _brushes[index].Color = Color.FromArgb(255, color.R, color.G, color.B);
+            _fallbackColors[index] = color;
         }
     }
 
@@ -667,8 +668,12 @@ public sealed partial class LightingStudioPage : UserControl
         }
     }
 
-    private void OnDeviceMoved(string instanceId, double x, double y) =>
+    private void OnDeviceMoved(string instanceId, double x, double y)
+    {
+        // Drag moved the host directly; undo can now match the old layout but not the canvas.
+        _canvasLayout = null;
         _viewModel?.MoveDevice(instanceId, x, y);
+    }
 
     private void RemoveLayerClick(object sender, RoutedEventArgs e) => _viewModel?.RemoveLayer();
 
@@ -711,15 +716,11 @@ public sealed partial class LightingStudioPage : UserControl
             {
                 _viewModel.CommitHistory();
                 await _viewModel.ImportPresetAsync(file.Path);
-                BindInspector();
-                RenderPreview();
                 return;
             }
 
             ResetCanvasFit();
             var imported = await _viewModel.ImportChromaAsync(file.Path);
-            RefreshCanvas();
-            RenderPreview();
             if (imported is { Issues.Count: > 0 })
             {
                 await ShowImportIssuesAsync(imported);
@@ -793,22 +794,24 @@ public sealed partial class LightingStudioPage : UserControl
         var ids = boxes.Where(box => box.IsChecked == true).Select(box => (string)box.Tag).ToArray();
         return ids.Length == 0 ? null : ids;
     }
-    private void NewClick(object sender, RoutedEventArgs e)
-    {
-        _viewModel?.NewDocument();
-        BindInspector();
-        RenderPreview();
-    }
+    private void NewClick(object sender, RoutedEventArgs e) => _viewModel?.NewDocument();
+
     private void BindInspector()
     {
+        if (_viewModel?.IsEditing != true || InspectorPanel.Visibility != Visibility.Visible) return;
         _bindingInspector = true;
         try
         {
-            Inspector.AmbientLayerScope = _viewModel?.AmbientLayerScope ?? StudioAmbientLayerScope.All;
-            Inspector.CanUseCurrentAmbientDevice = _viewModel?.CanUseCurrentAmbientDevice == true;
-            Inspector.Parameters = _viewModel?.SelectedParams;
-            if (Host is not null) Inspector.CaptureRegion = Host.BehaviorSettings.AmbientCaptureRegion;
-            Inspector.Refresh();
+            var parameters = _viewModel.SelectedParams;
+            if (parameters?.Effect == StudioEffectKind.Ambient)
+            {
+                Inspector.AmbientLayerScope = _viewModel.AmbientLayerScope;
+                Inspector.CanUseCurrentAmbientDevice = _viewModel.CanUseCurrentAmbientDevice;
+            }
+            if (Host is not null) Inspector.CaptureRegion = _captureSavePending
+                ? _pendingCaptureRegion : Host.BehaviorSettings.AmbientCaptureRegion;
+            if (ReferenceEquals(Inspector.Parameters, parameters)) Inspector.Refresh();
+            else Inspector.Parameters = parameters;
         }
         finally { _bindingInspector = false; }
     }

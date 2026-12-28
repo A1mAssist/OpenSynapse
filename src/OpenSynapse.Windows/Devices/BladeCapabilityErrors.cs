@@ -5,6 +5,7 @@ namespace OpenSynapse.Windows.Devices;
 
 internal static class BladeCapabilityErrors
 {
+    internal const string HyperBoostPowerRequired = "HyperBoost requires a verified full-power adapter.";
     internal const string FanZonesPerformanceMismatch =
         "Blade fan zones report different performance modes.";
     internal const string FanZonesFanMismatch =

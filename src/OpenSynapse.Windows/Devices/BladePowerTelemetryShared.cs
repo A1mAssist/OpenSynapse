@@ -60,6 +60,12 @@ internal static class BladePowerTelemetryShared
             ? BladeMaxFanMode.Enabled
             : BladeMaxFanMode.Disabled;
 
+    internal static async Task<BladeAdapterPowerSnapshot> ReadAdapterPowerAsync(
+        RazerCapabilityClient client, ResolvedRazerDevice device, CancellationToken cancellationToken) =>
+        BladeAdapterPowerProtocol.Parse(
+            await client.QueryAsync(device, CapabilityIds.AdapterPowerGet, cancellationToken),
+            RazerCapabilityClient.CreateRequest(device, CapabilityIds.AdapterPowerGet));
+
     internal static async Task<int> ReadChargeLimitAsync(
         RazerCapabilityClient client,
         ResolvedRazerDevice device,

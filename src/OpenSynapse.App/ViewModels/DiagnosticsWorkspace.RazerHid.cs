@@ -6,13 +6,11 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class DiagnosticsWorkspace
 {
-    private readonly List<DiagnosticRowViewModel> _razerHidRows = [];
-
     internal void EnsureRazerHidRows()
     {
-        if (_lastSnapshot is { } snapshot && _lastTelemetry is { } telemetry)
+        if (_lastSnapshot is { } snapshot && _readouts.Current is { } telemetry)
         {
-            Rebuild(snapshot, telemetry, _lastErrors);
+            RebuildRows(snapshot, telemetry, _lastErrors);
             return;
         }
 
@@ -22,7 +20,8 @@ public sealed partial class DiagnosticsWorkspace
     private void RebuildCurrentRows()
     {
         Rows.Clear();
-        _razerHidRows.Clear();
+        _telemetryRows.Clear();
+        _accessoryRows.Clear();
         var current = _currentDevices();
         var detailProductIds = current
             .Where(row => row.ProtocolDetails.Any(detail => detail.IsAvailable))
@@ -89,7 +88,6 @@ public sealed partial class DiagnosticsWorkspace
                 row.Identity,
                 row.StatusBrush);
             Rows.Add(group);
-            _razerHidRows.Add(group);
             groups.TryAdd(row.Name, group);
             if (profileGroups is not null) profileGroups[descriptor.Id] = (descriptor, group);
             var details = detail?.ProtocolDetails ?? RazerHidDeviceViewModel.BuildProtocolDetails(row.Connection);
@@ -118,7 +116,6 @@ public sealed partial class DiagnosticsWorkspace
                 row.Identity,
                 row.StatusBrush);
             Rows.Add(group);
-            _razerHidRows.Add(group);
             if (!string.IsNullOrWhiteSpace(row.Error))
             {
                 group.AddIssue(new DiagnosticRowViewModel(row.Name, group.Capability,

@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
@@ -12,9 +11,13 @@ public sealed partial class DevicesPage : UserControl
 {
     internal MainWindow Host { get; set; } = null!;
 
-    internal bool IsBladePanelVisible => BladeDevicePanel.Visibility == Visibility.Visible;
-    internal void ProfileShortcutsChanged(string? property) => ProfileShortcuts.OnViewModelPropertyChanged(property);
-    internal void RefreshPowerModeLocalization() => BladePowerModes.Initialize(Host, force: true);
+    internal bool IsBladePanelVisible => _deviceRoute == "blade";
+    internal void ProfileShortcutsChanged(string? property) => ProfileShortcuts?.OnViewModelPropertyChanged(property);
+    internal void RefreshPowerModeLocalization()
+    {
+        if (Host is not null) BladePowerModes?.Initialize(Host, force: true);
+        QueueBladeComboSync();
+    }
     private void ManageProfilesClick(object sender, RoutedEventArgs e) => Host.RequestNavigation("profiles");
     internal FrameworkElement IntroductionDeviceAnchor =>
         CurrentDeviceRoute() switch
@@ -28,10 +31,16 @@ public sealed partial class DevicesPage : UserControl
             "blade" => BladeIntroductionAnchor,
             _ => DeviceEmptyStateText,
         };
-    internal FrameworkElement BladeIntroductionAnchor =>
-        BladeIntroductionCard.Visibility == Visibility.Visible
-            ? BladeIntroductionCard
-            : BladeDevicePanel;
+    internal FrameworkElement BladeIntroductionAnchor
+    {
+        get
+        {
+            if (BladeDevicePanel is not null && _deviceSections.TryGetValue(BladeDevicePanel, out var sections))
+                sections.Select(nameof(DeviceGroupPerformance), remember: false);
+            return BladeIntroductionCard?.Visibility == Visibility.Visible
+                ? BladeIntroductionCard : BladeDevicePanel ?? (FrameworkElement)DeviceEmptyStateText;
+        }
+    }
     internal FrameworkElement NoDevicesAnchor => DeviceEmptyStateText;
 
     internal void RevealIntroductionAnchor(FrameworkElement anchor)
@@ -40,10 +49,9 @@ public sealed partial class DevicesPage : UserControl
     }
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
-    private CancellationToken Lifetime => Host.LifetimeToken;
+    private CancellationToken Lifetime => Host?.LifetimeToken ?? default;
     private Task SuspendStudioLightingAsync() => Host.SuspendStudioLightingAsync();
     private bool _razerDriversRequested;
-    private bool _bladeFanTelemetryHooked;
     private bool _syncingBladeCombos;
     private bool _syncingTouchpadToggle;
     private bool _liteMode;
@@ -51,18 +59,17 @@ public sealed partial class DevicesPage : UserControl
 
     private void InitializeDeviceSections()
     {
-        if (_deviceSections.Count > 0) return;
         foreach (var panel in new[] { RazerHidDevicePanel, KeyboardPanel, BladeDevicePanel, BlePanel, GamepadPanel })
         {
+            if (panel is null || _deviceSections.ContainsKey(panel)) continue;
             if (panel == RazerHidDevicePanel) MoveFirmwareBelowOnboardProfiles(panel);
             var sections = new PageSections(panel,
-                panel == RazerHidDevicePanel || panel == BlePanel
-                    ? "DeviceGroupDpi" : "DeviceGroupPerformance");
+                panel == RazerHidDevicePanel || panel == BlePanel ? "DeviceGroupDpi" : "DeviceGroupPerformance",
+                _preview ? null : LoadDeviceCard, Host?.DeviceSectionPreferences, _preview ? null : _panelCache);
             _deviceSections[panel] = sections;
             sections.SelectionChanged += key =>
             {
                 if (key == "DeviceGroupDpi" || key == "DeviceGroupKeys" && (panel == KeyboardPanel || panel == RazerHidDevicePanel)) QueueTriggerRefresh();
-                if (key == "DeviceGroupThx" && panel == BladeDevicePanel) _ = ViewModel.ThxAudio.EnsureLoadedAsync();
             };
         }
     }
@@ -70,103 +77,68 @@ public sealed partial class DevicesPage : UserControl
     internal void MoveFirmwareBelowOnboardProfiles(StackPanel panel)
     {
         var onboardIndex = panel.Children.IndexOf(KeyboardMappingOnboardCard);
-        var firmwareIndex = panel.Children.IndexOf(HidPeripheralFirmwarePanel);
+        var firmwareIndex = panel.Children.IndexOf(HidFirmwareCard);
         if (onboardIndex < 0 || firmwareIndex < 0 || firmwareIndex == onboardIndex + 1) return;
-        panel.Children.Remove(HidPeripheralFirmwarePanel);
-        panel.Children.Insert(panel.Children.IndexOf(KeyboardMappingOnboardCard) + 1, HidPeripheralFirmwarePanel);
+        panel.Children.Remove(HidFirmwareCard);
+        panel.Children.Insert(panel.Children.IndexOf(KeyboardMappingOnboardCard) + 1, HidFirmwareCard);
     }
 
-    public DevicesPage()
+    // Standalone preview callers extract named controls without navigating the shell.
+    private readonly bool _preview;
+    public DevicesPage() : this(null)
     {
+        _preview = true;
+        foreach (var route in PanelNames.Keys) EnsureDevicePanel(route);
+        FindName(nameof(AdvancedFeaturesPanel));
+        FindName(nameof(BladeColorControls));
+    }
+
+    internal DevicesPage(MainWindow? host)
+    {
+        Host = host!;
+        _panelCache = new(DispatcherQueue, CanReleasePanels, HasPanelDraft, UnloadDeviceCard, () => Host?.ReleaseInactiveDevicesPage(this));
         InitializeComponent();
-        InitializeMouseAutoApply();
-        InitializeKeyboardAutoApply();
-        InitializePresetLighting();
-        Loading += (_, _) => InitializeDeviceSections();
-        GpuModeStatusText.Text = AppStrings.Text("GpuModeReading");
+        LoadWhenVisible(RazerDriversCard, nameof(RazerDriversContent), vm => vm.RazerDrivers.HasMissing);
+        LoadWhenVisible(ProfileContextCard, nameof(ProfileContextContent), _ => ProfileContextCard.Visibility == Visibility.Visible);
+        PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key == global::Windows.System.VirtualKey.Tab && IsBladePanelVisible &&
+                _deviceSections[BladeDevicePanel].Selected == nameof(DeviceGroupPerformance)) EnsureBladeDisplay();
+        };
         Loaded += DevicesPageLoaded;
         InitializeDevicePolling();
         RegisterPropertyChangedCallback(UIElement.VisibilityProperty, DevicesPageVisibilityChanged);
-        BladeBrightnessSlider.AddHandler(
-            UIElement.PointerPressedEvent,
-            new PointerEventHandler(BladeBrightnessPointerPressed),
-            handledEventsToo: true);
-        BladeBrightnessSlider.AddHandler(
-            UIElement.PointerReleasedEvent,
-            new PointerEventHandler(BladeBrightnessPointerReleased),
-            handledEventsToo: true);
-        BladeBrightnessSlider.AddHandler(
-            UIElement.PointerCaptureLostEvent,
-            new PointerEventHandler(BladeBrightnessPointerCaptureLost),
-            handledEventsToo: true);
         Microsoft.Win32.SystemEvents.PowerModeChanged += SystemPowerModeChanged;
     }
 
     private async void DevicesPageLoaded(object sender, RoutedEventArgs e)
     {
-        CpuPowerEditor.Lifetime = Lifetime;
-        if (DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
-
-        SyncTouchpadToggle();
-        InitializeDeviceSections();
+        if (Host is null || DataContext is not MainViewModel viewModel) return;
         Host.UpdatePerformanceSamplingState();
-        viewModel.Blade.RefreshTouchpadState();
-        HeadsetAudioPanel.Attach(viewModel.Accessories, Lifetime);
-        HeadsetAudioPanel.Host = Host;
-        // The OLED upload picker needs the main window handle; without it the file
-        // dialog opens unowned and the keyboard page can lose its selection.
-        KeyboardOledContentPanel.InitializePicker = Host.InitializePicker;
-
-        if (!_bladeFanTelemetryHooked)
-        {
-            _bladeFanTelemetryHooked = true;
-            viewModel.Blade.PropertyChanged += BladeFanTelemetryChanged;
-        }
-
-        Host.UpdatePerformanceSamplingState();
-        viewModel.Blade.RefreshTouchpadState();
-        ApplicationRulesPanel.Host = Host;
-        ProfileShortcuts.Host = Host;
-        BladePowerModes.Initialize(Host);
-        GpuRecovery.Initialize(Host);
-        ApplicationRulesPanel.DataContext = viewModel.DeviceRules;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (IsLoaded) SyncApplicationRules(viewModel);
-        });
-
-        if (_razerDriversRequested)
-        {
-            return;
-        }
-
+        if (_razerDriversRequested) return;
         _razerDriversRequested = true;
         await viewModel.RazerDrivers.RefreshAsync(Lifetime);
     }
 
     private void DevicesPageVisibilityChanged(DependencyObject sender, DependencyProperty dp)
     {
+        _panelCache.SetVisible(Visibility == Visibility.Visible);
+        if (Visibility == Visibility.Visible && _loadedPanels.GetValueOrDefault(_deviceRoute) is StackPanel panel &&
+            _deviceSections.TryGetValue(panel, out var sections))
+        {
+            sections.SetContext(_sectionContext);
+            if (_idleScrollOffset is { } offset) RestoreScrollOffset(offset);
+        }
+        if (Visibility == Visibility.Visible) _idleScrollOffset = null;
         if (Visibility != Visibility.Visible && DataContext is MainViewModel hiddenModel)
         {
             _ = hiddenModel.RazerHid.SelectedDevice?.CancelSurfaceCalibrationAsync();
             hiddenModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
         }
         if (Visibility != Visibility.Visible) _restoreHeadsetPanel = false;
-        if (Visibility != Visibility.Visible || Host is null ||
-            DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
-
-        ApplicationRulesPanel.Host = Host;
-        ApplicationRulesPanel.DataContext = viewModel.DeviceRules;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (IsLoaded) SyncApplicationRules(viewModel);
-        });
+        if (Visibility != Visibility.Visible || Host is null || _deviceRoute != "razer-hid" ||
+            DataContext is not MainViewModel viewModel) return;
+        SyncApplicationRules(viewModel);
         // A rescan can replace the selected device while this page is hidden;
         // refresh the lighting controls now that they are visible again.
         _ = ReloadSelectedRazerHidLightingAsync();
@@ -180,34 +152,19 @@ public sealed partial class DevicesPage : UserControl
             RazerHidDeviceDefinition.VendorId,
             selected.Connection.Definition.ProductId,
             selected.Connection.InstanceId));
-        ApplicationRulesPanel.BindDeviceRules();
+        ApplicationRulesPanel?.BindDeviceRules();
     }
 
-    private async void RefreshClick(object sender, RoutedEventArgs e)
+    private async void RefreshClick(object sender, RoutedEventArgs e) => await RefreshDevicesAsync(install: false);
+    private async void InstallRazerDriversClick(object sender, RoutedEventArgs e) => await RefreshDevicesAsync(install: true);
+
+    private async Task RefreshDevicesAsync(bool install)
     {
         try
         {
+            if (install) await ViewModel.RazerDrivers.InstallAsync(Lifetime);
             await ViewModel.Refresh.RefreshDevicesAsync(Lifetime);
-            await ViewModel.RazerDrivers.RefreshAsync(Lifetime);
-        }
-        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            // An async void handler must not take the window down for one failed probe.
-            ViewModel.ReportApplicationError(
-                AppStrings.FormatText("LabeledError",
-                    AppStrings.Text("Loc_B2441B64DA.Content"), exception.Message));
-        }
-    }
-
-    private async void InstallRazerDriversClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await ViewModel.RazerDrivers.InstallAsync(Lifetime);
-            await ViewModel.Refresh.RefreshDevicesAsync(Lifetime);
+            if (!install) await ViewModel.RazerDrivers.RefreshAsync(Lifetime);
         }
         catch (OperationCanceledException) when (Lifetime.IsCancellationRequested)
         {
@@ -227,62 +184,33 @@ public sealed partial class DevicesPage : UserControl
     {
         _deviceSelectionRevision++;
         _restoreHeadsetPanel = false;
-        if (_liteMode && device == "blade")
-        {
-            device = "none";
-        }
-        if (device == "blade" &&
-            !ViewModel.CurrentDeviceDescriptors.Any(item =>
-                DeviceProtocolFamilies.IsBlade(item.ProtocolFamily)))
-        {
-            // Without a Blade descriptor, stay on the overview instead of jumping to another device.
-            device = "none";
-        }
-        if (device == "coolingpad" && !ViewModel.CoolingPad.IsConnected)
-        {
-            device = "none";
-        }
-        if (device == "kiyo" && !ViewModel.Kiyo.IsConnected)
-        {
-            device = "none";
-        }
-        BladeDevicePanel.Visibility = device == "blade" ? Visibility.Visible : Visibility.Collapsed;
-        ProfileContextCard.Visibility = device != "none" && ViewModel.Profiles.CanDeleteProfile
+        if (device == "blade" && (_liteMode || !ViewModel.CurrentDeviceDescriptors.Any(item =>
+                DeviceProtocolFamilies.IsBlade(item.ProtocolFamily))) ||
+            device == "coolingpad" && !ViewModel.CoolingPad.IsConnected ||
+            device == "kiyo" && !ViewModel.Kiyo.IsConnected) device = "none";
+        var hadPerformance = DeviceGroupPerformance is not null;
+        var panel = device == "none" ? null : EnsureDevicePanel(device);
+        if (_loadedPanels.TryGetValue(_deviceRoute, out var previous) && previous != panel)
+            previous.Visibility = Visibility.Collapsed;
+        if (ChromaPanel is not null && device != "chroma") ChromaPanel.Visibility = Visibility.Collapsed;
+        _deviceRoute = panel is null ? string.Empty : device;
+        if (panel is not null) panel.Visibility = Visibility.Visible;
+        if (panel is StackPanel stack && _deviceSections.TryGetValue(stack, out var sections))
+            sections.SetContext(_sectionContext);
+        _panelCache.Update();
+        if (device == "chroma") ChromaHeaderGrid.Visibility = Visibility.Visible;
+        ProfileContextCard.Visibility = panel is not null && ViewModel.Profiles.CanDeleteProfile
             ? Visibility.Visible : Visibility.Collapsed;
-        ProfileShortcuts.Visibility = device == "blade" ? Visibility.Visible : Visibility.Collapsed;
-        if (device == "blade")
-        {
-            ProfileShortcuts.InitializeBehaviorSettingsUi();
-            BladePowerModes.Initialize(Host);
-        }
-            UpdateBladeSensorPrompt();
-        if (device == "blade")
-        {
-            ArrangeBladeAuxCards();
-        }
         if (device != "razer-hid") _ = ViewModel.RazerHid.SelectedDevice?.CancelSurfaceCalibrationAsync();
         if (device != "keyboard") ViewModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
-        RazerHidDevicePanel.Visibility = device == "razer-hid" ? Visibility.Visible : Visibility.Collapsed;
-        RazerHidKrakenPanel.Visibility = device == "kraken" ? Visibility.Visible : Visibility.Collapsed;
-        BlackSharkPanel.Visibility = device == "blackshark" ? Visibility.Visible : Visibility.Collapsed;
-        HeadsetAudioPanel.Visibility = device == "headsetaudio" ? Visibility.Visible : Visibility.Collapsed;
-        KeyboardPanel.Visibility = device == "keyboard" ? Visibility.Visible : Visibility.Collapsed;
-        GamepadPanel.Visibility = device == "gamepad" ? Visibility.Visible : Visibility.Collapsed;
-        CoolingPadPanel.Visibility = device == "coolingpad" ? Visibility.Visible : Visibility.Collapsed;
-        ChromaPanel.Visibility = device == "chroma" ? Visibility.Visible : Visibility.Collapsed;
-        IotPanel.Visibility = device == "iot" ? Visibility.Visible : Visibility.Collapsed;
-        // The Chroma panel doubles as the lighting card under a native device that
-        // has no lighting zone; its own header would repeat the native one.
-        ChromaHeaderGrid.Visibility = device == "chroma" ? Visibility.Visible : Visibility.Collapsed;
-        BlePanel.Visibility = device == "ble" ? Visibility.Visible : Visibility.Collapsed;
-        AwBleHeadsetPanel.Visibility = device == "awbleheadset" ? Visibility.Visible : Visibility.Collapsed;
-        ApBleHeadsetPanel.Visibility = device == "apbleheadset" ? Visibility.Visible : Visibility.Collapsed;
-        KiyoPanel.Visibility = device == "kiyo" ? Visibility.Visible : Visibility.Collapsed;
-        HuePanel.Visibility = device == "hue" ? Visibility.Visible : Visibility.Collapsed;
-        if (device == "blade")
+        UpdateDevicePolling();
+        if (device is "keyboard" or "razer-hid" or "ble") QueueTriggerRefresh();
+        if (device == "blade" && Host is not null)
         {
-            RefreshDedicatedGpuMode();
-            _ = EnsureDisplayColorCalibrationAsync();
+            if (hadPerformance) { BladePowerModes.Initialize(Host); RefreshDedicatedGpuMode(); }
+            ProfileShortcuts?.InitializeBehaviorSettingsUi();
+            UpdateBladeSensorPrompt();
+            if (BladeAuxCardsGrid is not null) ArrangeBladeAuxCards();
         }
     }
 
@@ -291,23 +219,7 @@ public sealed partial class DevicesPage : UserControl
 
     internal void RefreshSelectorHighlight() { }
 
-    internal string CurrentDeviceRoute() =>
-        RazerHidKrakenPanel.Visibility == Visibility.Visible ? "kraken" :
-        BlackSharkPanel.Visibility == Visibility.Visible ? "blackshark" :
-        RazerHidDevicePanel.Visibility == Visibility.Visible ? "razer-hid" :
-        HeadsetAudioPanel.Visibility == Visibility.Visible ? "headsetaudio" :
-        KeyboardPanel.Visibility == Visibility.Visible ? "keyboard" :
-        GamepadPanel.Visibility == Visibility.Visible ? "gamepad" :
-        CoolingPadPanel.Visibility == Visibility.Visible ? "coolingpad" :
-        KiyoPanel.Visibility == Visibility.Visible ? "kiyo" :
-        ChromaPanel.Visibility == Visibility.Visible ? "chroma" :
-        IotPanel.Visibility == Visibility.Visible ? "iot" :
-        BlePanel.Visibility == Visibility.Visible ? "ble" :
-        AwBleHeadsetPanel.Visibility == Visibility.Visible ? "awbleheadset" :
-        ApBleHeadsetPanel.Visibility == Visibility.Visible ? "apbleheadset" :
-        HuePanel.Visibility == Visibility.Visible ? "hue" :
-        BladeDevicePanel.Visibility == Visibility.Visible ? "blade" :
-        string.Empty;
+    internal string CurrentDeviceRoute() => _deviceRoute;
 
     internal void OnViewModelPropertyChanged(string? propertyName)
     {
@@ -319,8 +231,8 @@ public sealed partial class DevicesPage : UserControl
         if (propertyName == nameof(ProfilesWorkspace.CanDeleteProfile))
             ProfileContextCard.Visibility = ViewModel.Profiles.CanDeleteProfile && CurrentDeviceRoute().Length > 0
                 ? Visibility.Visible : Visibility.Collapsed;
-        if (propertyName is nameof(BladeWorkspace.ChargeLimitIndex)
-            or nameof(BladeWorkspace.LightingModeIndex)
+        if (ChargeLimitCombo is not null && propertyName == nameof(BladeWorkspace.ChargeLimitIndex) ||
+            LightingEffectCombo is not null && propertyName is nameof(BladeWorkspace.LightingModeIndex)
             or nameof(BladeWorkspace.LightingRenderModeIndex)
             or nameof(BladeWorkspace.WaveDirectionIndex)
             or nameof(BladeWorkspace.ReactiveSpeedIndex)
@@ -329,62 +241,39 @@ public sealed partial class DevicesPage : UserControl
             or nameof(BladeWorkspace.AnimationSpeedIndex)
             or nameof(BladeWorkspace.LogoIndex)
             or nameof(BladeWorkspace.LightingModeOptions))
-        {
-            if (_activeLightingColorFlyout is not null)
-            {
-                // Rebuilding the effect combos steals focus from an open color
-                // flyout and WinUI light-dismisses it.
-                _syncBladeCombosAfterColorFlyout = true;
-            }
-            else
-            {
-                DispatcherQueue.TryEnqueue(SyncBladeComboSelections);
-            }
-        }
-        if (propertyName == nameof(BladeWorkspace.TouchpadEnabled))
-        {
+            QueueBladeComboSync();
+        if (TouchpadToggle is not null && propertyName == nameof(BladeWorkspace.TouchpadEnabled))
             DispatcherQueue.TryEnqueue(SyncTouchpadToggle);
-        }
-        if (propertyName == nameof(BladeWorkspace.GpuModeState) &&
+        if (GpuModeCard is not null && propertyName == nameof(BladeWorkspace.GpuModeState) &&
             ViewModel.Blade.GpuModeState is { } gpuModeState)
         {
-            DispatcherQueue.TryEnqueue(() => ApplyGpuModeState(gpuModeState));
+            DispatcherQueue.TryEnqueue(() => { if (GpuModeCard is not null) ApplyGpuModeState(gpuModeState); });
         }
-        if (propertyName == nameof(MainViewModel.ConnectedDevices) &&
-            !ViewModel.CoolingPad.IsConnected &&
-            CoolingPadPanel.Visibility == Visibility.Visible)
+        if (_deviceRoute == "razer-hid" && propertyName == nameof(RazerHidWorkspace.SelectedDevice) &&
+            ViewModel.RazerHid.SelectedDevice is not null) SyncApplicationRules(ViewModel);
+        bool Missing() => (_deviceRoute, propertyName) switch
         {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(MainViewModel.ConnectedDevices) &&
-            !ViewModel.Kiyo.IsConnected &&
-            KiyoPanel.Visibility == Visibility.Visible)
+            ("coolingpad", nameof(MainViewModel.ConnectedDevices)) => !ViewModel.CoolingPad.IsConnected,
+            ("kiyo", nameof(MainViewModel.ConnectedDevices)) => !ViewModel.Kiyo.IsConnected,
+            ("razer-hid", nameof(RazerHidWorkspace.SelectedDevice)) => ViewModel.RazerHid.SelectedDevice is null,
+            ("keyboard", nameof(UsbAccessoriesWorkspace.SelectedKeyboard)) => ViewModel.Accessories.SelectedKeyboard is null,
+            ("gamepad", nameof(UsbAccessoriesWorkspace.SelectedGamepad)) => ViewModel.Accessories.SelectedGamepad is null,
+            ("chroma", nameof(UsbAccessoriesWorkspace.SelectedChroma)) => ViewModel.Accessories.SelectedChroma is null,
+            ("ble", nameof(MainViewModel.SelectedBle)) => ViewModel.SelectedBle is null,
+            ("awbleheadset", nameof(MainViewModel.SelectedAwBleHeadset)) => ViewModel.SelectedAwBleHeadset is null,
+            ("apbleheadset", nameof(MainViewModel.SelectedApBleHeadset)) => ViewModel.SelectedApBleHeadset is null,
+            ("kraken", nameof(RazerHidWorkspace.SelectedKraken)) => ViewModel.RazerHid.SelectedKraken is null,
+            ("blackshark", nameof(MainViewModel.SelectedBlackShark)) => ViewModel.SelectedBlackShark is null,
+            _ => false,
+        };
+        if (Missing())
         {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(MainViewModel.ConnectedDevices))
-        {
-            // Hue is created lazily; read it on the UI thread so its brushes stay
-            // on the thread that owns the XAML objects.
+            var revision = _deviceSelectionRevision;
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (!ViewModel.Hue.IsConfigured &&
-                    HuePanel.Visibility == Visibility.Visible)
-                {
+                if (revision == _deviceSelectionRevision && Missing())
                     SelectDevice("none");
-                }
             });
-        }
-        if (propertyName == nameof(RazerHidWorkspace.SelectedDevice) &&
-            ViewModel.RazerHid.SelectedDevice is null &&
-            RazerHidDevicePanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("blade"));
-        }
-        else if (propertyName == nameof(RazerHidWorkspace.SelectedDevice) &&
-            RazerHidDevicePanel.Visibility == Visibility.Visible)
-        {
-            SyncApplicationRules(ViewModel);
         }
         if (propertyName == nameof(UsbAccessoriesWorkspace.SelectedHeadsetAudio))
         {
@@ -393,7 +282,7 @@ public sealed partial class DevicesPage : UserControl
             {
                 if (revision != _deviceSelectionRevision) return;
                 if (ViewModel.Accessories.SelectedHeadsetAudio is null &&
-                    HeadsetAudioPanel.Visibility == Visibility.Visible)
+                    _deviceRoute == "headsetaudio")
                 {
                     SelectDevice("none");
                     _restoreHeadsetPanel = Visibility == Visibility.Visible;
@@ -404,69 +293,17 @@ public sealed partial class DevicesPage : UserControl
                 }
             });
         }
-        if (propertyName == nameof(UsbAccessoriesWorkspace.SelectedKeyboard) &&
-            ViewModel.Accessories.SelectedKeyboard is null &&
-            KeyboardPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(UsbAccessoriesWorkspace.SelectedGamepad) &&
-            ViewModel.Accessories.SelectedGamepad is null &&
-            GamepadPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(UsbAccessoriesWorkspace.SelectedChroma) &&
-            ViewModel.Accessories.SelectedChroma is null &&
-            RazerHidDevicePanel.Visibility != Visibility.Visible &&
-            ChromaPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(MainViewModel.SelectedBle) &&
-            ViewModel.SelectedBle is null &&
-            BlePanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(MainViewModel.SelectedAwBleHeadset) &&
-            ViewModel.SelectedAwBleHeadset is null &&
-            AwBleHeadsetPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(MainViewModel.SelectedApBleHeadset) &&
-            ViewModel.SelectedApBleHeadset is null &&
-            ApBleHeadsetPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("none"));
-        }
-        if (propertyName == nameof(RazerHidWorkspace.SelectedKraken) &&
-            ViewModel.RazerHid.SelectedKraken is null &&
-            RazerHidKrakenPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("blade"));
-        }
-        if (propertyName == nameof(MainViewModel.SelectedBlackShark) &&
-            ViewModel.SelectedBlackShark is null &&
-            BlackSharkPanel.Visibility == Visibility.Visible)
-        {
-            DispatcherQueue.TryEnqueue(() => SelectDevice("blade"));
-        }
-        if (propertyName is nameof(BladeWorkspace.GamingModeVisibility)
+        if (BladeAuxCardsGrid is not null && propertyName is nameof(BladeWorkspace.GamingModeVisibility)
             or nameof(BladeWorkspace.CanSetStartupAnimation)
             or nameof(BladeWorkspace.CanSetOneTimeFullCharge))
         {
-            DispatcherQueue.TryEnqueue(ArrangeBladeAuxCards);
+            DispatcherQueue.TryEnqueue(() => { if (BladeAuxCardsGrid is not null) ArrangeBladeAuxCards(); });
         }
     }
 
     internal async Task ShowDeviceAsync(object? source)
     {
-        InitializeDeviceSections();
-        var context = source is null ? CurrentDeviceRoute() : MainViewModel.DeviceSourceIdentity(source, CurrentDeviceRoute());
-        foreach (var (panel, sections) in _deviceSections)
-            sections.SetContext(context);
+        _sectionContext = source is null ? _deviceRoute : MainViewModel.DeviceSourceIdentity(source, _deviceRoute);
         await SelectDeviceSourceAsync(source);
         if (CurrentDeviceRoute() != "razer-hid") ViewModel.DeviceRules.Select(null);
     }
@@ -474,7 +311,8 @@ public sealed partial class DevicesPage : UserControl
     internal void ScrollToTop() => PageScrollViewer.ChangeView(
         0, 0, null, disableAnimation: true);
 
-    internal double ScrollOffset => PageScrollViewer.VerticalOffset;
+    private double? _idleScrollOffset;
+    internal double ScrollOffset => _idleScrollOffset ?? PageScrollViewer.VerticalOffset;
 
     internal void SetDeviceHeader(ConnectedDeviceRowViewModel? device)
     {
@@ -510,6 +348,7 @@ public sealed partial class DevicesPage : UserControl
             ScrollToTop();
             return;
         }
+        if (IsBladePanelVisible && _deviceSections[BladeDevicePanel].Selected == nameof(DeviceGroupPerformance)) EnsureBladeDisplay();
         PageScrollViewer.UpdateLayout();
         PageScrollViewer.ChangeView(0, Math.Clamp(offset, 0, PageScrollViewer.ScrollableHeight),
             null, disableAnimation: true);
@@ -518,42 +357,52 @@ public sealed partial class DevicesPage : UserControl
     internal void SetLiteMode(bool liteMode)
     {
         _liteMode = liteMode;
-        if (liteMode)
-        {
-            BladeDevicePanel.Visibility = Visibility.Collapsed;
-            AdvancedFeaturesPanel.Visibility = Visibility.Collapsed;
-        }
+        if (liteMode && IsBladePanelVisible) SelectDevice("none");
+        RefreshAdvancedFeaturesVisibility();
     }
 
     internal void Shutdown()
     {
+        _panelCache.Stop();
+        UpdateDevicePolling(false);
         Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemPowerModeChanged;
-        if (DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
+        if (DataContext is not MainViewModel viewModel) return;
         viewModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();
-
-        if (_bladeFanTelemetryHooked)
-        {
-            _bladeFanTelemetryHooked = false;
-            viewModel.Blade.PropertyChanged -= BladeFanTelemetryChanged;
-        }
+        viewModel.Blade.PropertyChanged -= BladeFanTelemetryChanged;
     }
 
-    internal void SyncBladeComboSelections()
+    private bool _bladeComboSyncQueued;
+
+    private void QueueBladeComboSync()
     {
-        if (DataContext is not MainViewModel viewModel || _syncingBladeCombos)
+        if (_bladeComboSyncQueued || ChargeLimitCombo is null && LightingEffectCombo is null) return;
+        // Rebuilding combos steals focus and dismisses an open color flyout.
+        if (_activeLightingColorFlyout is not null)
         {
+            _syncBladeCombosAfterColorFlyout = true;
             return;
         }
+        _bladeComboSyncQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            _bladeComboSyncQueued = false;
+            SyncBladeComboSelections();
+        });
+    }
+
+    private void SyncBladeComboSelections()
+    {
+        if (DataContext is not MainViewModel viewModel || _syncingBladeCombos) return;
         _syncingBladeCombos = true;
         try
         {
-            SetComboItems(ChargeLimitCombo, viewModel.Blade.ChargeLimitOptions);
+            if (ChargeLimitCombo is not null)
+            {
+                SetComboItems(ChargeLimitCombo, viewModel.Blade.ChargeLimitOptions);
+                ChargeLimitCombo.SelectedIndex = viewModel.Blade.ChargeLimitIndex;
+            }
+            if (LightingEffectCombo is null) return;
             SetComboItems(LightingEffectCombo, viewModel.Blade.LightingModeOptions);
             SetComboItems(LogoModeCombo, viewModel.Blade.LogoOptions);
-            ChargeLimitCombo.SelectedIndex = viewModel.Blade.ChargeLimitIndex;
             LightingEffectCombo.SelectedIndex = viewModel.Blade.LightingModeIndex;
             LogoModeCombo.SelectedIndex = viewModel.Blade.LogoIndex;
             SetSelectedIndex(LightingRenderModeCombo, viewModel.Blade.LightingRenderModeIndex, 2);
@@ -586,10 +435,7 @@ public sealed partial class DevicesPage : UserControl
 
     internal void SyncTouchpadToggle()
     {
-        if (DataContext is not MainViewModel viewModel || _syncingTouchpadToggle)
-        {
-            return;
-        }
+        if (TouchpadToggle is null || DataContext is not MainViewModel viewModel || _syncingTouchpadToggle) return;
         _syncingTouchpadToggle = true;
         try
         {
@@ -607,10 +453,17 @@ public sealed partial class DevicesPage : UserControl
                 ? Visibility.Collapsed
                 : Visibility.Visible;
 
-    internal void RefreshAdvancedFeaturesVisibility() =>
-        AdvancedFeaturesPanel.Visibility = !_liteMode && Host.BehaviorSettings.AdvancedFeaturesEnabled
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+    internal void RefreshAdvancedFeaturesVisibility()
+    {
+        if (DeviceGroupPerformance is null || Host is null) return;
+        var show = !_liteMode && Host.BehaviorSettings.AdvancedFeaturesEnabled;
+        if (show && AdvancedFeaturesPanel is null)
+        {
+            LoadBladeContent(nameof(AdvancedFeaturesPanel));
+            CpuPowerEditor.Lifetime = Lifetime;
+        }
+        if (AdvancedFeaturesPanel is not null) AdvancedFeaturesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     internal void CenterOn(FrameworkElement target)
     {

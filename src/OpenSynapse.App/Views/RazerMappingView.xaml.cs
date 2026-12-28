@@ -1,6 +1,5 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -21,7 +20,7 @@ public sealed partial class RazerMappingView : UserControl
     private RazerHidMappingViewModel? _mapping;
     private bool _connectorsPending;
     private bool _loadRequested;
-    private readonly Dictionary<string, Path> _keyboardKeyPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Path Key, double Opacity)> _keyboardKeyPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<byte, Path> _keyboardPathsByButton = new();
 
     public RazerMappingView()
@@ -225,6 +224,7 @@ public sealed partial class RazerMappingView : UserControl
         _loadRequested = false;
         Mapping?.ReleaseVisual();
         UnbindRows();
+        _connectorsPending = false;
         ConnectorCanvas.Children.Clear();
     }
 
@@ -257,6 +257,7 @@ public sealed partial class RazerMappingView : UserControl
             _mapping.Rows.CollectionChanged += RowsChanged;
             _mapping.LeftRows.CollectionChanged += RowsChanged;
             _mapping.RightRows.CollectionChanged += RowsChanged;
+            _mapping.KeyboardAssignmentChanged += UpdateKeyboardSelection;
             _mapping.PropertyChanged += MappingPropertyChanged;
             LayerSelector.Bind(_mapping);
             BindTriggers();
@@ -278,6 +279,7 @@ public sealed partial class RazerMappingView : UserControl
         _mapping.Rows.CollectionChanged -= RowsChanged;
         _mapping.LeftRows.CollectionChanged -= RowsChanged;
         _mapping.RightRows.CollectionChanged -= RowsChanged;
+        _mapping.KeyboardAssignmentChanged -= UpdateKeyboardSelection;
         _mapping.PropertyChanged -= MappingPropertyChanged;
         LayerSelector.Bind(null);
         _mapping = null;
@@ -317,10 +319,6 @@ public sealed partial class RazerMappingView : UserControl
             UpdateKeypadWidgetSelection();
             UpdateNagaSelection(followSelection: true);
             UpdateCalloutSelection();
-        }
-        else if (args.PropertyName == nameof(RazerHidMappingViewModel.CanApply))
-        {
-            UpdateKeyboardSelection();
         }
         else if (args.PropertyName == nameof(RazerHidMappingViewModel.LayerIndex))
         {
@@ -409,7 +407,7 @@ public sealed partial class RazerMappingView : UserControl
                 element.PointerPressed += KeyboardKeyPressed;
                 AutomationProperties.SetName(element, keyName);
                 ToolTipService.SetToolTip(element, keyName);
-                _keyboardKeyPaths[keyName] = element;
+                _keyboardKeyPaths[keyName] = (element, element.Opacity);
                 if (layout.ButtonIdsByKeyName.TryGetValue(keyName, out var buttonId))
                 {
                     _keyboardPathsByButton[buttonId] = element;
@@ -440,8 +438,11 @@ public sealed partial class RazerMappingView : UserControl
 
     private void RequestConnectors()
     {
+        // LayoutUpdated draws with the arranged callouts. A queued dispatcher callback can
+        // outlive an evicted editor and touch its canvas after XAML has shut down.
+        if (!IsLoaded) return;
         _connectorsPending = true;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, DrawConnectors);
+        InvalidateArrange();
     }
 
     private void DrawConnectors()

@@ -71,16 +71,15 @@ public sealed partial class StudioEffectInspector
         }
         if (automationId is not null)
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(combo, automationId);
-        if (_parameters is { } parameters)
+        var edit = BindValue(read, write, selected =>
         {
             combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().FirstOrDefault(item =>
-                item.Tag is T value && EqualityComparer<T>.Default.Equals(value, read(parameters)));
-            combo.SelectionChanged += (_, _) =>
-            {
-                if (combo.SelectedItem is ComboBoxItem { Tag: T value }) write(parameters, value);
-                RaiseChanged();
-            };
-        }
+                item.Tag is T value && EqualityComparer<T>.Default.Equals(value, selected));
+        });
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is ComboBoxItem { Tag: T value }) edit(value);
+        };
 
         return Rowed(labelKey, combo);
     }

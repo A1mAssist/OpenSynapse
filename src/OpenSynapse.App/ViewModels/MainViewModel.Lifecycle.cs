@@ -34,9 +34,10 @@ public sealed partial class MainViewModel
         Profiles.ProfileStatusText = AppStrings.FormatText("ProfileLoaded",
             Profiles.ActiveProfileName);
 
-        if (_lastDeviceTelemetry is { } telemetry)
+        if (Refresh.LastTelemetry is { } telemetry)
         {
-            ApplyDeviceTelemetry(telemetry);
+            DeviceTelemetryTimeText = AppStrings.FormatText("HardwareQueryTime", telemetry.CapturedAt.ToLocalTime());
+            if (Refresh.DiagnosticsRebuildEnabled) Diagnostics.EnsureRazerHidRows();
         }
         Blade.RefreshLocalization();
 

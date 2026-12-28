@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:OpenSynapse.App">
   <Expander x:Name="RecoveryExpander" local:Localized.Uid="GpuRecoveryExpander"
       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="GpuRecoveryExpander">
-    <StackPanel Spacing="12">
+    <StackPanel x:Name="RecoveryControls" x:Load="False" Spacing="12">
       <TextBlock local:Localized.Uid="GpuRecoveryDescription" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
       <InfoBar local:Localized.Uid="GpuRecoveryWarning" IsOpen="True" IsClosable="False" Severity="Warning" />
       <Button x:Name="RecoverButton" local:Localized.Uid="GpuRecoveryRestart" Click="RecoverClick"

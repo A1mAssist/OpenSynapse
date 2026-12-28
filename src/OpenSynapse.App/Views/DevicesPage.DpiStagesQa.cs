@@ -14,8 +14,8 @@ public sealed partial class DevicesPage
 {
     internal static async Task<FrameworkElement> CreateDpiStagesQaAsync(bool stagesOnly)
     {
-        var fixture = stagesOnly ? CreateStageOnlyFixture() : new DpiStagesQaFixture(0x00A6);
-        await fixture.OpenAsync(stagesOnly ? StageOnlyCapabilities() : null);
+        var fixture = stagesOnly ? DpiStagesQaFixture.CreateStageOnlyFixture() : new DpiStagesQaFixture(0x00A6);
+        await fixture.OpenAsync(stagesOnly ? DpiStagesQaFixture.StageOnlyCapabilities() : null);
         var hidTitle = $"HID · {fixture.Vm.Connection.Definition.DisplayName} · DPI";
         var page = new DevicesPage();
         var dpiCard = page.RazerHidDevicePanel.Children.OfType<Border>()
@@ -119,7 +119,7 @@ public sealed partial class DevicesPage
                 status.Text = "REOPENED BLE";
                 return;
             }
-            await fixture.ReloadAsync(stagesOnly ? StageOnlyCapabilities() : null);
+            await fixture.ReloadAsync(stagesOnly ? DpiStagesQaFixture.StageOnlyCapabilities() : null);
             dpiCard.DataContext = fixture.Vm;
             card.DataContext = fixture.Vm;
             status.Text = "REOPENED";
@@ -196,95 +196,9 @@ public sealed partial class DevicesPage
             await VerifyDpiStageEditsAsync(pid);
             await VerifyDpiStagesAsync(pid);
         }
-        await VerifyStageOnlyReadAsync();
-        await VerifyPhysicalDpiAsync();
+        await DpiStagesQaFixture.VerifyStageOnlyReadAsync();
+        await DpiStagesQaFixture.VerifyPhysicalDpiAsync();
         await RazerBleDeviceViewModel.VerifyDpiStageEditsAsync();
-    }
-
-    private static HashSet<RazerHidBackendCapability> StageOnlyCapabilities() =>
-        [RazerHidBackendCapability.DpiWrite, RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite];
-
-    private static DpiStagesQaFixture CreateStageOnlyFixture()
-    {
-        var fixture = new DpiStagesQaFixture(0x00E6);
-        var hid = fixture.Transport;
-        hid.Stages = new(3, [new(1, 400, 400), new(2, 800, 800), new(3, 1250, 1250), new(4, 3200, 3200), new(5, 6400, 6400)]);
-        hid.X = hid.Y = hid.Stages.Active.X;
-        return fixture;
-    }
-
-    private static async Task VerifyStageOnlyReadAsync()
-    {
-        var fixture = CreateStageOnlyFixture();
-        var hid = fixture.Transport;
-        var capabilities = StageOnlyCapabilities();
-        await fixture.OpenAsync(capabilities);
-        var vm = fixture.Vm;
-        Check(vm.DpiX == 1250 && vm.DpiY == 1250 && vm.ActiveDpiStage == 3 && vm.CanToggleDpiStages &&
-            vm.DpiStages.All(row => row.IsSelectable) && vm.PrepareDpiAutoApply(default) is null && hid.Writes == 0,
-            "stage-derived sensitivity must be usable without a legacy read: " + vm.ErrorText);
-        for (byte number = 1; number <= 5; number++)
-        {
-            await vm.SwitchDpiStageAsync(number);
-            Check(hid.Stages.ActiveStage == number && vm.ActiveDpiStage == number && fixture.Saved.ActiveStage == number &&
-                hid.X == vm.DpiX && hid.X == hid.Stages.Stages[number - 1].X, "active stage write " + number + ": " + vm.ErrorText);
-        }
-        var table = hid.Stages;
-        (vm.DpiX, vm.DpiY) = (1350, 1450);
-        Check(await vm.PrepareDpiAutoApply(default)!() is null && hid.X == 1350 && hid.Y == 1450 &&
-            !fixture.Saved.SynchronizeActiveDpi && hid.Stages == table, "independent write must not change the stage table");
-        await vm.LoadDpiStagesAsync();
-        Check(vm.DpiX == 1350 && vm.DpiY == 1450 && hid.LiveReads == 0, "unchanged stages overrode independent DPI");
-        hid.FailNext = "live-write";
-        await vm.SwitchDpiStageAsync(2);
-        Check(vm.ActiveDpiStage == 5 && hid.Stages.ActiveStage == 5 && hid.X == 1350 && vm.ErrorText.Length > 0,
-            "partial write must restore the table and the separate live DPI");
-        fixture.FailSave = fixture.FailLiveRollback = true;
-        vm.DpiX = 1550;
-        Check(await vm.PrepareDpiAutoApply(default)!() is not null && vm.RequiresRescan && vm.DpiX == 0 &&
-            vm.Connection.GetAcknowledgedDpi(1) is null, "failed live rollback left a stale acknowledgement or value");
-        capabilities.Remove(RazerHidBackendCapability.DpiWrite);
-        await fixture.OpenAsync(capabilities);
-        Check(fixture.Vm.DpiStages.All(row => row.IsEditable && !row.IsSelectable) && !fixture.Vm.CanWriteDpi,
-            "stage editing alone must not enable an unproven switch command");
-        await fixture.Vm.DisposeAsync();
-    }
-
-    private static async Task VerifyPhysicalDpiAsync()
-    {
-        var fixture = new DpiStagesQaFixture(0x00E5);
-        var hid = fixture.Transport;
-        hid.Stages = new(1, [new(1, 400, 400), new(2, 400, 400), new(3, 1250, 1250)]);
-        await fixture.OpenAsync(new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.DpiWrite,
-            RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite });
-        var vm = fixture.Vm;
-        hid.Stages = hid.Stages with { ActiveStage = 2 };
-        await vm.RefreshDpiStageAsync(force: true);
-        Check(vm.ActiveDpiStage == 2 && vm.DpiX == 400 && vm.DpiStages[1].IsActive, "equal DPI does not identify a stage");
-        var reads = hid.StageReads;
-        await vm.RefreshDpiStageAsync();
-        await vm.RefreshDpiStageAsync(force: true, visible: () => false);
-        vm.DpiStages[1].X = 900;
-        hid.Stages = hid.Stages with { ActiveStage = 3 };
-        await vm.RefreshDpiStageAsync(force: true);
-        Check(hid.StageReads == reads && vm.DpiStages[1].X == 900, "polling ignored throttle, visibility or draft");
-        vm.DpiStages[1].X = 400;
-        await vm.RefreshDpiStageAsync(force: true);
-        Check(vm.DpiX == 1250 && vm.DpiY == 1250 && vm.ActiveDpiStage == 3 && vm.PrepareDpiStagesAutoApply(default) is null &&
-            vm.PrepareDpiAutoApply(default) is null && hid.LiveReads == 0 && hid.Writes == 0, "hardware changed without user write");
-        await vm.DisposeAsync();
-
-        fixture = new DpiStagesQaFixture(0x00A6);
-        hid = fixture.Transport;
-        hid.Stages = new(1, [new(1, 400, 400), new(2, 800, 800)]);
-        hid.X = hid.Y = 600;
-        await fixture.OpenAsync();
-        Check(fixture.Vm.DpiX == 600, "live DPI takes priority over the active stage");
-        hid.Stages = hid.Stages with { ActiveStage = 2 };
-        hid.X = hid.Y = 950;
-        await fixture.Vm.RefreshDpiStageAsync(force: true);
-        Check(fixture.Vm.ActiveDpiStage == 2 && fixture.Vm.DpiX == 950 && hid.Writes == 0, "live DPI changed separately");
-        await fixture.Vm.DisposeAsync();
     }
 
     private static async Task VerifyDpiStageEditsAsync(ushort pid)

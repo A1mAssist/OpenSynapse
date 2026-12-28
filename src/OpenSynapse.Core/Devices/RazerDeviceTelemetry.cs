@@ -451,10 +451,10 @@ public sealed record RazerDeviceTelemetry(
     bool BladeLightingHardwareControlDisabled = false,
     bool? BladeVcLed = null)
 {
+    public BladeReadSupport? BladeSupport { get; init; }
     // The manifest exposes one command, but firmware can reject either selector independently.
     public bool BladeCpuTachometerUnsupported { get; init; }
     public bool BladeGpuTachometerUnsupported { get; init; }
-
     // A model-specific status with no corresponding writable fan mode.
     public byte? BladeFanModeRaw { get; init; }
 

@@ -59,6 +59,7 @@ public sealed partial class LightingStudioViewModel
         _visualCancellation?.Dispose();
         _visualsCancellation?.Cancel();
         _visualsCancellation?.Dispose();
+        _imagesCancellation?.Cancel();
         _visualLoader.Dispose();
         _ = ReleaseOutputWorldAsync();
         if (_inputSampler is { } sampler) _ = sampler.DisposeAsync().AsTask();
@@ -70,7 +71,9 @@ public sealed partial class LightingStudioViewModel
         if (_iotRouter is not null) _ = _iotRouter.DisposeAsync().AsTask();
         if (_asrockRouter is not null) _ = _asrockRouter.DisposeAsync().AsTask();
         _layerCache.Clear();
+        _previewLayers = [];
         _previewKeys.Clear();
+        _hiddenWorldKeys.Clear();
         _previewClocks.Clear();
         _world.Update(null);
         _loadedMedia.Clear();

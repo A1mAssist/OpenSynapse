@@ -1896,6 +1896,8 @@
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>Peripherie-Akku im Infobereichsmenü</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>Zeigen Sie die Akkustände verbundener Mäuse und Tastaturen im Infobereichsmenü an.</value></data>
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Peripherie-Akku im Infobereichsmenü</value></data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>Leistungsmodi im Infobereich</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>Leistungsmodi im Kontextmenü des Symbols im Infobereich anzeigen.</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve"><value>Statusleiste in der Taskleiste</value></data>
   <data name="TaskbarStatusDescription.Text" xml:space="preserve"><value>Zeigen Sie den Akkustand verbundener Peripheriegeräte in der Taskleiste an.</value></data>
   <data name="TaskbarStatusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Statusleiste in der Taskleiste</value></data>

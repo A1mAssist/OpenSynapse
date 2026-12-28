@@ -24,6 +24,10 @@ public sealed partial class StudioEffectInspector : UserControl
     ];
 
     private StudioEffectParams? _parameters;
+    private readonly List<Action> _updateRows = [];
+    private (StudioEffectKind Effect, string Language, int Stops)? _layout;
+    private int _rowVersion;
+    private bool _refreshing;
 
     public StudioEffectInspector()
     {
@@ -37,6 +41,7 @@ public sealed partial class StudioEffectInspector : UserControl
         {
             if (ReferenceEquals(_parameters, value)) return;
             _parameters = value;
+            _layout = null;
             Refresh();
         }
     }
@@ -48,9 +53,44 @@ public sealed partial class StudioEffectInspector : UserControl
     public void Refresh()
     {
         if (Rows is null) return;
-        Rows.Children.Clear();
-        if (_parameters is not { } parameters) return;
+        _refreshing = true;
+        try
+        {
+            if (_parameters is not { } parameters)
+            {
+                ClearRows();
+                return;
+            }
 
+            var layout = (parameters.Effect, AppLanguageSettings.Effective, parameters.ColorStops.Count);
+            // Capture, media history and the external preset library aren't described by the effect alone.
+            if (_layout != layout || parameters.Effect is StudioEffectKind.Ambient or StudioEffectKind.ChromaGenerate or
+                StudioEffectKind.ChromaFile or StudioEffectKind.Preset)
+            {
+                ClearRows();
+                BuildRows(parameters);
+                _layout = layout;
+            }
+            foreach (var update in _updateRows) update();
+        }
+        finally { _refreshing = false; }
+    }
+
+    private void ClearRows()
+    {
+        _layout = null;
+        _rowVersion++;
+        _updateRows.Clear();
+        CloseColorEditor();
+        Rows.Children.Clear();
+    }
+
+    private bool CanEdit(int version) => !_refreshing && version == _rowVersion &&
+        _layout is { } layout && _parameters is { } parameters &&
+        parameters.Effect == layout.Effect && parameters.ColorStops.Count == layout.Stops;
+
+    private void BuildRows(StudioEffectParams parameters)
+    {
         if (parameters.Effect == StudioEffectKind.Ambient)
         {
             Rows.Children.Add(BuildAmbientScopeRow());
@@ -111,64 +151,78 @@ public sealed partial class StudioEffectInspector : UserControl
         StudioParameterField.Color => BuildColorRow("LightingStudioParamColor", secondary: false),
         StudioParameterField.Color2 => BuildColorRow("LightingStudioParamColor2", secondary: true),
         StudioParameterField.ColorStops => BuildPaletteRow(),
-        StudioParameterField.RandomColor => BuildToggle("LightingStudioParamRandomColor", nameof(StudioEffectParams.RandomColor)),
+        StudioParameterField.RandomColor => BuildToggle("LightingStudioParamRandomColor",
+            p => p.RandomColor, (p, v) => p.RandomColor = v),
         StudioParameterField.Duration => BuildDurationRow(descriptor),
-        StudioParameterField.Pause => BuildPauseRow(),
+        StudioParameterField.Pause => BuildRangeSlider("LightingStudioParamPause", new(0, 60, 1, 0),
+            p => Math.Clamp(p.PauseMs / 1000d, 0, 60), (p, v) => p.PauseMs = Rounded(Math.Clamp(v, 0, 60) * 1000)),
         StudioParameterField.Cycles => BuildCyclesRow(),
         StudioParameterField.PlaybackStart => BuildPlaybackRow(
-            "LightingStudioParamPlaybackStart", _parameters!.PlaybackStart, value => _parameters.PlaybackStart = value),
+            "LightingStudioParamPlaybackStart", p => p.PlaybackStart, (p, v) => p.PlaybackStart = v),
         StudioParameterField.PlaybackEnd => BuildPlaybackRow(
-            "LightingStudioParamPlaybackEnd", _parameters!.PlaybackEnd, value => _parameters.PlaybackEnd = value),
-        StudioParameterField.Speed => BuildRangeSlider("LightingStudioParamSpeed", nameof(StudioEffectParams.Speed), descriptor.Ranges[StudioParameterField.Speed]),
-        StudioParameterField.Width => BuildRangeSlider("LightingStudioParamWidth", nameof(StudioEffectParams.Width), descriptor.Ranges[StudioParameterField.Width]),
-        StudioParameterField.Angle => BuildRangeSlider("LightingStudioParamAngle", nameof(StudioEffectParams.Angle), descriptor.Ranges[StudioParameterField.Angle], new RoundedIntConverter()),
-        StudioParameterField.Split => BuildToggle("LightingStudioParamSplit", nameof(StudioEffectParams.Split), new SplitConverter()),
+            "LightingStudioParamPlaybackEnd", p => p.PlaybackEnd, (p, v) => p.PlaybackEnd = v),
+        StudioParameterField.Speed => BuildRangeSlider("LightingStudioParamSpeed", descriptor.Ranges[field],
+            p => p.Speed, (p, v) => p.Speed = v),
+        StudioParameterField.Width => BuildRangeSlider("LightingStudioParamWidth", descriptor.Ranges[field],
+            p => p.Width, (p, v) => p.Width = v),
+        StudioParameterField.Angle => BuildRangeSlider("LightingStudioParamAngle", descriptor.Ranges[field],
+            p => p.Angle, (p, v) => p.Angle = Rounded(v)),
+        StudioParameterField.Split => BuildToggle("LightingStudioParamSplit", p => p.Split >= 50, (p, v) => p.Split = v ? 100 : 0),
         StudioParameterField.CenterPoint => BuildCenterPointRow(),
-        StudioParameterField.Counterclockwise => BuildToggle("LightingStudioParamCounterclockwise", nameof(StudioEffectParams.Counterclockwise)),
-        StudioParameterField.Density => BuildRangeSlider("LightingStudioParamDensity", nameof(StudioEffectParams.Density), descriptor.Ranges[StudioParameterField.Density]),
-        StudioParameterField.Seed => BuildRangeSlider("LightingStudioParamSeed", nameof(StudioEffectParams.FireSeed), descriptor.Ranges[StudioParameterField.Seed], new RoundedIntConverter()),
-        StudioParameterField.Rate => BuildRangeSlider("LightingStudioParamRate", nameof(StudioEffectParams.FireRate), descriptor.Ranges[StudioParameterField.Rate], new RoundedIntConverter()),
-        StudioParameterField.Boost => BuildRangeSlider("LightingStudioParamBoost", nameof(StudioEffectParams.Boost), descriptor.Ranges[StudioParameterField.Boost]),
-        StudioParameterField.AutoBoost => BuildToggle("LightingStudioParamAutoBoost", nameof(StudioEffectParams.AutoBoost)),
-        StudioParameterField.Decay => BuildRangeSlider("LightingStudioParamDecay", nameof(StudioEffectParams.Decay), descriptor.Ranges[StudioParameterField.Decay]),
+        StudioParameterField.Counterclockwise => BuildToggle("LightingStudioParamCounterclockwise",
+            p => p.Counterclockwise, (p, v) => p.Counterclockwise = v),
+        StudioParameterField.Density => BuildRangeSlider("LightingStudioParamDensity", descriptor.Ranges[field],
+            p => p.Density, (p, v) => p.Density = v),
+        StudioParameterField.Seed => BuildRangeSlider("LightingStudioParamSeed", descriptor.Ranges[field],
+            p => p.FireSeed, (p, v) => p.FireSeed = Rounded(v)),
+        StudioParameterField.Rate => BuildRangeSlider("LightingStudioParamRate", descriptor.Ranges[field],
+            p => p.FireRate, (p, v) => p.FireRate = Rounded(v)),
+        StudioParameterField.Boost => BuildRangeSlider("LightingStudioParamBoost", descriptor.Ranges[field],
+            p => p.Boost, (p, v) => p.Boost = v),
+        StudioParameterField.AutoBoost => BuildToggle("LightingStudioParamAutoBoost", p => p.AutoBoost, (p, v) => p.AutoBoost = v),
+        StudioParameterField.Decay => BuildRangeSlider("LightingStudioParamDecay", descriptor.Ranges[field],
+            p => p.Decay, (p, v) => p.Decay = v),
         StudioParameterField.Screen => BuildScreenRow(),
         StudioParameterField.ScreenRect => BuildScreenRectRow(),
         StudioParameterField.ScreenMode => BuildScreenModeRow(),
         StudioParameterField.AudioStyle => BuildAudioStyleRow(),
         StudioParameterField.ReactiveStyle => BuildReactiveStyleRow(),
         StudioParameterField.Preset => BuildPresetRow(),
-        StudioParameterField.Blur => BuildRangeSlider("LightingStudioParamBlur", nameof(StudioEffectParams.Blur), descriptor.Ranges[StudioParameterField.Blur], new RoundedIntConverter()),
+        StudioParameterField.Blur => BuildRangeSlider("LightingStudioParamBlur", descriptor.Ranges[field],
+            p => p.Blur, (p, v) => p.Blur = Rounded(v)),
         StudioParameterField.MediaSrc => BuildMediaSourceRow(),
         StudioParameterField.GenerateConfig => BuildGenerateConfigRow(),
         _ => null,
     };
 
+    private static Button ColorSwatch(Brush brush) => new()
+    {
+        Width = 24, Height = 24, MinWidth = 24, MinHeight = 24,
+        Padding = new Thickness(0), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(0),
+        Background = brush,
+    };
+
     private FrameworkElement BuildColorRow(string labelKey, bool secondary)
     {
+        var parameters = _parameters!;
+        var version = _rowVersion;
+        void SetColor(StudioRgb color)
+        {
+            if (secondary) parameters.Secondary = color;
+            else parameters.Primary = color;
+            RaiseChanged();
+        }
+
         var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var (hex, tooltipKey) in Palette)
         {
-            var swatch = new Button
-            {
-                Width = 24,
-                Height = 24,
-                MinWidth = 24,
-                MinHeight = 24,
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(0),
-                Background = ToBrush(hex),
-            };
+            var color = StudioRgb.FromHex(hex);
+            var swatch = ColorSwatch(ToBrush(color));
             var label = AppStrings.Text(tooltipKey);
             AutomationProperties.SetName(swatch, label);
             ToolTipService.SetToolTip(swatch, label);
-            swatch.Click += (_, _) => SetColor(hex, secondary);
+            swatch.Click += (_, _) => { if (CanEdit(version)) SetColor(color); };
             swatches.Children.Add(swatch);
-        }
-
-        if (_parameters is not { } parameters)
-        {
-            return Rowed(labelKey, swatches);
         }
 
         var custom = new Button
@@ -180,13 +234,8 @@ public sealed partial class StudioEffectInspector : UserControl
             MinHeight = 28,
             Padding = new Thickness(0),
         };
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.Top };
-        custom.Click += (_, _) =>
-        {
-            flyout.Content = BuildColorEditor(secondary ? parameters.Secondary : parameters.Primary,
-                color => SetColor(color.ToHex(), secondary));
-            flyout.ShowAt(custom);
-        };
+        BindColorEditor(custom, FlyoutPlacementMode.Top,
+            () => secondary ? parameters.Secondary : parameters.Primary, SetColor);
         AutomationProperties.SetAutomationId(custom,
             secondary ? "StudioSecondaryCustomColor" : "StudioPrimaryCustomColor");
         var customLabel = AppStrings.Text("LightingStudioCustomColor");
@@ -202,37 +251,22 @@ public sealed partial class StudioEffectInspector : UserControl
     private FrameworkElement BuildPaletteRow()
     {
         var row = new StackPanel { Spacing = 3 };
-        if (_parameters is null) return row;
+        if (_parameters is not { } parameters) return row;
 
+        var version = _rowVersion;
         var strip = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 28, ItemHeight = 28 };
-        var stops = _parameters.ColorStops;
+        var stops = parameters.ColorStops;
         for (var index = 0; index < stops.Count; index++)
         {
             var stopIndex = index;
-            var swatch = new Button
+            var brush = ToBrush(stops[index].Color);
+            var swatch = ColorSwatch(brush);
+            BindColorEditor(swatch, FlyoutPlacementMode.Left, () => stops[stopIndex].Color, color =>
             {
-                Width = 24,
-                Height = 24,
-                MinWidth = 24,
-                MinHeight = 24,
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(0),
-                Background = ToBrush(stops[index].Color),
-            };
-            swatch.Flyout = new Flyout
-            {
-                Placement = FlyoutPlacementMode.Left,
-                Content = BuildColorEditor(stops[index].Color, color =>
-                {
-                    if (stopIndex >= _parameters.ColorStops.Count) return;
-                    _parameters.ColorStops[stopIndex] = new StudioColorStop(
-                        _parameters.ColorStops[stopIndex].Stop, color);
-                    _parameters.ColorStopsCustom = true;
-                    swatch.Background = ToBrush(color);
-                    RaiseChanged();
-                }),
-            };
+                stops[stopIndex] = stops[stopIndex] with { Color = color };
+                parameters.ColorStopsCustom = true;
+                RaiseChanged();
+            }, brush);
             strip.Children.Add(swatch);
         }
 
@@ -241,11 +275,10 @@ public sealed partial class StudioEffectInspector : UserControl
             var add = new Button { Content = "+", Width = 24, Height = 24, MinWidth = 24, MinHeight = 24, Padding = new Thickness(0) };
             add.Click += (_, _) =>
             {
-                var color = _parameters.ColorStops.Count == 0
-                    ? _parameters.Primary
-                    : _parameters.ColorStops[^1].Color;
-                _parameters.ColorStops.Add(new StudioColorStop(100, color));
-                _parameters.ColorStopsCustom = true;
+                if (!CanEdit(version) || stops.Count >= 10) return;
+                var color = stops.Count == 0 ? parameters.Primary : stops[^1].Color;
+                stops.Add(new StudioColorStop(100, color));
+                parameters.ColorStopsCustom = true;
                 RaiseChanged();
                 Refresh();
             };
@@ -257,8 +290,9 @@ public sealed partial class StudioEffectInspector : UserControl
             var remove = new Button { Content = "-", Width = 24, Height = 24, MinWidth = 24, MinHeight = 24, Padding = new Thickness(0) };
             remove.Click += (_, _) =>
             {
-                _parameters.ColorStops.RemoveAt(_parameters.ColorStops.Count - 1);
-                _parameters.ColorStopsCustom = true;
+                if (!CanEdit(version) || stops.Count <= 1) return;
+                stops.RemoveAt(stops.Count - 1);
+                parameters.ColorStopsCustom = true;
                 RaiseChanged();
                 Refresh();
             };
@@ -279,10 +313,12 @@ public sealed partial class StudioEffectInspector : UserControl
         ToolTipService.SetToolTip(reset, AppStrings.Text("LightingStudioResetPalette"));
         reset.Click += (_, _) =>
         {
-            var defaults = StudioEffectCatalog.CreateDefault(_parameters.Effect);
-            _parameters.ColorStops.Clear();
-            _parameters.ColorStops.AddRange(defaults.ColorStops);
-            _parameters.ColorStopsCustom = defaults.ColorStopsCustom;
+            if (!CanEdit(version)) return;
+            CloseColorEditor();
+            var defaults = StudioEffectCatalog.CreateDefault(parameters.Effect);
+            stops.Clear();
+            stops.AddRange(defaults.ColorStops);
+            parameters.ColorStopsCustom = defaults.ColorStopsCustom;
             RaiseChanged();
             Refresh();
         };
@@ -294,11 +330,37 @@ public sealed partial class StudioEffectInspector : UserControl
         return row;
     }
 
-    private FrameworkElement BuildToggle(string labelKey, string path, IValueConverter? converter = null)
+    private static int Rounded(double value) => double.IsNaN(value) ? 0 : (int)Math.Round(value);
+
+    // StudioEffectParams doesn't notify. Only cross into WinUI when the displayed value changes.
+    private Action<T> BindValue<T>(Func<StudioEffectParams, T> read, Action<StudioEffectParams, T> write, Action<T> display)
+    {
+        var parameters = _parameters!;
+        var version = _rowVersion;
+        var displayed = read(parameters);
+        display(displayed);
+        _updateRows.Add(() =>
+        {
+            var next = read(parameters);
+            if (EqualityComparer<T>.Default.Equals(displayed, next)) return;
+            display(next);
+            displayed = next;
+        });
+        return value =>
+        {
+            if (!CanEdit(version) || EqualityComparer<T>.Default.Equals(displayed, value)) return;
+            displayed = value;
+            write(parameters, value);
+            RaiseChanged();
+        };
+    }
+
+    private FrameworkElement BuildToggle(string labelKey, Func<StudioEffectParams, bool> read, Action<StudioEffectParams, bool> write)
     {
         var toggle = new CheckBox { Content = AppStrings.Text(labelKey), VerticalAlignment = VerticalAlignment.Bottom };
-        Bind(toggle, ToggleButton.IsCheckedProperty, path, converter);
-        toggle.Click += (_, _) => RaiseChanged();
+        var edit = BindValue(read, write, value => toggle.IsChecked = value);
+        toggle.Checked += (_, _) => edit(true);
+        toggle.Unchecked += (_, _) => edit(false);
         return toggle;
     }
 
@@ -318,46 +380,28 @@ public sealed partial class StudioEffectInspector : UserControl
 
         return BuildRangeSlider(
             "LightingStudioParamDuration",
-            nameof(StudioEffectParams.DurationMs),
             descriptor.Ranges[StudioParameterField.Duration],
-            new RoundedIntConverter(),
+            p => p.DurationMs, (p, v) => p.DurationMs = Rounded(v),
             step: 1000);
     }
 
     private ComboBox CreateDurationCombo(IReadOnlyList<int> values)
     {
-        var options = values
-            .Select(value => new KeyValuePair<int, string>(value, FormatSeconds(value)))
-            .ToList();
-        if (_parameters is { } parameters && !values.Contains(parameters.DurationMs))
-        {
-            options.Add(new KeyValuePair<int, string>(parameters.DurationMs, FormatSeconds(parameters.DurationMs)));
-        }
-
         var combo = new ComboBox
         {
-            ItemsSource = options,
             DisplayMemberPath = "Value",
             SelectedValuePath = "Key",
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        Bind(combo, Selector.SelectedValueProperty, nameof(StudioEffectParams.DurationMs));
-        combo.SelectionChanged += (_, _) => RaiseChanged();
-        return combo;
-    }
-
-    private FrameworkElement BuildPauseRow()
-    {
-        var slider = new Slider
+        var edit = BindValue(p => p.DurationMs, (p, v) => p.DurationMs = v, duration =>
         {
-            Minimum = 0,
-            Maximum = 60,
-            StepFrequency = 1,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        Bind(slider, RangeBase.ValueProperty, nameof(StudioEffectParams.PauseMs), new PauseSecondsConverter());
-        slider.ValueChanged += (_, _) => RaiseChanged();
-        return Rowed("LightingStudioParamPause", slider);
+            var options = values.Select(value => new KeyValuePair<int, string>(value, FormatSeconds(value))).ToList();
+            if (!values.Contains(duration)) options.Add(new(duration, FormatSeconds(duration)));
+            combo.ItemsSource = options;
+            combo.SelectedValue = duration;
+        });
+        combo.SelectionChanged += (_, _) => { if (combo.SelectedValue is int value) edit(value); };
+        return combo;
     }
 
     private FrameworkElement BuildCyclesRow()
@@ -369,39 +413,42 @@ public sealed partial class StudioEffectInspector : UserControl
             SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        Bind(box, NumberBox.ValueProperty, nameof(StudioEffectParams.Cycles), new RoundedIntConverter());
-        box.ValueChanged += (_, _) => RaiseChanged();
+        var edit = BindValue(p => (double)p.Cycles, (p, v) => p.Cycles = Rounded(v), value => box.Value = value);
+        box.ValueChanged += (_, args) => edit(args.NewValue);
         return Rowed("LightingStudioParamCycles", box);
     }
 
     private FrameworkElement BuildPlaybackRow<T>(
         string labelKey,
-        T value,
-        Action<T> setValue) where T : struct, Enum
+        Func<StudioEffectParams, T> read,
+        Action<StudioEffectParams, T> write) where T : struct, Enum
     {
-        var combo = CreateEnumPicker(value, setValue);
-        combo.SelectionChanged += (_, _) => RaiseChanged();
-        return Rowed(labelKey, combo);
+        var parameters = _parameters!;
+        return Rowed(labelKey, CreateEnumPicker(() => read(parameters), value =>
+        {
+            write(parameters, value);
+            RaiseChanged();
+        }));
     }
 
-    private static ComboBox CreateEnumPicker<T>(T selected, Action<T> changed)
-        where T : struct, Enum
+    private ComboBox CreateEnumPicker<T>(Func<T> read, Action<T> changed) where T : struct, Enum
     {
+        var version = _rowVersion;
         var values = Enum.GetValues<T>();
         var combo = new ComboBox
         {
-            ItemsSource = values
-                .Select(item => AppStrings.Text($"LightingStudio{typeof(T).Name}{item}"))
-                .ToArray(),
-            SelectedIndex = Array.IndexOf(values, selected),
+            ItemsSource = values.Select(item => AppStrings.Text($"LightingStudio{typeof(T).Name}{item}")).ToArray(),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        _updateRows.Add(() =>
+        {
+            var index = Array.IndexOf(values, read());
+            if (combo.SelectedIndex != index) combo.SelectedIndex = index;
+        });
         combo.SelectionChanged += (_, _) =>
         {
-            if (combo.SelectedIndex >= 0 && combo.SelectedIndex < values.Length)
-            {
+            if (CanEdit(version) && combo.SelectedIndex >= 0 && combo.SelectedIndex < values.Length)
                 changed(values[combo.SelectedIndex]);
-            }
         };
         return combo;
     }
@@ -433,35 +480,37 @@ public sealed partial class StudioEffectInspector : UserControl
     {
         var row = new StackPanel { Spacing = 3 };
         row.Children.Add(CreateLabel(AppStrings.Text("LightingStudioParamCenterPoint")));
-        if (_parameters is null) return row;
+        if (_parameters is not { } parameters) return row;
 
-        var wheel = _parameters.Effect == StudioEffectKind.Wheel;
+        var version = _rowVersion;
+        var wheel = parameters.Effect == StudioEffectKind.Wheel;
         var center = StudioEffectParams.WheelCenterMaximum / 2;
         var maximum = wheel ? StudioEffectParams.WheelCenterMaximum : 10_000d;
         var step = wheel ? 1d : 40d;
-        var first = CenterBox(
-            AppStrings.Text(wheel ? "LightingStudioParamCenterRow" : "LightingStudioParamCenterX"),
-            wheel ? Effective(_parameters.CenterRow, center) : _parameters.CenterPointX,
-            maximum,
-            step);
-        var second = CenterBox(
-            AppStrings.Text(wheel ? "LightingStudioParamCenterCol" : "LightingStudioParamCenterY"),
-            wheel ? Effective(_parameters.CenterCol, center) : _parameters.CenterPointY,
-            maximum,
-            step);
+        var first = CenterBox(AppStrings.Text(wheel ? "LightingStudioParamCenterRow" : "LightingStudioParamCenterX"),
+            maximum, step);
+        var second = CenterBox(AppStrings.Text(wheel ? "LightingStudioParamCenterCol" : "LightingStudioParamCenterY"),
+            maximum, step);
+        _updateRows.Add(() =>
+        {
+            var a = wheel ? Effective(parameters.CenterRow, center) : parameters.CenterPointX;
+            var b = wheel ? Effective(parameters.CenterCol, center) : parameters.CenterPointY;
+            if (first.Value != a) first.Value = a;
+            if (second.Value != b) second.Value = b;
+        });
 
         void Apply()
         {
-            if (_parameters is null || double.IsNaN(first.Value) || double.IsNaN(second.Value)) return;
+            if (!CanEdit(version) || double.IsNaN(first.Value) || double.IsNaN(second.Value)) return;
             if (wheel)
             {
-                _parameters.CenterRow = (int)Math.Round(Math.Clamp(first.Value, 0, maximum));
-                _parameters.CenterCol = (int)Math.Round(Math.Clamp(second.Value, 0, maximum));
+                parameters.CenterRow = (int)Math.Round(Math.Clamp(first.Value, 0, maximum));
+                parameters.CenterCol = (int)Math.Round(Math.Clamp(second.Value, 0, maximum));
             }
             else
             {
-                _parameters.CenterPointX = Math.Clamp(first.Value, 0, maximum);
-                _parameters.CenterPointY = Math.Clamp(second.Value, 0, maximum);
+                parameters.CenterPointX = Math.Clamp(first.Value, 0, maximum);
+                parameters.CenterPointY = Math.Clamp(second.Value, 0, maximum);
             }
 
             RaiseChanged();
@@ -501,7 +550,7 @@ public sealed partial class StudioEffectInspector : UserControl
 
     private static double Effective(int value, int fallback) => value < 0 ? fallback : value;
 
-    private static NumberBox CenterBox(string header, double value, double maximum, double step)
+    private static NumberBox CenterBox(string header, double maximum, double step)
     {
         var box = new NumberBox
         {
@@ -510,7 +559,6 @@ public sealed partial class StudioEffectInspector : UserControl
             Maximum = maximum,
             SmallChange = step,
             SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden,
-            Value = value,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetName(box, header);
@@ -519,9 +567,9 @@ public sealed partial class StudioEffectInspector : UserControl
 
     private FrameworkElement BuildRangeSlider(
         string labelKey,
-        string path,
         StudioParameterRange range,
-        IValueConverter? converter = null,
+        Func<StudioEffectParams, double> read,
+        Action<StudioEffectParams, double> write,
         double? step = null)
     {
         var slider = new Slider
@@ -531,8 +579,8 @@ public sealed partial class StudioEffectInspector : UserControl
             StepFrequency = step ?? range.Step,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        Bind(slider, RangeBase.ValueProperty, path, converter);
-        slider.ValueChanged += (_, _) => RaiseChanged();
+        var edit = BindValue(read, write, value => slider.Value = value);
+        slider.ValueChanged += (_, args) => edit(args.NewValue);
         return Rowed(labelKey, slider);
     }
 
@@ -540,7 +588,6 @@ public sealed partial class StudioEffectInspector : UserControl
         FrameworkElement target,
         DependencyProperty property,
         string path,
-        IValueConverter? converter = null,
         UpdateSourceTrigger trigger = UpdateSourceTrigger.Default)
     {
         if (_parameters is null) return;
@@ -552,28 +599,7 @@ public sealed partial class StudioEffectInspector : UserControl
             Mode = BindingMode.TwoWay,
             UpdateSourceTrigger = trigger,
         };
-        if (converter is not null)
-        {
-            binding.Converter = converter;
-        }
-
         target.SetBinding(property, binding);
-    }
-
-    private void SetColor(string hex, bool secondary)
-    {
-        if (_parameters is null) return;
-        var color = StudioRgb.FromHex(hex);
-        if (secondary)
-        {
-            _parameters.Secondary = color;
-        }
-        else
-        {
-            _parameters.Primary = color;
-        }
-
-        RaiseChanged();
     }
 
     private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
@@ -601,38 +627,8 @@ public sealed partial class StudioEffectInspector : UserControl
     private static Brush MutedBrush =>
         (Brush)Application.Current.Resources["MutedBrush"];
 
-    private static SolidColorBrush ToBrush(string hex) => ToBrush(StudioRgb.FromHex(hex));
-
     private static Color ToColor(StudioRgb color) =>
         Color.FromArgb(255, color.R, color.G, color.B);
 
-    private static SolidColorBrush ToBrush(StudioRgb color) =>
-        new(Color.FromArgb(255, color.R, color.G, color.B));
-
-    private sealed class PauseSecondsConverter : IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, string language) =>
-            value is int milliseconds ? Math.Clamp(milliseconds / 1000d, 0, 60) : 0d;
-
-        public object ConvertBack(object value, Type targetType, object parameter, string language) =>
-            value is double seconds ? (int)Math.Round(Math.Clamp(seconds, 0, 60) * 1000) : 0;
-    }
-
-    private sealed class SplitConverter : IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, string language) =>
-            value is double split && split >= 50;
-
-        public object ConvertBack(object value, Type targetType, object parameter, string language) =>
-            value is true ? 100d : 0d;
-    }
-
-    private sealed class RoundedIntConverter : IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, string language) =>
-            value is int integer ? (double)integer : 0d;
-
-        public object ConvertBack(object value, Type targetType, object parameter, string language) =>
-            value is double number && !double.IsNaN(number) ? (int)Math.Round(number) : 0;
-    }
+    private static SolidColorBrush ToBrush(StudioRgb color) => new(ToColor(color));
 }

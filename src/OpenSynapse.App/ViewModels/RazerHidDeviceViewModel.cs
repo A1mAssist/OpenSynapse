@@ -282,7 +282,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public Visibility OperationStatusVisibility => VisibleWhen(!string.IsNullOrEmpty(OperationStatusText));
     public bool IsReady => Connection.IsReady && !IsFirmwareMaintained;
     public bool RequiresRescan { get => _requiresRescan; private set => SetField(ref _requiresRescan, value); }
-    public bool CanWrite => IsReady && !RequiresRescan && _calibration?.IsSessionActive != true;
+    public bool CanWrite => IsReady && !ReadingBaseline && !RequiresRescan && _calibration?.IsSessionActive != true;
 
     private bool SupportsSoftwareLighting =>
         Connection.Definition.Category == DeviceCategory.Keyboard &&
@@ -652,7 +652,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         }
     }
     public bool CanEditLightingSettings => _lightingSettingsSaver is not null &&
-        IsReady && !RequiresRescan && !IsLightingSettingsBusy;
+        IsReady && !ReadingBaseline && !RequiresRescan && !IsLightingSettingsBusy;
     public IReadOnlyList<string> LightingPowerProfileOptions =>
         [
             AppStrings.Text("BladeLightingPowerCurrent"),
@@ -970,7 +970,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         }
     }
     public bool CanEditOnboardProfile =>
-        CanUse(RazerHidBackendCapability.OnboardProfileWrite) && !IsOnboardProfileBusy;
+        CanUse(RazerHidBackendCapability.OnboardProfileWrite) && CardReady(RazerHidBackendCapability.OnboardProfileRead) && !IsOnboardProfileBusy;
 
     public Visibility FnPrimaryVisibility => VisibleWhen(Has(RazerHidBackendCapability.FnPrimaryWrite));
     public bool IsFnBusy { get => _isFnBusy; private set => SetBusy(ref _isFnBusy, value, nameof(CanSetFnPrimary)); }

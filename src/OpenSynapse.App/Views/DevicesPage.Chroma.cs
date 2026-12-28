@@ -27,7 +27,7 @@ public sealed partial class DevicesPage : UserControl
     private void QueueChromaLightingSync()
     {
         if (_chromaLightingSyncQueued || Host is null ||
-            RazerHidDevicePanel.Visibility != Visibility.Visible) return;
+            CurrentDeviceRoute() != "razer-hid") return;
         _chromaLightingSyncQueued = DispatcherQueue.TryEnqueue(async () =>
         {
             _chromaLightingSyncQueued = false;
@@ -52,7 +52,7 @@ public sealed partial class DevicesPage : UserControl
     /// </summary>
     private async Task SyncChromaLightingAsync()
     {
-        if (Host is null || RazerHidDevicePanel.Visibility != Visibility.Visible) return;
+        if (Host is null || CurrentDeviceRoute() != "razer-hid") return;
         var revision = _deviceSelectionRevision;
         var device = ViewModel.RazerHid.SelectedDevice;
         var twin = device is not null && !device.Connection.CapabilitySnapshot.SupportsFirmwareLighting
@@ -61,7 +61,7 @@ public sealed partial class DevicesPage : UserControl
             : null;
         if (twin is null)
         {
-            ChromaPanel.Visibility = Visibility.Collapsed;
+            if (ChromaPanel is not null) ChromaPanel.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -71,10 +71,11 @@ public sealed partial class DevicesPage : UserControl
         }
 
         if (revision != _deviceSelectionRevision ||
-            RazerHidDevicePanel.Visibility != Visibility.Visible ||
+            CurrentDeviceRoute() != "razer-hid" ||
             !ReferenceEquals(device, ViewModel.RazerHid.SelectedDevice) ||
             ViewModel.Accessories.SelectedChroma?.Connection != twin.Connection) return;
 
+        EnsureDevicePanel("chroma");
         ChromaHeaderGrid.Visibility = Visibility.Collapsed;
         ChromaPanel.Visibility = Visibility.Visible;
     }

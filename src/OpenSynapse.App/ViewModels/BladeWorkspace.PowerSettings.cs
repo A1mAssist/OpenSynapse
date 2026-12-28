@@ -16,11 +16,12 @@ public sealed partial class BladeWorkspace
             return;
         }
 
+        var requested = BladeChargeLimits[ChargeLimitIndex];
         await RunDeviceOperationAsync(AppStrings.Text("Text_DEE979FD"), async () =>
         {
             var target = Profile.Global.Blade;
             var actual = await _deviceTelemetryReader.SetBladeChargeLimitAsync(
-                ActiveDescriptors, BladeChargeLimits[ChargeLimitIndex], cancellationToken);
+                ActiveDescriptors, requested, cancellationToken);
             SetChargeLimit(actual);
             await BladePerformanceProfileEdit.SaveChargeLimitAsync(target, actual, SaveProfileAsync,
                 cancellationToken, AppStrings.FormatText("ProfileSaveError", AppStrings.Text("Text_DEE979FD")));

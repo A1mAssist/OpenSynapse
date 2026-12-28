@@ -32,6 +32,10 @@ public sealed partial class DevicesPage : UserControl
 
     private async void GamepadProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Realizing a cached profile combo also raises SelectionChanged. Its value was
+        // already read by LoadPollingProfileCoreAsync; only user input selects another slot.
+        if (sender is not ComboBox { IsLoaded: true, SelectedIndex: >= 0 } combo ||
+            !combo.IsDropDownOpen && combo.FocusState == FocusState.Unfocused) return;
         StopGamepadCalibration();
         await (ViewModel.Accessories.SelectedGamepad?.LoadPollingForSelectedProfileAsync(Lifetime) ?? Task.CompletedTask);
     }

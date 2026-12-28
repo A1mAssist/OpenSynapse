@@ -323,10 +323,14 @@ public sealed partial class BladeWorkspace
     /// HyperBoost without a cooling pad needs the main window's disclaimer, which
     /// cannot be shown from the tray menu.
     /// </summary>
-    public bool CanApplyPerformanceModeFromTray(BladePerformanceMode mode) =>
+    internal bool CanOfferPerformanceModeFromTray(BladePerformanceMode mode) =>
         mode != BladePerformanceMode.Hyperboost ||
-        (PowerSourceResolver.IsVerifiedFullPower(CurrentPowerSourceEvidence) &&
+        (BladeModelCapabilities.IsHyperBoostAvailable(_blade._bladeProductId) &&
          (!HyperboostNeedsCoolingPadWarning || _padlessHyperBoostAccepted));
+
+    public bool CanApplyPerformanceModeFromTray(BladePerformanceMode mode) =>
+        CanOfferPerformanceModeFromTray(mode) &&
+        (mode != BladePerformanceMode.Hyperboost || PowerSourceResolver.IsVerifiedFullPower(CurrentPowerSourceEvidence));
 
     internal BladeLightingDialect LightingDialect =>
         BladeLightingRuntimeDialect.Get(_blade._bladeProductId);

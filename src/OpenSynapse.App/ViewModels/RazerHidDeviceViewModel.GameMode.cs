@@ -112,6 +112,7 @@ public sealed partial class RazerHidDeviceViewModel
     private async Task ReadGameModeAsync(CancellationToken cancellationToken)
     {
         var state = await _service.GetGameModeAsync(Connection, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         _gameModeEnabled = state.Enabled;
         _confirmedGameMode = state.Enabled;
         _gameModeKnown = true;

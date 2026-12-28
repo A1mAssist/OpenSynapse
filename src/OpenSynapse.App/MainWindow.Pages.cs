@@ -15,6 +15,7 @@ public sealed partial class MainWindow
 {
     private FrameworkElement? _overviewPage;
     private DevicesPage? _devicesPage;
+    internal Dictionary<string, string> DeviceSectionPreferences { get; } = new(StringComparer.Ordinal);
     private LightingStudioPage? _lightingStudioPage;
     private ProfilesPage? _profilesPage;
     private MacrosPage? _macrosPage;
@@ -121,15 +122,12 @@ public sealed partial class MainWindow
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         // An inherited DataContext goes null when the page cache detaches this page,
         // so a refresh that resumes after eviction would crash on ViewModel.
-        var page = new DevicesPage { Host = this, DataContext = _viewModel };
+        var page = new DevicesPage(this) { DataContext = _viewModel };
         var constructed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         page.SetLiteMode(_viewModel.IsLiteMode);
-        page.RefreshAdvancedFeaturesVisibility();
         page.RefreshLightingPresetOptions();
         AddPage(page);
         var attached = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        page.SyncBladeComboSelections();
-        page.SyncTouchpadToggle();
         _diagnosticLog.TryWrite("navigation", $"Devices page created: constructor={constructed:0}ms attach={attached - constructed:0}ms total={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0}ms.");
         return page;
     }
@@ -340,8 +338,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Keep the expensive device tree warm across navigation. Other inactive pages
-    /// still use the bounded cache.
+    /// Devices own an idle grace period and protect local editors. Their cache
+    /// releases the page directly once it can safely discard the current controls.
     /// Releasing the studio page stops its output pump and restores every device's
     /// baseline, so evicting it while an effect is applied silently ends that effect.
     /// </summary>
@@ -349,6 +347,13 @@ public sealed partial class MainWindow
         StringComparer.Ordinal.Equals(page, "devices") ||
         (StringComparer.Ordinal.Equals(page, "studio") &&
          _lightingStudioPage?.ViewModel is { } studio && (studio.IsApplied || studio.HasSuspendedOutput));
+
+    internal void ReleaseInactiveDevicesPage(DevicesPage page)
+    {
+        if (!ReferenceEquals(_devicesPage, page) || IsPageCurrent("devices") || _navigationPending ||
+            _deviceSelection is not null || page.Visibility != Visibility.Collapsed) return;
+        ReleasePage("devices");
+    }
 
     private void ReleasePage(string page)
     {

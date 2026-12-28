@@ -37,10 +37,10 @@ public sealed partial class DevicesPage
         page.RazerHidDevicePanel.DataContext = mouse;
         page.RazerHidDevicePanel.Visibility = Visibility.Visible;
         var children = page.RazerHidDevicePanel.Children;
-        if (children.IndexOf(page.ApplicationRulesPanel) != children.IndexOf(page.RazerHidMappingCard) + 1)
+        if (children.IndexOf(page.HidApplicationRulesHost) != children.IndexOf(page.RazerHidMappingCard) + 1)
             throw new InvalidOperationException("Rules must immediately follow the mapping card.");
         foreach (var child in children.ToArray())
-            if (child != page.RazerHidMappingCard && child != page.ApplicationRulesPanel) children.Remove(child);
+            if (child != page.RazerHidMappingCard && child != page.HidApplicationRulesHost) children.Remove(child);
         var mapping = page.HidMapping;
         AutomationProperties.SetAutomationId((Button)mapping.FindName("CollapseButton"), "RulesQaCollapseMapping");
         var root = (StackPanel)page.PageScrollViewer.Content;
@@ -63,7 +63,7 @@ public sealed partial class DevicesPage
                 await Task.Yield();
                 page.UpdateLayout();
                 var expected = supported ? Visibility.Visible : Visibility.Collapsed;
-                status.Text = page.ApplicationRulesPanel.Visibility == expected && page.RazerHidMappingCard.Visibility == expected
+                status.Text = page.HidApplicationRulesHost.Visibility == expected && page.RazerHidMappingCard.Visibility == expected
                     ? supported ? "PASS cards visible" : "PASS cards hidden" : "FAIL card visibility";
             };
             toolbar.Children.Add(button);

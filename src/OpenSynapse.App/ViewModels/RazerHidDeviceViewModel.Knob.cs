@@ -164,6 +164,7 @@ public sealed partial class RazerHidDeviceViewModel
         profileId ??= await _service.ResolveActiveProfileIdAsync(Connection, cancellationToken);
         var configuration = await _service.GetKnobConfigurationAsync(
             Connection, profileId.Value, KnobId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         KnobStages.Clear();
         foreach (var stage in configuration.Stages)
         {
@@ -175,6 +176,7 @@ public sealed partial class RazerHidDeviceViewModel
         {
             var modeState = await _service.GetKnobModeStateAsync(
                 Connection, profileId.Value, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (var row in KnobStages)
             {
                 row.IsEnabled = row.StateFlagIndex < modeState.Flags.Count &&
@@ -183,6 +185,7 @@ public sealed partial class RazerHidDeviceViewModel
 
             var active = await _service.GetKnobActiveModeAsync(
                 Connection, profileId.Value, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             SelectedKnobStage = KnobStages.FirstOrDefault(row =>
                 row.ModeId == active.ModeId && row.IsEnabled)
                 ?? KnobStages.FirstOrDefault(row => row.ModeId == active.ModeId)
@@ -196,6 +199,7 @@ public sealed partial class RazerHidDeviceViewModel
 
         var mode = await _service.GetKnobModeAsync(
             Connection, profileId.Value, KnobId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         _knobCurrentStage = mode.Stage;
         SelectedKnobStage = KnobStages.FirstOrDefault(row => row.Stage == mode.Stage.Stage)
             ?? KnobStages.FirstOrDefault();

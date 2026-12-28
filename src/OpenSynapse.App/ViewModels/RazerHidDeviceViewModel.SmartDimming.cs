@@ -89,7 +89,7 @@ public sealed partial class RazerHidDeviceViewModel
         try
         {
             var state = await _service.GetActiveSmartDimmingAsync(Connection, cancellationToken);
-            if (_disposed != 0) return;
+            if (cancellationToken.IsCancellationRequested || _disposed != 0) return;
             var saved = ReadProfile(settings => settings.Viper.SmartDimming);
             SmartDimmingEnabled = saved?.Enabled ?? true;
             var mode = FromProtocolMode(state.Mode);

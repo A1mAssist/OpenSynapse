@@ -1,9 +1,23 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace OpenSynapse.App.Views;
 
 public sealed partial class SettingsPage
 {
+    private void NotificationOsdExpanding(Expander sender, ExpanderExpandingEventArgs args)
+    {
+        if (NotificationOsdContent is not null) return;
+        var ready = _behaviorUiReady;
+        _behaviorUiReady = false;
+        try
+        {
+            LoadSettingsContent(nameof(NotificationOsdContent));
+            if (Host is not null) InitializeNotificationOsdUi();
+        }
+        finally { _behaviorUiReady = ready; }
+    }
+
     private void InitializeNotificationOsdUi()
     {
         var settings = Host.BehaviorSettings;

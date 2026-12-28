@@ -34,7 +34,7 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
         _isDisplayAvailable = isDisplayAvailable;
         _currentPowerSource = currentPowerSource;
         _setPerformanceError = setPerformanceError;
-        _system.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
+        _system.PropertyChanged += (_, args) => PropertyChanged?.Invoke(this, args);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -110,8 +110,6 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
     {
         var snapshot = await Task.Run(WindowsBatteryHealthReader.TryRead, cancellationToken);
         _system.ApplyBatteryHealth(snapshot);
-        OnPropertyChanged(nameof(BatteryHealthValue));
-        OnPropertyChanged(nameof(BatteryHealthDetail));
         RefreshBatteryCharge();
     }
 
@@ -122,22 +120,24 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
         if (BatteryPercent != percent)
         {
             BatteryPercent = percent;
+            BatteryChargeValue = percent is { } value ? $"{value}%" : "--";
             OnPropertyChanged(nameof(BatteryPercent));
+            OnPropertyChanged(nameof(BatteryChargeValue));
         }
         if (IsCharging != charging)
         {
             IsCharging = charging;
             OnPropertyChanged(nameof(IsCharging));
         }
-        BatteryChargeValue = percent is { } value ? $"{value}%" : "--";
-        BatteryChargeState = percent is null
+        var state = percent is null
             ? AppStrings.Text("BatteryChargeUnavailable")
             : charging == true
                 ? AppStrings.Text("BatteryChargeCharging")
                 : _currentPowerSource() == PowerSourceKind.Battery
                     ? AppStrings.Text("BatteryChargeDischarging")
                     : AppStrings.Text("BatteryChargeIdle");
-        OnPropertyChanged(nameof(BatteryChargeValue));
+        if (BatteryChargeState == state) return;
+        BatteryChargeState = state;
         OnPropertyChanged(nameof(BatteryChargeState));
     }
 

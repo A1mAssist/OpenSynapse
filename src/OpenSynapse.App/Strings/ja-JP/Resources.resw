@@ -1896,6 +1896,8 @@
   <data name="TrayBatteryTitle.Text" xml:space="preserve"><value>トレイ メニューの周辺デバイス バッテリー</value></data>
   <data name="TrayBatteryDescription.Text" xml:space="preserve"><value>トレイ メニューに、接続されているマウスとキーボードのバッテリー残量を表示します。</value></data>
   <data name="TrayBatteryToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>トレイ メニューの周辺デバイス バッテリー</value></data>
+  <data name="TrayPerformanceTitle.Text" xml:space="preserve"><value>トレイ メニューのパフォーマンス モード</value></data>
+  <data name="TrayPerformanceDescription.Text" xml:space="preserve"><value>トレイ アイコンの右クリック メニューにパフォーマンス モードの切り替え項目を表示します。</value></data>
   <data name="TaskbarStatusTitle.Text" xml:space="preserve"><value>タスクバーのステータス ストリップ</value></data>
   <data name="TaskbarStatusDescription.Text" xml:space="preserve"><value>接続されている周辺デバイスのバッテリー残量をタスクバーに表示します。</value></data>
   <data name="TaskbarStatusToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>タスクバーのステータス ストリップ</value></data>

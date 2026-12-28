@@ -6,12 +6,12 @@ public sealed partial class MainViewModel
 {
     private void ApplyDeviceTelemetry(RazerDeviceTelemetry telemetry)
     {
-        _lastDeviceTelemetry = telemetry;
         if (Refresh.DiagnosticsRebuildEnabled)
         {
             Diagnostics.UpdateDeviceTelemetry(_deviceDescriptors, telemetry);
         }
-        Blade.ApplyTelemetry(telemetry);
+        if (!IsLiteMode && _deviceDescriptors.Any(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily)))
+            Blade.ApplyTelemetry(telemetry);
 
         DeviceTelemetryTimeText = AppStrings.FormatText("HardwareQueryTime",
             telemetry.CapturedAt.ToLocalTime());
