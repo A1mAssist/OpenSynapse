@@ -1851,8 +1851,6 @@
                   <ContentControl Tag="DeviceGroupLighting:DeviceGroupLighting" HorizontalContentAlignment="Stretch">
                     <StackPanel x:Name="DeviceGroupLighting" x:Load="False" Spacing="16">
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding Blade.LightingCardVisibility}" Tag="DeviceGroupLighting">
-                    <StackPanel Spacing="14">
-                      <Grid ColumnDefinitions="2*,*" ColumnSpacing="24">
                           <StackPanel Spacing="14">
                             <StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="Loc_FBA62F56DE" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><TextBlock Text="{Binding Blade.StatusText}" Foreground="{StaticResource MutedBrush}" /><TextBlock local:Localized.Uid="BladeLightingPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" /></StackPanel>
                           <controls:SegmentedControl ItemsSource="{Binding Blade.LightingPowerProfileOptions}" SelectedIndex="{Binding Blade.LightingPowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLightingPowerProfile}" HorizontalAlignment="Left" />
@@ -1954,8 +1952,21 @@
                           <controls:SegmentedControl x:Name="WaveDirectionCombo" Grid.Row="1" Grid.ColumnSpan="2" local:Localized.Uid="Loc_EB57417109" Visibility="{Binding Blade.WaveDirectionVisibility}" ItemsSource="{Binding Blade.WaveDirectionOptions}" SelectedIndex="{Binding Blade.WaveDirectionIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLighting}" HorizontalAlignment="Left" />
                           </Grid>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="8" Visibility="{Binding Blade.LogoCardVisibility}"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="Loc_B4D7460469" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel><TextBlock Text="{Binding Blade.LogoText}" Foreground="{StaticResource AccentBrush}" /><TextBlock local:Localized.Uid="BladeLogoPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" /><controls:SegmentedControl ItemsSource="{Binding Blade.LogoPowerProfileOptions}" SelectedIndex="{Binding Blade.LogoPowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLogoPowerProfile}" HorizontalAlignment="Left" /><ComboBox x:Name="LogoModeCombo" Tag="logo" SelectionChanged="AutoApplyComboSelectionChanged" IsEnabled="{Binding Blade.CanSetLogo}" HorizontalAlignment="Stretch" /></StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding Blade.LogoCardVisibility}" Tag="DeviceGroupLighting">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="3">
+                          <TextBlock x:Name="LogoTitle" local:Localized.Uid="Loc_B4D7460469" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Blade.LogoText}" Foreground="{StaticResource AccentBrush}" />
+                        </StackPanel>
+                        <ComboBox x:Name="LogoModeCombo" Grid.Column="1" Tag="logo" SelectionChanged="AutoApplyComboSelectionChanged"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=LogoTitle}" IsEnabled="{Binding Blade.CanSetLogo}"
+                                  Width="180" VerticalAlignment="Center" />
                       </Grid>
+                      <TextBlock x:Name="LogoPowerLabel" local:Localized.Uid="BladeLogoPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                      <controls:SegmentedControl ItemsSource="{Binding Blade.LogoPowerProfileOptions}" SelectedIndex="{Binding Blade.LogoPowerProfileIndex, Mode=TwoWay}"
+                                                 AutomationProperties.LabeledBy="{Binding ElementName=LogoPowerLabel}" IsEnabled="{Binding Blade.CanSetLogoPowerProfile}" HorizontalAlignment="Left" />
                     </StackPanel>
                   </Border>
                   <Border Visibility="{Binding Blade.VcLedCardVisibility}" Style="{StaticResource CardStyle}" Padding="16" Tag="DeviceGroupLighting">
