@@ -42,6 +42,21 @@ public sealed partial class RazerMappingView : UserControl
 
     private RazerHidMappingViewModel? Mapping => DataContext as RazerHidMappingViewModel;
 
+    public static readonly DependencyProperty MappingAvailabilityProperty = DependencyProperty.Register(
+        nameof(MappingAvailability), typeof(Visibility), typeof(RazerMappingView),
+        new PropertyMetadata(Visibility.Visible, (sender, _) =>
+        {
+            var view = (RazerMappingView)sender;
+            view.ShowKeyMode(view._editingTriggers);
+            view.RequestLoadIfVisible();
+        }));
+
+    public Visibility MappingAvailability
+    {
+        get => (Visibility)GetValue(MappingAvailabilityProperty);
+        set => SetValue(MappingAvailabilityProperty, value);
+    }
+
     private void AddGamepadCurvePointClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: RazerHidMappingRowViewModel row })
@@ -183,7 +198,7 @@ public sealed partial class RazerMappingView : UserControl
 
     private void RequestLoadIfVisible()
     {
-        if (_loadRequested || !IsInVisibleTree())
+        if (_loadRequested || MappingAvailability != Visibility.Visible || !IsLoaded || !IsInVisibleTree())
         {
             return;
         }
@@ -194,9 +209,7 @@ public sealed partial class RazerMappingView : UserControl
 
     private async Task EnsureMappingLoadedAsync()
     {
-        // The card stays in the visual tree while collapsed for a non-mapping
-        // device; loading it would probe a device that has no button table.
-        if (!IsInVisibleTree() || Mapping is not { } mapping) return;
+        if (Mapping is not { } mapping) return;
         try
         {
             // Binding changes happen on every device refresh, not only when the user

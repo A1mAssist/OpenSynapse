@@ -401,8 +401,10 @@
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding KeyEditorVisibility}" Tag="DeviceGroupKeys:KeyboardKeyEditor">
                     <StackPanel x:Name="KeyboardKeyEditor" x:Load="False" Spacing="10">
-                      <views:RazerMappingView x:Name="KeyboardMapping" DataContext="{Binding Mapping}"
-                          Visibility="{Binding DataContext.MappingVisibility, ElementName=KeyboardPanel, FallbackValue=Collapsed}" />
+                      <views:RazerMappingView x:Name="KeyboardMapping"
+                          MappingAvailability="{Binding DataContext.MappingVisibility, ElementName=KeyboardKeyEditor, FallbackValue=Collapsed}"
+                          Visibility="{Binding DataContext.KeyDiagramVisibility, ElementName=KeyboardKeyEditor, FallbackValue=Collapsed}"
+                          DataContext="{Binding Mapping}" />
                       <Grid Visibility="{Binding AnalogVisibility}">
                         <views:KeyboardAnalogEditor x:Name="KeyboardTriggers" DataContext="{Binding Analog}" />
                       </Grid>

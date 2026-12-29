@@ -203,6 +203,8 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         ? _analog ??= new KeyboardAnalogViewModel(layout, OpenService) : null;
     public Visibility AnalogVisibility => AnalogLayout is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility KeyEditorVisibility => AnalogLayout is null ? MappingVisibility : Visibility.Visible;
+    public Visibility KeyDiagramVisibility => RazerKeyboardService.GetAnalogLayout(_connection.DisplayProductId) is null
+        ? MappingVisibility : Visibility.Visible;
     // Firmware, serial, game mode, polling, lighting, brightness and mapping.
     public int ProtocolTotalCount => PollingRates.Length > 0 ? 7 : 6;
     public int ProtocolAvailableCount =>
@@ -345,6 +347,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             _mappingVisibility = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(KeyEditorVisibility));
+            OnPropertyChanged(nameof(KeyDiagramVisibility));
         }
     }
     public RazerHidMappingViewModel Mapping =>

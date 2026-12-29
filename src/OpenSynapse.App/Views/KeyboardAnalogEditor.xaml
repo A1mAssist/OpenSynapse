@@ -6,53 +6,14 @@
     xmlns:local="using:OpenSynapse.App">
   <UserControl.Resources>
     <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-    <Style x:Key="KeyboardAnalogKeyStyle" TargetType="ToggleButton">
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="MinHeight" Value="0" />
-      <Setter Property="Height" Value="34" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="3" />
-      <Setter Property="Foreground" Value="{StaticResource DataBrush}" />
-      <Setter Property="FontFamily" Value="{StaticResource AppFontSemiBoldFamily}" />
-      <Setter Property="FontSize" Value="10" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
   </UserControl.Resources>
   <StackPanel Spacing="10">
     <StackPanel Spacing="10" Visibility="{Binding SupportsAnalog, Converter={StaticResource BoolToVisibilityConverter}}">
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <StackPanel Spacing="2">
-        <TextBlock local:Localized.Uid="RazerHidAnalogKeyTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-        <TextBlock local:Localized.Uid="AnalogKeyPerKey" Visibility="{Binding Visibility, ElementName=KeyDiagram}" Style="{StaticResource MetricLabelStyle}" />
-      </StackPanel>
+      <TextBlock local:Localized.Uid="RazerHidAnalogKeyTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
       <Button Grid.Column="1" local:Localized.Uid="CommonSelectAll" Click="SelectAllClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanEdit}" VerticalAlignment="Center" />
       <Button Grid.Column="2" local:Localized.Uid="CommonClear" Click="ClearSelectionClick" Style="{StaticResource SecondaryButtonStyle}" MinHeight="30" Padding="10,0" IsEnabled="{Binding CanEdit}" VerticalAlignment="Center" />
     </Grid>
-
-    <ScrollViewer x:Name="KeyDiagram" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" ZoomMode="Disabled">
-      <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding CanEdit}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <ItemsControl ItemsSource="{Binding Keys}" Margin="0,0,0,4">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="4" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <ToggleButton Width="{Binding Width}" Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Click="AnalogKeyClick" ToolTipService.ToolTip="{Binding AnalogKeyTooltipText}" AutomationProperties.HelpText="{Binding AnalogKeyTooltipText}" Style="{StaticResource KeyboardAnalogKeyStyle}" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </ScrollViewer>
 
     <Grid ColumnDefinitions="*,Auto,*,*" ColumnSpacing="12">
       <NumberBox local:Localized.Uid="AnalogKeyActuationMm" Value="{Binding ActuationMillimeters, Mode=TwoWay}" Minimum="0.1" Maximum="{Binding MaximumMillimeters}" SmallChange="0.1" SpinButtonPlacementMode="Inline" IsEnabled="{Binding CanEditActuation}" />
