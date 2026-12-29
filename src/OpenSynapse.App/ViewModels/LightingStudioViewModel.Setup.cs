@@ -37,6 +37,9 @@ public sealed partial class LightingStudioViewModel
         _world = new StudioWorldRenderer(SamplePreviewInput);
         _outputWorld = new StudioWorldRenderer(
             (rows, columns) => _inputSampler?.Sample(rows, columns) ?? default);
+        _packOutputs = new(Devices, _outputWorld, _inputSampler,
+            device => { EnsureWorld(output: true); return BuildLayersFor(device, output: true); },
+            (output, interval, ct) => RunOutputRouteAsync(("pack", interval, output.PresentAsync), ct), PackOutputFailed);
         _restoreAfterExternal = restoreAfterExternal;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _documents = new StudioDocumentSession(_dispatcher, () => OnPropertyChanged(nameof(StatusText)));

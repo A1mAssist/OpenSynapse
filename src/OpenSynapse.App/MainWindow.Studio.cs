@@ -399,7 +399,7 @@ public sealed partial class MainWindow
                 IsOutputAvailable = option.IsOutputAvailable,
             });
         }
-
+        options.AddRange(StudioDeviceOption.PackOptions(_viewModel.PackMice.Editors()));
         return options;
     }
 

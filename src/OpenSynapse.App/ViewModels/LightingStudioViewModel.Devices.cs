@@ -67,7 +67,8 @@ public sealed partial class LightingStudioViewModel
         {
             var visual = DeviceVisuals[index];
             if (!live.TryGetValue(visual.InstanceId, out var option) ||
-                option.EffectiveProductId != visual.ProductId || option.EditionId != visual.EditionId || option.Name != visual.Name)
+                option.EffectiveProductId != visual.ProductId || option.EditionId != visual.EditionId || option.Name != visual.Name ||
+                option.PackPort is not null && option.Layout != visual.Layout)
             {
                 _hidRouter?.SetLayout(visual.InstanceId, null);
                 DeviceVisuals.RemoveAt(index);
@@ -93,7 +94,7 @@ public sealed partial class LightingStudioViewModel
         _ = LoadAllVisualsAsync();
         if (_previewActive) _ = LoadDeviceImagesAsync();
         _ = EnsureInputAsync();
-        RefreshBladeWorldSource();
+        RefreshWorldSources();
         _ = RetryPendingRestoresAsync();
         if (IsApplied)
         {
@@ -116,7 +117,7 @@ public sealed partial class LightingStudioViewModel
     {
         if (_disposed != 0) return;
 #if DEBUG
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT")))
+        if (OfflineVisuals)
         {
             foreach (var device in Devices)
                 if (FallbackVisual(device) is { } visual) AddVisual(visual);
@@ -136,10 +137,10 @@ public sealed partial class LightingStudioViewModel
             if (DeviceVisuals.Any(visual =>
                 string.Equals(visual.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase) &&
                 visual.EditionId == device.EditionId && visual.UsesSvg)) continue;
-            if (device.IsArgb && device.Layout is { } argbLayout)
+            if ((device.IsArgb || device.PackPort is not null) && device.Layout is { } layout)
             {
                 AddVisual(StudioDeviceVisualBuilder.BuildGrid(
-                    device.EffectiveProductId, instanceId, device.Name, argbLayout));
+                    device.EffectiveProductId, instanceId, device.Name, layout));
                 continue;
             }
 
@@ -189,7 +190,7 @@ public sealed partial class LightingStudioViewModel
         InvalidateWorld();
         _hidRouter?.SetLayout(visual.InstanceId, visual.Layout);
         if (IsApplied && _hidRouter is not null) RefreshHidSnapshots();
-        RefreshBladeWorldSource();
+        RefreshWorldSources();
         if (string.Equals(visual.InstanceId, _selectedDevice?.EffectiveInstanceId,
                 StringComparison.OrdinalIgnoreCase))
         {
@@ -278,6 +279,8 @@ public sealed partial class LightingStudioViewModel
     private StudioDeviceVisual? FallbackVisual(StudioDeviceOption option)
     {
         if (option.EffectiveProductId == 0 || option.Rows <= 0 || option.Columns <= 0) return null;
+        if (option.PackPort is { } pack)
+            return StudioDeviceVisualBuilder.BuildGrid(option.EffectiveProductId, pack.Id, option.Name, pack.Definition.Layout);
         if (option.IsSingleZone && option.EffectiveInstanceId == RazerCoolingPadViewModel.StudioInstanceId)
         {
             var strip = DeviceVisuals.FirstOrDefault(v => v.InstanceId == option.EffectiveInstanceId && v.UsesSvg)
@@ -349,18 +352,22 @@ public sealed partial class LightingStudioViewModel
             return;
         }
 
-        if (option.IsArgb && option.Layout is { } argbLayout)
+        if ((option.IsArgb || option.PackPort is not null) && option.Layout is { } layout)
         {
             SetDeviceVisual(StudioDeviceVisualBuilder.BuildGrid(
                 option.EffectiveProductId,
                 option.EffectiveInstanceId ?? string.Empty,
                 option.Name,
-                argbLayout));
+                layout));
             StatusText = AppStrings.Text("LightingStudioStatusHint");
             return;
         }
 
-        if (option.IsSingleZone)
+        if (option.IsSingleZone
+#if DEBUG
+            || OfflineVisuals
+#endif
+            )
         {
             SetDeviceVisual(FallbackVisual(option));
             StatusText = AppStrings.Text("LightingStudioStatusHint");
@@ -425,13 +432,13 @@ public sealed partial class LightingStudioViewModel
     {
         if (_disposed != 0) return;
 #if DEBUG
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT"))) return;
+        if (OfflineVisuals) return;
 #endif
         _imagesCancellation?.Cancel();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         _imagesCancellation = cancellation;
         var tasks = Devices
-            .Where(device => device.EffectiveProductId != 0)
+            .Where(device => device.EffectiveProductId != 0 && device.PackPort is null)
             .Select(device => LoadDeviceImageAsync(device, cancellation.Token))
             .ToArray();
         try

@@ -5,6 +5,7 @@ public sealed partial class LightingStudioViewModel
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _packOutputs.Release();
         _documents.Shutdown();
         if (_hidRouter is not null)
         {

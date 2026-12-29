@@ -175,6 +175,8 @@ public sealed partial class MainWindow
                     $"{row.Connection.Definition.MatrixDimensions?.Rows}x" +
                     $"{row.Connection.Definition.MatrixDimensions?.Columns}:{row.Connection.IsReady}")) +
         "#" + (_viewModel.RazerHid.ArgbConnection?.InstanceId ?? string.Empty) +
+        "#" + string.Join("|", _viewModel.PackMice.Editors().Where(e => e.Session.Light is { Definition.Fps: > 0 })
+            .Select(e => $"{e.Device.InstanceId}:{e.Session.Generation}")) +
         "#" + string.Join(
             "|",
             _viewModel.Accessories.ChromaDevices

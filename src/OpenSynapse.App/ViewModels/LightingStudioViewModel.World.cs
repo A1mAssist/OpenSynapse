@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Windows.Lighting;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -22,8 +23,33 @@ public sealed partial class LightingStudioViewModel
         _sceneProfile = null;
     }
 
-    private void RefreshBladeWorldSource()
+    private readonly PackStudioOutputRouter _packOutputs;
+#if DEBUG
+    private static bool OfflineVisuals => Environment.GetEnvironmentVariable("OPENSSYNAPSE_DEVICE_PACK_QA") == "1" ||
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT"));
+    internal StudioWorldRenderer OutputWorldQa => _outputWorld;
+#endif
+
+    private void PackOutputFailed(StudioDeviceOption device, PackStudioOutput lease, Exception error) =>
+        _dispatcher?.TryEnqueue(async () =>
+        {
+            await _outputLifecycleGate.WaitAsync();
+            try
+            {
+                if (_disposed != 0 || device.PackPort is not { } port || !_packOutputs.Remove(port, lease)) return;
+                _appliedNames.Remove(port.Id);
+                if (_appliedNames.Count == 0 && _onboardDetachedDevices.Count == 0)
+                    await StopOutputCoreAsync(preserveAppliedState: true);
+                NotifyOutputScope();
+                OnOutputWriteFailed(device.Name, error);
+            }
+            finally { _outputLifecycleGate.Release(); }
+        });
+
+    private void RefreshWorldSources()
     {
+        if (_disposed != 0) return;
+        if (_packOutputs.Count != 0) _packOutputs.Refresh(_activeScope, null);
         if (!IsApplied || _source is null || _appliedBlade is null) return;
         EnsureWorld(output: true);
         _source.Update(BuildLayersFor(_appliedBlade, output: true));

@@ -208,7 +208,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         set
         {
             if (_disposed != 0 || ReferenceEquals(_selectedDevice, value)) return;
-            var reloadVisual = value?.HasSameIdentity(_selectedDevice) != true ||
+            var reloadVisual = value?.HasSameIdentity(_selectedDevice) != true || value?.PackPort != _selectedDevice?.PackPort ||
                 value?.EditionId != _selectedDevice?.EditionId || value?.Name != _selectedDevice?.Name;
             _selectedDevice = value;
             OnPropertyChanged();
@@ -472,7 +472,8 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     {
         if (_isBusy || (_lighting is null && _hidRouter is null && _argbRouter is null &&
             _headsetRouter is null && _chromaRouter is null &&
-            _iotRouter is null && _asrockRouter is null && _coolingPadRouter is null))
+            _iotRouter is null && _asrockRouter is null && _coolingPadRouter is null &&
+            _packOutputs.Count == 0 && !Devices.Any(d => d.PackPort is not null)))
         {
             return;
         }
@@ -498,6 +499,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             if (_appliedBlade is not null && !_appliedBlade.HasSameIdentity(blade))
                 await TryReleaseBladeAsync();
             else if (_bladeRestoreId is not null) await TryReleaseBladeAsync();
+            _packOutputs.Release(scope);
             await SetRouterTargetsAsync(scope);
             _appliedScope = logicalScope;
             _activeScope = scope;
@@ -545,7 +547,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
             }
             if (_appliedBlade is { } retainedBlade)
             {
-                RefreshBladeWorldSource();
+                RefreshWorldSources();
                 applied.Add(retainedBlade.Name);
             }
 
@@ -576,6 +578,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
                 startOutputPump = true;
             }
 
+            if (_disposed == 0) _packOutputs.Refresh(_activeScope, applied);
             var detached = _profileLighting is null && Devices.Any(device => device.IsOutputAvailable &&
                 ScopeIncludes(logicalScope, device) && _onboardDetachedDevices.Contains(device.EffectiveInstanceId!));
             IsApplied = applied.Count > 0 || detached;
@@ -597,7 +600,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         catch (Exception exception) when (IsExpected(exception))
         {
             if (_appliedBlade is null) _source = null;
-            IsApplied = wasApplied || _appliedBlade is not null ||
+            IsApplied = wasApplied || _packOutputs.Count != 0 || _appliedBlade is not null ||
                 _hidRouter?.OwnedInstanceIds.Count > 0 || _argbRouter?.OwnedInstanceIds.Count > 0 ||
                 _headsetRouter?.OwnedInstanceIds.Count > 0 || _chromaRouter?.OwnedInstanceIds.Count > 0 ||
                 _coolingPadRouter?.OwnedInstanceIds.Count > 0 ||
@@ -802,7 +805,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         InvalidateWorld();
         PrunePreviewClocks();
         _ = EnsureMediaSamplerAsync();
-        RefreshBladeWorldSource();
+        RefreshWorldSources();
         if (IsApplied && _hidRouter is not null) RefreshHidSnapshots();
         if (IsApplied && _argbRouter is not null) RefreshArgbSnapshots(_argbRouter.GetTargets());
         if (IsApplied && _headsetRouter is not null) _headsetRouter.Update(BuildHeadsetLayers);
