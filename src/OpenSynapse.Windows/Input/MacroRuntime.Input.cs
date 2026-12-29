@@ -444,28 +444,9 @@ internal sealed partial class MacroRuntime
                 return false;
             }
 
-            foreach (var macro in scopedMacros ?? _macros)
+            if (FindTrigger(scopedMacros ?? _macros, value) is { } match)
             {
-                if (!macro.Enabled)
-                {
-                    TraceSkipped(macro, "disabled");
-                    continue;
-                }
-                if (!CanRunMacro(macro))
-                {
-                    TraceSkipped(macro, "no steps or profile switch handler");
-                    continue;
-                }
-                var trigger = macro.AllTriggers.FirstOrDefault(candidate =>
-                    candidate.HyperShiftLayer == (value.HyperShiftLayer ?? _hyperShiftHeld) &&
-                    candidate.Matches(value.Input, value.Modifiers) &&
-                    MatchesBindingOwner(macro, candidate, value));
-                if (trigger is null)
-                {
-                    TraceSkipped(macro, "no matching trigger");
-                    continue;
-                }
-
+                var (macro, trigger) = match;
                 if (MacroInputTrace.Enabled)
                 {
                     _log?.Invoke(
@@ -479,7 +460,7 @@ internal sealed partial class MacroRuntime
                     if (!isWheelInput)
                         _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, macro.Id);
                     profileSwitch = QueueProfileSwitchLocked(profileRequest, CancellationToken.None);
-                    break;
+                    goto InputHandled;
                 }
                 if (!isWheelInput)
                 {
@@ -554,7 +535,6 @@ internal sealed partial class MacroRuntime
                         HoldCancellation = holdCancellation,
                     };
                 }
-                break;
             }
 
             if (!suppress &&
@@ -673,6 +653,48 @@ internal sealed partial class MacroRuntime
         _ => MacroModifierKeys.None,
     };
 
+    private (MacroDefinition Macro, MacroTrigger Trigger)? FindTrigger(
+        IReadOnlyList<MacroDefinition> macros, MacroInputEvent value)
+    {
+        (MacroDefinition, MacroTrigger)? fallback = null;
+        var layer = value.HyperShiftLayer ?? _hyperShiftHeld;
+        var modifiedSideButton = value.Modifiers != MacroModifierKeys.None &&
+            value.Input is { Kind: MacroInputKind.MouseButton, MouseButton: 4 or 5 };
+        foreach (var macro in macros)
+        {
+            if (!macro.Enabled)
+            {
+                TraceSkipped(macro, "disabled");
+                continue;
+            }
+            if (!CanRunMacro(macro))
+            {
+                TraceSkipped(macro, "no steps or profile switch handler");
+                continue;
+            }
+
+            var foundFallback = false;
+            foreach (var trigger in macro.AllTriggers)
+            {
+                var exact = trigger.Modifiers == value.Modifiers;
+                // A mapped side button acts on its own unless an explicit chord claims the press.
+                var canFallback = fallback is null && modifiedSideButton &&
+                    trigger.Modifiers == MacroModifierKeys.None &&
+                    DeviceBinding(macro, trigger) is { HostKeyboard: false };
+                if ((!exact && !canFallback) || trigger.HyperShiftLayer != layer ||
+                    !trigger.Input.Matches(value.Input) || !MatchesBindingOwner(macro, trigger, value)) continue;
+                if (exact) return (macro, trigger);
+                fallback = (macro, trigger);
+                foundFallback = true;
+            }
+            if (!foundFallback) TraceSkipped(macro, "no matching trigger");
+        }
+        return fallback;
+    }
+
+    private static MacroSoftwareBinding? DeviceBinding(MacroDefinition macro, MacroTrigger trigger) =>
+        trigger.SoftwareBinding ?? (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
+
     private static bool MatchesBindingOwner(
         MacroDefinition macro, MacroTrigger trigger, MacroInputEvent value)
     {
@@ -680,8 +702,7 @@ internal sealed partial class MacroRuntime
             return Devices.RazerAnalogHostRuntime.MatchesBinding(macro, trigger, value.Input);
         if (value.HyperShiftLayer is null || !trigger.HyperShiftLayer ||
             value.Input.Kind is not (MacroInputKind.MouseButton or MacroInputKind.MouseWheel)) return true;
-        var binding = trigger.SoftwareBinding ??
-            (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null);
+        var binding = DeviceBinding(macro, trigger);
         if (binding is null) return true;
         return value.Input.DeviceId is > 0 and <= ushort.MaxValue &&
             RazerProductAliases.Canonical(binding.ProductId) ==
