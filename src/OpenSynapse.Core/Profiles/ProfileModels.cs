@@ -831,7 +831,7 @@ public sealed class ViperDpiStagesProfile
     internal void ApplySafeDefaults()
     {
         Stages = Stages?.Where(stage => stage is not null).ToList() ?? [];
-        RememberedStages = RememberedStages?.Where(stage => stage is not null).Take(5).ToList() ?? [];
+        RememberedStages = RememberedStages?.Where(stage => stage is not null).Take(byte.MaxValue).ToList() ?? [];
     }
 
     internal ViperDpiStagesProfile Clone()
