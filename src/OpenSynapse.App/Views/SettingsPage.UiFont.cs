@@ -102,8 +102,21 @@ public sealed partial class SettingsPage
             panel.ItemWidth = Math.Floor((width - 16) / 2);
     }
 
-    private void UiFontPreviewLoaded(object sender, RoutedEventArgs e) =>
-        AppFontService.ExcludeFromFontUpdates((TextBlock)sender);
+    private void UiFontPreviewChanged(FrameworkElement sender, DataContextChangedEventArgs e)
+    {
+        if (e.NewValue is not UiFontOption option) return;
+        var preview = (TextBlock)sender;
+        AppFontService.ExcludeFromFontUpdates(preview);
+        try
+        {
+            // Set the face only once the recycled template has an item; FontFamily rejects null.
+            preview.FontFamily = option.Family.Length == 0 ? AppFontService.GetBuiltInFontFamily() : new FontFamily(option.Family);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            preview.FontFamily = AppFontService.GetBuiltInFontFamily();
+        }
+    }
 
     private async void UiFontImportClick(object sender, RoutedEventArgs e)
     {
@@ -248,18 +261,4 @@ public sealed partial class SettingsPage
     }
 }
 
-internal sealed record UiFontOption(string Family, string Label)
-{
-    public FontFamily Preview
-    {
-        get
-        {
-            if (Family.Length == 0) return AppFontService.GetBuiltInFontFamily();
-            try { return new FontFamily(Family); }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-            {
-                return AppFontService.GetBuiltInFontFamily();
-            }
-        }
-    }
-}
+internal sealed record UiFontOption(string Family, string Label);

@@ -113,8 +113,8 @@
                           </GridView.ItemContainerStyle>
                           <GridView.ItemTemplate>
                             <DataTemplate x:DataType="views:UiFontOption">
-                              <TextBlock Text="{x:Bind Label}" FontFamily="{x:Bind Preview}" TextTrimming="CharacterEllipsis"
-                                         ToolTipService.ToolTip="{x:Bind Label}" Loaded="UiFontPreviewLoaded" />
+                              <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis"
+                                         ToolTipService.ToolTip="{x:Bind Label}" DataContextChanged="UiFontPreviewChanged" />
                             </DataTemplate>
                           </GridView.ItemTemplate>
                         </GridView>
