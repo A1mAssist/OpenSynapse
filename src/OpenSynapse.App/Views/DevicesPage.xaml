@@ -1654,7 +1654,7 @@
                           <controls:SegmentedControl ItemsSource="{Binding Blade.PerformancePowerProfileOptions}" SelectedIndex="{Binding Blade.PerformancePowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetPerformancePowerProfile}" HorizontalAlignment="Left" />
                         </StackPanel>
                         <TextBlock Text="{Binding Blade.PerformanceModeText}" FontSize="24" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                        <ContentPresenter Content="{Binding Telemetry}" ContentTemplate="{StaticResource CpuLiveMetricsTemplate}" Visibility="{Binding Telemetry.HasCpuSensors, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <ContentPresenter Content="{Binding Telemetry}" ContentTemplate="{StaticResource CpuLiveMetricsTemplate}" Visibility="{Binding Telemetry.HasCpuLiveMetrics, Converter={StaticResource BoolToVisibilityConverter}}" />
                         <ItemsControl ItemsSource="{Binding Blade.PerformanceModeCards}" IsEnabled="{Binding Blade.CanWritePerformanceMode}" HorizontalAlignment="Stretch">
                           <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -1840,7 +1840,7 @@
                     <TextBlock local:Localized.Uid="AdvancedFeaturesWarning" Foreground="{StaticResource ThermalBrush}" FontSize="12" TextWrapping="Wrap" />
                     <views:BladeGpuOverclockCard />
                     <views:CpuPowerLimitEditor x:Name="CpuPowerEditor" Editor="{Binding CpuPower}" />
-                    <ContentPresenter Content="{Binding Telemetry}" ContentTemplate="{StaticResource CpuLiveMetricsTemplate}" Visibility="{Binding Telemetry.HasCpuSensors, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <ContentPresenter Content="{Binding Telemetry}" ContentTemplate="{StaticResource CpuLiveMetricsTemplate}" Visibility="{Binding Telemetry.HasCpuLiveMetrics, Converter={StaticResource BoolToVisibilityConverter}}" />
                     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding CpuCurve.Visibility}">
                       <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="CpuCurveLabel" local:Localized.Uid="CpuCurveTitle" Text="Curve Optimizer" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>

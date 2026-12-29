@@ -72,6 +72,7 @@ public static class Program
             Environment.Exit(KeyboardModTapFixQa.Run());
         }
 
+        if (args.Contains("--qa-xtu-recovery", StringComparer.OrdinalIgnoreCase)) Environment.Exit(XtuRecoveryQa.Run());
         if (args.Contains("--qa-blade-nvidia-recovery", StringComparer.OrdinalIgnoreCase))
         {
             Environment.Exit(BladeNvidiaPowerCeilingRecoveryQa.Run());

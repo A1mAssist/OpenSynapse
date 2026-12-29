@@ -17,8 +17,65 @@ internal sealed class XtuControl(uint id, decimal value, bool writable, decimal[
     public bool Accepts(decimal target) => Writable && Values.Contains(target);
 }
 
+internal readonly struct XtuProposedChange
+{
+    public XtuProposedChange(uint id, decimal value, bool rebootRequired)
+    {
+        Id = id;
+        Value = value;
+        RebootRequired = rebootRequired;
+    }
+
+    public uint Id { get; }
+    public decimal Value { get; }
+    public bool RebootRequired { get; }
+}
+
+internal static class XtuProposalValidation
+{
+    public static HashSet<uint> Validate(
+        IReadOnlyDictionary<uint, decimal> changes,
+        IReadOnlyList<XtuProposedChange> proposed,
+        IReadOnlyDictionary<uint, decimal> expectedExtras)
+    {
+        var pending = new HashSet<uint>(changes.Keys);
+        var extras = new HashSet<uint>();
+        foreach (var change in proposed)
+        {
+            if (change.RebootRequired)
+                throw Unexpected(change, changes, proposed);
+
+            if (pending.Remove(change.Id))
+            {
+                if (changes[change.Id] != change.Value)
+                    throw Unexpected(change, changes, proposed);
+                continue;
+            }
+
+            if (expectedExtras.TryGetValue(change.Id, out var expected) &&
+                expected == change.Value && extras.Add(change.Id))
+                continue;
+
+            throw Unexpected(change, changes, proposed);
+        }
+
+        if (pending.Count != 0)
+            throw new InvalidOperationException($"omitted control {pending.First()}.");
+        return extras;
+    }
+
+    private static InvalidOperationException Unexpected(
+        XtuProposedChange change,
+        IReadOnlyDictionary<uint, decimal> changes,
+        IReadOnlyList<XtuProposedChange> proposed) =>
+        new($"proposed an unexpected change to {change.Id} (value {change.Value}, reboot {change.RebootRequired}); " +
+            $"requested {string.Join(", ", changes.Select(item => $"#{item.Key}={item.Value}"))}; " +
+            $"proposed {string.Join(", ", proposed.Select(item => $"#{item.Id}={item.Value}"))}.");
+}
+
 internal sealed class XtuTuning(IntelXtuPlatform platform,
-    Func<Dictionary<uint, XtuControl>> read, Action<Dictionary<uint, decimal>> submit)
+    Func<Dictionary<uint, XtuControl>> read,
+    Action<Dictionary<uint, decimal>, Action<IReadOnlyList<XtuProposedChange>>> submit)
 {
     internal const uint Pl1 = 48, Pl2 = 47, ShortEnabled = 49, Window = 66, CoreOffset = 34;
     // Razer's newer SDK sends one proposal for all 8 P-cores and 16 E-cores.
@@ -26,7 +83,7 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
         ? Enumerable.Range(164, 8).Concat(Enumerable.Range(3500, 16)).Select(i => (uint)i).ToArray()
         : [CoreOffset];
 
-    internal bool Uses(uint id) => id is Pl1 or Pl2 or ShortEnabled or Window || _offsetIds.Contains(id);
+    internal bool Uses(uint id) => id is Pl1 or Pl2 or ShortEnabled or Window or CoreOffset || _offsetIds.Contains(id);
 
     public IntelXtuState Execute(IntelXtuRequest request)
     {
@@ -37,7 +94,7 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
             pl1 < 8 || pl2 < 8 || pl1 > 250 || pl2 > 250 ||
             (!request.Restore && (pl2 < pl1 || pl1 > state.MaxPl1 || pl2 > state.MaxPl2)) ||
             !state.Supports(request.Settings))
-            throw new InvalidDataException("Intel XTU: unsupported or locked request.");
+            throw new InvalidDataException("unsupported or locked request.");
 
         var targets = new Dictionary<uint, decimal> { [Pl1] = pl1, [Pl2] = pl2 };
         if (request.Settings.Pl2Enabled is { } enabled) targets[ShortEnabled] = enabled ? 1 : 0;
@@ -52,13 +109,28 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
         {
             var control = before[change.Key];
             if (!control.Accepts(change.Value) || !control.Accepts(control.Value))
-                throw new InvalidDataException($"Intel XTU: unsupported value for control {change.Key}.");
+                throw new InvalidDataException($"unsupported value for control {change.Key}.");
         }
 
         var original = targets.ToDictionary(p => p.Key, p => before[p.Key].Value);
+        var extras = ExpectedExtras(before, changes);
+        // A power-only request may repeat the current voltage, but must never change it.
+        var originalExtras = ExpectedExtras(before, original);
+        if (extras.TryGetValue(CoreOffset, out var aggregate) &&
+            (!before.TryGetValue(CoreOffset, out var previous) || previous.Value != aggregate &&
+                (!originalExtras.TryGetValue(CoreOffset, out var baseline) || baseline != previous.Value)))
+            extras.Clear();
+
         try
         {
-            submit(changes);
+            submit(changes, proposed =>
+            {
+                foreach (var id in XtuProposalValidation.Validate(changes, proposed, extras))
+                {
+                    original[id] = before[id].Value;
+                    targets[id] = extras[id];
+                }
+            });
             return Verify(targets);
         }
         catch (Exception failure)
@@ -66,36 +138,99 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
             try
             {
                 var current = read();
-                var rollback = original.Where(p => current[p.Key].Value != p.Value)
+                var rollbackExtras = ExpectedExtras(current, original);
+                if (!rollbackExtras.TryGetValue(CoreOffset, out var derived) ||
+                    !(original.TryGetValue(CoreOffset, out var saved) ? saved == derived :
+                        current.TryGetValue(CoreOffset, out var control) && control.Value == derived))
+                    rollbackExtras.Clear();
+                var rollback = original.Where(p => !current.TryGetValue(p.Key, out var control) || control.Value != p.Value)
                     .ToDictionary(p => p.Key, p => p.Value);
-                if (rollback.Count != 0) submit(rollback);
+                // XTU can restore a derived, read-only aggregate as part of the core rollback.
+                if (platform.PerCore && (rollback.Keys.Any(_offsetIds.Contains) ||
+                    !before.TryGetValue(CoreOffset, out var previousAggregate) || !previousAggregate.Accepts(previousAggregate.Value)))
+                    rollback.Remove(CoreOffset);
+                if (rollback.Count != 0)
+                    submit(rollback, proposed =>
+                    {
+                        foreach (var id in XtuProposalValidation.Validate(rollback, proposed, rollbackExtras))
+                            original[id] = rollbackExtras[id];
+                    });
                 Verify(original);
             }
             catch (Exception recovery)
             {
-                throw new IOException($"{failure.Message} Intel XTU rollback failed: {recovery.Message}");
+                throw new IOException($"{failure.Message} rollback failed: {recovery.Message}");
             }
             throw;
         }
     }
 
+    // XTU syncs CpuVoltageOffset (34) from the complete per-core offset set.
+    // When every core agrees, the service's aggregate is that value times 1000.
+    // Allow only that exact extra; mixed or unrelated states still fail closed.
+    internal Dictionary<uint, decimal> ExpectedExtras(
+        IReadOnlyDictionary<uint, XtuControl> before,
+        IReadOnlyDictionary<uint, decimal> changes)
+    {
+        var extras = new Dictionary<uint, decimal>();
+        if (!platform.PerCore || !_offsetIds.All(before.ContainsKey))
+            return extras;
+
+        var first = changes.TryGetValue(_offsetIds[0], out var target) ? target : before[_offsetIds[0]].Value;
+        if (_offsetIds.Any(id => (changes.TryGetValue(id, out var value) ? value : before[id].Value) != first))
+            return extras;
+        var scale = MillivoltsPerUnit(before[_offsetIds[0]]);
+        if (scale == 0 || _offsetIds.Any(id => MillivoltsPerUnit(before[id]) != scale) ||
+            Math.Abs(scale * first) > 1000m ||
+            first >= 4294967293m)
+            return extras;
+
+        extras[CoreOffset] = first * 1000m;
+        return extras;
+    }
+
+    // The Blade EC applies power limits asynchronously, so give the readback time to
+    // settle before concluding the write did not take effect.
+    private static readonly int[] VerifyDelays = [0, 100, 200, 400, 800, 1200, 1600];
+
     private IntelXtuState Verify(Dictionary<uint, decimal> expected)
     {
-        for (var attempt = 0; attempt < 4; attempt++)
+        Dictionary<uint, XtuControl>? last = null;
+        foreach (var delay in VerifyDelays)
         {
-            if (attempt != 0) Thread.Sleep(100);
-            var controls = read();
-            if (expected.All(p => controls.TryGetValue(p.Key, out var c) && c.Value == p.Value))
-                return Describe(controls);
+            if (delay != 0) Thread.Sleep(delay);
+            last = read();
+            if (expected.All(p => last.TryGetValue(p.Key, out var control) && control.Value == p.Value))
+                return Describe(last);
         }
-        throw new IOException("Intel XTU: hardware readback did not match the request.");
+
+        var mismatches = last is null
+            ? "no controls were read"
+            : string.Join(", ", expected
+                .Where(p => !last.TryGetValue(p.Key, out var control) || control.Value != p.Value)
+                .Select(p => last.TryGetValue(p.Key, out var control)
+                    ? $"{ControlName(p.Key)} expected {p.Value}, read {control.Value}"
+                    : $"{ControlName(p.Key)} expected {p.Value}, missing"));
+        throw new IOException($"hardware readback did not match the request ({mismatches}).");
     }
+
+    private static string ControlName(uint id) => id switch
+    {
+        Pl1 => "PL1",
+        Pl2 => "PL2",
+        ShortEnabled => "PL2-enable",
+        Window => "turbo-window",
+        CoreOffset => "core-offset",
+        _ when id >= 164 && id <= 171 => $"P-core-offset#{id - 164}",
+        _ when id >= 3500 => $"E-core-offset#{id - 3500}",
+        _ => $"#{id}",
+    };
 
     private IntelXtuState Describe(Dictionary<uint, XtuControl> controls)
     {
         if (!controls.TryGetValue(Pl1, out var longWall) || !controls.TryGetValue(Pl2, out var shortWall) ||
             longWall.Value is < 8 or > 250 || shortWall.Value is < 8 or > 250)
-            throw new InvalidDataException("Intel XTU: missing or invalid package limits.");
+            throw new InvalidDataException("missing or invalid package limits.");
 
         var longValues = Offered(longWall, 8, IntelXtuState.MaxLongWatts);
         var shortValues = Offered(shortWall, 8, IntelXtuState.MaxShortWatts);

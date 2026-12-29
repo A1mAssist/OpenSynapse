@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Text.Json;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Diagnostics;
@@ -95,7 +97,13 @@ internal static partial class RazerIntelXtu
     private static async Task<CpuPowerLimitReport> RunAsync(IntelXtuRequest request, CancellationToken token)
     {
         using var process = await Task.Run(() => StartHost(request, token), token).ConfigureAwait(false);
-        var output = process.StandardOutput.ReadToEndAsync();
+        return await RunHostAsync(process, request, TimeSpan.FromSeconds(request.Pl1.HasValue ? 25 : 3), token)
+            .ConfigureAwait(false);
+    }
+
+    internal static async Task<CpuPowerLimitReport> RunHostAsync(Process process, IntelXtuRequest request,
+        TimeSpan timeout, CancellationToken token)
+    {
         string stage = "stage=host-start";
         string? error = null;
         process.ErrorDataReceived += (_, line) =>
@@ -108,17 +116,33 @@ internal static partial class RazerIntelXtu
         // After dispatch, let a write verify or roll back even if the page was closed.
         var writing = request.Pl1.HasValue;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(writing ? CancellationToken.None : token);
-        var seconds = writing ? 25 : 3;
-        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
+        deadline.CancelAfter(timeout);
+        using var stdout = process.StandardOutput;
+        // The helper writes one JSON line; an inherited pipe handle must not delay its receipt until EOF.
+        var output = stdout.ReadLineAsync(deadline.Token).AsTask();
         try
         {
-            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request)).ConfigureAwait(false);
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request).AsMemory(), deadline.Token)
+                .ConfigureAwait(false);
+            await process.StandardInput.FlushAsync(deadline.Token).ConfigureAwait(false);
             process.StandardInput.Close();
             await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            if (process.ExitCode != 0)
+                throw new IOException(error ?? $"XTU host exited ({process.ExitCode}). {stage}");
+            return Report(TryReadState(await output.WaitAsync(deadline.Token).ConfigureAwait(false))
+                ?? throw new InvalidDataException("Invalid or empty XTU response."), request.ProductId);
         }
         catch (OperationCanceledException) when (writing || !token.IsCancellationRequested)
         {
-            var detail = $"{Volatile.Read(ref stage)} timeout={seconds}s";
+            // A successful read may already have been written while SDK finalizers keep
+            // the helper process alive. Keep its complete response instead of reporting
+            // a false timeout and dropping every XTU-backed card.
+            if (!writing && !(process.HasExited && process.ExitCode != 0) && output.IsCompletedSuccessfully &&
+                TryReadState(output.Result) is { } recovered)
+                return Report(recovered, request.ProductId);
+
+            var detail = $"{Volatile.Read(ref stage)} timeout={timeout.TotalSeconds}s";
+            if (!string.IsNullOrWhiteSpace(error)) detail += $" {error}";
             if (writing) throw new IOException($"XTU write timed out; hardware state unknown. {detail}");
             throw new TimeoutException($"XTU read timed out. {detail}");
         }
@@ -126,19 +150,31 @@ internal static partial class RazerIntelXtu
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
             catch (InvalidOperationException) { } // Exited between the status check and Kill.
+            catch (Win32Exception ex) { LocalDiagnosticLog.Default.TryWrite("cpu-power", $"XTU helper cleanup: {ex.Message}"); }
         }
-        if (process.ExitCode != 0)
+    }
+
+    internal static IntelXtuState? TryReadState(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+
+        IntelXtuState? state;
+        try
         {
-            throw new IOException(error ?? $"XTU host exited ({process.ExitCode}). {stage}");
+            state = JsonSerializer.Deserialize<IntelXtuState>(json);
         }
-        var state = JsonSerializer.Deserialize<IntelXtuState>(await output.ConfigureAwait(false))
-            ?? throw new InvalidDataException("Empty XTU response.");
-        if (state.Pl1 is < 8 or > 250 || state.Pl2 is < 8 or > 250)
-            throw new InvalidDataException("Invalid XTU response.");
-        return new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null,
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return state is { Pl1: >= 8 and <= 250, Pl2: >= 8 and <= 250 } ? state : null;
+    }
+
+    private static CpuPowerLimitReport Report(IntelXtuState state, ushort productId) =>
+        new(CpuPowerLimitAvailability.Available, null,
             (double)state.Pl1, (double)state.Pl2, (double)state.Pl1, (double)state.Pl2,
             (double)state.MaxPl2, state.Locked, VoltageOffsetMillivolts: state.Current.OffsetMillivolts,
             SupportsSeparateLimits: true, MinimumWatts: (double)state.MinPl1, StepWatts: 1,
-            Backend: CpuPowerLimitBackend.RazerIntelXtu, BladeProductId: request.ProductId, Xtu: state);
-    }
+            Backend: CpuPowerLimitBackend.RazerIntelXtu, BladeProductId: productId, Xtu: state);
 }
