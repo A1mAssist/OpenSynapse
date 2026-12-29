@@ -7088,4 +7088,83 @@
   <data name="UiFontPickerError" xml:space="preserve"><value>Couldn't open the font picker: {0}</value></data>
   <data name="UiFontApplyError" xml:space="preserve"><value>Couldn't apply the UI font: {0}</value></data>
   <data name="UiFontUnavailable" xml:space="preserve"><value>That font is no longer available. Choose another font from the list.</value></data>
+  <data name="PackReadOnly" xml:space="preserve"><value>Read only. Writes have not been verified on this device.</value></data>
+  <data name="PackReadFailed" xml:space="preserve"><value>Couldn’t read the device. Check the connection and try again.</value></data>
+  <data name="PackWriteFailed" xml:space="preserve"><value>Couldn’t confirm the change. Read the device again.</value></data>
+  <data name="PackSaveFailed" xml:space="preserve"><value>The device was updated, but the profile wasn’t saved.</value></data>
+  <data name="PackScopeChanged" xml:space="preserve"><value>The device or profile changed. Make your edit again.</value></data>
+  <data name="PackIncompatible" xml:space="preserve"><value>This device doesn’t support these settings.</value></data>
+  <data name="PackBusy" xml:space="preserve"><value>The device is temporarily unavailable.</value></data>
+  <data name="SettingsGroupDeviceSupport" xml:space="preserve"><value>Device support</value></data>
+  <data name="PackCatalogTitle" xml:space="preserve"><value>Offline community catalog</value></data>
+  <data name="PackCatalogHint" xml:space="preserve"><value>Only .osdevice files in the selected folder are read. Publishers are unverified. Review permissions for each version.</value></data>
+  <data name="PackCatalogBrowse" xml:space="preserve"><value>Choose folder</value></data>
+  <data name="PackCatalogCount" xml:space="preserve"><value>Versions found: {0}. Duplicate or invalid files skipped: {1}.</value></data>
+  <data name="PackCatalogLimits" xml:space="preserve"><value>Choose a local folder with up to 32 packs totaling no more than 32 MiB.</value></data>
+  <data name="PackCatalogOrigin" xml:space="preserve"><value>Community catalog · Unverified publisher · {0}</value></data>
+  <data name="PackRevoke" xml:space="preserve"><value>Revoke version</value></data>
+  <data name="PackRevoked" xml:space="preserve"><value>This version is revoked. Roll back or update to another version.</value></data>
+  <data name="PackConfirmRevoke" xml:space="preserve"><value>Revoke {0} v{1}? This immediately disables this version and prevents this user from reinstalling or enabling it. Other versions are unaffected.</value></data>
+  <data name="PackTitle" xml:space="preserve"><value>Local device packs</value></data>
+  <data name="PackHint" xml:space="preserve"><value>Choose a local .osdevice file to review models and permissions. Enable the pack after installation.</value></data>
+  <data name="PackImport" xml:space="preserve"><value>Import local pack</value></data>
+  <data name="PackInstall" xml:space="preserve"><value>Install</value></data>
+  <data name="PackUpdate" xml:space="preserve"><value>Update</value></data>
+  <data name="PackRollback" xml:space="preserve"><value>Revert to {0}</value></data>
+  <data name="PackUninstall" xml:space="preserve"><value>Uninstall</value></data>
+  <data name="PackConfirmUninstall" xml:space="preserve"><value>Uninstall “{0}”? Device profiles will be kept.</value></data>
+  <data name="PackConfirmRollback" xml:space="preserve"><value>Revert “{0}” to {1}? You’ll need to enable the pack again.</value></data>
+  <data name="PackPreview" xml:space="preserve"><value>Preview · {0}</value></data>
+  <data name="PackOrigin" xml:space="preserve"><value>Local file · {0}</value></data>
+  <data name="PackMatches" xml:space="preserve"><value>Matches: {0}</value></data>
+  <data name="PackRequestsRead" xml:space="preserve"><value>Read access requested: {0}</value></data>
+  <data name="PackRequestsWrite" xml:space="preserve"><value>Write access requested: {0}</value></data>
+  <data name="PackDpiStages" xml:space="preserve"><value>{0}–{1} stages, {2}–{3} DPI in steps of {4}</value></data>
+  <data name="PackOffline" xml:space="preserve"><value>Offline preview only. This protocol or model isn’t approved for device access.</value></data>
+  <data name="PackConflict" xml:space="preserve"><value>“{0}” already handles this device. Disable that pack first.</value></data>
+  <data name="PackReserved" xml:space="preserve"><value>Built-in support already manages this device.</value></data>
+  <data name="PackSimulation" xml:space="preserve"><value>Simulated devices only. No access to physical hardware.</value></data>
+  <data name="PackReplaces" xml:space="preserve"><value>Replaces version {0}. Enable the pack again after updating.</value></data>
+  <data name="PackPrevious" xml:space="preserve"><value>Previous: {0}</value></data>
+  <data name="PackNeedsNewer" xml:space="preserve"><value>Version {0} is installed. Choose a newer version.</value></data>
+  <data name="PackWrongId" xml:space="preserve"><value>Wrong pack. Choose an update for “{0}”.</value></data>
+  <data name="PackBadFile" xml:space="preserve"><value>Invalid device pack. Check the file and try again. {0}</value></data>
+  <data name="PackFileError" xml:space="preserve"><value>Couldn’t access the pack. Check the file and its permissions, then try again.</value></data>
+  <data name="PackInstalled" xml:space="preserve"><value>Installed packs</value></data>
+  <data name="PackLoadFailures" xml:space="preserve"><value>Packs skipped because they couldn’t be loaded: {0}. Check the files and access permissions.</value></data>
+  <data name="PackCheckOnEnable" xml:space="preserve"><value>Enable to check the connection.</value></data>
+  <data name="PackDpiRangeError" xml:space="preserve"><value>Enter a DPI between {0} and {1} in steps of {2}.</value></data>
+  <data name="PackReadTimeout" xml:space="preserve"><value>Read timed out. Wake the device and try again.</value></data>
+  <data name="PackWrongSlot" xml:space="preserve"><value>Only onboard profile 1 is supported. Check the active slot on the device and refresh.</value></data>
+  <data name="PackUnsupportedDevice" xml:space="preserve"><value>The device, firmware or control interface does not match this pack.</value></data>
+  <data name="PackAccessDenied" xml:space="preserve"><value>Cannot access the device interface. Close other control software and try again.</value></data>
+  <data name="PackChargeLevel" xml:space="preserve"><value>Battery level</value></data>
+  <data name="PackChargeCritical" xml:space="preserve"><value>Critical</value></data>
+  <data name="PackChargeLow" xml:space="preserve"><value>Low</value></data>
+  <data name="PackChargeMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="PackChargeHigh" xml:space="preserve"><value>High</value></data>
+  <data name="PackChargeFull" xml:space="preserve"><value>Full</value></data>
+  <data name="PackVectors" xml:space="preserve"><value>Offline tests passed: {0}</value></data>
+  <data name="PackAck" xml:space="preserve"><value>Acknowledged. Current DPI cannot be verified.</value></data>
+  <data name="PackRestored" xml:space="preserve"><value>DPI sync failed. Original values restored and verified.</value></data>
+  <data name="PackRestoreDpi" xml:space="preserve"><value>Restore this DPI at startup, reconnect or wake</value></data>
+  <data name="PackReservedButton" xml:space="preserve"><value>Reserved by firmware</value></data>
+  <data name="PackAuthorTitle" xml:space="preserve"><value>Pack Studio</value></data>
+  <data name="PackAuthorHint" xml:space="preserve"><value>Edit a copy offline. Validation never contacts the device. Install the exported pack separately.</value></data>
+  <data name="PackAuthorClose" xml:space="preserve"><value>Close</value></data>
+  <data name="PackAuthorSource" xml:space="preserve"><value>Device or pack</value></data>
+  <data name="PackAuthorStart" xml:space="preserve"><value>Reuse protocol</value></data>
+  <data name="PackAuthorDocument" xml:space="preserve"><value>Definition file</value></data>
+  <data name="PackAuthorSection" xml:space="preserve"><value>Field group</value></data>
+  <data name="PackAuthorKey" xml:space="preserve"><value>+ Button</value></data>
+  <data name="PackAuthorView" xml:space="preserve"><value>+ View</value></data>
+  <data name="PackAuthorSample" xml:space="preserve"><value>+ Sample</value></data>
+  <data name="PackAuthorVerify" xml:space="preserve"><value>Validate and preview</value></data>
+  <data name="PackAuthorExport" xml:space="preserve"><value>Export pack…</value></data>
+  <data name="PackAuthorDiscard" xml:space="preserve"><value>Discard changes you haven’t exported?</value></data>
+  <data name="PackAuthorPassed" xml:space="preserve"><value>Offline checks passed. Review the preview below.</value></data>
+  <data name="PackAuthorSnapshot" xml:space="preserve"><value>Last reading (read-only)</value></data>
+  <data name="PackAuthorSimulated" xml:space="preserve"><value>Simulated values (read-only)</value></data>
+  <data name="PackAuthorSaved" xml:space="preserve"><value>Exported {0}.</value></data>
+  <data name="PackStudioOwned" xml:space="preserve"><value>Studio controls lighting. Stop output to edit the static color.</value></data>
 </root>

@@ -5036,7 +5036,7 @@
   <data name="SurfaceCalibrationStart" xml:space="preserve"><value>Start</value></data>
   <data name="SurfaceCalibrationFinish" xml:space="preserve"><value>Finish sampling</value></data>
   <data name="SurfaceCalibrationCancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>Retry saving</value></data>
+  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>저장 다시 시도</value></data>
   <data name="SurfaceCalibrationRestoreSaved" xml:space="preserve"><value>Restore saved settings</value></data>
   <data name="SurfaceCalibrationApply" xml:space="preserve"><value>Apply and save</value></data>
   <data name="SurfaceCalibrationNotRead" xml:space="preserve"><value>Current calibration has not been read yet.</value></data>
@@ -6102,4 +6102,86 @@
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>표시등 설정을 저장하지 못해 이전 설정으로 복원했습니다.</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>프로필 라이브러리</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>자동 전환</value></data>
+  <data name="PackReadOnly" xml:space="preserve"><value>실제 기기에서 쓰기가 검증되지 않아 읽기만 가능합니다.</value></data>
+  <data name="PackReadFailed" xml:space="preserve"><value>읽지 못했습니다. 연결을 확인한 후 다시 시도하세요.</value></data>
+  <data name="PackWriteFailed" xml:space="preserve"><value>변경 사항을 확인하지 못했습니다. 기기 정보를 다시 읽으세요.</value></data>
+  <data name="PackSaveFailed" xml:space="preserve"><value>기기 설정은 변경되었지만 프로필을 저장하지 못했습니다.</value></data>
+  <data name="PackScopeChanged" xml:space="preserve"><value>기기 또는 프로필이 변경되었습니다. 다시 편집하세요.</value></data>
+  <data name="PackIncompatible" xml:space="preserve"><value>이 기기에서는 해당 설정을 지원하지 않습니다.</value></data>
+  <data name="PackBusy" xml:space="preserve"><value>기기를 일시적으로 사용할 수 없습니다.</value></data>
+  <data name="SettingsGroupDeviceSupport" xml:space="preserve"><value>기기 지원</value></data>
+  <data name="PackCatalogTitle" xml:space="preserve"><value>오프라인 커뮤니티 카탈로그</value></data>
+  <data name="PackCatalogHint" xml:space="preserve"><value>선택한 폴더의 .osdevice 파일만 읽습니다. 게시자가 확인되지 않았으므로 버전별로 권한을 검토하세요.</value></data>
+  <data name="PackCatalogBrowse" xml:space="preserve"><value>폴더 선택</value></data>
+  <data name="PackCatalogCount" xml:space="preserve"><value>찾은 버전: {0}개. 건너뛴 중복 또는 잘못된 파일: {1}개.</value></data>
+  <data name="PackCatalogLimits" xml:space="preserve"><value>팩이 최대 32개이고 총 크기가 32MiB 이하인 로컬 폴더를 선택하세요.</value></data>
+  <data name="PackCatalogOrigin" xml:space="preserve"><value>커뮤니티 카탈로그 · 게시자 미확인 · {0}</value></data>
+  <data name="PackRevoke" xml:space="preserve"><value>이 버전 취소</value></data>
+  <data name="PackRevoked" xml:space="preserve"><value>취소된 버전입니다. 이전 버전으로 되돌리거나 업데이트하세요.</value></data>
+  <data name="PackConfirmRevoke" xml:space="preserve"><value>{0} v{1} 버전을 취소할까요? 이 버전은 즉시 비활성화되며 이 사용자는 다시 설치하거나 활성화할 수 없습니다. 다른 버전에는 영향이 없습니다.</value></data>
+  <data name="PackTitle" xml:space="preserve"><value>로컬 기기 팩</value></data>
+  <data name="PackHint" xml:space="preserve"><value>.osdevice 파일을 선택해 지원 모델과 권한을 확인하세요. 설치 후 팩을 직접 활성화해야 합니다.</value></data>
+  <data name="PackImport" xml:space="preserve"><value>로컬 팩 가져오기</value></data>
+  <data name="PackInstall" xml:space="preserve"><value>설치</value></data>
+  <data name="PackUpdate" xml:space="preserve"><value>업데이트</value></data>
+  <data name="PackRollback" xml:space="preserve"><value>{0}(으)로 되돌리기</value></data>
+  <data name="PackUninstall" xml:space="preserve"><value>제거</value></data>
+  <data name="PackConfirmUninstall" xml:space="preserve"><value>“{0}”을(를) 제거할까요? 기기 프로필은 유지됩니다.</value></data>
+  <data name="PackConfirmRollback" xml:space="preserve"><value>“{0}”을(를) {1}(으)로 되돌릴까요? 팩을 다시 활성화해야 합니다.</value></data>
+  <data name="PackPreview" xml:space="preserve"><value>미리 보기 · {0}</value></data>
+  <data name="PackOrigin" xml:space="preserve"><value>로컬 파일 · {0}</value></data>
+  <data name="PackMatches" xml:space="preserve"><value>대상 기기: {0}</value></data>
+  <data name="PackRequestsRead" xml:space="preserve"><value>읽기 요청: {0}</value></data>
+  <data name="PackRequestsWrite" xml:space="preserve"><value>쓰기 요청: {0}</value></data>
+  <data name="PackDpiStages" xml:space="preserve"><value>{0}~{1}단계, {2}~{3} DPI, {4} 단위</value></data>
+  <data name="PackOffline" xml:space="preserve"><value>오프라인 미리 보기만 가능합니다. 이 프로토콜 또는 모델에 대한 기기 접근이 허용되지 않았습니다.</value></data>
+  <data name="PackConflict" xml:space="preserve"><value>“{0}”에서 이미 이 기기를 관리하고 있습니다. 해당 팩을 먼저 비활성화하세요.</value></data>
+  <data name="PackReserved" xml:space="preserve"><value>기본 제공 기능으로 이미 관리 중인 기기입니다.</value></data>
+  <data name="PackSimulation" xml:space="preserve"><value>모의 기기 전용입니다. 실제 하드웨어에 접근하지 않습니다.</value></data>
+  <data name="PackReplaces" xml:space="preserve"><value>버전 {0}을(를) 대체합니다. 업데이트 후 팩을 다시 활성화하세요.</value></data>
+  <data name="PackPrevious" xml:space="preserve"><value>이전: {0}</value></data>
+  <data name="PackNeedsNewer" xml:space="preserve"><value>버전 {0}이(가) 설치되어 있습니다. 최신 버전을 선택하세요.</value></data>
+  <data name="PackWrongId" xml:space="preserve"><value>잘못된 팩입니다. “{0}”의 업데이트를 선택하세요.</value></data>
+  <data name="PackBadFile" xml:space="preserve"><value>올바르지 않은 기기 팩입니다. 파일을 확인한 후 다시 시도하세요. {0}</value></data>
+  <data name="PackFileError" xml:space="preserve"><value>팩에 접근할 수 없습니다. 파일과 접근 권한을 확인한 후 다시 시도하세요.</value></data>
+  <data name="PackInstalled" xml:space="preserve"><value>설치된 팩</value></data>
+  <data name="PackLoadFailures" xml:space="preserve"><value>불러오지 못한 팩 {0}개를 건너뛰었습니다. 파일과 접근 권한을 확인하세요.</value></data>
+  <data name="PackCheckOnEnable" xml:space="preserve"><value>활성화하면 연결을 확인합니다.</value></data>
+  <data name="PackDpiRangeError" xml:space="preserve"><value>{0}부터 {1} 사이의 DPI 값을 {2} 단위로 입력하세요.</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>앱별 자동 전환</value></data>
+  <data name="ProfileManageRules.Content" xml:space="preserve"><value>자동 전환 관리</value></data>
+  <data name="ProfileEffectiveContext" xml:space="preserve"><value>적용 중: {0} · {1}</value></data>
+  <data name="PackReadTimeout" xml:space="preserve"><value>읽기 시간이 초과되었습니다. 장치를 깨운 뒤 다시 시도하세요.</value></data>
+  <data name="PackWrongSlot" xml:space="preserve"><value>온보드 프로필 1만 지원합니다. 장치에서 활성 슬롯을 확인한 뒤 새로 고치세요.</value></data>
+  <data name="PackUnsupportedDevice" xml:space="preserve"><value>장치, 펌웨어 또는 제어 인터페이스가 이 팩과 일치하지 않습니다.</value></data>
+  <data name="PackAccessDenied" xml:space="preserve"><value>장치 인터페이스에 접근할 수 없습니다. 다른 제어 프로그램을 종료한 뒤 다시 시도하세요.</value></data>
+  <data name="PackChargeLevel" xml:space="preserve"><value>배터리 잔량 단계</value></data>
+  <data name="PackChargeCritical" xml:space="preserve"><value>매우 낮음</value></data>
+  <data name="PackChargeLow" xml:space="preserve"><value>낮음</value></data>
+  <data name="PackChargeMedium" xml:space="preserve"><value>보통</value></data>
+  <data name="PackChargeHigh" xml:space="preserve"><value>높음</value></data>
+  <data name="PackChargeFull" xml:space="preserve"><value>가득 참</value></data>
+  <data name="PackVectors" xml:space="preserve"><value>오프라인 테스트 통과: {0}</value></data>
+  <data name="PackAck" xml:space="preserve"><value>응답 수신. 현재 DPI를 확인할 수 없습니다.</value></data>
+  <data name="PackRestored" xml:space="preserve"><value>DPI 동기화 실패. 원래 값 복원 및 확인 완료.</value></data>
+  <data name="PackRestoreDpi" xml:space="preserve"><value>시작, 재연결 또는 절전 해제 시 DPI 복원</value></data>
+  <data name="PackReservedButton" xml:space="preserve"><value>펌웨어 예약</value></data>
+  <data name="PackAuthorTitle" xml:space="preserve"><value>팩 스튜디오</value></data>
+  <data name="PackAuthorHint" xml:space="preserve"><value>사본을 오프라인으로 편집합니다. 검증 시 장치와 통신하지 않습니다. 내보낸 팩은 별도로 설치하세요.</value></data>
+  <data name="PackAuthorClose" xml:space="preserve"><value>닫기</value></data>
+  <data name="PackAuthorSource" xml:space="preserve"><value>장치 또는 팩</value></data>
+  <data name="PackAuthorStart" xml:space="preserve"><value>프로토콜 재사용</value></data>
+  <data name="PackAuthorDocument" xml:space="preserve"><value>정의 파일</value></data>
+  <data name="PackAuthorSection" xml:space="preserve"><value>필드 그룹</value></data>
+  <data name="PackAuthorKey" xml:space="preserve"><value>+ 버튼</value></data>
+  <data name="PackAuthorView" xml:space="preserve"><value>+ 보기</value></data>
+  <data name="PackAuthorSample" xml:space="preserve"><value>+ 샘플</value></data>
+  <data name="PackAuthorVerify" xml:space="preserve"><value>검증 및 미리 보기</value></data>
+  <data name="PackAuthorExport" xml:space="preserve"><value>팩 내보내기…</value></data>
+  <data name="PackAuthorDiscard" xml:space="preserve"><value>내보내지 않은 변경 사항을 버릴까요?</value></data>
+  <data name="PackAuthorPassed" xml:space="preserve"><value>오프라인 검증을 통과했습니다. 아래 미리 보기를 확인하세요.</value></data>
+  <data name="PackAuthorSnapshot" xml:space="preserve"><value>마지막 읽기 값(읽기 전용)</value></data>
+  <data name="PackAuthorSimulated" xml:space="preserve"><value>시뮬레이션(읽기 전용)</value></data>
+  <data name="PackAuthorSaved" xml:space="preserve"><value>{0} 내보내기 완료.</value></data>
+  <data name="PackStudioOwned" xml:space="preserve"><value>Studio에서 조명을 제어 중입니다. 고정 색상을 변경하려면 출력을 중지하세요.</value></data>
 </root>

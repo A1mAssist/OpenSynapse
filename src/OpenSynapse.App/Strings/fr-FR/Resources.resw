@@ -5036,7 +5036,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SurfaceCalibrationStart" xml:space="preserve"><value>Start</value></data>
   <data name="SurfaceCalibrationFinish" xml:space="preserve"><value>Finish sampling</value></data>
   <data name="SurfaceCalibrationCancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>Retry saving</value></data>
+  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>Réessayer d’enregistrer</value></data>
   <data name="SurfaceCalibrationRestoreSaved" xml:space="preserve"><value>Restore saved settings</value></data>
   <data name="SurfaceCalibrationApply" xml:space="preserve"><value>Apply and save</value></data>
   <data name="SurfaceCalibrationNotRead" xml:space="preserve"><value>Current calibration has not been read yet.</value></data>
@@ -6102,4 +6102,86 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Impossible d’enregistrer le réglage du voyant. Le réglage précédent a été rétabli.</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Bibliothèque</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Basculement automatique</value></data>
+  <data name="PackReadOnly" xml:space="preserve"><value>Lecture seule. L’écriture sur cet appareil n’a pas encore été vérifiée.</value></data>
+  <data name="PackReadFailed" xml:space="preserve"><value>Lecture impossible. Vérifiez la connexion et réessayez.</value></data>
+  <data name="PackWriteFailed" xml:space="preserve"><value>Modification non confirmée. Relisez les données de l’appareil.</value></data>
+  <data name="PackSaveFailed" xml:space="preserve"><value>L’appareil a été mis à jour, mais le profil n’a pas été enregistré.</value></data>
+  <data name="PackScopeChanged" xml:space="preserve"><value>L’appareil ou le profil a changé. Refaites la modification.</value></data>
+  <data name="PackIncompatible" xml:space="preserve"><value>Cet appareil ne prend pas en charge ces paramètres.</value></data>
+  <data name="PackBusy" xml:space="preserve"><value>L’appareil est temporairement indisponible.</value></data>
+  <data name="SettingsGroupDeviceSupport" xml:space="preserve"><value>Prise en charge des appareils</value></data>
+  <data name="PackCatalogTitle" xml:space="preserve"><value>Catalogue communautaire hors ligne</value></data>
+  <data name="PackCatalogHint" xml:space="preserve"><value>Seuls les fichiers .osdevice du dossier choisi sont lus. Les éditeurs ne sont pas vérifiés. Vérifiez les autorisations de chaque version.</value></data>
+  <data name="PackCatalogBrowse" xml:space="preserve"><value>Choisir un dossier</value></data>
+  <data name="PackCatalogCount" xml:space="preserve"><value>Versions trouvées : {0}. Doublons ou fichiers non valides ignorés : {1}.</value></data>
+  <data name="PackCatalogLimits" xml:space="preserve"><value>Choisissez un dossier local contenant au plus 32 packs pour un total de 32 Mio maximum.</value></data>
+  <data name="PackCatalogOrigin" xml:space="preserve"><value>Catalogue communautaire · Éditeur non vérifié · {0}</value></data>
+  <data name="PackRevoke" xml:space="preserve"><value>Révoquer la version</value></data>
+  <data name="PackRevoked" xml:space="preserve"><value>Cette version est révoquée. Restaurez la précédente ou installez une version plus récente.</value></data>
+  <data name="PackConfirmRevoke" xml:space="preserve"><value>Révoquer {0} v{1} ? Cette version sera immédiatement désactivée. Cet utilisateur ne pourra plus la réinstaller ni l’activer. Les autres versions ne seront pas affectées.</value></data>
+  <data name="PackTitle" xml:space="preserve"><value>Packs d’appareils locaux</value></data>
+  <data name="PackHint" xml:space="preserve"><value>Choisissez un fichier .osdevice pour vérifier les modèles et les autorisations. Activez le pack après l’installation.</value></data>
+  <data name="PackImport" xml:space="preserve"><value>Importer un pack</value></data>
+  <data name="PackInstall" xml:space="preserve"><value>Installer</value></data>
+  <data name="PackUpdate" xml:space="preserve"><value>Mettre à jour</value></data>
+  <data name="PackRollback" xml:space="preserve"><value>Rétablir {0}</value></data>
+  <data name="PackUninstall" xml:space="preserve"><value>Désinstaller</value></data>
+  <data name="PackConfirmUninstall" xml:space="preserve"><value>Désinstaller « {0} » ? Les profils des appareils seront conservés.</value></data>
+  <data name="PackConfirmRollback" xml:space="preserve"><value>Rétablir « {0} » en version {1} ? Il faudra réactiver le pack.</value></data>
+  <data name="PackPreview" xml:space="preserve"><value>Aperçu · {0}</value></data>
+  <data name="PackOrigin" xml:space="preserve"><value>Fichier local · {0}</value></data>
+  <data name="PackMatches" xml:space="preserve"><value>Appareils compatibles : {0}</value></data>
+  <data name="PackRequestsRead" xml:space="preserve"><value>Accès en lecture demandé : {0}</value></data>
+  <data name="PackRequestsWrite" xml:space="preserve"><value>Accès en écriture demandé : {0}</value></data>
+  <data name="PackDpiStages" xml:space="preserve"><value>{0} à {1} paliers, de {2} à {3} DPI par pas de {4}</value></data>
+  <data name="PackOffline" xml:space="preserve"><value>Aperçu hors ligne uniquement. Ce protocole ou modèle n’est pas autorisé à accéder à l’appareil.</value></data>
+  <data name="PackConflict" xml:space="preserve"><value>« {0} » gère déjà cet appareil. Désactivez d’abord ce pack.</value></data>
+  <data name="PackReserved" xml:space="preserve"><value>Cet appareil est déjà géré par OpenSynapse.</value></data>
+  <data name="PackSimulation" xml:space="preserve"><value>Appareils simulés uniquement. Aucun accès au matériel réel.</value></data>
+  <data name="PackReplaces" xml:space="preserve"><value>Remplace la version {0}. Réactivez le pack après la mise à jour.</value></data>
+  <data name="PackPrevious" xml:space="preserve"><value>Avant : {0}</value></data>
+  <data name="PackNeedsNewer" xml:space="preserve"><value>La version {0} est installée. Choisissez une version plus récente.</value></data>
+  <data name="PackWrongId" xml:space="preserve"><value>Pack incorrect. Choisissez une mise à jour pour « {0} ».</value></data>
+  <data name="PackBadFile" xml:space="preserve"><value>Pack non valide. Vérifiez le fichier et réessayez. {0}</value></data>
+  <data name="PackFileError" xml:space="preserve"><value>Accès au pack impossible. Vérifiez le fichier et ses autorisations, puis réessayez.</value></data>
+  <data name="PackInstalled" xml:space="preserve"><value>Packs installés</value></data>
+  <data name="PackLoadFailures" xml:space="preserve"><value>Packs ignorés en raison d’une erreur de chargement : {0}. Vérifiez les fichiers et les droits d’accès.</value></data>
+  <data name="PackCheckOnEnable" xml:space="preserve"><value>Activez le pack pour vérifier la connexion.</value></data>
+  <data name="PackDpiRangeError" xml:space="preserve"><value>Saisissez une valeur de {0} à {1} DPI par pas de {2}.</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>Changement automatique</value></data>
+  <data name="ProfileManageRules.Content" xml:space="preserve"><value>Gérer les règles</value></data>
+  <data name="ProfileEffectiveContext" xml:space="preserve"><value>Profil actif : {0} · {1}</value></data>
+  <data name="PackReadTimeout" xml:space="preserve"><value>Délai de lecture dépassé. Réveillez l’appareil et réessayez.</value></data>
+  <data name="PackWrongSlot" xml:space="preserve"><value>Seul le profil embarqué 1 est pris en charge. Vérifiez le profil actif sur l’appareil et actualisez.</value></data>
+  <data name="PackUnsupportedDevice" xml:space="preserve"><value>L’appareil, le micrologiciel ou l’interface de contrôle ne correspond pas à ce pack.</value></data>
+  <data name="PackAccessDenied" xml:space="preserve"><value>Accès à l’interface impossible. Fermez les autres logiciels de contrôle et réessayez.</value></data>
+  <data name="PackChargeLevel" xml:space="preserve"><value>Niveau de batterie</value></data>
+  <data name="PackChargeCritical" xml:space="preserve"><value>Critique</value></data>
+  <data name="PackChargeLow" xml:space="preserve"><value>Faible</value></data>
+  <data name="PackChargeMedium" xml:space="preserve"><value>Moyen</value></data>
+  <data name="PackChargeHigh" xml:space="preserve"><value>Élevé</value></data>
+  <data name="PackChargeFull" xml:space="preserve"><value>Pleine</value></data>
+  <data name="PackVectors" xml:space="preserve"><value>Tests hors ligne réussis : {0}</value></data>
+  <data name="PackAck" xml:space="preserve"><value>Réponse reçue. DPI actuel non vérifiable.</value></data>
+  <data name="PackRestored" xml:space="preserve"><value>Échec de synchronisation DPI. Valeurs restaurées et vérifiées.</value></data>
+  <data name="PackRestoreDpi" xml:space="preserve"><value>Restaurer ce DPI au démarrage, à la reconnexion et au réveil</value></data>
+  <data name="PackReservedButton" xml:space="preserve"><value>Réservé au micrologiciel</value></data>
+  <data name="PackAuthorTitle" xml:space="preserve"><value>Atelier de packs</value></data>
+  <data name="PackAuthorHint" xml:space="preserve"><value>Modifiez une copie hors ligne. La vérification ne contacte pas le périphérique. Installez le pack exporté séparément.</value></data>
+  <data name="PackAuthorClose" xml:space="preserve"><value>Fermer</value></data>
+  <data name="PackAuthorSource" xml:space="preserve"><value>Périphérique ou pack</value></data>
+  <data name="PackAuthorStart" xml:space="preserve"><value>Reprendre le protocole</value></data>
+  <data name="PackAuthorDocument" xml:space="preserve"><value>Fichier de définition</value></data>
+  <data name="PackAuthorSection" xml:space="preserve"><value>Groupe de champs</value></data>
+  <data name="PackAuthorKey" xml:space="preserve"><value>+ Bouton</value></data>
+  <data name="PackAuthorView" xml:space="preserve"><value>+ Vue</value></data>
+  <data name="PackAuthorSample" xml:space="preserve"><value>+ Exemple</value></data>
+  <data name="PackAuthorVerify" xml:space="preserve"><value>Vérifier et prévisualiser</value></data>
+  <data name="PackAuthorExport" xml:space="preserve"><value>Exporter le pack…</value></data>
+  <data name="PackAuthorDiscard" xml:space="preserve"><value>Abandonner les modifications non exportées ?</value></data>
+  <data name="PackAuthorPassed" xml:space="preserve"><value>Vérification hors ligne réussie. Consultez l’aperçu ci-dessous.</value></data>
+  <data name="PackAuthorSnapshot" xml:space="preserve"><value>Dernière lecture (lecture seule)</value></data>
+  <data name="PackAuthorSimulated" xml:space="preserve"><value>Simulation (lecture seule)</value></data>
+  <data name="PackAuthorSaved" xml:space="preserve"><value>{0} exporté.</value></data>
+  <data name="PackStudioOwned" xml:space="preserve"><value>Studio contrôle l’éclairage. Arrêtez la diffusion pour modifier la couleur fixe.</value></data>
 </root>
