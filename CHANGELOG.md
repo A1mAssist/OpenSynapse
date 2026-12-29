@@ -6,6 +6,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Interface font**: Settings → General → Language now offers a checkbox list of installed fonts for OpenSynapse UI text. TTF, OTF, and TTC fonts can be imported; imported fonts are added to the current Windows user's font library, and the selection applies immediately and persists across restarts.
+
 ## [1.8.3] - 2026-12-27
 
 ### Changed

@@ -60,6 +60,7 @@ public sealed partial class SettingsPage
                     LoadSettingsContent(key);
                     SelectLanguage(AppLanguageSettings.Current);
                     _languageSelectionReady = true;
+                    InitializeUiFontUi();
                     LiteModeToggle.IsOn = settings.LiteModeEnabled;
                     ThemeModePicker.SelectedIndex = (int)settings.GetThemeMode();
                     _ = RefreshKeyboardGamepadUiAsync();
