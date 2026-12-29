@@ -195,11 +195,7 @@ public sealed partial class RazerHidDeviceService
         bool allowDockLinker = false)
     {
         var productId = status.ProductId;
-        var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, productId)
-            ?? CreateProbeDefinition(
-                productId,
-                RazerDualDongleCatalog.DisplayName(productId),
-                RazerDualDongleCatalog.CategoryOf(productId));
+        var definition = FindLinkedDefinition(productId);
         if (definition.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
         {
             WriteDiagnostic(productId, "linked child is not a known mouse or keyboard; skipped");
@@ -357,6 +353,23 @@ public sealed partial class RazerHidDeviceService
         return probes;
     }
 
+    private RazerHidDeviceDefinition FindLinkedDefinition(ushort productId)
+    {
+        if (_catalog.Find(RazerHidDeviceDefinition.VendorId, productId) is { } definition)
+            return definition;
+
+        var probe = CreateProbeDefinition(productId, RazerDualDongleCatalog.DisplayName(productId),
+            RazerDualDongleCatalog.CategoryOf(productId));
+        // Joro's 02DA radio is a DualLink keyboard sibling of 02CD. Borrow only the
+        // read-only handshake; controls still require a successful capability probe.
+        if (productId == 0x02DA && _catalog.Find(RazerHidDeviceDefinition.VendorId, 0x02CD) is { } wired &&
+            wired.Transactions.TryGetValue(LinkedFirmwareProbe, out var transaction))
+            return probe.WithCapabilitiesAndTransactions(probe.SourceCapabilities,
+                new Dictionary<string, byte>(StringComparer.Ordinal) { [LinkedFirmwareProbe] = transaction });
+
+        return probe;
+    }
+
     internal async Task AddLinkedConnectionsAsync(
         List<RazerHidDeviceConnection> results,
         RazerHidDeviceDefinition dockDefinition,
@@ -434,11 +447,7 @@ public sealed partial class RazerHidDeviceService
 
         foreach (var productId in productIds.Where(id => id != dockDefinition.ProductId))
         {
-            var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, productId)
-                ?? CreateProbeDefinition(
-                    productId,
-                    RazerDualDongleCatalog.DisplayName(productId),
-                    RazerDualDongleCatalog.CategoryOf(productId));
+            var definition = FindLinkedDefinition(productId);
             if (definition.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
             {
                 continue;
