@@ -90,8 +90,7 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
                 try
                 {
                     duplication = output5.DuplicateOutput1(
-                        dxgiDevice,
-                        0,
+                        gpuDevice,
                         new[] { Format.B8G8R8A8_UNorm });
                 }
                 catch (SharpGenException)
@@ -104,7 +103,7 @@ internal sealed class DxgiDesktopCaptureSession : IDisplayCaptureSession
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 using var output1 = output.QueryInterface<IDXGIOutput1>();
-                duplication = output1.DuplicateOutput(dxgiDevice);
+                duplication = output1.DuplicateOutput(gpuDevice);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
