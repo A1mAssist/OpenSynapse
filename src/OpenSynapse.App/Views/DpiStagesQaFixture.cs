@@ -100,6 +100,7 @@ internal sealed class DpiStagesQaFixture(ushort pid, LocalDiagnosticLog? log = n
         await fixture.OpenAsync(capabilities);
         Check(fixture.Vm.DpiStages.All(row => row.IsEditable && !row.IsSelectable) && !fixture.Vm.CanWriteDpi,
             "stage editing alone must not enable an unproven switch command");
+        Check(!((IMouseDpiStageEditor)fixture.Vm).SelectDpiStage(fixture.Vm.DpiStages[0]), "shared editor bypassed HID switch guard");
         await fixture.Vm.DisposeAsync();
     }
 

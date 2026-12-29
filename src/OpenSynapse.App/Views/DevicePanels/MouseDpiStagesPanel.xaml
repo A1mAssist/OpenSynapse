@@ -1,0 +1,66 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.MouseDpiStagesPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <StackPanel Spacing="12">
+    <TextBlock local:Localized.Uid="RazerHidDpiStagesTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}"
+               FontWeight="SemiBold" TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Visibility="{Binding DpiStagesWriteVisibility}">
+      <ToggleSwitch x:Name="StageToggle" local:Localized.Uid="RazerHidDpiStagesEnabled" AutomationProperties.AutomationId="HidDpiStagesEnabled"
+                    IsOn="{Binding DpiStagesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDpiStages}" OnContent="" OffContent="" />
+      <Button x:Name="AddButton" Grid.Column="1" local:Localized.Uid="RazerHidDpiStageAdd" AutomationProperties.AutomationId="HidDpiStageAdd"
+              Click="AddStage" IsEnabled="{Binding CanAddDpiStage}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
+    </Grid>
+    <ProgressRing Width="20" Height="20" HorizontalAlignment="Left" IsActive="{Binding IsDpiStagesLoading}" Visibility="{Binding DpiStagesLoadingVisibility}" />
+    <TextBlock local:Localized.Uid="RazerHidDpiSwitchUnavailable" Visibility="{Binding DpiSwitchUnavailableVisibility}"
+               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+    <StackPanel Spacing="12" Visibility="{Binding DpiStageRowsVisibility}">
+      <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled"
+                    VerticalScrollBarVisibility="Disabled" Visibility="{Binding DpiStagesWriteVisibility}">
+        <ItemsControl ItemsSource="{Binding DpiStages}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <RadioButton Content="{Binding Number}" IsChecked="{Binding IsActive, Mode=OneWay}" IsEnabled="{Binding IsSelectable}"
+                           Loaded="StageLoaded" Click="SelectStage" MinWidth="44" ToolTipService.ToolTip="{Binding Label}"
+                           AutomationProperties.Name="{Binding Label}" AutomationProperties.AutomationId="{Binding SelectAutomationId}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <Grid ColumnDefinitions="88,*,*,44" ColumnSpacing="10">
+        <TextBlock local:Localized.Uid="CommonStage" Margin="18,0,0,0" Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
+        <TextBlock Grid.Column="1" Text="X" Style="{StaticResource MetricLabelStyle}" />
+        <TextBlock Grid.Column="2" Text="Y" Style="{StaticResource MetricLabelStyle}" />
+      </Grid>
+      <ContentControl IsEnabled="{Binding CanWriteDpiStages}" Padding="0" HorizontalContentAlignment="Stretch">
+        <ItemsControl ItemsSource="{Binding DpiStages}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="88,*,*,44" ColumnSpacing="10" MinHeight="34" Margin="0,0,0,6">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                  <Border Width="10" Height="10" CornerRadius="5" Background="{Binding StageBrush}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </Grid>
+                <TextBlock Grid.Column="1" Visibility="{Binding ValueVisibility}" Text="{Binding X}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Visibility="{Binding ValueVisibility}" Text="{Binding Y}" VerticalAlignment="Center" />
+                <NumberBox Grid.Column="1" Visibility="{Binding EditorVisibility}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" SmallChange="{Binding Step}"
+                           SpinButtonPlacementMode="Inline" Value="{Binding X, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsEditable}"
+                           AutomationProperties.Name="{Binding XLabel}" SizeChanged="AxisSizeChanged" />
+                <NumberBox Grid.Column="2" Visibility="{Binding EditorVisibility}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" SmallChange="{Binding Step}"
+                           SpinButtonPlacementMode="Inline" Value="{Binding Y, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsYEditable}"
+                           AutomationProperties.Name="{Binding YLabel}" SizeChanged="AxisSizeChanged" />
+                <Button Grid.Column="3" Click="RemoveStage" Visibility="{Binding EditorVisibility}" IsEnabled="{Binding CanRemove}" AutomationProperties.AutomationId="{Binding RemoveAutomationId}"
+                        AutomationProperties.Name="{Binding RemoveLabel}" ToolTipService.ToolTip="{Binding RemoveLabel}" Style="{StaticResource SecondaryButtonStyle}">
+                  <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                </Button>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ContentControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

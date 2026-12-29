@@ -1152,16 +1152,9 @@
                   <StackPanel x:Name="RazerHidControlsGrid" Spacing="14" Tag="DeviceGroupPerformance">
                     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding PollingVisibility}" Tag="DeviceGroupPerformance:HidPolling">
                       <StackPanel x:Name="HidPolling" x:Load="False" Spacing="12">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                          <StackPanel Spacing="4" VerticalAlignment="Center">
-                            <TextBlock local:Localized.Uid="RazerHidPollingTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" />
-                            <TextBlock Text="{Binding PollingRateText}" Visibility="{Binding PollingReadVisibility}" Foreground="{StaticResource MutedBrush}" />
-                          </StackPanel>
-                          <StackPanel x:Name="HidPollingAutoApply" Grid.Column="1" VerticalAlignment="Center" Visibility="{Binding PollingWriteVisibility}">
-                            <ComboBox Width="240" ItemsSource="{Binding PollingOptionTexts}" SelectedIndex="{Binding SelectedPollingRateIndex, Mode=TwoWay}"
-                                      IsEnabled="{Binding CanWritePolling}" HorizontalAlignment="Stretch" />
-                          </StackPanel>
-                        </Grid>
+                        <StackPanel x:Name="HidPollingAutoApply" Spacing="8">
+                          <DevicePanels:MousePollingPanel />
+                        </StackPanel>
                         <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                   Visibility="{Binding FullscreenPollingVisibility}">
                           <Expander.Header><TextBlock local:Localized.Uid="FullscreenPollingTitle" /></Expander.Header>
@@ -1200,49 +1193,7 @@
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DpiStagesVisibility}" Tag="DeviceGroupDpi:HidDpiStagesAutoApply">
                     <StackPanel x:Load="False" x:Name="HidDpiStagesAutoApply" Spacing="12">
-                      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHidDpiStagesTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Visibility="{Binding DpiStagesWriteVisibility}">
-                        <ToggleSwitch local:Localized.Uid="RazerHidDpiStagesEnabled" AutomationProperties.AutomationId="HidDpiStagesEnabled" IsOn="{Binding DpiStagesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleDpiStages}" OnContent="" OffContent="" />
-                        <Button Grid.Column="1" local:Localized.Uid="RazerHidDpiStageAdd" AutomationProperties.AutomationId="HidDpiStageAdd" Click="RazerHidAddDpiStageClick" IsEnabled="{Binding CanAddDpiStage}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
-                      </Grid>
-                      <ProgressRing Width="20" Height="20" HorizontalAlignment="Left" IsActive="{Binding IsDpiStagesLoading}" Visibility="{Binding DpiStagesLoadingVisibility}" />
-                      <TextBlock local:Localized.Uid="RazerHidDpiSwitchUnavailable" Visibility="{Binding DpiSwitchUnavailableVisibility}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                      <StackPanel Spacing="12" Visibility="{Binding DpiStageRowsVisibility}">
-                      <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{Binding DpiStagesWriteVisibility}">
-                        <ItemsControl ItemsSource="{Binding DpiStages}" VerticalAlignment="Center">
-                          <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
-                          </ItemsControl.ItemsPanel>
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                              <RadioButton Content="{Binding Number}" GroupName="RazerHidDpiStagePick" IsChecked="{Binding IsActive, Mode=OneWay}" IsEnabled="{Binding IsSelectable}" Click="RazerHidSwitchDpiStageClick" MinWidth="44" ToolTipService.ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" AutomationProperties.AutomationId="{Binding SelectAutomationId}" />
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </StackPanel>
-                      <Grid ColumnDefinitions="76,200,200" ColumnSpacing="10">
-                        <TextBlock local:Localized.Uid="CommonStage" Margin="18,0,0,0" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Grid.Column="1" Text="X" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Grid.Column="2" Text="Y" Style="{StaticResource MetricLabelStyle}" />
-                      </Grid>
-                      <ContentControl IsEnabled="{Binding CanWriteDpiStages}" Padding="0">
-                        <ItemsControl ItemsSource="{Binding DpiStages}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                               <Grid ColumnDefinitions="76,200,200,Auto" ColumnSpacing="10" MinHeight="34" Margin="0,0,0,6">
-                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                  <Border Width="10" Height="10" CornerRadius="5" Background="{Binding StageBrush}" />
-                                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                 <NumberBox Grid.Column="1" Width="200" Minimum="100" Maximum="{Binding Maximum}" SmallChange="{Binding Step}" SpinButtonPlacementMode="Inline" Value="{Binding X, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsEditable}" />
-                                 <NumberBox Grid.Column="2" Width="200" Minimum="100" Maximum="{Binding Maximum}" SmallChange="{Binding Step}" SpinButtonPlacementMode="Inline" Value="{Binding Y, Mode=TwoWay}" Height="34" IsEnabled="{Binding IsYEditable}" />
-                                 <Button Grid.Column="3" Click="RazerHidRemoveDpiStageClick" IsEnabled="{Binding CanRemove}" AutomationProperties.AutomationId="{Binding RemoveAutomationId}" AutomationProperties.Name="{Binding RemoveLabel}" ToolTipService.ToolTip="{Binding RemoveLabel}" Style="{StaticResource SecondaryButtonStyle}"><FontIcon Glyph="&#xE74D;" FontSize="14" /></Button>
-                              </Grid>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </ContentControl>
-                      </StackPanel>
+                      <DevicePanels:MouseDpiStagesPanel x:Name="HidDpiStages" />
                     </StackPanel>
                   </Border>
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DynamicSensitivityVisibility}" Tag="DeviceGroupDpi:HidDynamicSensitivityAutoApply">

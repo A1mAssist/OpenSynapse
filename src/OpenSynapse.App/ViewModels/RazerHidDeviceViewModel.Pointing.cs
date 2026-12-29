@@ -265,10 +265,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         var slot = ActiveOnboardProfileId;
         var previousDpi = _currentDpi;
         var generation = _service.GetCalibrationConnectionGeneration(Connection);
-        var state = new RazerHidDpiStages(ActiveDpiStage,
-            DpiStages.Select(stage => new RazerHidDpiStage(stage.Number, stage.X, stage.Y, stage.Z)).ToArray());
+        var state = RazerDpiTable.Capture(this);
         var remembered = state.Stages.Count > 1 ? state : _rememberedMouseDpiStages;
-        var active = state.Stages[state.ActiveStage - 1];
+        var active = state.Active;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _dpiLifetime.Token);
         await RunWriteAsync(RazerHidBackendCapability.DpiStagesWrite,
             () => IsDpiStagesBusy, value => IsDpiStagesBusy = value,
@@ -287,13 +286,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                         {
                             if (!sync && settings.Viper.DpiStages is { SynchronizeActiveDpi: true })
                                 settings.Viper.DpiX = settings.Viper.DpiY = null;
-                            settings.Viper.DpiStages = new ViperDpiStagesProfile
-                            {
-                                ActiveStage = state.ActiveStage, SynchronizeActiveDpi = sync,
-                                Stages = ToDpiStageProfiles(state),
-                                RememberedActiveStage = remembered?.ActiveStage ?? 0,
-                                RememberedStages = ToDpiStageProfiles(remembered),
-                            };
+                            settings.Viper.DpiStages = RazerDpiTable.ToProfile(state, remembered, sync);
                             if (sync) (settings.Viper.DpiX, settings.Viper.DpiY) = (active.X, active.Y);
                         },
                         settings => (settings.Viper.DpiStages, settings.Viper.DpiX, settings.Viper.DpiY) = saved,

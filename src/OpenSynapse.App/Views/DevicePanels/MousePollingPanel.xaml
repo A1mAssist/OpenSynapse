@@ -1,0 +1,16 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.MousePollingPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+    <StackPanel Spacing="4" VerticalAlignment="Center">
+      <TextBlock x:Name="PollingTitle" local:Localized.Uid="RazerHidPollingTitle" FontSize="18"
+                 FontFamily="{StaticResource AppFontSemiBoldFamily}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding PollingRateText}" Visibility="{Binding PollingReadVisibility}"
+                 Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+    </StackPanel>
+    <ComboBox x:Name="Rate" Grid.Column="1" Width="200" VerticalAlignment="Center" AutomationProperties.LabeledBy="{Binding ElementName=PollingTitle}"
+              Visibility="{Binding PollingWriteVisibility}" ItemsSource="{Binding PollingOptionTexts}"
+              SelectedIndex="{Binding SelectedPollingRateIndex, Mode=TwoWay}" IsEnabled="{Binding CanWritePolling}" />
+  </Grid>
+</UserControl>

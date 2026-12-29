@@ -5,7 +5,7 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
 
-public sealed partial class RazerHidDeviceViewModel
+public sealed partial class RazerHidDeviceViewModel : IMouseDpiStageEditor
 {
     private RazerHidDpiStages? _rememberedMouseDpiStages;
     private readonly CancellationTokenSource _dpiLifetime = new();
@@ -70,9 +70,9 @@ public sealed partial class RazerHidDeviceViewModel
 
     private void AcceptDpiStages(RazerHidDpiStages state)
     {
-        var active = state.Stages[state.ActiveStage - 1];
+        var active = state.Active;
         // An independent sensitivity can legitimately differ from the active row.
-        var old = _confirmedMouseDpiStages is { } previous ? previous.Stages[previous.ActiveStage - 1] : null;
+        var old = _confirmedMouseDpiStages?.Active;
         var changed = old is not null && (old.Number, old.X, old.Y) != (active.Number, active.X, active.Y);
         if (!_freshDeviceDpi && AcknowledgedDpi is { } ack && (active.X, active.Y) != ack)
             SetCurrentDpi(new(ack.X, ack.Y, DpiSource.Acknowledged));
@@ -102,51 +102,28 @@ public sealed partial class RazerHidDeviceViewModel
         set
         {
             if (value == DpiStagesEnabled || !CanToggleDpiStages || _currentDpi is not { } dpi) return;
-            var current = new RazerHidDpiStage(1, dpi.X, dpi.Y,
-                DpiStages[ActiveDpiStage - 1].Z);
-            if (!value)
-            {
-                _rememberedMouseDpiStages = new(ActiveDpiStage,
-                    DpiStages.Select(row => new RazerHidDpiStage(row.Number, row.X, row.Y, row.Z)).ToArray());
-                ReplaceDpiStages(new(1, [current]), confirm: false);
-                return;
-            }
-
-            var remembered = _rememberedMouseDpiStages;
-            var stages = remembered?.Stages.ToArray() ?? new[] { 400, 800, 1600, 3200, 6400 }
-                .Select((dpi, index) => new RazerHidDpiStage((byte)(index + 1),
-                    Math.Min(dpi, MaximumDpi), Math.Min(dpi, MaximumDpi))).ToArray();
-            var active = remembered is null ? 0 : remembered.ActiveStage - 1;
-            if (stages[active].X != current.X || stages[active].Y != current.Y)
-            {
-                var matching = Array.FindIndex(stages, stage => stage.X == current.X && stage.Y == current.Y);
-                if (matching >= 0) active = matching;
-            }
-            // Enabling stages must not change the pointer's current sensitivity.
-            stages[active] = current with { Number = (byte)(active + 1), Z = stages[active].Z };
-            ReplaceDpiStages(new((byte)(active + 1), stages), confirm: false);
+            ReplaceDpiStages(RazerDpiTable.Toggle(this, dpi.X, dpi.Y, value, ref _rememberedMouseDpiStages), confirm: false);
         }
     }
 
-    internal bool AddDpiStage()
+    bool IMouseDpiStageEditor.SelectDpiStage(MouseDpiStageRowViewModel row)
     {
-        if (!CanAddDpiStage || _currentDpi is not { } dpi) return false;
-        var stages = DpiStages.Select(row => new RazerHidDpiStage(row.Number, row.X, row.Y, row.Z)).ToList();
-        stages.Add(new((byte)(stages.Count + 1), dpi.X, dpi.Y,
-            stages[ActiveDpiStage - 1].Z));
-        ReplaceDpiStages(new(ActiveDpiStage, stages), confirm: false);
+        if (!CanSwitchDpiStage || row is not RazerHidDpiStageRowViewModel hid || !DpiStages.Contains(hid)) return false;
+        ActiveDpiStage = row.Number;
         return true;
     }
 
-    internal bool RemoveDpiStage(RazerHidDpiStageRowViewModel row)
+    bool IMouseDpiStageEditor.AddDpiStage()
     {
-        if (!CanRemoveDpiStage || !DpiStages.Contains(row)) return false;
-        var removed = DpiStages.IndexOf(row);
-        var active = ActiveDpiStage - 1;
-        if (removed <= active) active = Math.Max(0, active - 1);
-        var stages = DpiStages.Where(candidate => !ReferenceEquals(candidate, row))
-            .Select((candidate, index) => new RazerHidDpiStage((byte)(index + 1), candidate.X, candidate.Y, candidate.Z)).ToArray();
-        ReplaceDpiStages(new((byte)(active + 1), stages), confirm: false);
+        if (!CanAddDpiStage || _currentDpi is not { } dpi) return false;
+        ReplaceDpiStages(RazerDpiTable.Add(this, dpi.X, dpi.Y), confirm: false);
+        return true;
+    }
+
+    bool IMouseDpiStageEditor.RemoveDpiStage(MouseDpiStageRowViewModel row)
+    {
+        if (!CanRemoveDpiStage || row is not RazerHidDpiStageRowViewModel hid || !DpiStages.Contains(hid)) return false;
+        ReplaceDpiStages(RazerDpiTable.Remove(this, hid), confirm: false);
         return true;
     }
 
@@ -155,12 +132,7 @@ public sealed partial class RazerHidDeviceViewModel
         var active = _getActiveProfile?.Invoke();
         var profile = ReadProfile(settings => settings.Viper.DpiStages, active,
             active is null ? null : Connection.DpiFallbackKey(active));
-        if (profile?.RememberedStages is not { Count: >= 2 and <= 5 } stages ||
-            profile.RememberedActiveStage < 1 || profile.RememberedActiveStage > stages.Count ||
-            stages.Where((stage, index) => stage.Number != index + 1 ||
-                stage.X < 100 || stage.Y < 100 || stage.X > MaximumDpi || stage.Y > MaximumDpi).Any()) return null;
-        return new(profile.RememberedActiveStage,
-            stages.Select(stage => new RazerHidDpiStage(stage.Number, stage.X, stage.Y, stage.Z)).ToArray());
+        return RazerDpiTable.Remembered(profile, MaximumDpi);
     }
 
     private void NotifyDpiStageModeChanged()
@@ -184,10 +156,6 @@ public sealed partial class RazerHidDeviceViewModel
             row.SetRemovable(canRemove);
         }
     }
-
-    private static List<ViperDpiStageProfile> ToDpiStageProfiles(RazerHidDpiStages? state) =>
-        state?.Stages.Select(stage => new ViperDpiStageProfile
-            { Number = stage.Number, X = stage.X, Y = stage.Y, Z = stage.Z }).ToList() ?? [];
 
     private async Task<CurrentDpi?> WriteDpiStagesAndDpiAsync(
         RazerHidDpiStages state, (int X, int Y)? target, byte profileId, long generation, CancellationToken token)

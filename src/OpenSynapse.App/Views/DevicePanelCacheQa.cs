@@ -69,7 +69,8 @@ internal static class DevicePanelCacheQa
             sections.SetContext("qa-hid");
             await LayoutAsync();
             var reopened = cache.Loaded("HidDpiStagesAutoApply");
-            Require(reopened is { ActualHeight: > 0 } && reopened != stages && reopened.DataContext == mouse.Vm &&
+            Require(reopened is StackPanel { ActualHeight: > 0 } group && reopened != stages && reopened.DataContext == mouse.Vm &&
+                group.Children.OfType<DevicePanels.MouseDpiStagesPanel>().Single().DataContext == mouse.Vm &&
                 mouse.Transport.Writes == 0, "Expired HID controls failed to rebind without writing.");
             hid.Visibility = Visibility.Collapsed;
             var (radio, radioSections, _) = page.OpenPanelQa("ble");

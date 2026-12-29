@@ -35,12 +35,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         DpiStages.Clear();
         foreach (var stage in state.Stages)
         {
-            var row = new RazerHidDpiStageRowViewModel(
-                stage.Number,
-                stage.X,
-                stage.Y,
-                stage.Z,
-                CanWriteDpiStages,
+            var row = new RazerHidDpiStageRowViewModel(stage.Number, stage.X, stage.Y, stage.Z, CanWriteDpiStages,
                 DpiStep, MaximumDpi, Connection.Definition.SupportsIndependentDpi);
             row.PropertyChanged += (_, args) =>
             {

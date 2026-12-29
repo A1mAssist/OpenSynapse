@@ -74,8 +74,7 @@ public sealed partial class RazerHidDeviceViewModel
     internal Func<Task<string?>>? PrepareDpiStagesAutoApply(CancellationToken token)
     {
         if (!CanWriteDpiStages || !CanEditDpiStages || _confirmedMouseDpiStages is not { } confirmed) return null;
-        var draft = new RazerHidDpiStages(ActiveDpiStage,
-            DpiStages.Select(row => new RazerHidDpiStage(row.Number, row.X, row.Y, row.Z)).ToArray());
+        var draft = RazerDpiTable.Capture(this);
         var remembered = _rememberedMouseDpiStages;
         if (draft.ActiveStage == confirmed.ActiveStage && draft.Stages.SequenceEqual(confirmed.Stages)) return null;
         return CaptureMouseApply(() => CanWriteDpiStages && (draft.ActiveStage == confirmed.ActiveStage || CanSwitchDpiStage),
