@@ -33,7 +33,7 @@ internal readonly struct XtuProposedChange
 
 internal static class XtuProposalValidation
 {
-    public static void Validate(
+    public static HashSet<uint> Validate(
         IReadOnlyDictionary<uint, decimal> changes,
         IReadOnlyList<XtuProposedChange> proposed,
         IReadOnlyDictionary<uint, decimal> expectedExtras)
@@ -61,6 +61,7 @@ internal static class XtuProposalValidation
 
         if (pending.Count != 0)
             throw new InvalidOperationException($"omitted control {pending.First()}.");
+        return extras;
     }
 
     private static InvalidOperationException Unexpected(
@@ -74,7 +75,7 @@ internal static class XtuProposalValidation
 
 internal sealed class XtuTuning(IntelXtuPlatform platform,
     Func<Dictionary<uint, XtuControl>> read,
-    Action<Dictionary<uint, decimal>, IReadOnlyDictionary<uint, decimal>> submit)
+    Action<Dictionary<uint, decimal>, Action<IReadOnlyList<XtuProposedChange>>> submit)
 {
     internal const uint Pl1 = 48, Pl2 = 47, ShortEnabled = 49, Window = 66, CoreOffset = 34;
     // Razer's newer SDK sends one proposal for all 8 P-cores and 16 E-cores.
@@ -82,7 +83,7 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
         ? Enumerable.Range(164, 8).Concat(Enumerable.Range(3500, 16)).Select(i => (uint)i).ToArray()
         : [CoreOffset];
 
-    internal bool Uses(uint id) => id is Pl1 or Pl2 or ShortEnabled or Window || _offsetIds.Contains(id);
+    internal bool Uses(uint id) => id is Pl1 or Pl2 or ShortEnabled or Window or CoreOffset || _offsetIds.Contains(id);
 
     public IntelXtuState Execute(IntelXtuRequest request)
     {
@@ -112,9 +113,24 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
         }
 
         var original = targets.ToDictionary(p => p.Key, p => before[p.Key].Value);
+        var extras = ExpectedExtras(before, changes);
+        // A power-only request may repeat the current voltage, but must never change it.
+        var originalExtras = ExpectedExtras(before, original);
+        if (extras.TryGetValue(CoreOffset, out var aggregate) &&
+            (!before.TryGetValue(CoreOffset, out var previous) || previous.Value != aggregate &&
+                (!originalExtras.TryGetValue(CoreOffset, out var baseline) || baseline != previous.Value)))
+            extras.Clear();
+
         try
         {
-            submit(changes, ExpectedExtras(before, changes));
+            submit(changes, proposed =>
+            {
+                foreach (var id in XtuProposalValidation.Validate(changes, proposed, extras))
+                {
+                    original[id] = before[id].Value;
+                    targets[id] = extras[id];
+                }
+            });
             return Verify(targets);
         }
         catch (Exception failure)
@@ -122,9 +138,23 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
             try
             {
                 var current = read();
-                var rollback = original.Where(p => current[p.Key].Value != p.Value)
+                var rollbackExtras = ExpectedExtras(current, original);
+                if (!rollbackExtras.TryGetValue(CoreOffset, out var derived) ||
+                    !(original.TryGetValue(CoreOffset, out var saved) ? saved == derived :
+                        current.TryGetValue(CoreOffset, out var control) && control.Value == derived))
+                    rollbackExtras.Clear();
+                var rollback = original.Where(p => !current.TryGetValue(p.Key, out var control) || control.Value != p.Value)
                     .ToDictionary(p => p.Key, p => p.Value);
-                if (rollback.Count != 0) submit(rollback, ExpectedExtras(current, rollback));
+                // XTU can restore a derived, read-only aggregate as part of the core rollback.
+                if (platform.PerCore && (rollback.Keys.Any(_offsetIds.Contains) ||
+                    !before.TryGetValue(CoreOffset, out var previousAggregate) || !previousAggregate.Accepts(previousAggregate.Value)))
+                    rollback.Remove(CoreOffset);
+                if (rollback.Count != 0)
+                    submit(rollback, proposed =>
+                    {
+                        foreach (var id in XtuProposalValidation.Validate(rollback, proposed, rollbackExtras))
+                            original[id] = rollbackExtras[id];
+                    });
                 Verify(original);
             }
             catch (Exception recovery)

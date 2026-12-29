@@ -27,6 +27,10 @@ internal static class XtuTuningQa
             AggregateDependencyIsAccepted());
         Check("a per-core offset write permits the matching aggregate control",
             PerCoreOffsetWriteAcceptsAggregate());
+        Check("power-only writes verify the proposed, unchanged aggregate", AggregateTransaction(false));
+        Check("per-core rollback restores the aggregate after failed verification", AggregateTransaction(true));
+        Check("power-only writes reject an unreadable or changed aggregate before applying",
+            PowerOnlyRejectsUnverifiedAggregate());
         Check("a mismatched aggregate value is rejected", MismatchedAggregateIsRejected());
         Check("a mixed per-core state does not permit an aggregate control", MixedOffsetsRejectAggregate());
         Check("an unrelated extra control is rejected", UnrelatedControlIsRejected());
@@ -56,8 +60,9 @@ internal static class XtuTuningQa
             return new Dictionary<uint, XtuControl>(state);
         }
 
-        void Submit(Dictionary<uint, decimal> changes, IReadOnlyDictionary<uint, decimal> expectedExtras)
+        void Submit(Dictionary<uint, decimal> changes, Action<IReadOnlyList<XtuProposedChange>> validate)
         {
+            validate(changes.Select(p => new XtuProposedChange(p.Key, p.Value, false)).ToArray());
             pending = new Dictionary<uint, decimal>(changes);
             readsUntilApplied = 5;
         }
@@ -192,6 +197,58 @@ internal static class XtuTuningQa
         }
     }
 
+    private static bool AggregateTransaction(bool failReadback)
+    {
+        var state = PerCoreState(-0.002m);
+        var writes = 0;
+        var tuning = new XtuTuning(IntelXtuPlatform.For(0x02C7)!, () => new(state), (changes, validate) =>
+        {
+            var effective = new Dictionary<uint, decimal>(changes);
+            effective.Add(XtuTuning.CoreOffset, (changes.TryGetValue(164, out var value) ? value : state[164].Value) * 1000m);
+            validate(effective.Select(p => new XtuProposedChange(p.Key, p.Value, false)).ToArray());
+            writes++;
+            foreach (var change in effective)
+                state[change.Key] = WithValue(state[change.Key], failReadback && writes == 1 &&
+                    change.Key == XtuTuning.CoreOffset ? 0m : change.Value);
+        });
+        try
+        {
+            var stateAfter = tuning.Execute(new IntelXtuRequest { ProductId = 0x02C7, Pl1 = 60, Pl2 = 95,
+                Settings = new IntelXtuSettings { OffsetMillivolts = failReadback ? -1 : null } });
+            return !failReadback && writes == 1 && stateAfter.Pl1 == 60 && state[XtuTuning.CoreOffset].Value == -2m;
+        }
+        catch (IOException error)
+        {
+            return failReadback && writes == 2 && error.Message.Contains("core-offset expected") &&
+                !error.Message.Contains("rollback failed") && state[XtuTuning.Pl1].Value == 70m &&
+                PerCoreIds().All(id => state[id].Value == -0.002m) && state[XtuTuning.CoreOffset].Value == -2m;
+        }
+    }
+
+    private static bool PowerOnlyRejectsUnverifiedAggregate() => Reject(null) && Reject(0);
+
+    private static bool Reject(decimal? oldAggregate)
+    {
+        var state = PerCoreState(-0.001m);
+        if (oldAggregate is { } value) state[XtuTuning.CoreOffset] = WithValue(state[XtuTuning.CoreOffset], value);
+        else state.Remove(XtuTuning.CoreOffset);
+        var applied = false;
+        var tuning = new XtuTuning(IntelXtuPlatform.For(0x02C7)!, () => new(state), (_, validate) =>
+        {
+            validate([new(XtuTuning.Pl1, 60, false), new(XtuTuning.CoreOffset, -1, false)]);
+            applied = true;
+        });
+        try
+        {
+            tuning.Execute(new IntelXtuRequest { ProductId = 0x02C7, Pl1 = 60, Pl2 = 95 });
+            return false;
+        }
+        catch (InvalidOperationException error)
+        {
+            return !applied && error.Message.Contains("unexpected change to 34");
+        }
+    }
+
     private static bool UnrelatedControlIsRejected()
     {
         var changes = new Dictionary<uint, decimal> { [XtuTuning.Pl1] = 75m };
@@ -239,6 +296,7 @@ internal static class XtuTuningQa
         var state = InitialState();
         foreach (var id in PerCoreIds())
             state[id] = new(id, offset, true, [-0.1m, -0.002m, -0.001m, 0m, 0.001m], "V");
+        state[XtuTuning.CoreOffset] = new(XtuTuning.CoreOffset, offset * 1000m, false, [], "mV");
         return state;
     }
 

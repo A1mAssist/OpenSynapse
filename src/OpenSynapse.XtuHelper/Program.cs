@@ -152,7 +152,7 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
         return controls;
     }
 
-    public void Submit(Dictionary<uint, decimal> changes, IReadOnlyDictionary<uint, decimal> expectedExtras)
+    public void Submit(Dictionary<uint, decimal> changes, Action<IReadOnlyList<XtuProposedChange>> validate)
     {
         const string prefix = "Intel.Overclocking.SDK.Tuning.";
         var proposalType = sdk.GetType(prefix + "ClientTuningProposal", true);
@@ -176,7 +176,7 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
             var proposed = new List<XtuProposedChange>();
             foreach (dynamic change in delta)
                 proposed.Add(new XtuProposedChange(change.Id, (decimal)change.Value, (bool)change.RebootRequired));
-            XtuProposalValidation.Validate(changes, proposed, expectedExtras);
+            validate(proposed);
             Console.Error.WriteLine("stage=apply");
             result = tuning.ApplyChanges(false);
             if (!(bool)result) throw new InvalidOperationException($"apply rejected: {result}");
