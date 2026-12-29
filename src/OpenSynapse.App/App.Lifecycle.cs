@@ -22,6 +22,14 @@ public partial class App
     {
         _behaviorSettings = AppBehaviorSettings.Load();
         AppThemeService.Initialize(_behaviorSettings.GetThemeMode());
+        try
+        {
+            AppFontService.Initialize(message => _diagnosticLog.TryWrite("ui-font", message));
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("ui-font", $"initialization failed: {exception}");
+        }
         if (_behaviorSettings.LoadError is { } loadError)
         {
             _diagnosticLog.TryWrite("behavior",

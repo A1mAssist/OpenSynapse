@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
     xmlns:controls="using:OpenSynapse.App.Controls"
+    xmlns:views="using:OpenSynapse.App.Views"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -61,23 +62,68 @@
                   </Grid>
                 </Border>
                 <Border Style="{StaticResource CardStyle}" Padding="16">
-                  <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
-                    <StackPanel Spacing="4">
-                      <TextBlock local:Localized.Uid="Loc_69C8D0D8B7" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                      <TextBlock local:Localized.Uid="Loc_7F211E0B63" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                  <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                      <StackPanel Spacing="4">
+                        <TextBlock local:Localized.Uid="Loc_69C8D0D8B7" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                        <TextBlock local:Localized.Uid="Loc_7F211E0B63" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ComboBox local:Localized.Uid="Loc_C3B65B0A4F" x:Name="AppLanguageComboBox" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center" SelectionChanged="LanguageSelectionChanged">
+                        <ComboBoxItem local:Localized.Uid="Loc_6E1BBAA0E8" Tag="system" />
+                        <ComboBoxItem local:Localized.Uid="Loc_5C8A32D3B1" Tag="zh-CN" />
+                        <ComboBoxItem local:Localized.Uid="AppLanguageTraditionalChinese" Tag="zh-TW" />
+                        <ComboBoxItem local:Localized.Uid="Loc_F08B7A510E" Content="English" Tag="en-US" />
+                        <ComboBoxItem local:Localized.Uid="AppLanguageJapanese" Tag="ja-JP" />
+                        <ComboBoxItem local:Localized.Uid="AppLanguageKorean" Tag="ko-KR" />
+                        <ComboBoxItem local:Localized.Uid="AppLanguageGerman" Tag="de-DE" />
+                        <ComboBoxItem local:Localized.Uid="AppLanguageFrench" Tag="fr-FR" />
+                        <ComboBoxItem local:Localized.Uid="AppLanguageRussian" Tag="ru-RU" />
+                      </ComboBox>
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource LineBrush}" />
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="4">
+                          <TextBlock x:Name="UiFontTitleText" local:Localized.Uid="UiFontTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                          <TextBlock local:Localized.Uid="UiFontDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="UiFontImportButton" local:Localized.Uid="UiFontImportButton" Grid.Column="1"
+                                Click="UiFontImportClick" Style="{StaticResource SecondaryButtonStyle}"
+                                VerticalAlignment="Center" AutomationProperties.AutomationId="UiFontImportButton" />
+                      </Grid>
+                      <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="4,2">
+                        <GridView x:Name="UiFontOptions" MaxHeight="188" SelectionMode="Single" SingleSelectionFollowsFocus="False"
+                                  SelectionChanged="UiFontSelectionChanged" ContainerContentChanging="UiFontContainerChanging"
+                                  Loaded="UiFontOptionsLoaded" SizeChanged="UiFontOptionsSizeChanged" AutomationProperties.AutomationId="UiFontOptions"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=UiFontTitleText}"
+                                  ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                  ScrollViewer.VerticalScrollMode="Enabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                          <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" ItemHeight="36" />
+                            </ItemsPanelTemplate>
+                          </GridView.ItemsPanel>
+                          <GridView.ItemContainerStyle>
+                            <Style TargetType="GridViewItem">
+                              <Setter Property="Margin" Value="0" />
+                              <Setter Property="Padding" Value="12,0" />
+                              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                              <Setter Property="VerticalContentAlignment" Value="Center" />
+                            </Style>
+                          </GridView.ItemContainerStyle>
+                          <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="views:UiFontOption">
+                              <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis"
+                                         ToolTipService.ToolTip="{x:Bind Label}" DataContextChanged="UiFontPreviewChanged" />
+                            </DataTemplate>
+                          </GridView.ItemTemplate>
+                        </GridView>
+                      </Border>
+                      <TextBlock x:Name="UiFontStatusText" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                 TextWrapping="Wrap" Visibility="Collapsed"
+                                 AutomationProperties.AutomationId="UiFontStatusText" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
-                    <ComboBox local:Localized.Uid="Loc_C3B65B0A4F" x:Name="AppLanguageComboBox" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center" SelectionChanged="LanguageSelectionChanged">
-                      <ComboBoxItem local:Localized.Uid="Loc_6E1BBAA0E8" Tag="system" />
-                      <ComboBoxItem local:Localized.Uid="Loc_5C8A32D3B1" Tag="zh-CN" />
-                      <ComboBoxItem local:Localized.Uid="AppLanguageTraditionalChinese" Tag="zh-TW" />
-                      <ComboBoxItem local:Localized.Uid="Loc_F08B7A510E" Content="English" Tag="en-US" />
-                      <ComboBoxItem local:Localized.Uid="AppLanguageJapanese" Tag="ja-JP" />
-                      <ComboBoxItem local:Localized.Uid="AppLanguageKorean" Tag="ko-KR" />
-                      <ComboBoxItem local:Localized.Uid="AppLanguageGerman" Tag="de-DE" />
-                      <ComboBoxItem local:Localized.Uid="AppLanguageFrench" Tag="fr-FR" />
-                      <ComboBoxItem local:Localized.Uid="AppLanguageRussian" Tag="ru-RU" />
-                    </ComboBox>
-                  </Grid>
+                  </StackPanel>
                 </Border>
                 <Button local:Localized.Uid="Loc_79D0601598" Click="ShowIntroductionClick" Style="{StaticResource QuickActionButtonStyle}" MinHeight="96" Padding="16" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                   <Grid>

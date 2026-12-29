@@ -26,6 +26,7 @@ public sealed partial class SettingsPage
         _taskbarAppearanceSaveTimer.IsRepeating = false;
         _taskbarAppearanceSaveTimer.Tick += SaveTaskbarAppearanceTick;
         Unloaded += TaskbarAppearanceUnloaded;
+        AppFontService.ExcludeFromFontUpdates(TaskbarPreviewPercent);
         RefreshTaskbarAppearanceUi();
     }
 
@@ -46,7 +47,6 @@ public sealed partial class SettingsPage
 
     private void TaskbarFontPickerOpened(object sender, object args)
     {
-        if (_taskbarFontsLoaded) return;
         _taskbarAppearanceUiReady = false;
         var selected = Host.BehaviorSettings.TaskbarAppearance.FontFamily;
         TaskbarFontPicker.ItemsSource = TaskbarStatusWindow.GetFontFamilies().Append(selected)
@@ -115,7 +115,7 @@ public sealed partial class SettingsPage
         TaskbarAccentSwatch.Background = Brush(appearance.ResolveAccentColor(dark));
         TaskbarAppearancePreview.Background = Brush(dark ? 0x202020u : 0xF3F3F3u);
         TaskbarPreviewPercent.FontFamily = appearance.FontFamily == TaskbarStatusAppearance.DefaultFontFamily
-            ? (FontFamily)Application.Current.Resources["AppFontSemiBoldFamily"]
+            ? AppFontService.GetBuiltInFontFamily(semiBold: true)
             : new FontFamily(appearance.FontFamily);
         TaskbarPreviewPercent.FontSize = appearance.FontSize;
         TaskbarPreviewPercent.Foreground = Brush(appearance.ResolveTextColor(dark));

@@ -204,6 +204,7 @@ public sealed partial class SettingsPage : UserControl
             RefreshUpdateUiText();
             SelectLanguage(language);
             RestoreComboBoxSelections(comboSelections);
+            RefreshUiFontLocalization();
             if (TaskbarAppearanceContent is not null) RefreshTaskbarAppearanceUi();
             var behaviorReady = _behaviorUiReady;
             _behaviorUiReady = false;
