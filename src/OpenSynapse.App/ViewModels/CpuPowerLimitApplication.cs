@@ -178,6 +178,8 @@ internal static class CpuPowerLimitApplication
                     AppStrings.Text("CpuPowerLimitSeparateUnsupported"));
             case CpuPowerLimitIntentValidation.XtuUnsupported:
                 throw new InvalidOperationException(AppStrings.Text("CpuXtuUnsupported"));
+            case CpuPowerLimitIntentValidation.XtuUnavailable:
+                throw new InvalidOperationException(AppStrings.Text("CpuXtuUnavailable"));
             default:
                 throw new InvalidOperationException(
                     AppStrings.Text("CpuPowerLimitUnavailable"));

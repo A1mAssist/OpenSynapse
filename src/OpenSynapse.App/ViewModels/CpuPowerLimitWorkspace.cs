@@ -139,7 +139,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
                 return AppStrings.Text("CpuPowerLimitChecking");
             }
 
-            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnsupported") + " " + report.Detail;
+            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnavailable") + " " + report.Detail;
             if (report is { Availability: CpuPowerLimitAvailability.PawnIoMissing, CanInstallXtu: true })
                 return string.Empty;
             if (report.IsLocked)

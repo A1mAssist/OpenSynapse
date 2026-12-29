@@ -2112,6 +2112,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>Install Razer XTU</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>Download and install the missing XTU service, drivers and Intel OverClock components for this model from Razer. Windows will ask for administrator permission. A restart may be required.</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU cannot apply these settings. Check the components, power limits and firmware locks.</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU is temporarily unavailable. Your saved settings are unchanged. Refresh to try again later.</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>Install Razer XTU for the full set of supported controls. For power limits alone, PawnIO is an alternative.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>Download AMD component</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>Download PawnIO</value></data>

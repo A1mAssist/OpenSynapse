@@ -3643,6 +3643,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>Установить Razer XTU</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>Загрузить с сайта Razer и установить недостающую службу XTU, драйверы и компоненты Intel OverClock для этой модели. Windows запросит права администратора. Может потребоваться перезагрузка.</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU не поддерживает эти параметры. Проверьте компоненты, лимиты мощности и блокировки прошивки.</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU временно недоступен. Сохранённые настройки не изменены. Обновите страницу чуть позже.</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>Установите Razer XTU для доступа ко всем поддерживаемым настройкам. Для одних только лимитов мощности можно использовать PawnIO.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve">
     <value>Скачать компонент AMD</value>

@@ -2499,6 +2499,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>安装 Razer XTU</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>从雷蛇下载并安装此机型缺少的 XTU 服务、驱动及 Intel OverClock 组件。Windows 将请求管理员权限，可能需要重启。</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>当前 Intel XTU 不支持这组参数。请检查组件、功耗范围及固件锁定状态。</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU 暂不可用。已保存的设置不变，请稍后刷新重试。</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>安装 Razer XTU 可使用原厂调节选项。如果只调功耗，也可使用 PawnIO。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>下载 AMD 组件</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>下载 PawnIO</value></data>

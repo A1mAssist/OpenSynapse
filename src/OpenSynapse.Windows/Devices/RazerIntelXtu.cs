@@ -128,7 +128,11 @@ internal static partial class RazerIntelXtu
             process.StandardInput.Close();
             await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
             if (process.ExitCode != 0)
+            {
+                if (!writing && AccessRepeatedlyDenied(stage))
+                    throw new TimeoutException($"XTU service repeatedly denied access. {stage}");
                 throw new IOException(error ?? $"XTU host exited ({process.ExitCode}). {stage}");
+            }
             return Report(TryReadState(await output.WaitAsync(deadline.Token).ConfigureAwait(false))
                 ?? throw new InvalidDataException("Invalid or empty XTU response."), request.ProductId);
         }
@@ -141,9 +145,12 @@ internal static partial class RazerIntelXtu
                 TryReadState(output.Result) is { } recovered)
                 return Report(recovered, request.ProductId);
 
-            var detail = $"{Volatile.Read(ref stage)} timeout={timeout.TotalSeconds}s";
+            var lastStage = Volatile.Read(ref stage);
+            var detail = $"{lastStage} timeout={timeout.TotalSeconds}s";
             if (!string.IsNullOrWhiteSpace(error)) detail += $" {error}";
             if (writing) throw new IOException($"XTU write timed out; hardware state unknown. {detail}");
+            if (AccessRepeatedlyDenied(lastStage))
+                throw new TimeoutException($"XTU service repeatedly denied access. {detail}");
             throw new TimeoutException($"XTU read timed out. {detail}");
         }
         finally
@@ -153,6 +160,9 @@ internal static partial class RazerIntelXtu
             catch (Win32Exception ex) { LocalDiagnosticLog.Default.TryWrite("cpu-power", $"XTU helper cleanup: {ex.Message}"); }
         }
     }
+
+    private static bool AccessRepeatedlyDenied(string stage) =>
+        stage.EndsWith(" wcf=AddressAccessDeniedException repeated=true", StringComparison.Ordinal);
 
     internal static IntelXtuState? TryReadState(string? json)
     {

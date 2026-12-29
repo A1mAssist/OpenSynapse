@@ -2098,6 +2098,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>Razer XTU をインストール</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>この機種に不足している XTU サービス、ドライバー、Intel OverClock コンポーネントを Razer からダウンロードしてインストールします。Windows の管理者権限が必要です。再起動を求められる場合があります。</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU はこの設定に対応していません。コンポーネント、電力制限、ファームウェアのロックを確認してください。</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU は一時的に利用できません。保存済みの設定は変更されていません。しばらくしてから再読み込みしてください。</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>対応するすべての設定を使うには Razer XTU をインストールしてください。電力制限のみの場合は PawnIO も使えます。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>AMD コンポーネントをダウンロード</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO をダウンロード</value></data>

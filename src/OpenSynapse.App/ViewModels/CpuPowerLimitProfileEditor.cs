@@ -130,7 +130,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     {
         get
         {
-            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnsupported") + " " + _report?.Detail;
+            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnavailable") + " " + _report?.Detail;
             if (_report is { Availability: CpuPowerLimitAvailability.PawnIoMissing, CanInstallXtu: true })
                 return string.Empty;
             if (_report is not { Availability: CpuPowerLimitAvailability.Available } report)

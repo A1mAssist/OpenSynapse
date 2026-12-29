@@ -17,6 +17,7 @@ public enum CpuPowerLimitIntentValidation
     Pl2BelowPl1,
     SeparateUnsupported,
     XtuUnsupported,
+    XtuUnavailable,
 }
 
 /// <summary>
@@ -94,6 +95,9 @@ public static class CpuPowerLimitProfile
         CpuPowerLimitProfileIntent intent,
         CpuPowerLimitReport report)
     {
+        if (intent.Xtu.HasValue && report.Xtu is null)
+            return CpuPowerLimitIntentValidation.XtuUnavailable;
+
         if (report.Availability != CpuPowerLimitAvailability.Available)
         {
             return CpuPowerLimitIntentValidation.Unavailable;

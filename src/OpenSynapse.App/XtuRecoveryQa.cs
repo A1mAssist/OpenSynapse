@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 
@@ -32,12 +33,31 @@ internal static class XtuRecoveryQa
             RazerIntelXtu.TryReadState(valid.Replace("\"Pl1\":70.0", "\"Pl1\":1.0")) is null);
         Check("out-of-range PL2 is rejected",
             RazerIntelXtu.TryReadState(valid.Replace("\"Pl2\":95.0", "\"Pl2\":300.0")) is null);
-        var recovered = CheckHungHostAsync(valid, writing: false, inheritedPipe: true);
+        const string denied = "stage=ServiceInfo.IServiceInfoLibrary wcf=AddressAccessDeniedException";
+        const string repeated = denied + " repeated=true";
+        var recovered = CheckHungHostAsync(valid, writing: false, inheritedPipe: true, diagnostic: repeated);
         var truncated = CheckHungHostAsync(valid[..^2], writing: false, inheritedPipe: true);
-        var interruptedWrite = CheckHungHostAsync(valid, writing: true);
         Check("complete response is recovered without stdout EOF", recovered.GetAwaiter().GetResult());
         Check("unterminated partial output does not extend the read deadline", truncated.GetAwaiter().GetResult());
+        var firstDenial = CheckHungHostAsync("", writing: false, diagnostic: denied);
+        var repeatedDenial = CheckHungHostAsync("", writing: false, diagnostic: repeated,
+            expectedTimeout: "XTU service repeatedly denied access.");
+        Check("one WCF access denial is still a generic timeout", firstDenial.GetAwaiter().GetResult());
+        Check("repeated access denial is reported separately", repeatedDenial.GetAwaiter().GetResult());
+        var laterStage = CheckHungHostAsync("", writing: false, diagnostic: repeated + "|stage=ServiceInfo.GetInfo");
+        var interruptedWrite = CheckHungHostAsync(valid, writing: true, diagnostic: repeated);
+        Check("progress to another stage supersedes earlier access denials", laterStage.GetAwaiter().GetResult());
         Check("a hung write still reports unknown hardware state", interruptedWrite.GetAwaiter().GetResult());
+
+        var rapl = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 70, 95, 70, 95, 120,
+            IsLocked: false, SupportsSeparateLimits: true, Backend: CpuPowerLimitBackend.IntelRapl);
+        foreach (var auto in new[] { false, true })
+        {
+            var intent = new CpuPowerLimitProfileIntent(auto, 70, 95, new IntelXtuSettings());
+            Check($"XTU {(auto ? "Auto" : "manual")} stays off the RAPL writer",
+                CpuPowerLimitProfile.Validate(intent, rapl) == CpuPowerLimitIntentValidation.XtuUnavailable &&
+                CpuPowerLimitProfile.Validate(intent with { Xtu = null }, rapl) == CpuPowerLimitIntentValidation.Valid);
+        }
 
         var telemetry = new SystemTelemetryViewModel();
         telemetry.Apply(new PerformanceSnapshot("CPU", null, 55, 40.0, 3000, "GPU",
@@ -54,7 +74,8 @@ internal static class XtuRecoveryQa
         return failures == 0 ? 0 : 1;
     }
 
-    private static async Task<bool> CheckHungHostAsync(string json, bool writing, bool inheritedPipe = false)
+    private static async Task<bool> CheckHungHostAsync(string json, bool writing, bool inheritedPipe = false,
+        string? diagnostic = null, string expectedTimeout = "XTU read timed out.")
     {
         var start = new ProcessStartInfo("powershell.exe")
         {
@@ -67,18 +88,26 @@ internal static class XtuRecoveryQa
         var holdPipe = inheritedPipe
             ? "[void](Start-Process powershell.exe '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 4' -NoNewWindow)"
             : "Start-Sleep -Seconds 20";
-        var command = $"[void][Console]::ReadLine(); [Console]::Write{(complete ? "Line" : "")}('{json}'); {holdPipe}";
+        var stderr = diagnostic is null ? "" : string.Concat(diagnostic.Split('|')
+            .Select(line => $"[Console]::Error.WriteLine('{line}');"));
+        var command = $"[void][Console]::ReadLine(); {stderr} [Console]::Write{(complete ? "Line" : "")}('{json}'); {holdPipe}";
         start.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(command)));
         using var process = Process.Start(start)!;
         var request = new IntelXtuRequest { ProductId = 0x02C7, Pl1 = writing ? 70 : null };
-        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
-            var report = await RazerIntelXtu.RunHostAsync(process, request, TimeSpan.FromSeconds(2), CancellationToken.None)
+            var report = await RazerIntelXtu.RunHostAsync(process, request, TimeSpan.FromSeconds(3), CancellationToken.None)
                 .WaitAsync(safety.Token).ConfigureAwait(false);
             return !writing && complete && report is { Backend: CpuPowerLimitBackend.RazerIntelXtu, Xtu.Pl1: 70, Xtu.Pl2: 95 };
         }
-        catch (TimeoutException) { return !writing && !complete; }
+        catch (TimeoutException error)
+        {
+            var matched = !writing && !complete && error.Message.StartsWith(expectedTimeout, StringComparison.Ordinal) &&
+                (diagnostic is null || error.Message.Contains(diagnostic.Split('|')[^1], StringComparison.Ordinal));
+            if (!matched) Console.WriteLine(error.Message);
+            return matched;
+        }
         catch (IOException error) { return writing && error.Message.Contains("hardware state unknown"); }
         catch (OperationCanceledException) { return false; }
         finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }

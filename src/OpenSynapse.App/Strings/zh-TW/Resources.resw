@@ -2480,6 +2480,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>安裝 Razer XTU</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>從 Razer 下載並安裝此機型缺少的 XTU 服務、驅動程式及 Intel OverClock 元件。Windows 將要求系統管理員權限，可能需要重新啟動。</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>目前的 Intel XTU 不支援這組參數。請檢查元件、功耗範圍及韌體鎖定狀態。</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU 暫時無法使用。已儲存的設定不變，請稍後重新整理再試。</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>安裝 Razer XTU 可使用原廠調校選項。若只調整功耗，也可使用 PawnIO。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>下載 AMD 元件</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>下載 PawnIO</value></data>
