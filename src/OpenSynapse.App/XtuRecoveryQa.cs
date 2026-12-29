@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using System.Text;
 using OpenSynapse.App.ViewModels;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 
@@ -29,6 +32,12 @@ internal static class XtuRecoveryQa
             RazerIntelXtu.TryReadState(valid.Replace("\"Pl1\":70.0", "\"Pl1\":1.0")) is null);
         Check("out-of-range PL2 is rejected",
             RazerIntelXtu.TryReadState(valid.Replace("\"Pl2\":95.0", "\"Pl2\":300.0")) is null);
+        var recovered = CheckHungHostAsync(valid, writing: false, inheritedPipe: true);
+        var truncated = CheckHungHostAsync(valid[..^2], writing: false, inheritedPipe: true);
+        var interruptedWrite = CheckHungHostAsync(valid, writing: true);
+        Check("complete response is recovered without stdout EOF", recovered.GetAwaiter().GetResult());
+        Check("unterminated partial output does not extend the read deadline", truncated.GetAwaiter().GetResult());
+        Check("a hung write still reports unknown hardware state", interruptedWrite.GetAwaiter().GetResult());
 
         var telemetry = new SystemTelemetryViewModel();
         telemetry.Apply(new PerformanceSnapshot("CPU", null, 55, 40.0, 3000, "GPU",
@@ -43,5 +52,35 @@ internal static class XtuRecoveryQa
             ? "xtu-recovery QA: PASS"
             : $"xtu-recovery QA: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static async Task<bool> CheckHungHostAsync(string json, bool writing, bool inheritedPipe = false)
+    {
+        var start = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand" }) start.ArgumentList.Add(arg);
+        var complete = json.EndsWith('}');
+        // The child outlives its parent, so killing the parent cannot deliver EOF.
+        var holdPipe = inheritedPipe
+            ? "[void](Start-Process powershell.exe '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 4' -NoNewWindow)"
+            : "Start-Sleep -Seconds 20";
+        var command = $"[void][Console]::ReadLine(); [Console]::Write{(complete ? "Line" : "")}('{json}'); {holdPipe}";
+        start.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(command)));
+        using var process = Process.Start(start)!;
+        var request = new IntelXtuRequest { ProductId = 0x02C7, Pl1 = writing ? 70 : null };
+        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try
+        {
+            var report = await RazerIntelXtu.RunHostAsync(process, request, TimeSpan.FromSeconds(2), CancellationToken.None)
+                .WaitAsync(safety.Token).ConfigureAwait(false);
+            return !writing && complete && report is { Backend: CpuPowerLimitBackend.RazerIntelXtu, Xtu.Pl1: 70, Xtu.Pl2: 95 };
+        }
+        catch (TimeoutException) { return !writing && !complete; }
+        catch (IOException error) { return writing && error.Message.Contains("hardware state unknown"); }
+        catch (OperationCanceledException) { return false; }
+        finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
     }
 }
