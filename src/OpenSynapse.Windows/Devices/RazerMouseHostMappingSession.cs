@@ -68,10 +68,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         !_recovery.Completion.IsCompleted && !_runtime.Completion.IsCompleted && _privateInputCompletion?.IsCompleted != true;
     // 00B5 shares configuration identity with 00B4, but not its USB filter channel.
     internal static bool IsEnabled(ushort productId) =>
-        // The Viper V4 Pro's only private mouse key is the DPI/power button.
-        // Driver mode suppresses the firmware long-press power-off path, and the
-        // official bundle exposes no host command that can reproduce it.
-        productId is not (0x00B5 or 0x00E5 or 0x00E6) &&
+        productId != 0x00B5 && !RazerMousePrivateKeyRuntime.RequiresFirmwareDpiPower(productId) &&
         RazerHidDeviceCatalog.BuiltIn.Find(0x1532, RazerProductAliases.Canonical(productId))?.Category == DeviceCategory.Mouse &&
         (RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(productId) ||
          RazerSpecialKeyMap.TryGetEmbeddedSource(productId, out _));

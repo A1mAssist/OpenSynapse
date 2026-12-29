@@ -167,7 +167,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             foreach (var productId in connectedProductIds.Distinct())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!IsMouseProduct(productId) || OwnsItsOwnMode(productId)) continue;
+                if (!CanManageDriverMode(productId)) continue;
                 bool owned;
                 lock (_gate)
                 {
@@ -320,8 +320,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
         if (_pendingRecovery.Count > 0)
             await RecoverPersistedAsync(cancellationToken).ConfigureAwait(false);
-        var targets = new HashSet<ushort>(wanted.Where(productId =>
-            IsMouseProduct(productId) && !OwnsItsOwnMode(productId)));
+        var targets = new HashSet<ushort>(wanted.Where(CanManageDriverMode));
         lock (_gate)
         {
             targets.UnionWith(_applied.Keys);
@@ -337,7 +336,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             if (paths.Count > 0 && maintenance is null) continue;
             using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
             if (calibrationExclusion is null) continue;
-            var enable = wanted.Contains(productId);
+            var enable = wanted.Contains(productId) && CanManageDriverMode(productId);
             if (enable && _isDeviceIoPaused?.Invoke() == true)
             {
                 continue;
@@ -536,8 +535,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         IReadOnlyCollection<ushort> wanted,
         IReadOnlyDictionary<ushort, bool> applied) =>
         wanted.Any(productId =>
-            IsMouseProduct(productId) &&
-            !OwnsItsOwnMode(productId) &&
+            CanManageDriverMode(productId) &&
             !applied.GetValueOrDefault(productId));
 
     private bool NeedsRetryCore() => _pendingRecovery.Count > 0 || _pauseRestoreModes.Count > 0 ||
@@ -1269,6 +1267,13 @@ internal sealed class RazerMousePrivateKeyRuntime
     private static bool IsMouseProduct(ushort productId) =>
         RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId)?.Category == DeviceCategory.Mouse ||
         RazerDeviceRegistry.BuiltIn.Find(RazerVendorId, productId)?.Category == DeviceCategory.Mouse;
+
+    // The Viper V4 Pro loses the firmware's long-press power-off in driver mode.
+    internal static bool RequiresFirmwareDpiPower(ushort productId) =>
+        RazerProductAliases.Canonical(productId) == 0x00E5;
+
+    private static bool CanManageDriverMode(ushort productId) =>
+        !RequiresFirmwareDpiPower(productId) && IsMouseProduct(productId) && !OwnsItsOwnMode(productId);
 
     // These declare set_device_mode, and RazerHidWorkspace keeps them in driver mode
     // for their link. Writing normal mode here would drop the 2.4 GHz connection.
