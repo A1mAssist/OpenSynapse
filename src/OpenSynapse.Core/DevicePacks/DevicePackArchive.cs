@@ -82,6 +82,7 @@ public static class DevicePackArchive
         var pack = ParseDefinition(manifest, capabilities, files.TryGetValue(Protocol, out var protocol) ? protocol : null);
         var vectors = files.Where(entry => PackFixture.IsPath(entry.Key)).OrderBy(entry => entry.Key, StringComparer.Ordinal).ToArray();
         if (vectors.Length > 32) throw new PackFormatException("fixtures: count");
+        if (pack.Keyboard is not null && files.ContainsKey("lighting.json")) throw files["lighting.json"].Error("offline-keyboard");
         var fields = PackFixture.Fields(capabilities);
         if (files.TryGetValue("lighting.json", out var light))
             foreach (var (key, value) in PackFixture.Fields(light)) fields.Add(key, value);
@@ -91,7 +92,7 @@ public static class DevicePackArchive
             Presentation = PackPresentation.Read(files, images, pack.Matches.Count), Template = fields,
             Views = files.TryGetValue("layout.json", out var layout) ? PackView.Read(layout) : [],
             Lighting = files.ContainsKey("lighting.json") ? PackLighting.Read(light) : null,
-            Fixtures = Array.AsReadOnly(vectors.Select(v => PackFixture.Verify(v.Value, pack.OfflineProtocol)).ToArray()),
+            Fixtures = Array.AsReadOnly(vectors.Select(v => PackFixture.Verify(v.Value, pack)).ToArray()),
         };
     }
 
@@ -99,7 +100,8 @@ public static class DevicePackArchive
     {
         manifest.Object("schemaVersion", "id", "version", "name", "category", "protocol", "match");
         manifest["schemaVersion"].Integer(1, 1);
-        manifest["category"].Require("mouse");
+        var keyboard = manifest["category"].Text() == "keyboard";
+        if (!keyboard) manifest["category"].Require("mouse");
         var versionText = manifest["version"].Text();
         if (!Version.TryParse(versionText, out var version) || version.Build < 0 || version.Revision >= 0 ||
             version.ToString() != versionText) throw manifest["version"].Error("expected-x.y.z");
@@ -109,6 +111,22 @@ public static class DevicePackArchive
         var matches = manifest["match"].Array(1, 32).Select(ParseMatch).ToArray();
         if (matches.Distinct().Count() != matches.Length || matches.Any(m => m.Transport != matches[0].Transport))
             throw manifest["match"].Error("duplicate-or-mixed-transport");
+        if (keyboard)
+        {
+            if (offline is not { } spec || matches[0].Transport != "fixture" || major != 1)
+                throw protocol.Error("offline-keyboard-required");
+            spec.Object("id", "major", "reportId", "length", "percentOffset", "staticSpeed");
+            spec["id"].Require(protocolId);
+            spec["major"].Integer(1, 1);
+            IOfflineKeyboardProtocol reader = protocolId switch
+            {
+                "asus.rog-keyboard" => AsusKeyboardProtocol.Parse(spec, capabilities),
+                _ => throw protocol.Error("unsupported-keyboard"),
+            };
+            return new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
+                Array.AsReadOnly(matches), new(capabilities.Has(CapabilityIds.BatteryGet) ? PackBatteryUnit.Percent : PackBatteryUnit.None,
+                    null, PackStageSwitch.None, false, [])) { Keyboard = reader };
+        }
         var declarations = ParseCapabilities(capabilities, offline.HasValue && protocolId == "logitech.hidpp",
             offline is null && protocolId == "fixture.mouse" && matches[0].Model is "xy" or "dual" or "ack");
         IOfflineMouseProtocol? codec = offline is not { } definition ? null : protocolId switch

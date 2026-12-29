@@ -30,9 +30,21 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
         if (!pack.IsOfflineProtocol || registry.Availability(pack) != PackAvailability.Offline ||
             new DevicePackRow(registry, pack).CanToggle || UsbPackMouse.Supports(pack, pack.Matches[0]))
             throw new InvalidOperationException(sample + " escaped offline mode");
-        if (pack.Fixtures.FirstOrDefault(f => f.State is not null)?.State is not { } state ||
-            settings.FindName("Replay") is not ContentControl { Content: PackMousePanel { DataContext: PackMouseViewModel preview } } ||
-            preview.Editor.CanWrite || preview.Editor.Pack != pack || preview.Editor.State != state)
+        var first = pack.Fixtures.First(f => f.HasReading);
+        var view = ((ContentControl)settings.FindName("Replay")).Content;
+        if (first.Keyboard is { } keys)
+        {
+            if (view is not TextBlock { DataContext: PackKeyboardState shown } || shown != keys ||
+                pack.Category != Core.Devices.DeviceCategory.Keyboard || pack.OfflineProtocol is not null)
+                throw new InvalidOperationException(sample + " keyboard replay");
+            if (sample == "rog-falchion-omni")
+            {
+                content.Content = settings;
+                await capture(sample);
+            }
+        }
+        else if (view is not PackMousePanel { DataContext: PackMouseViewModel preview } ||
+            preview.Editor.CanWrite || preview.Editor.Pack != pack || preview.Editor.State != first.State)
             throw new InvalidOperationException(sample + " missing or stale read-only fixture preview");
         var caps = pack.Capabilities;
         if (HasVector("set-stage") != caps.CanSwitchStage || HasVector("set-rate") != (caps.PollingRates.Count > 0) ||
@@ -41,7 +53,8 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
         bool HasVector(string id) => pack.Fixtures.Any(f => f.Id == id && f.State is null);
         await settings.InstallPreviewAsync();
         var loaded = registry.Installed.Single(item => item.Pack.Id == pack.Id);
-        if (loaded.Enabled || loaded.Pack.OfflineProtocol is null) throw new InvalidOperationException(sample + " reload");
+        if (loaded.Enabled || !loaded.Pack.IsOfflineProtocol || loaded.Pack.Category != pack.Category ||
+            loaded.Pack.Fixtures.First(f => f.HasReading).Keyboard != first.Keyboard) throw new InvalidOperationException(sample + " reload");
         await registry.UninstallAsync(pack.Id);
         return loaded.Pack;
     }

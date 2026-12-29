@@ -5,7 +5,12 @@ namespace OpenSynapse.Core.DevicePacks;
 
 public sealed record PackFixture(string Id, PackMouseState? State)
 {
-    private static readonly JsonSerializerOptions Options = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+    public PackKeyboardState? Keyboard { get; internal init; }
+    public bool HasReading => State is not null || Keyboard is not null;
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
     internal static bool IsPath(string name) => name.Length is > 14 and <= 64 && name.StartsWith("fixtures/", StringComparison.Ordinal) &&
         name.EndsWith(".json", StringComparison.Ordinal) && name[9..^5].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
@@ -16,9 +21,10 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         return Convert.FromHexString(text);
     }
 
-    internal static PackFixture Verify(PackJson test, IOfflineMouseProtocol? codec)
+    internal static PackFixture Verify(PackJson test, DevicePack pack)
     {
-        if (codec is null) throw test.Error("offline-protocol-required");
+        if (!pack.IsOfflineProtocol) throw test.Error("offline-protocol-required");
+        var codec = pack.OfflineProtocol;
         test.Object("steps", "expect", "reject", "encode");
         // ROG rate changes encode directly; selection and HID++ still require their exact reads.
         var steps = test["steps"].Array(test.Has("encode") ? 0 : 1, 16);
@@ -33,9 +39,25 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         var id = test.Path[9..^5];
         if (test.Has("reject") == test.Has("expect") || test.Has("reject") && test.Has("encode")) throw test.Error("expected-outcome");
         PackMouseState? state = null;
+        PackKeyboardState? keyboard = null;
         try
         {
-            if (test.Has("encode"))
+            if (pack.Keyboard is { } keys)
+            {
+                if (test.Has("encode"))
+                {
+                    var frame = keys.Encode(test["encode"], Reply);
+                    if (!Packet(test["expect"].Array(1, 1)[0]).SequenceEqual(frame)) throw test.Error("wrong-encoding");
+                }
+                else
+                {
+                    keyboard = keys.Replay(Reply);
+                    if (test.Has("reject")) throw test.Error("unexpected-success");
+                    var actual = JsonSerializer.SerializeToElement(keyboard, Options);
+                    if (!JsonElement.DeepEquals(actual, test["expect"].Element)) throw test["expect"].Error("state-mismatch");
+                }
+            }
+            else if (test.Has("encode"))
             {
                 var action = test["encode"].Object("dpi", "hz", "stage");
                 if (action.Element.EnumerateObject().Count() != 1) throw action.Error("one-operation");
@@ -61,7 +83,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
             }
             else
             {
-                state = codec.Replay(Reply);
+                state = codec!.Replay(Reply);
                 if (test.Has("reject")) throw test.Error("unexpected-success");
                 var actual = JsonSerializer.SerializeToElement(new
                 {
@@ -78,7 +100,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         }
         catch (ArgumentOutOfRangeException) { throw test.Error("unsupported-value"); }
         if (index != steps.Length) throw test.Error("unused-step");
-        return new(id, state);
+        return new(id, state) { Keyboard = keyboard };
     }
 
     internal static Dictionary<string, string> Fields(PackJson source)

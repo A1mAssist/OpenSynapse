@@ -61,7 +61,7 @@ public sealed partial class DevicePackSettings : UserControl
         Details.Content = row;
         VectorStatus.Text = AppStrings.FormatText("PackVectors", pack.Fixtures.Count);
         VectorStatus.Visibility = pack.Fixtures.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        PackFixture[] samples = Author.Sample is { } example ? [example] : pack.Fixtures.Where(test => test.State is not null).ToArray();
+        PackFixture[] samples = Author.Sample is { } example ? [example] : pack.Fixtures.Where(test => test.HasReading).ToArray();
         if (Author.Sample is not null) VectorStatus.Visibility = Visibility.Visible;
         if (SampleList.ItemsSource is not PackFixture[] oldSamples || !oldSamples.SequenceEqual(samples) ||
             Replay.Content is PackMousePanel { DataContext: PackMouseViewModel previous } && !ReferenceEquals(previous.Editor.Pack, pack))
@@ -90,8 +90,25 @@ public sealed partial class DevicePackSettings : UserControl
             old.Dispose();
             ((PackMouseEditor)old.Editor).Dispose();
         }
-        Replay.Content = Displayed is { } pack && SampleList.SelectedItem is PackFixture { State: { } sample }
-            ? new PackMousePanel { DataContext = PackPreview.Create(pack, sample) } : null;
+        Replay.Content = SampleList.SelectedItem switch
+        {
+            PackFixture { Keyboard: { } keys } => new TextBlock
+            {
+                DataContext = keys, Text = KeyboardReading(keys), TextWrapping = TextWrapping.Wrap,
+                FontSize = 18, IsTextSelectionEnabled = true,
+            },
+            PackFixture { State: { } sample } when Displayed is { } pack => new PackMousePanel { DataContext = PackPreview.Create(pack, sample) },
+            _ => null,
+        };
+    }
+
+    private static string KeyboardReading(PackKeyboardState keys)
+    {
+        var fields = new List<string> { AppStrings.Text("Text_7D4E2D8B") };
+        if (keys.Profile is { } slot) fields.Add($"{AppStrings.Text("ProfileSummary_Item_OnboardProfile")}  {slot} / 6");
+        if (keys.Percent is { } percent) fields.Add($"{AppStrings.Text("RazerHidBatteryLabel")}  {percent}%");
+        if (keys.Charging == true) fields.Add(AppStrings.Text("Text_8FF04F66"));
+        return string.Join("   ·   ", fields);
     }
 
     private async void UpdateClick(object sender, RoutedEventArgs e)
@@ -268,6 +285,12 @@ public sealed class DevicePackRow
         var read = new List<string>();
         var write = new List<string>();
         var caps = pack.Capabilities;
+        if (pack.ProtocolId == "asus.rog-keyboard" && pack.Category == OpenSynapse.Core.Devices.DeviceCategory.Keyboard)
+        {
+            read.Add(AppStrings.Text("ProfileSummary_Item_OnboardProfile"));
+            write.Add(AppStrings.Text("ProfileSummary_Item_OnboardProfile"));
+            write.Add(AppStrings.Text("DiagnosticKeyboardEffect") + " (RGB)");
+        }
         if (pack.Lighting is { } lighting)
         {
             var title = AppStrings.Text("RazerHidLightingTitle/Text");

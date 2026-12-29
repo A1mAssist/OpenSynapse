@@ -46,7 +46,7 @@ public partial class App
                 await PackMouseRuleQa.RunAsync();
                 await DpiTableStorageQa.RunAsync();
                 var display = await CheckPackDevicesAsync(result);
-                await File.WriteAllTextAsync(result, "PASS device packs; 5 base samples, 42 read-only vendor previews, 11 ASUS XY packs (Harpe II Ace 47%, stage 3/4, 1000 Hz, RF, Omni and SpeedNova report IDs, offline selection and rate), " +
+                await File.WriteAllTextAsync(result, "PASS device packs; 5 base samples, ROG keyboard profiles, battery and static RGB, 11 ASUS XY packs (Harpe II Ace 47%, stage 3/4, 1000 Hz, RF, Omni and SpeedNova report IDs, offline selection and rate), " +
                     "22 ASUS scalar packs (2/3/4 stages, quarter units, zero-based selection, shared performance page), " +
                     "9 Logitech HID++ packs (G502 X 1600 DPI, G305 level, G604 mileage, x2202 XY and x8061, dynamic indices, offline encoders, MX long reports), " +
                     "admission, synthetic Model D read-only UI, sessions, device list, WinUI 3-4-6, selection-only 2-3, battery level vs percent, independent DPI, six-row reload, polling, rules, power, manual restore after wake, save-only retry, reinstall, " +
@@ -298,6 +298,7 @@ public partial class App
         await AsusRogProtocolQa.RunAsync(offline);
         await AsusScalarProtocolQa.RunAsync(offline);
         await LogitechHidPlusProtocolQa.RunAsync(offline);
+        await KeyboardPackQa.RunAsync(offline);
         await PackMouseEditorQa.RunAsync(async editor =>
         {
             using var failed = new PackMouseViewModel(editor);

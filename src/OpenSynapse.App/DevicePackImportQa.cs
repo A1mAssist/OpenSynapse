@@ -38,6 +38,7 @@ internal static class DevicePackImportQa
                 PollingRates: [125, 250, 500, 1000] }, "L1 declarations");
         Reject(() => Read(Manifest.Replace("schemaVersion\":1", "schemaVersion\":2")), "schemaVersion");
         Reject(() => Read(Manifest.Replace("org.example.sixstage", "../outside")), "invalid-id");
+        Reject(() => Read(Manifest.Replace("\"mouse\"", "\"keyboard\"")), "offline-keyboard-required");
         Reject(() => Read(Manifest.Replace("\"major\":1", "\"major\":1,\"major\":2")), "invalid-json");
         Reject(() => Read(Manifest.Replace("QA Mouse", @"QA\ud800")), "invalid-text");
         Reject(() => Read(capabilities: null), "capabilities.json");

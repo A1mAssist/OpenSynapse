@@ -200,7 +200,8 @@ public sealed partial class PackAuthorStudio : UserControl
         var pack = await Task.Run(draft.Verify);
         RequireAllowed(pack);
         Verified = pack;
-        if (pack.Fixtures.All(f => f.State is null)) Sample = PreviewSample(pack);
+        if (pack.Category == OpenSynapse.Core.Devices.DeviceCategory.Mouse && pack.Fixtures.All(f => !f.HasReading))
+            Sample = PreviewSample(pack);
         if (pack.Lighting is { } lighting)
         {
             LedMap.Child = PackAuthorLayout.Map(lighting, index =>

@@ -11,7 +11,9 @@ public sealed record DevicePack(
     PackCapabilities Capabilities,
     IOfflineMouseProtocol? OfflineProtocol = null)
 {
-    public bool IsOfflineProtocol => OfflineProtocol is not null;
+    internal IOfflineKeyboardProtocol? Keyboard { get; init; }
+    public Devices.DeviceCategory Category => Keyboard is null ? Devices.DeviceCategory.Mouse : Devices.DeviceCategory.Keyboard;
+    public bool IsOfflineProtocol => OfflineProtocol is not null || Keyboard is not null;
     public bool FromCatalog { get; internal init; }
     internal byte[]? Archive { get; init; }
     public PackPresentation Presentation { get; internal init; } = new();
