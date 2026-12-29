@@ -23,6 +23,7 @@ public partial class App
     {
 #if DEBUG
         if (TryLaunchTrayMenuQa()) return;
+        if (TryLaunchDevicePackQa()) return;
         if (TryLaunchReadmeScreenshotQa()) return;
         if (TryLaunchMacroAgentQa()) return;
         if (TryLaunchMacroPreviewQa()) return;
