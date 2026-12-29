@@ -14,6 +14,7 @@ internal sealed class AsusKeyboardProtocol(byte report, int length, int? percent
 {
     internal static AsusKeyboardProtocol Parse(PackJson spec, PackJson caps)
     {
+        spec.Object("id", "major", "reportId", "length", "percentOffset", "staticSpeed");
         caps.Object("profile.get", "profile.set", CapabilityIds.BatteryGet, CapabilityIds.KeyboardEffectSet);
         caps["profile.get"].Object("slots")["slots"].Integer(6, 6);
         caps["profile.set"].Object("verify")["verify"].Require("offline");

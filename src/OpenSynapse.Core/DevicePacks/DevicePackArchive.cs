@@ -115,14 +115,14 @@ public static class DevicePackArchive
         {
             if (offline is not { } spec || matches[0].Transport != "fixture" || major != 1)
                 throw protocol.Error("offline-keyboard-required");
-            spec.Object("id", "major", "reportId", "length", "percentOffset", "staticSpeed");
-            spec["id"].Require(protocolId);
-            spec["major"].Integer(1, 1);
             IOfflineKeyboardProtocol reader = protocolId switch
             {
                 "asus.rog-keyboard" => AsusKeyboardProtocol.Parse(spec, capabilities),
+                "compx.power" or "mchose.keyboard-power" => ReceiverPowerProtocol.Parse(spec, protocolId, major, capabilities),
                 _ => throw protocol.Error("unsupported-keyboard"),
             };
+            spec["id"].Require(protocolId);
+            spec["major"].Integer(1, 1);
             return new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
                 Array.AsReadOnly(matches), new(capabilities.Has(CapabilityIds.BatteryGet) ? PackBatteryUnit.Percent : PackBatteryUnit.None,
                     null, PackStageSwitch.None, false, [])) { Keyboard = reader };
@@ -131,6 +131,7 @@ public static class DevicePackArchive
             offline is null && protocolId == "fixture.mouse" && matches[0].Model is "xy" or "dual" or "ack");
         IOfflineMouseProtocol? codec = offline is not { } definition ? null : protocolId switch
         {
+            "compx.power" => ReceiverPowerProtocol.Parse(definition, protocolId, major, capabilities),
             "asus.rog-xy" or "asus.rog-scalar" => AsusRogProtocol.Parse(definition, protocolId, major, declarations),
             "logitech.hidpp" => LogitechHidPlusProtocol.Parse(definition, major, declarations),
             _ => OfflineBatteryProtocol.Parse(definition, protocolId, major, declarations),

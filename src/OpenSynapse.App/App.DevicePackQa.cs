@@ -299,6 +299,7 @@ public partial class App
         await AsusScalarProtocolQa.RunAsync(offline);
         await LogitechHidPlusProtocolQa.RunAsync(offline);
         await KeyboardPackQa.RunAsync(offline);
+        await ReceiverPowerQa.RunAsync(offline);
         await PackMouseEditorQa.RunAsync(async editor =>
         {
             using var failed = new PackMouseViewModel(editor);
