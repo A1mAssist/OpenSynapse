@@ -53,6 +53,10 @@ public sealed partial class RazerHidDeviceViewModel
                         await LoadAnalogKeyAsync(token);
                         if (_mapping is { IsLoaded: true }) await LoadMappingAsync(token);
                     }
+                    // Recover an optional read without syncing the firmware working copy.
+                    if (!_wirelessIdle && !_slowCardsLoading && CanReadModTap &&
+                        (!_modTapKnown || _modTapProfileId != active) && DateTimeOffset.UtcNow >= _nextModTapRead)
+                        await LoadModTapAsync(token);
                     return;
                 }
 

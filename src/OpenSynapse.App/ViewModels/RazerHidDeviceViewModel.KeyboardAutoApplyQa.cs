@@ -81,6 +81,7 @@ public sealed partial class RazerHidDeviceViewModel
 
         await VerifyKeyboardAutoApplyRollbackAsync();
         await VerifyModTapReadbackAsync();
+        await VerifyModTapSameSlotRecoveryAsync();
         await VerifySnapTapRecoveryAsync();
         await RazerBleDeviceViewModel.VerifyOptionalReadRecoveryAsync();
 
@@ -255,6 +256,57 @@ public sealed partial class RazerHidDeviceViewModel
         failure = new COMException();
         await vm.LoadModTapAsync();
         if (vm.ErrorText != channelError) throw new InvalidOperationException("Mod Tap overwrote a device error.");
+    }
+
+    private static async Task VerifyModTapSameSlotRecoveryAsync()
+    {
+        var profileGuid = new Guid("a1234567-1234-4567-8910-123456789012");
+        var failRead = true;
+        var modTapReads = 0;
+        var transport = new KeyboardAutoApplyQaTransport(report =>
+        {
+            switch (report[7], report[8])
+            {
+                case (0x05, 0x88) when report[9] is 1 or 3:
+                    profileGuid.TryWriteBytes(report.AsSpan(14));
+                    break;
+                case (0x05, 0x81):
+                    report[6] = 3;
+                    (report[9], report[10], report[11]) = (2, 1, 3);
+                    break;
+                case (0, _): return []; // Edition can be unavailable.
+                case (0x02, 0x9B) when report[9] == 3:
+                    modTapReads++;
+                    if (failRead) throw new COMException(string.Empty, unchecked((int)0x8001010E));
+                    report = RazerAnalogKeyProtocol.CreateSetMultiModTapKeyAssignmentRequest(report[2], 3,
+                        RazerKeyboardModTap.GetDefaultAssignments(0x02B0, null, true));
+                    report[8] = 0x9B;
+                    break;
+                default: throw new InvalidOperationException($"Unexpected recovery command {report[7]:X2}/{report[8]:X2}.");
+            }
+            report[1] = 2;
+            report[89] = RazerFeatureReport.CalculateCrc(report);
+            return report;
+        }, yieldReply: true);
+        var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
+        var connection = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x02B0)!,
+            "qa-modtap-retry", "qa-modtap-retry", RazerHidEndpointState.Resolved,
+            new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.OnboardProfileRead,
+                RazerHidBackendCapability.ModTapRead, RazerHidBackendCapability.ModTapWrite },
+            new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        await using var vm = new RazerHidDeviceViewModel(service, connection)
+            { ActiveOnboardProfileId = 3, _activeOnboardProfileKnown = true };
+        await vm.LoadModTapAsync();
+        if (modTapReads != 1 || vm.HasError || vm.CanEditModTap)
+            throw new InvalidOperationException("The initial optional failure did not stay on the Mod Tap card.");
+        failRead = false;
+        await vm.RefreshActiveOnboardProfileAsync(force: true);
+        if (modTapReads != 1) throw new InvalidOperationException("Mod Tap retried before the backoff expired.");
+        vm._nextModTapRead = default;
+        await vm.RefreshActiveOnboardProfileAsync(force: true);
+        if (modTapReads != 2 || !vm.CanEditModTap || !vm.ModTapEnabled || vm._modTapProfileId != 3 || vm.HasError ||
+            transport.Requests.Any(report => report[7] != 0 && (report[8] & 0x80) == 0))
+            throw new InvalidOperationException("Same-slot Mod Tap did not recover without a write.");
     }
 
     internal sealed class KeyboardAutoApplyQaTransport(Func<byte[], byte[]>? respond = null, bool yieldReply = false) : IRazerFeatureTransport

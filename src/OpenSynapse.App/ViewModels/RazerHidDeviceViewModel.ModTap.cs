@@ -14,6 +14,7 @@ public sealed partial class RazerHidDeviceViewModel
     private bool _modTapEnabled;
     private bool _confirmedModTapEnabled;
     private byte? _modTapProfileId;
+    private DateTimeOffset _nextModTapRead;
     private string _modTapStatusText = AppStrings.Text("RazerModTapReading");
 
     public Visibility ModTapVisibility => VisibleWhen(
@@ -83,6 +84,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
         finally
         {
+            _nextModTapRead = DateTimeOffset.UtcNow.AddSeconds(30);
             IsModTapBusy = false;
         }
     }
