@@ -37,7 +37,7 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
             pl1 < 8 || pl2 < 8 || pl1 > 250 || pl2 > 250 ||
             (!request.Restore && (pl2 < pl1 || pl1 > state.MaxPl1 || pl2 > state.MaxPl2)) ||
             !state.Supports(request.Settings))
-            throw new InvalidDataException("Intel XTU: unsupported or locked request.");
+            throw new InvalidDataException("unsupported or locked request.");
 
         var targets = new Dictionary<uint, decimal> { [Pl1] = pl1, [Pl2] = pl2 };
         if (request.Settings.Pl2Enabled is { } enabled) targets[ShortEnabled] = enabled ? 1 : 0;
@@ -52,7 +52,7 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
         {
             var control = before[change.Key];
             if (!control.Accepts(change.Value) || !control.Accepts(control.Value))
-                throw new InvalidDataException($"Intel XTU: unsupported value for control {change.Key}.");
+                throw new InvalidDataException($"unsupported value for control {change.Key}.");
         }
 
         var original = targets.ToDictionary(p => p.Key, p => before[p.Key].Value);
@@ -73,29 +73,54 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
             }
             catch (Exception recovery)
             {
-                throw new IOException($"{failure.Message} Intel XTU rollback failed: {recovery.Message}");
+                throw new IOException($"{failure.Message} rollback failed: {recovery.Message}");
             }
             throw;
         }
     }
 
+    // The Blade EC applies power limits asynchronously, so give the readback time to
+    // settle before concluding the write did not take effect.
+    private static readonly int[] VerifyDelays = [0, 100, 200, 400, 800, 1200, 1600];
+
     private IntelXtuState Verify(Dictionary<uint, decimal> expected)
     {
-        for (var attempt = 0; attempt < 4; attempt++)
+        Dictionary<uint, XtuControl>? last = null;
+        foreach (var delay in VerifyDelays)
         {
-            if (attempt != 0) Thread.Sleep(100);
-            var controls = read();
-            if (expected.All(p => controls.TryGetValue(p.Key, out var c) && c.Value == p.Value))
-                return Describe(controls);
+            if (delay != 0) Thread.Sleep(delay);
+            last = read();
+            if (expected.All(p => last.TryGetValue(p.Key, out var control) && control.Value == p.Value))
+                return Describe(last);
         }
-        throw new IOException("Intel XTU: hardware readback did not match the request.");
+
+        var mismatches = last is null
+            ? "no controls were read"
+            : string.Join(", ", expected
+                .Where(p => !last.TryGetValue(p.Key, out var control) || control.Value != p.Value)
+                .Select(p => last.TryGetValue(p.Key, out var control)
+                    ? $"{ControlName(p.Key)} expected {p.Value}, read {control.Value}"
+                    : $"{ControlName(p.Key)} expected {p.Value}, missing"));
+        throw new IOException($"hardware readback did not match the request ({mismatches}).");
     }
+
+    private static string ControlName(uint id) => id switch
+    {
+        Pl1 => "PL1",
+        Pl2 => "PL2",
+        ShortEnabled => "PL2-enable",
+        Window => "turbo-window",
+        CoreOffset => "core-offset",
+        _ when id >= 164 && id <= 171 => $"P-core-offset#{id - 164}",
+        _ when id >= 3500 => $"E-core-offset#{id - 3500}",
+        _ => $"#{id}",
+    };
 
     private IntelXtuState Describe(Dictionary<uint, XtuControl> controls)
     {
         if (!controls.TryGetValue(Pl1, out var longWall) || !controls.TryGetValue(Pl2, out var shortWall) ||
             longWall.Value is < 8 or > 250 || shortWall.Value is < 8 or > 250)
-            throw new InvalidDataException("Intel XTU: missing or invalid package limits.");
+            throw new InvalidDataException("missing or invalid package limits.");
 
         var longValues = Offered(longWall, 8, IntelXtuState.MaxLongWatts);
         var shortValues = Offered(shortWall, 8, IntelXtuState.MaxShortWatts);

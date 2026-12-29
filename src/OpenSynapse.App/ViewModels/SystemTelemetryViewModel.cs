@@ -16,6 +16,7 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     private string _cpuClockText = "--";
     private CpuSensorData? _sensors;
     private bool _hasCpuSensors;
+    private bool _hasCpuLiveMetrics;
     private bool _hasCpuLimits;
     private string _cpuVoltageText = "--";
     private string _cpuLimitsText = "--";
@@ -74,6 +75,7 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
     public string CpuLimitDetails => _cpuLimitDetails;
     public string CpuSensorText => _cpuSensorText;
     public string CpuLiveText => _cpuLiveText;
+    public bool HasCpuLiveMetrics => _hasCpuLiveMetrics;
     public string CpuTemperaturePeakText { get => _cpuTemperaturePeakText; private set => SetField(ref _cpuTemperaturePeakText, value); }
     public string CpuPowerPeakText { get => _cpuPowerPeakText; private set => SetField(ref _cpuPowerPeakText, value); }
     public string CpuClockPeakText { get => _cpuClockPeakText; private set => SetField(ref _cpuClockPeakText, value); }
@@ -251,6 +253,7 @@ public sealed class SystemTelemetryViewModel : INotifyPropertyChanged
             CpuTemperatureText == "--" ? null : CpuTemperatureText,
             CpuPowerText == "--" ? null : CpuPowerText,
             CpuClockText == "--" ? null : CpuClockText, CpuSensorText), nameof(CpuLiveText));
+        SetField(ref _hasCpuLiveMetrics, _cpuLiveText.Length != 0, nameof(HasCpuLiveMetrics));
     }
 
     private string LimitNames(bool compact) => JoinReadings(

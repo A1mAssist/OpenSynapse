@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.ServiceModel;
 using System.Text;
 using System.Threading;
@@ -18,9 +19,15 @@ namespace OpenSynapse.XtuHelper;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
+        if (args.Contains("--qa-xtu-tuning", StringComparer.OrdinalIgnoreCase))
+        {
+            Exit(XtuTuningQa.Run());
+            return;
+        }
+
         try
         {
             var json = new JavaScriptSerializer { MaxJsonLength = 16384 };
@@ -41,12 +48,12 @@ internal static class Program
             var info = Initialize(sdk, "ServiceInfo.IServiceInfoLibrary", (object)library.SystemInfoLib);
             Console.Error.WriteLine("stage=platform-check");
             if (!library.PlatformCompatibilityCheck())
-                throw new InvalidOperationException("Intel XTU: " + string.Join(", ",
+                throw new InvalidOperationException(string.Join(", ",
                     (IEnumerable<string>)info.GetMethod("ListPlatformCompatibilityIssues").Invoke((object)library.SystemInfoLib, null)));
             if (request.Monitor)
             {
                 XtuMonitoring.Run(sdk, (object)library, json);
-                Environment.Exit(0);
+                Exit(0);
                 return;
             }
             // The full SDK also starts monitoring and both profile services, neither needed for PL1/PL2.
@@ -58,13 +65,31 @@ internal static class Program
             Console.Error.WriteLine("stage=serialize");
             Console.WriteLine(json.Serialize(result));
             GC.KeepAlive(library);
-            Environment.Exit(0);
+            Exit(0);
         }
         catch (Exception error)
         {
             Console.Error.WriteLine(error.GetBaseException().Message);
-            Environment.Exit(1);
+            Exit(1);
         }
+    }
+
+    private static void Exit(int code)
+    {
+        // The SDK leaves WCF/service-client threads and finalizers that can make
+        // Environment.Exit block for minutes. The parent already has a short deadline,
+        // kills us, and loses our result, so flush the response and terminate directly.
+        try
+        {
+            Console.Out.Flush();
+            Console.Error.Flush();
+        }
+        catch (Exception error) when (error is IOException or ObjectDisposedException)
+        {
+        }
+
+        NativeMethods.TerminateProcess(NativeMethods.GetCurrentProcess(), (uint)code);
+        Environment.Exit(code);
     }
 
     internal static Type Initialize(Assembly sdk, string contract, object component)
@@ -90,6 +115,16 @@ internal static class Program
             return type;
         }
         finally { AppDomain.CurrentDomain.FirstChanceException -= OnFailure; }
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("kernel32.dll")]
+        internal static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool TerminateProcess(IntPtr process, uint exitCode);
     }
 }
 
@@ -137,19 +172,19 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
             Console.Error.WriteLine("stage=propose");
             dynamic result = _contract.GetMethod("ProposeChange").Invoke((object)tuning, args);
             if (!(bool)result || args[2] is not false || args[1] is not IEnumerable delta)
-                throw new InvalidOperationException($"Intel XTU rejected the proposal: {result}");
+                throw new InvalidOperationException($"rejected the proposal: {result}");
             var pending = new HashSet<uint>(changes.Keys);
             foreach (dynamic change in delta)
             {
                 uint id = change.Id;
                 if (!pending.Remove(id) || (bool)change.RebootRequired || changes[id] != (decimal)change.Value)
-                    throw new InvalidOperationException($"Intel XTU proposed an unexpected change to {id}.");
+                    throw new InvalidOperationException($"proposed an unexpected change to {id}.");
             }
             if (pending.Count != 0)
-                throw new InvalidOperationException($"Intel XTU omitted control {pending.First()}.");
+                throw new InvalidOperationException($"omitted control {pending.First()}.");
             Console.Error.WriteLine("stage=apply");
             result = tuning.ApplyChanges(false);
-            if (!(bool)result) throw new InvalidOperationException($"Intel XTU: {result}");
+            if (!(bool)result) throw new InvalidOperationException($"apply rejected: {result}");
         }
         catch
         {

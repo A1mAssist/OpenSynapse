@@ -110,6 +110,7 @@ internal static partial class RazerIntelXtu
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(writing ? CancellationToken.None : token);
         var seconds = writing ? 25 : 3;
         deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
+        var timedOut = false;
         try
         {
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request)).ConfigureAwait(false);
@@ -118,15 +119,28 @@ internal static partial class RazerIntelXtu
         }
         catch (OperationCanceledException) when (writing || !token.IsCancellationRequested)
         {
-            var detail = $"{Volatile.Read(ref stage)} timeout={seconds}s";
-            if (writing) throw new IOException($"XTU write timed out; hardware state unknown. {detail}");
-            throw new TimeoutException($"XTU read timed out. {detail}");
+            timedOut = true;
         }
         finally
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
             catch (InvalidOperationException) { } // Exited between the status check and Kill.
         }
+
+        if (timedOut)
+        {
+            // A successful read may already have been written while SDK finalizers keep
+            // the helper process alive. Keep its complete response instead of reporting
+            // a false timeout and dropping every XTU-backed card.
+            if (!writing && TryReadState(await output.ConfigureAwait(false)) is { } recovered)
+                return Report(recovered, request.ProductId);
+
+            var detail = $"{Volatile.Read(ref stage)} timeout={seconds}s";
+            if (!string.IsNullOrWhiteSpace(error)) detail += $" {error}";
+            if (writing) throw new IOException($"XTU write timed out; hardware state unknown. {detail}");
+            throw new TimeoutException($"XTU read timed out. {detail}");
+        }
+
         if (process.ExitCode != 0)
         {
             throw new IOException(error ?? $"XTU host exited ({process.ExitCode}). {stage}");
@@ -135,10 +149,30 @@ internal static partial class RazerIntelXtu
             ?? throw new InvalidDataException("Empty XTU response.");
         if (state.Pl1 is < 8 or > 250 || state.Pl2 is < 8 or > 250)
             throw new InvalidDataException("Invalid XTU response.");
-        return new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null,
+        return Report(state, request.ProductId);
+    }
+
+    internal static IntelXtuState? TryReadState(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+
+        IntelXtuState? state;
+        try
+        {
+            state = JsonSerializer.Deserialize<IntelXtuState>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return state is { Pl1: >= 8 and <= 250, Pl2: >= 8 and <= 250 } ? state : null;
+    }
+
+    private static CpuPowerLimitReport Report(IntelXtuState state, ushort productId) =>
+        new(CpuPowerLimitAvailability.Available, null,
             (double)state.Pl1, (double)state.Pl2, (double)state.Pl1, (double)state.Pl2,
             (double)state.MaxPl2, state.Locked, VoltageOffsetMillivolts: state.Current.OffsetMillivolts,
             SupportsSeparateLimits: true, MinimumWatts: (double)state.MinPl1, StepWatts: 1,
-            Backend: CpuPowerLimitBackend.RazerIntelXtu, BladeProductId: request.ProductId, Xtu: state);
-    }
+            Backend: CpuPowerLimitBackend.RazerIntelXtu, BladeProductId: productId, Xtu: state);
 }
