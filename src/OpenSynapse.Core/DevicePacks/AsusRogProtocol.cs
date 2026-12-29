@@ -12,7 +12,7 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
     private readonly bool _xy, _quarters, _zeroBased;
     private readonly byte _reportId;
     private readonly byte[] _profile, _rows, _polling, _setRate, _commit;
-    private readonly byte[]? _battery, _colors, _select;
+    private readonly byte[]? _battery, _colors, _select, _booster;
     private readonly int _rgb;
     private readonly int[] _rates;
     private readonly PackDpiRange _range;
@@ -21,7 +21,7 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
 
     private AsusRogProtocol(PackJson json, string id, int major, PackCapabilities caps)
     {
-        json.Object("id", "major", "length", "reportId", "operations", "commit");
+        json.Object("id", "major", "length", "reportId", "operations", "commit", "booster");
         json["id"].Require(id);
         _xy = id == "asus.rog-xy";
         if (major != 1) throw json["major"].Error("unsupported-version");
@@ -92,6 +92,11 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
         _rates = rate["values"].Array(1, 7).Select(v => v.Integer(125, 8000)).ToArray();
         if (!_rates.SequenceEqual(caps.PollingRates) || !_rates.SequenceEqual(RateCodes.Intersect(_rates)))
             throw rate.Error("polling-values");
+        if (json.Has("booster"))
+        {
+            _booster = Header(json["booster"], 4, 0x7D);
+            if (_booster is not [3, 0x7D, 0x20, 2] || !_rates.SequenceEqual(RateCodes)) throw json.Error("booster-layout");
+        }
         if (caps.CanSwitchStage) _select = SetHeader(ops[CapabilityIds.DpiStagesSet], _zeroBased ? "stage0" : "stage1");
         _setRate = SetHeader(ops[CapabilityIds.PollingRateSet], "rateIndex");
         _commit = Header(json["commit"], 3, 0x50);
@@ -145,6 +150,7 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
             return (page[_slot], (byte)active, count);
         }
 
+        if (_booster is not null && Query(_booster)[5] != 1) throw new InvalidDataException("rog.booster");
         int? percent = null;
         bool? charging = null;
         if (_battery is not null)

@@ -112,6 +112,8 @@ internal static class AsusRogProtocolQa
         await Link("rog-xy-rf", 0);
         await Link("rog-omni-4", 3);
         await Link("rog-omni-variable", 3, variable: true);
+        await Link("rog-booster-4", 3, fast: true);
+        await Link("rog-booster-variable", 3, variable: true, fast: true);
         await Link("harpe-ii-speednova", 3, variable: true, fast: true);
         await Link("harpe-ii-extreme", 3, variable: true, fast: true);
         const string omni = "asus-rog-omni-4";
@@ -131,6 +133,11 @@ internal static class AsusRogProtocolQa
                 if (request[0] != report || request.Length != length || !colors && request[3] == 3)
                     throw new InvalidOperationException(sample + " unexpected report");
                 var unnumbered = request.ToArray();
+                if (request is [3, 0x7D, 0x20, 2, ..])
+                {
+                    unnumbered[5] = 1;
+                    return unnumbered;
+                }
                 unnumbered[0] = 0;
                 var data = Reply(unnumbered);
                 data[0] = report;
