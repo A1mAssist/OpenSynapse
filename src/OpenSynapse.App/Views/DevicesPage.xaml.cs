@@ -147,6 +147,7 @@ public sealed partial class DevicesPage : UserControl
 
     private void SyncApplicationRules(MainViewModel viewModel)
     {
+        if (_deviceRoute == "pack-mouse") { BindPackRules(viewModel); return; }
         if (viewModel.RazerHid.SelectedDevice is not { } selected) return;
         viewModel.DeviceRules.Select(new DeviceBindingKey(
             RazerHidDeviceDefinition.VendorId,
@@ -188,6 +189,7 @@ public sealed partial class DevicesPage : UserControl
                 DeviceProtocolFamilies.IsBlade(item.ProtocolFamily))) ||
             device == "coolingpad" && !ViewModel.CoolingPad.IsConnected ||
             device == "kiyo" && !ViewModel.Kiyo.IsConnected) device = "none";
+        if (_deviceRoute == "pack-mouse" && device != _deviceRoute) LeavePackMouse();
         var hadPerformance = DeviceGroupPerformance is not null;
         var panel = device == "none" ? null : EnsureDevicePanel(device);
         if (_loadedPanels.TryGetValue(_deviceRoute, out var previous) && previous != panel)
@@ -305,7 +307,7 @@ public sealed partial class DevicesPage : UserControl
     {
         _sectionContext = source is null ? _deviceRoute : MainViewModel.DeviceSourceIdentity(source, _deviceRoute);
         await SelectDeviceSourceAsync(source);
-        if (CurrentDeviceRoute() != "razer-hid") ViewModel.DeviceRules.Select(null);
+        if (CurrentDeviceRoute() is not ("razer-hid" or "pack-mouse")) ViewModel.DeviceRules.Select(null);
     }
 
     internal void ScrollToTop() => PageScrollViewer.ChangeView(
@@ -365,6 +367,7 @@ public sealed partial class DevicesPage : UserControl
     {
         _panelCache.Stop();
         UpdateDevicePolling(false);
+        LeavePackMouse();
         Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemPowerModeChanged;
         if (DataContext is not MainViewModel viewModel) return;
         viewModel.Accessories.SelectedKeyboard?.CancelOnboardMacroRecording();

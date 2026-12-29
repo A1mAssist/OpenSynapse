@@ -23,6 +23,7 @@ public sealed partial class DevicesPage
         ["awbleheadset"] = nameof(AwBleHeadsetPanel),
         ["apbleheadset"] = nameof(ApBleHeadsetPanel),
         ["ble"] = nameof(BlePanel),
+        ["pack-mouse"] = nameof(PackMouseGroup),
         ["razer-hid"] = nameof(RazerHidDevicePanel),
         ["blade"] = nameof(BladeDevicePanel),
     };

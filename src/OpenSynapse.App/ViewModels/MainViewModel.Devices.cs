@@ -29,6 +29,7 @@ public sealed partial class MainViewModel
                 !RazerHid.Devices.Any(hid => hid.Connection.Definition.ProductId == device.ProductId))
             .Select(device => new ConnectedDeviceRowViewModel(device))
             .Concat(RazerHid.Devices.Select(device => new ConnectedDeviceRowViewModel(device)))
+            .Concat(PackMice.Rows.Select(device => new ConnectedDeviceRowViewModel(device)))
             .Concat(RazerHid.KrakenDevices
                 .Where(kraken => !IsKrakenCoveredByAudioPage(kraken))
                 .Select(device => new ConnectedDeviceRowViewModel(device)))
@@ -84,6 +85,7 @@ public sealed partial class MainViewModel
         {
             DeviceRowViewModel row => row.HardwareCategory,
             RazerHidDeviceRowViewModel row => row.HardwareCategory,
+            PackMouseViewModel => DeviceCategory.Mouse,
             RazerHidKrakenDeviceRowViewModel row => row.HardwareCategory,
             _ => DeviceCategory.Accessory,
         })
@@ -106,6 +108,7 @@ public sealed partial class MainViewModel
     {
         DeviceRowViewModel row => row.Id,
         RazerHidDeviceRowViewModel row => row.Connection.InstanceId,
+        PackMouseViewModel row => row.Editor.Device.InstanceId ?? row.Editor.Device.Id,
         RazerHidKrakenDeviceRowViewModel row => row.Connection.InstanceId,
         BlackSharkDeviceRowViewModel row => row.Connection.DevicePath,
         RazerHeadsetAudioDeviceRowViewModel row => row.Connection.DevicePath,
@@ -276,9 +279,11 @@ public sealed partial class MainViewModel
         return image;
     }
 
-    private void RefreshDeviceSelectorItems()
+    private void RefreshDeviceLists()
     {
-        RefreshDeviceSelectorItemsCore();
+        RefreshDeviceSelectorItems();
+        RefreshDeviceOverviewVisibility();
+        Profiles.RefreshDeviceDetails();
     }
 
     private async Task<string?> GetDeviceSerialAsync(DeviceDescriptor? device, CancellationToken cancellationToken)
@@ -292,6 +297,7 @@ public sealed partial class MainViewModel
 
     private async Task RefreshAttachedDevicesAsync(CancellationToken cancellationToken)
     {
+        PackMice.Refresh();
         Diagnostics.CaptureAccessorySnapshot();
         // One unplugged or unresponsive accessory must not abort the whole refresh:
         // that used to surface as a generic probe failure and tear down unrelated device pages.

@@ -97,6 +97,9 @@ public sealed partial class MainWindow
                 ConfigureDeviceNavigationReorder(item);
                 AutomationProperties.SetAutomationId(item, $"DeviceNavigation_{key}");
             }
+            if (row.Source is PackMouseViewModel mouse && (item.Tag as ConnectedDeviceRowViewModel)?.Source != mouse)
+                item.Icon = (mouse.Icon ?? mouse.ProductImage) is { } icon ? new ImageIcon { Source = icon } :
+                    new FontIcon { Glyph = row.IconGlyph, FontFamily = (FontFamily)Application.Current.Resources["IconFontFamily"], FontSize = 16 };
             item.Tag = row;
             var label = item.Content as TextBlock ?? new TextBlock
             {

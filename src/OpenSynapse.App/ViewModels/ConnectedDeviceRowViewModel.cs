@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 using Windows.UI;
@@ -45,6 +46,20 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
         // Keep the visibility contract with the connection so Chroma fallback rows
         // use the exact same answer when deciding whether this native card covers them.
         IsVisible = source.Connection.ShowsDeviceCard;
+    }
+
+    internal ConnectedDeviceRowViewModel(PackMouseViewModel source)
+    {
+        Source = source;
+        Name = source.Name;
+        Identity = MainViewModel.DeviceSourceIdentity(source, Name);
+        ProductImage = source.ProductImage;
+        if (source.Editor.Capabilities.BatteryUnit == PackBatteryUnit.Level) BatteryGaugeVisibility = Visibility.Collapsed;
+        IsReady = source.Editor.Device.Access == DeviceAccessState.Available;
+        Access = AppStrings.Text(IsReady ? "ProfileDeviceConnected" : "PackBusy");
+        IconGlyph = "\uE962";
+        Category = DeviceCategory.Mouse;
+        IsVisible = true;
     }
 
     public ConnectedDeviceRowViewModel(RazerHidKrakenDeviceRowViewModel source)
@@ -212,6 +227,7 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
     /// the battery without rebuilding the list.
     /// </summary>
     public IDeviceBatteryRow BatteryRow => Source as IDeviceBatteryRow ?? NoBatteryRow.Instance;
+    public Visibility BatteryGaugeVisibility { get; } = Visibility.Visible;
     public string Name { get; }
     public string Identity { get; }
     public string Access { get; }
@@ -222,6 +238,7 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
     {
         get
         {
+            if (Source is PackMouseViewModel) return default;
             var pid = Source is RazerBleDeviceRowViewModel ble ? ble.Device.ProductId : ProductId;
             int? edition = Source switch
             {
@@ -284,6 +301,7 @@ public sealed class ConnectedDeviceRowViewModel : INotifyPropertyChanged
             {
                 DeviceRowViewModel row => row.StatusBrush,
                 RazerHidDeviceRowViewModel row => row.StatusBrush,
+                PackMouseViewModel when IsReady => ConnectedBrush,
                 RazerHidKrakenDeviceRowViewModel row => row.StatusBrush,
                 RazerBleDeviceRowViewModel row => row.StatusBrush,
                 RazerApBleHeadsetRowViewModel => ConnectedBrush,

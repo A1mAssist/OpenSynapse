@@ -4,7 +4,7 @@
  <Border Style="{StaticResource CardStyle}" Padding="16" AutomationProperties.AutomationId="DeviceApplicationRulesCard">
   <StackPanel Spacing="12">
    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-    <TextBlock local:Localized.Uid="ProfileRulesReadOnly" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" VerticalAlignment="Center" />
+    <TextBlock local:Localized.Uid="ProfileRulesReadOnly" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" VerticalAlignment="Center" TextWrapping="Wrap" />
     <Button Grid.Column="1" local:Localized.Uid="ProfileManageRules" Click="ManageRulesClick" Style="{StaticResource SecondaryButtonStyle}" />
    </Grid>
    <TextBlock Text="{Binding EffectiveProfileText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />

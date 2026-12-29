@@ -5,6 +5,12 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    internal void SetSessionLocked(bool locked)
+    {
+        Refresh.SetSessionLocked(locked);
+        PackMice.SetLocked(locked);
+    }
+
     private void OnRazerWirelessConnectionChanged()
     {
         if (Volatile.Read(ref _disposed) != 0) return;
@@ -46,6 +52,7 @@ public sealed partial class MainViewModel
             row.RefreshLocalization();
         }
         RazerHid.RefreshLocalization();
+        foreach (var mouse in PackMice.Rows) mouse.RefreshLocalization();
         Accessories.RazerIot.RefreshLocalization();
         foreach (var row in BlackSharkDevices)
         {
@@ -88,6 +95,7 @@ public sealed partial class MainViewModel
             return;
         }
 
+        PackMice.Dispose();
         CapsLockLights.Dispose();
         WindowsGipHeadsetDiscovery.DevicesChanged -= OnGipHeadsetsChanged;
         Macros.WirelessConnectionChanged -= OnRazerWirelessConnectionChanged;

@@ -867,6 +867,10 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
+                <StackPanel x:Name="PackMouseGroup" x:Load="False" Visibility="Collapsed" Spacing="16">
+                  <views:PackMousePanel x:Name="PackMouseControls" />
+                  <views:DeviceApplicationRulesPanel x:Name="PackMouseRules" x:Load="False" />
+                </StackPanel>
                 <StackPanel x:Name="BlePanel" DataContext="{Binding SelectedBle}" x:Load="False" Visibility="Collapsed" Spacing="16">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <Button Grid.Column="1" local:Localized.Uid="RazerKeyboardRefreshButton" Click="BleRefreshClick" IsEnabled="{Binding CanEdit}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />

@@ -32,7 +32,7 @@ public sealed partial class DevicesPage
     internal void UpdateDevicePolling(bool visible = true)
     {
         var active = visible && CanPollDevice() && _deviceRoute is "keyboard" or "razer-hid" or "ble"
-            or "headsetaudio" or "awbleheadset" or "apbleheadset";
+            or "headsetaudio" or "awbleheadset" or "apbleheadset" or "pack-mouse";
         var observe = active && _deviceRoute == "razer-hid";
         if (Host is not null && DataContext is MainViewModel model)
             model.RazerHid.SetSelectionVisible(observe, observe ? Lifetime : default);
@@ -108,7 +108,8 @@ public sealed partial class DevicesPage
         bool Current() => !timeout.IsCancellationRequested && revision == _deviceSelectionRevision && CanPollDevice();
         bool BleDpiVisible(object? model) => CanRefreshTriggers(BleDpiAutoApply, model) ||
             CanRefreshTriggers(BleDpiStagesAutoApply, model);
-        var interval = _deviceRoute == "razer-hid" && CanRefreshTriggers(HidDpiStagesAutoApply, SelectedRazerHidDevice) ||
+        var packVisible = _deviceRoute == "pack-mouse" && PackMouseControls is { CanRefresh: true };
+        var interval = packVisible || _deviceRoute == "razer-hid" && CanRefreshTriggers(HidDpiStagesAutoApply, SelectedRazerHidDevice) ||
             _deviceRoute == "ble" && BleDpiVisible(ViewModel.SelectedBle)
             ? TimeSpan.FromMilliseconds(850) : TimeSpan.FromSeconds(2);
         if (_devicePollTimer.Interval != interval) _devicePollTimer.Interval = interval;
@@ -116,7 +117,9 @@ public sealed partial class DevicesPage
         timeout.CancelAfter(TimeSpan.FromSeconds(4));
         try
         {
-            if (_deviceRoute == "keyboard" && ViewModel.Accessories.SelectedKeyboard is { } keyboard)
+            if (packVisible && !triggersOnly && PackMouseControls.DataContext is PackMouseViewModel { Editor: PackMouseEditor mouse })
+                await mouse.Session.RefreshAsync(timeout.Token);
+            else if (_deviceRoute == "keyboard" && ViewModel.Accessories.SelectedKeyboard is { } keyboard)
             {
                 bool Visible() => Current() && ReferenceEquals(ViewModel.Accessories.SelectedKeyboard, keyboard) &&
                     CanRefreshTriggers(KeyboardTriggers, keyboard.Analog);

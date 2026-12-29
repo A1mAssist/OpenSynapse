@@ -820,7 +820,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             // Failed and skipped operations already carry their own errors.
             if (razerHidErrorCount + accessoryErrorCount > 0)
                 operationErrors.Add(AppStrings.FormatText("ProfileApplyDeviceIssues", razerHidErrorCount, accessoryErrorCount));
-            _profiles.ApplicationFinished(operationErrors, ActiveDescriptors.Count > 0 || _razerHid.CurrentConnections.Count > 0);
+            _profiles.ApplicationFinished(operationErrors, HasProfileTargets);
             UpdateDeviceQueryError();
             LastRefreshText = AppStrings.FormatText("DeviceScanTime",
                 snapshot.CapturedAt.ToLocalTime());

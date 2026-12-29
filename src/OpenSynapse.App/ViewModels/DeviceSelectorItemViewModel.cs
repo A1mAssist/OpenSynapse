@@ -16,6 +16,7 @@ public enum DeviceSelectorItemKind
     ApBleHeadset,
     Kiyo,
     Iot,
+    PackMouse,
 }
 
 public sealed class DeviceSelectorItemViewModel

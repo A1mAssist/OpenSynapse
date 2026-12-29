@@ -5,7 +5,7 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class MainViewModel
 {
     // Data source for HomeDevices; DevicesPage no longer renders an inline selector.
-    private void RefreshDeviceSelectorItemsCore()
+    private void RefreshDeviceSelectorItems()
     {
         DeviceSelectorItems.Clear();
         if (!IsLiteMode &&
@@ -19,39 +19,25 @@ public sealed partial class MainViewModel
         foreach (var row in RazerHid.Devices.Where(row =>
                      row.Connection.IsReady && row.Connection.Capabilities.Count > 0))
         {
-            DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
-                DeviceSelectorItemKind.RazerHid,
-                row.Name,
-                row.IconGlyph,
-                row));
+            DeviceSelectorItems.Add(new(DeviceSelectorItemKind.RazerHid, row.Name, row.IconGlyph, row));
         }
+        foreach (var row in PackMice.Rows)
+            DeviceSelectorItems.Add(new(DeviceSelectorItemKind.PackMouse, row.Name, "\uE962", row));
 
         foreach (var row in RazerHid.KrakenDevices.Where(row =>
                      row.Connection.IsReady && !IsKrakenCoveredByAudioPage(row)))
         {
-            DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
-                DeviceSelectorItemKind.Kraken,
-                row.Name,
-                row.IconGlyph,
-                row));
+            DeviceSelectorItems.Add(new(DeviceSelectorItemKind.Kraken, row.Name, row.IconGlyph, row));
         }
 
         foreach (var row in BlackSharkDevices)
         {
-            DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
-                DeviceSelectorItemKind.BlackShark,
-                row.Name,
-                row.IconGlyph,
-                row));
+            DeviceSelectorItems.Add(new(DeviceSelectorItemKind.BlackShark, row.Name, row.IconGlyph, row));
         }
 
         foreach (var row in Accessories.HeadsetAudioDevices)
         {
-            DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
-                DeviceSelectorItemKind.HeadsetAudio,
-                row.Name,
-                row.IconGlyph,
-                row));
+            DeviceSelectorItems.Add(new(DeviceSelectorItemKind.HeadsetAudio, row.Name, row.IconGlyph, row));
         }
 
         foreach (var row in Accessories.KeyboardDevices)
@@ -104,11 +90,7 @@ public sealed partial class MainViewModel
 
         foreach (var row in BleDevices)
         {
-            DeviceSelectorItems.Add(new DeviceSelectorItemViewModel(
-                DeviceSelectorItemKind.Ble,
-                row.Name,
-                row.IconGlyph,
-                row));
+            DeviceSelectorItems.Add(new(DeviceSelectorItemKind.Ble, row.Name, row.IconGlyph, row));
         }
 
         if (Accessories.RazerIot.HasDevices)

@@ -70,11 +70,12 @@ internal sealed class PackMouseSession : IDisposable
         $"{Device.VendorId:X4}:{Device.ProductId:X4} session={Generation} " +
         (Pack.ProtocolId == "sinowealth.model-d" ? "required-slot=1 " : "") + text);
 
-    private async Task<PackMouseState> ReadCoreAsync(CancellationToken token)
+    private async Task<PackMouseState> ReadCoreAsync(CancellationToken token, CancellationToken? deadline = null)
     {
         var request = _reader.ReadAsync(token);
         _request = request;
-        var raw = await request.WaitAsync(token);
+        // Navigation cancels the reader, but the next operation must not reuse its handles until it drains.
+        var raw = await request.WaitAsync(deadline ?? token);
         token.ThrowIfCancellationRequested();
         var caps = Capabilities;
         var state = new PackMouseState(
@@ -92,14 +93,15 @@ internal sealed class PackMouseSession : IDisposable
     internal async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         // Do not queue polls behind an edit or a slow device.
-        if (Closed || !_serial.Wait(0)) return;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Lifetime, cancellationToken);
+        if (Closed || cancellationToken.IsCancellationRequested || !_serial.Wait(0)) return;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Lifetime);
+        using var read = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(2));
         var started = Environment.TickCount64;
         try
         {
             var before = State;
-            State = await ReadCoreAsync(timeout.Token);
+            State = await ReadCoreAsync(read.Token, timeout.Token);
             _uncertain = false;
             var caps = Capabilities;
             Error = caps.Stages is not null && State.Stages is null || caps.PollingRate && State.PollingRate is null ||
@@ -112,6 +114,11 @@ internal sealed class PackMouseSession : IDisposable
                     $"battery={State.BatteryPercent?.ToString() ?? State.ChargeLevel?.ToString()} {Environment.TickCount64 - started}ms {Error}");
             _lastReadError = Error;
         }
+        catch (Exception e) when (cancellationToken.IsCancellationRequested && !timeout.IsCancellationRequested &&
+            e is OperationCanceledException or Win32Exception { NativeErrorCode: 995 })
+        {
+            return;
+        }
         catch (Exception e) when (IsIoFailure(e))
         {
             if (Closed) return;
@@ -119,7 +126,7 @@ internal sealed class PackMouseSession : IDisposable
             Error = e switch
             {
                 TimeoutException => "PackReadTimeout",
-                _ when timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested => "PackReadTimeout",
+                _ when timeout.IsCancellationRequested => "PackReadTimeout",
                 UnauthorizedAccessException or Win32Exception { NativeErrorCode: 5 or 32 } => "PackAccessDenied",
                 InvalidDataException { Message: "profile.slot" } => "PackWrongSlot",
                 InvalidDataException { Message: "firmware.version" or "feature.identity" or "feature.collection" or "config.sensor" } => "PackUnsupportedDevice",

@@ -1,0 +1,229 @@
+#if DEBUG
+using System.IO.Compression;
+using System.Text;
+using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Core.Storage;
+
+namespace OpenSynapse.App;
+
+internal static class DevicePackImportQa
+{
+    private const string Manifest = """
+        {"schemaVersion":1,"id":"org.example.sixstage","version":"1.0.0","name":"Six Stage QA Mouse",
+          "category":"mouse","protocol":{"id":"fixture.mouse","major":1},
+          "match":[{"transport":"fixture","model":"sixstage"}]}
+        """;
+    private const string Capabilities = """
+        {"battery.get":{"unit":"percent"},
+         "dpi-stages.get":{"minCount":1,"maxCount":6,"minDpi":100,"maxDpi":26000,"stepDpi":50,"independentAxes":false},
+         "dpi-stages.set":{"switchMethod":"writeTable","verify":"readback","persistence":"device"},
+         "polling-rate.get":{"unit":"Hz"},"polling-rate.set":{"values":[125,250,500,1000],"verify":"readback"}}
+        """;
+    private const string Battery = """{"battery.get":{"unit":"percent"}}""";
+    private const string Protocol = """
+        {"id":"fixture.battery","major":1,"operations":{"battery.get":{
+          "request":{"bytes":[0,1,0,0]},"response":{"length":4,"equals":[{"offset":0,"value":0},{"offset":1,"value":129}],
+          "fields":[{"name":"percent","offset":2,"type":"u8","min":0,"max":100},
+                    {"name":"charging","offset":3,"type":"u8","values":[0,1]}]}}}}
+        """;
+
+    internal static DevicePack ReadSixStage() => Read();
+
+    internal static void Run()
+    {
+        var pack = ReadSixStage();
+        Check(!pack.IsOfflineProtocol && pack.ProtocolMajor == 1 && pack.Version == new Version(1, 0, 0) &&
+            pack.Matches is [{ Transport: "fixture", Model: "sixstage" }] &&
+            pack.Capabilities is { BatteryUnit: PackBatteryUnit.Percent, Stages.MaxCount: 6, WriteTable: true, PollingRate: true,
+                PollingRates: [125, 250, 500, 1000] }, "L1 declarations");
+        Reject(() => Read(Manifest.Replace("schemaVersion\":1", "schemaVersion\":2")), "schemaVersion");
+        Reject(() => Read(Manifest.Replace("org.example.sixstage", "../outside")), "invalid-id");
+        Reject(() => Read(Manifest.Replace("\"major\":1", "\"major\":1,\"major\":2")), "invalid-json");
+        Reject(() => Read(Manifest.Replace("QA Mouse", @"QA\ud800")), "invalid-text");
+        Reject(() => Read(capabilities: null), "capabilities.json");
+        Reject(() => Read(capabilities: Capabilities.Replace("stepDpi\":50", "stepDpi\":0")), "stepDpi");
+        Reject(() => Read(capabilities: Capabilities.Replace("125,250", "125,125")), "duplicate");
+        Reject(() => Read(capabilities: Capabilities.Replace("writeTable", "tableThenCurrent")), "switchMethod");
+        Reject(() => Read(capabilities: Capabilities.Replace("dpi-stages.set", "current-dpi.set")), "unknown-field");
+        Reject(() => Read(capabilities: Capabilities.Replace("dpi-stages.get", "current-dpi.get")), "current-dpi.get");
+        Reject(() => Read(capabilities: Capabilities.Replace("readback", "ack")), "verify");
+        Reject(() => Read(capabilities: Battery.Replace("percent", "bytes")), "unit");
+        Reject(() => Read(capabilities: new string(' ', 1024 * 1024 + 1)), "size");
+        Reject(() => Read(capabilities: new string('[', 25) + new string(']', 25)), "invalid-json");
+        Reject(() => Read(extra: zip => zip.CreateEntry("manifest.json")), "duplicate");
+        Reject(() => Read(extra: zip => zip.CreateEntry("protocol.json").ExternalAttributes = 0xa000 << 16), "unsupported-entry");
+        foreach (var name in new[] { "../outside", "C:/file", "/meta", "manifest.json:stream", "nested.zip", "MANIFEST.JSON" })
+            Reject(() => Read(extra: zip => zip.CreateEntry(name)), "unsupported-entry");
+        VerifyBatteryCodec();
+        VerifyPresentation();
+        VerifyInstallation();
+    }
+
+    private static void VerifyInstallation()
+    {
+        Check(!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")), "isolated instance required");
+        var id = $"qa.mouse.{Guid.NewGuid():N}";
+        var manifest = Manifest.Replace("org.example.sixstage", id);
+        var first = Read(manifest);
+        var next = Read(manifest.Replace("1.0.0", "2.0.0"));
+        var store = new DevicePackStore();
+        var directory = AppDataPaths.Combine("device-packs");
+        var path = Path.Combine(directory, Convert.ToHexString(Encoding.ASCII.GetBytes(id)) + ".pack");
+        var corrupt = Path.Combine(directory, $"{Guid.NewGuid():N}.pack");
+        InstalledDevicePack Reload() => new DevicePackStore().Load().Single(s => s.Pack.Id == id);
+        try
+        {
+            Check(!store.Install(first).Enabled, "initial installation must be disabled");
+            store.SetEnabled(id, true);
+            Reject(() => store.Install(first), "newer-version-required");
+            Reject(() => store.Install(next with { Version = new(3, 0, 0) }), "preview-mismatch");
+            using (File.OpenRead(path))
+            {
+                try { store.Install(next); throw new InvalidOperationException("overwrote a locked pack"); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+            Check(Reload() is { Enabled: true, Pack.Version.Major: 1 }, "failed replacement changed the active version");
+            store.Install(next);
+            Check(Reload() is { Enabled: false, Pack.Version.Major: 2, PreviousVersion.Major: 1 }, "upgrade retained permission");
+            store.SetEnabled(id, true);
+            store.SetEnabled(id, false);
+            Check(!Reload().Enabled, "disable");
+            store.Rollback(id);
+            Check(Reload() is { Enabled: false, Pack.Version.Major: 1, PreviousVersion: null }, "rollback");
+            File.WriteAllText(corrupt, """{"Current":null,"Previous":null,"Enabled":true}""");
+            Check(store.Load().Any(s => s.Pack.Id == id) && store.LastLoadFailures > 0, "corrupt slot isolation");
+            store.Uninstall(id);
+            Check(!store.Load().Any(s => s.Pack.Id == id), "uninstall");
+            store.Install(Read(manifest.Replace("fixture.mouse", "fixture.battery"), Battery, Protocol));
+            Reject(() => store.SetEnabled(id, true), "offline-only");
+            Check(!Reload().Enabled, "offline protocol inherited old permissions");
+        }
+        finally
+        {
+            File.Delete(corrupt);
+            store.Uninstall(id);
+        }
+    }
+
+    private static void VerifyBatteryCodec()
+    {
+        var manifest = Manifest.Replace("fixture.mouse", "fixture.battery");
+        var pack = Read(manifest, Battery, Protocol);
+        var codec = (OfflineBatteryProtocol)pack.OfflineProtocol!;
+        var changed = Read(manifest, Battery, Protocol.Replace("[0,1,0,0]", "[0,2,0,0]"));
+        Check(changed.ChangesFrom(pack).Single().EndsWith("request.bytes[1]: 1 → 2"), "same-major template diff");
+        DevicePack Vector(string request, int percent) => Read(manifest, Battery, Protocol, zip =>
+        {
+            using var file = zip.CreateEntry("fixtures/sample.json").Open();
+            System.Text.Json.JsonSerializer.Serialize(file, new { steps = new[] { new { request, response = "00814901" } },
+                expect = new { percent, charging = true } });
+        });
+        Reject(() => Vector("00020000", 73), "wrong-request");
+        Reject(() => Vector("00010000", 74), "state-mismatch");
+        Reject(() => Read(manifest, Battery.Replace("percent", "level"), Protocol), "battery-only");
+        Check(pack.IsOfflineProtocol && codec.EncodeRequest() is [0, 1, 0, 0] &&
+            codec.DecodeResponse([0, 129, 73, 1]) == (73, true) && codec.DecodeResponse([0, 129, 0, 0]) == (0, false), "battery.get");
+        Reject(() => codec.DecodeResponse([0, 129, 101, 1]), "percent");
+        Reject(() => codec.DecodeResponse([0, 128, 73, 1]), "equals");
+        Reject(() => codec.DecodeResponse([1, 129, 73, 1]), "equals");
+        Reject(() => codec.DecodeResponse([0, 129, 73]), "length");
+        Reject(() => codec.DecodeResponse([0, 129, 73, 2]), "charging");
+        Reject(() => Read(manifest, Battery, Protocol.Replace("offset\":2", "offset\":4")), "offset");
+        Reject(() => Read(manifest, Battery, Protocol.Replace("offset\":2", "offset\":1")), "overlap");
+        Reject(() => Read(manifest, Battery, Protocol.Replace("\"bytes\"", "\"script\":0,\"bytes\"")), "unknown-field");
+        Reject(() => Read(manifest, Battery, Protocol.Replace("[0,1,0,0]", "[0,256,0,0]")), "integer-range");
+        var forged = Read(Manifest, Battery, Protocol.Replace("fixture.battery", "fixture.mouse").Replace("[0,1,0,0]", "[0,99,0,0]"));
+        Check(forged.IsOfflineProtocol, "L2 must stay offline even when claiming a host protocol ID");
+    }
+
+    private static DevicePack Read(string manifest = Manifest, string? capabilities = Capabilities,
+        string? protocol = null, Action<ZipArchive>? extra = null)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.osdevice");
+        try
+        {
+            Write(path, manifest, capabilities, protocol, extra);
+            return DevicePackArchive.Read(path);
+        }
+        finally { File.Delete(path); }
+    }
+
+    internal static string Sample(string name)
+    {
+        var path = AppDataPaths.Combine($"{name}-{Guid.NewGuid():N}.osdevice");
+        ZipFile.CreateFromDirectory(Path.Combine(AppContext.BaseDirectory, "DevicePackQa", name), path);
+        return path;
+    }
+
+    internal static void RejectProtocol(string sample, string before, string after, string code)
+    {
+        string Json(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DevicePackQa", sample, name + ".json"));
+        Reject(() => Read(Json("manifest"), Json("capabilities"), Json("protocol").Replace(before, after)), code);
+    }
+
+    internal static void WriteUpdate(string path) =>
+        Write(path, Manifest.Replace("1.0.0", "2.0.0"), Capabilities, null, zip => AddImages(zip));
+
+    private static void VerifyPresentation()
+    {
+        var pack = Read(extra: zip => AddImages(zip));
+        Check(pack.DisplayName("zh-CN") == "六档测试鼠标" && pack.DisplayName("de-DE") == pack.Name &&
+            pack.Presentation.OpenImage("icon") is { Length: 340 } && pack.Presentation.OpenImage("left") is null, "pack assets");
+        Reject(() => Read(extra: zip => AddImages(zip, bad: true)), "invalid-png");
+        Reject(() => Read(extra: zip => AddImages(zip, source: "../test.png")), "missing-image");
+        Reject(() => Read(extra: zip => AddImages(zip, label: "<script>")), "plain-text");
+        Reject(() => Read(extra: zip => AddImages(zip, width: 90)), "integer-range");
+        Reject(() => Read(extra: zip => { AddImages(zip); zip.CreateEntry("assets/TEST.png"); }), "duplicate");
+    }
+
+    private static void AddImages(ZipArchive zip, bool bad = false, string source = "assets/test.png", string label = "六档测试鼠标", int width = 14)
+    {
+        var png = Convert.FromHexString(
+            "89504e470d0a1a0a0000000d49484452000000300000004008060000005c20f4460000011b49444154789ced9a410e823010" +
+            "457b917f87b7ed9ee37a106e8571a15123084eb12dfc9fcc8610fa1f332d032525eb558c97692952eba21700660c2a0f8f58" +
+            "3a466d307a0460c1ac3e041bcf636f187a05608369fd00a01998747a007ebcf30a6440253341cf0004cd2b08a028043d0310" +
+            "1c588500f4769d740a000a948e7602600d0447015070501504d09632c2008333e012f224ce0dac42341ac9006327195081ba" +
+            "55c1c000d919985c42a327f1e055c8cbe837e107d9e027b15b093773d9dde8e476ba76fb2cbfd0e4fa775dd1cf2a6acc3ca7" +
+            "00b8894601d25ad13b402ba544ed7d62d504a80d41d4fc21006a8050d2f86100eee2ed53b776304d4bffcca935806731b301" +
+            "a18d66f9a7e94301cc89e816516dd13bc0bf750595f949fe4f9606cd0000000049454e44ae426082");
+        if (bad) png[40] ^= 1;
+        using (var file = zip.CreateEntry("assets/test.png").Open()) file.Write(png);
+        using (var file = zip.CreateEntry("assets.json").Open())
+            System.Text.Json.JsonSerializer.Serialize(file, new { icon = source, models = new[] { new { match = 0, deviceImage = source } } });
+        using (var file = zip.CreateEntry("locales/zh-CN.json").Open())
+            System.Text.Json.JsonSerializer.Serialize(file, new { name = label, labels = new[] { new { id = "primary", text = "左键" } } });
+        using (var file = zip.CreateEntry("layout.json").Open())
+            System.Text.Json.JsonSerializer.Serialize(file, new { views = new[] { new { view = "top", width = 48, height = 64, buttons = new[]
+            {
+                new { id = "primary", label = "Primary", x = 8, y = 10, width, height = 13, reserved = true },
+                new { id = "secondary", label = "右键", x = 26, y = 10, width, height = 13, reserved = false },
+            } } } });
+    }
+
+    private static void Write(string path, string manifest, string? capabilities, string? protocol, Action<ZipArchive>? extra)
+    {
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        void Add(string name, string value)
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+            writer.Write(value);
+        }
+        Add("manifest.json", manifest);
+        if (capabilities is not null) Add("capabilities.json", capabilities);
+        if (protocol is not null) Add("protocol.json", protocol);
+        extra?.Invoke(zip);
+    }
+
+    private static void Reject(Action action, string code)
+    {
+        try { action(); }
+        catch (InvalidDataException ex) when (ex.Message.Contains(code, StringComparison.Ordinal)) { return; }
+        throw new InvalidOperationException("Expected rejection: " + code);
+    }
+
+    private static void Check(bool ok, string label)
+    {
+        if (!ok) throw new InvalidOperationException(label);
+    }
+}
+#endif
