@@ -16,6 +16,7 @@ public sealed partial class LightingStudioViewModel
         _selectedDevice?.HasNoPixelOutput == true ? Visibility.Visible : Visibility.Collapsed;
     public void RefreshDevices()
     {
+        if (_disposed != 0) return;
         InvalidateWorld();
         var previous = _selectedDevice?.EffectiveInstanceId;
         Devices.Clear();
@@ -113,6 +114,7 @@ public sealed partial class LightingStudioViewModel
 
     private async Task LoadAllVisualsAsync()
     {
+        if (_disposed != 0) return;
 #if DEBUG
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT")))
         {
@@ -121,8 +123,7 @@ public sealed partial class LightingStudioViewModel
             return;
         }
 #endif
-        _visualsCancellation?.Cancel();
-        _visualsCancellation?.Dispose();
+        CancelVisualLoad(ref _visualsCancellation);
         var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         _visualsCancellation = cancellation;
         foreach (var device in Devices.ToArray())
@@ -327,9 +328,8 @@ public sealed partial class LightingStudioViewModel
 
     private async Task LoadVisualAsync(StudioDeviceOption? option)
     {
-        _visualCancellation?.Cancel();
-        _visualCancellation?.Dispose();
-        _visualCancellation = null;
+        if (_disposed != 0) return;
+        CancelVisualLoad(ref _visualCancellation);
         if (option is null || option.EffectiveProductId == 0)
         {
             ShowSelectedVisual(null);
@@ -423,6 +423,7 @@ public sealed partial class LightingStudioViewModel
 
     private async Task LoadDeviceImagesAsync()
     {
+        if (_disposed != 0) return;
 #if DEBUG
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT"))) return;
 #endif
@@ -455,7 +456,7 @@ public sealed partial class LightingStudioViewModel
         {
             var image = await _visualLoader.LoadProductImageAsync(
                 device.EffectiveProductId, device.Name, cancellationToken, device.EditionId);
-            if (!cancellationToken.IsCancellationRequested) ApplyProductImage(device, image);
+            ApplyProductImage(device, image, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -465,15 +466,18 @@ public sealed partial class LightingStudioViewModel
         }
     }
 
-    private void ApplyProductImage(StudioDeviceOption device, StudioProductImage image)
+    private void ApplyProductImage(StudioDeviceOption device, StudioProductImage image, CancellationToken cancellationToken)
     {
-        if (_dispatcher is null || _dispatcher.HasThreadAccess)
+        void ApplyIfCurrent()
         {
-            device.ApplyProductImage(image);
-            return;
+            if (_disposed == 0 && _previewActive && !cancellationToken.IsCancellationRequested && Devices.Contains(device))
+                device.ApplyProductImage(image);
         }
 
-        _dispatcher.TryEnqueue(() => device.ApplyProductImage(image));
+        if (_dispatcher is null || _dispatcher.HasThreadAccess)
+            ApplyIfCurrent();
+        else
+            _dispatcher.TryEnqueue(ApplyIfCurrent);
     }
 
     private void SetDeviceVisual(StudioDeviceVisual? visual)

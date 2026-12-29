@@ -55,11 +55,9 @@ public sealed partial class LightingStudioViewModel
         DetachProfile(_project.SelectedProfile);
         foreach (var row in LayerRows) row.Layer.PropertyChanged -= OnLayerPropertyChanged;
         CancelMediaLoads();
-        _visualCancellation?.Cancel();
-        _visualCancellation?.Dispose();
-        _visualsCancellation?.Cancel();
-        _visualsCancellation?.Dispose();
-        _imagesCancellation?.Cancel();
+        CancelVisualLoad(ref _visualCancellation);
+        CancelVisualLoad(ref _visualsCancellation);
+        Interlocked.Exchange(ref _imagesCancellation, null)?.Cancel();
         _visualLoader.Dispose();
         _ = ReleaseOutputWorldAsync();
         if (_inputSampler is { } sampler) _ = sampler.DisposeAsync().AsTask();
@@ -80,6 +78,12 @@ public sealed partial class LightingStudioViewModel
         _loadedChroma.Clear();
         _source = null;
         _appliedBlade = null;
+    }
+
+    private static void CancelVisualLoad(ref CancellationTokenSource? source)
+    {
+        using var previous = Interlocked.Exchange(ref source, null);
+        previous?.Cancel();
     }
 
     private async Task ReleaseOutputWorldAsync()

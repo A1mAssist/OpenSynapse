@@ -207,7 +207,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         get => _selectedDevice;
         set
         {
-            if (ReferenceEquals(_selectedDevice, value)) return;
+            if (_disposed != 0 || ReferenceEquals(_selectedDevice, value)) return;
             var reloadVisual = value?.HasSameIdentity(_selectedDevice) != true ||
                 value?.EditionId != _selectedDevice?.EditionId || value?.Name != _selectedDevice?.Name;
             _selectedDevice = value;

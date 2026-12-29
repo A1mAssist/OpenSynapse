@@ -31,7 +31,7 @@ public sealed partial class LightingStudioViewModel
 
     internal void SetPreviewActive(bool active)
     {
-        if (_previewActive == active) return;
+        if (_disposed != 0 || _previewActive == active) return;
         _previewActive = active;
         UpdateOnboardProfileWatch();
         if (active) _ = LoadDeviceImagesAsync();

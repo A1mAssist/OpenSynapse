@@ -65,7 +65,6 @@ public sealed partial class LightingStudioPage : UserControl
             new("LightingStudioToolPen", Glyph: "\uE104", IconOnly: true),
             new("LightingStudioToolBucket", Glyph: "\uE790", IconOnly: true),
             new("LightingStudioToolMove", Glyph: "\uE7C2", IconOnly: true));
-        ToolPicker.RegisterPropertyChangedCallback(Controls.SegmentedControl.SelectedIndexProperty, ToolChanged);
         SetIconButtonLabels();
         DeviceCanvas.DeviceInvoked += SelectCanvasDevice;
         // ListViewBase has its own drag plumbing, so keep receiving these even if it handles them.
@@ -103,10 +102,17 @@ public sealed partial class LightingStudioPage : UserControl
             _viewModel?.CommitHistory();
         };
         _captureSaveTimer.Tick += (_, _) => SavePendingCaptureRegion();
-        Loaded += (_, _) => UpdatePreviewActivity();
+        long toolChangedToken = 0;
+        Loaded += (_, _) =>
+        {
+            toolChangedToken = ToolPicker.RegisterPropertyChangedCallback(Controls.SegmentedControl.SelectedIndexProperty, ToolChanged);
+            ToolChanged(ToolPicker, Controls.SegmentedControl.SelectedIndexProperty);
+            UpdatePreviewActivity();
+        };
         RegisterPropertyChangedCallback(VisibilityProperty, static (page, _) => ((LightingStudioPage)page).UpdatePreviewActivity());
         Unloaded += (_, _) =>
         {
+            ToolPicker.UnregisterPropertyChangedCallback(Controls.SegmentedControl.SelectedIndexProperty, toolChangedToken);
             PausePreview();
             if (_historyTimer.IsEnabled)
             {

@@ -14,6 +14,9 @@ public partial class App
     {
         // Reuse the controller fixture; the only pump is a task blocked in memory.
         using var vm = new LightingStudioViewModel(new StudioScopeQaController(), () => []);
+        var oldSelection = new StudioDeviceOption("QA device", null, "qa-device");
+        vm.Devices.Add(oldSelection);
+        vm.SelectedDevice = oldSelection;
         FieldInfo Field(string name) => typeof(LightingStudioViewModel)
             .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
         var world = (StudioWorldRenderer)Field("_outputWorld").GetValue(vm)!;
@@ -49,7 +52,22 @@ public partial class App
             if (!cancellation.IsCancellationRequested || Field("_outputCancellation").GetValue(vm) is not null ||
                 stop.IsCompleted || lifecycle.CurrentCount != 0)
                 throw new InvalidOperationException("Stop did not take ownership of the blocked pump");
+            var selectedLoad = new CancellationTokenSource();
+            var batchLoad = new CancellationTokenSource();
+            using var imageLoad = new CancellationTokenSource();
+            Field("_visualCancellation").SetValue(vm, selectedLoad);
+            Field("_visualsCancellation").SetValue(vm, batchLoad);
+            Field("_imagesCancellation").SetValue(vm, imageLoad);
             vm.Dispose();
+            await Task.Yield();
+            vm.SelectedDevice = new("Late selection", null, "qa-late");
+            vm.RefreshDevices();
+            vm.SetPreviewActive(true);
+            if (!ReferenceEquals(oldSelection, vm.SelectedDevice) || !ReferenceEquals(oldSelection, vm.Devices.Single()) ||
+                !selectedLoad.IsCancellationRequested || !batchLoad.IsCancellationRequested || !imageLoad.IsCancellationRequested ||
+                Field("_visualCancellation").GetValue(vm) is not null || Field("_visualsCancellation").GetValue(vm) is not null ||
+                Field("_imagesCancellation").GetValue(vm) is not null || (bool)Field("_previewActive").GetValue(vm)!)
+                throw new InvalidOperationException("A closed Studio retained or restarted visual work");
             await Task.Delay(100);
             if (stop.IsCompleted || !ReferenceEquals(world.Canvas, canvas))
                 throw new InvalidOperationException("Dispose cleared the world while Stop was waiting for its pump");
@@ -65,7 +83,7 @@ public partial class App
                     throw new InvalidOperationException("Output cleanup did not finish after releasing the pump");
             }
             finally { lifecycle.Release(); }
-            return "PASS studio dispose race: blocked pump kept world alive, Stop/Dispose serialized, world cleared after pump";
+            return "PASS studio dispose race: late visual work ignored, Stop/Dispose serialized, world cleared after pump";
         }
         finally
         {
