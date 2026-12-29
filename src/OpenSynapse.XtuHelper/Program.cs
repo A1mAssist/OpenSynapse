@@ -152,7 +152,7 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
         return controls;
     }
 
-    public void Submit(Dictionary<uint, decimal> changes)
+    public void Submit(Dictionary<uint, decimal> changes, IReadOnlyDictionary<uint, decimal> expectedExtras)
     {
         const string prefix = "Intel.Overclocking.SDK.Tuning.";
         var proposalType = sdk.GetType(prefix + "ClientTuningProposal", true);
@@ -173,15 +173,10 @@ internal sealed class SdkSession(Assembly sdk, dynamic tuning)
             dynamic result = _contract.GetMethod("ProposeChange").Invoke((object)tuning, args);
             if (!(bool)result || args[2] is not false || args[1] is not IEnumerable delta)
                 throw new InvalidOperationException($"rejected the proposal: {result}");
-            var pending = new HashSet<uint>(changes.Keys);
+            var proposed = new List<XtuProposedChange>();
             foreach (dynamic change in delta)
-            {
-                uint id = change.Id;
-                if (!pending.Remove(id) || (bool)change.RebootRequired || changes[id] != (decimal)change.Value)
-                    throw new InvalidOperationException($"proposed an unexpected change to {id}.");
-            }
-            if (pending.Count != 0)
-                throw new InvalidOperationException($"omitted control {pending.First()}.");
+                proposed.Add(new XtuProposedChange(change.Id, (decimal)change.Value, (bool)change.RebootRequired));
+            XtuProposalValidation.Validate(changes, proposed, expectedExtras);
             Console.Error.WriteLine("stage=apply");
             result = tuning.ApplyChanges(false);
             if (!(bool)result) throw new InvalidOperationException($"apply rejected: {result}");

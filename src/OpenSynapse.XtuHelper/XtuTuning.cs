@@ -17,8 +17,64 @@ internal sealed class XtuControl(uint id, decimal value, bool writable, decimal[
     public bool Accepts(decimal target) => Writable && Values.Contains(target);
 }
 
+internal readonly struct XtuProposedChange
+{
+    public XtuProposedChange(uint id, decimal value, bool rebootRequired)
+    {
+        Id = id;
+        Value = value;
+        RebootRequired = rebootRequired;
+    }
+
+    public uint Id { get; }
+    public decimal Value { get; }
+    public bool RebootRequired { get; }
+}
+
+internal static class XtuProposalValidation
+{
+    public static void Validate(
+        IReadOnlyDictionary<uint, decimal> changes,
+        IReadOnlyList<XtuProposedChange> proposed,
+        IReadOnlyDictionary<uint, decimal> expectedExtras)
+    {
+        var pending = new HashSet<uint>(changes.Keys);
+        var extras = new HashSet<uint>();
+        foreach (var change in proposed)
+        {
+            if (change.RebootRequired)
+                throw Unexpected(change, changes, proposed);
+
+            if (pending.Remove(change.Id))
+            {
+                if (changes[change.Id] != change.Value)
+                    throw Unexpected(change, changes, proposed);
+                continue;
+            }
+
+            if (expectedExtras.TryGetValue(change.Id, out var expected) &&
+                expected == change.Value && extras.Add(change.Id))
+                continue;
+
+            throw Unexpected(change, changes, proposed);
+        }
+
+        if (pending.Count != 0)
+            throw new InvalidOperationException($"omitted control {pending.First()}.");
+    }
+
+    private static InvalidOperationException Unexpected(
+        XtuProposedChange change,
+        IReadOnlyDictionary<uint, decimal> changes,
+        IReadOnlyList<XtuProposedChange> proposed) =>
+        new($"proposed an unexpected change to {change.Id} (value {change.Value}, reboot {change.RebootRequired}); " +
+            $"requested {string.Join(", ", changes.Select(item => $"#{item.Key}={item.Value}"))}; " +
+            $"proposed {string.Join(", ", proposed.Select(item => $"#{item.Id}={item.Value}"))}.");
+}
+
 internal sealed class XtuTuning(IntelXtuPlatform platform,
-    Func<Dictionary<uint, XtuControl>> read, Action<Dictionary<uint, decimal>> submit)
+    Func<Dictionary<uint, XtuControl>> read,
+    Action<Dictionary<uint, decimal>, IReadOnlyDictionary<uint, decimal>> submit)
 {
     internal const uint Pl1 = 48, Pl2 = 47, ShortEnabled = 49, Window = 66, CoreOffset = 34;
     // Razer's newer SDK sends one proposal for all 8 P-cores and 16 E-cores.
@@ -58,7 +114,7 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
         var original = targets.ToDictionary(p => p.Key, p => before[p.Key].Value);
         try
         {
-            submit(changes);
+            submit(changes, ExpectedExtras(before, changes));
             return Verify(targets);
         }
         catch (Exception failure)
@@ -68,7 +124,7 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
                 var current = read();
                 var rollback = original.Where(p => current[p.Key].Value != p.Value)
                     .ToDictionary(p => p.Key, p => p.Value);
-                if (rollback.Count != 0) submit(rollback);
+                if (rollback.Count != 0) submit(rollback, ExpectedExtras(current, rollback));
                 Verify(original);
             }
             catch (Exception recovery)
@@ -77,6 +133,30 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
             }
             throw;
         }
+    }
+
+    // XTU syncs CpuVoltageOffset (34) from the complete per-core offset set.
+    // When every core agrees, the service's aggregate is that value times 1000.
+    // Allow only that exact extra; mixed or unrelated states still fail closed.
+    internal Dictionary<uint, decimal> ExpectedExtras(
+        IReadOnlyDictionary<uint, XtuControl> before,
+        IReadOnlyDictionary<uint, decimal> changes)
+    {
+        var extras = new Dictionary<uint, decimal>();
+        if (!platform.PerCore || !_offsetIds.All(before.ContainsKey))
+            return extras;
+
+        var first = changes.TryGetValue(_offsetIds[0], out var target) ? target : before[_offsetIds[0]].Value;
+        if (_offsetIds.Any(id => (changes.TryGetValue(id, out var value) ? value : before[id].Value) != first))
+            return extras;
+        var scale = MillivoltsPerUnit(before[_offsetIds[0]]);
+        if (scale == 0 || _offsetIds.Any(id => MillivoltsPerUnit(before[id]) != scale) ||
+            Math.Abs(scale * first) > 1000m ||
+            first >= 4294967293m)
+            return extras;
+
+        extras[CoreOffset] = first * 1000m;
+        return extras;
     }
 
     // The Blade EC applies power limits asynchronously, so give the readback time to

@@ -23,6 +23,14 @@ internal static class XtuTuningQa
         Check("delayed EC readback is accepted", DelayedReadbackSucceeds(platform));
         Check("stalled readback reports the mismatched control and values",
             ReadbackMismatchIsReported(platform));
+        Check("uniform per-core offsets permit the matching aggregate control",
+            AggregateDependencyIsAccepted());
+        Check("a per-core offset write permits the matching aggregate control",
+            PerCoreOffsetWriteAcceptsAggregate());
+        Check("a mismatched aggregate value is rejected", MismatchedAggregateIsRejected());
+        Check("a mixed per-core state does not permit an aggregate control", MixedOffsetsRejectAggregate());
+        Check("an unrelated extra control is rejected", UnrelatedControlIsRejected());
+        Check("a reboot-required dependency is rejected", RebootDependencyIsRejected());
 
         Console.WriteLine(failures == 0
             ? "xtu-tuning QA: PASS"
@@ -48,7 +56,7 @@ internal static class XtuTuningQa
             return new Dictionary<uint, XtuControl>(state);
         }
 
-        void Submit(Dictionary<uint, decimal> changes)
+        void Submit(Dictionary<uint, decimal> changes, IReadOnlyDictionary<uint, decimal> expectedExtras)
         {
             pending = new Dictionary<uint, decimal>(changes);
             readsUntilApplied = 5;
@@ -71,7 +79,7 @@ internal static class XtuTuningQa
         var state = InitialState();
         var tuning = new XtuTuning(platform,
             () => new Dictionary<uint, XtuControl>(state),
-            _ => { });
+            (_, _) => { });
         try
         {
             tuning.Execute(new IntelXtuRequest { ProductId = 0x029F, Pl1 = 60, Pl2 = 95 });
@@ -84,6 +92,158 @@ internal static class XtuTuningQa
                 error.Message.Contains("read 70");
         }
     }
+
+    private static bool AggregateDependencyIsAccepted()
+    {
+        var platform = IntelXtuPlatform.For(0x02C7)
+            ?? throw new InvalidOperationException("The per-core QA platform is unavailable.");
+        var before = PerCoreState(-0.001m);
+        var changes = new Dictionary<uint, decimal>
+        {
+            [XtuTuning.Pl1] = 75m,
+            [XtuTuning.Pl2] = 95m,
+        };
+        var tuning = new XtuTuning(platform, () => before, (_, _) => { });
+        var extras = tuning.ExpectedExtras(before, changes);
+        if (!extras.TryGetValue(XtuTuning.CoreOffset, out var aggregate) || aggregate != -1m)
+            return false;
+
+        var proposed = new List<XtuProposedChange>
+        {
+            new(XtuTuning.Pl1, 75m, false),
+            new(XtuTuning.Pl2, 95m, false),
+            new(XtuTuning.CoreOffset, -1m, false),
+        };
+        XtuProposalValidation.Validate(changes, proposed, extras);
+        return true;
+    }
+
+    private static bool MismatchedAggregateIsRejected()
+    {
+        var before = PerCoreState(-0.001m);
+        var changes = new Dictionary<uint, decimal> { [XtuTuning.Pl1] = 75m };
+        var extras = new XtuTuning(IntelXtuPlatform.For(0x02C7)!, () => before, (_, _) => { })
+            .ExpectedExtras(before, changes);
+        var proposed = new List<XtuProposedChange>
+        {
+            new(XtuTuning.Pl1, 75m, false),
+            new(XtuTuning.CoreOffset, -0.001m, false),
+        };
+        try
+        {
+            XtuProposalValidation.Validate(changes, proposed, extras);
+            return false;
+        }
+        catch (InvalidOperationException error)
+        {
+            return error.Message.Contains($"unexpected change to {XtuTuning.CoreOffset}");
+        }
+    }
+
+    private static bool PerCoreOffsetWriteAcceptsAggregate()
+    {
+        var platform = IntelXtuPlatform.For(0x02C7)
+            ?? throw new InvalidOperationException("The per-core QA platform is unavailable.");
+        var before = PerCoreState(-0.002m);
+        var changes = new Dictionary<uint, decimal>
+        {
+            [XtuTuning.Pl1] = 75m,
+            [XtuTuning.Pl2] = 95m,
+        };
+        foreach (var id in PerCoreIds()) changes[id] = -0.001m;
+        var tuning = new XtuTuning(platform, () => before, (_, _) => { });
+        var extras = tuning.ExpectedExtras(before, changes);
+        if (!extras.TryGetValue(XtuTuning.CoreOffset, out var aggregate) || aggregate != -1m)
+            return false;
+
+        var proposed = new List<XtuProposedChange>
+        {
+            new(XtuTuning.Pl1, 75m, false),
+            new(XtuTuning.Pl2, 95m, false),
+            new(XtuTuning.CoreOffset, -1m, false),
+        };
+        proposed.AddRange(PerCoreIds().Select(id => new XtuProposedChange(id, -0.001m, false)));
+        XtuProposalValidation.Validate(changes, proposed, extras);
+        return true;
+    }
+
+    private static bool MixedOffsetsRejectAggregate()
+    {
+        var before = PerCoreState(-0.001m);
+        before[164] = WithValue(before[164], -0.002m);
+        var changes = new Dictionary<uint, decimal> { [XtuTuning.Pl1] = 75m };
+        var extras = new XtuTuning(IntelXtuPlatform.For(0x02C7)!, () => before, (_, _) => { })
+            .ExpectedExtras(before, changes);
+        if (extras.Count != 0) return false;
+
+        var proposed = new List<XtuProposedChange>
+        {
+            new(XtuTuning.Pl1, 75m, false),
+            new(XtuTuning.CoreOffset, -1m, false),
+        };
+        try
+        {
+            XtuProposalValidation.Validate(changes, proposed, extras);
+            return false;
+        }
+        catch (InvalidOperationException error)
+        {
+            return error.Message.Contains($"unexpected change to {XtuTuning.CoreOffset}");
+        }
+    }
+
+    private static bool UnrelatedControlIsRejected()
+    {
+        var changes = new Dictionary<uint, decimal> { [XtuTuning.Pl1] = 75m };
+        var extras = new Dictionary<uint, decimal> { [XtuTuning.CoreOffset] = -1m };
+        var proposed = new List<XtuProposedChange>
+        {
+            new(XtuTuning.Pl1, 75m, false),
+            new(XtuTuning.CoreOffset, -1m, false),
+            new(35, -1m, false),
+        };
+        try
+        {
+            XtuProposalValidation.Validate(changes, proposed, extras);
+            return false;
+        }
+        catch (InvalidOperationException error)
+        {
+            return error.Message.Contains("unexpected change to 35");
+        }
+    }
+
+    private static bool RebootDependencyIsRejected()
+    {
+        var changes = new Dictionary<uint, decimal> { [XtuTuning.Pl1] = 75m };
+        var extras = new Dictionary<uint, decimal> { [XtuTuning.CoreOffset] = -1m };
+        var proposed = new List<XtuProposedChange>
+        {
+            new(XtuTuning.Pl1, 75m, false),
+            new(XtuTuning.CoreOffset, -1m, true),
+        };
+        try
+        {
+            XtuProposalValidation.Validate(changes, proposed, extras);
+            return false;
+        }
+        catch (InvalidOperationException error)
+        {
+            return error.Message.Contains($"unexpected change to {XtuTuning.CoreOffset}") &&
+                error.Message.Contains("reboot True");
+        }
+    }
+
+    private static Dictionary<uint, XtuControl> PerCoreState(decimal offset)
+    {
+        var state = InitialState();
+        foreach (var id in PerCoreIds())
+            state[id] = new(id, offset, true, [-0.1m, -0.002m, -0.001m, 0m, 0.001m], "V");
+        return state;
+    }
+
+    private static IEnumerable<uint> PerCoreIds() =>
+        Enumerable.Range(164, 8).Concat(Enumerable.Range(3500, 16)).Select(id => (uint)id);
 
     private static Dictionary<uint, XtuControl> InitialState() => new()
     {
