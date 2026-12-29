@@ -2,6 +2,12 @@ using System.Text;
 using System.Text.Json;
 using OpenSynapse.Windows.Audio;
 
+if (PackSdkCommand.TryRun(args) is int code)
+{
+    Environment.ExitCode = code;
+    return;
+}
+
 using var output = ThxHelperProtocolOutput.Open();
 ThxAudioHelperSession? laptopSession = null;
 ThxHeadsetHelperSession? headsetSession = null;
