@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 
@@ -24,6 +25,15 @@ public sealed partial class DevicesPage : UserControl
                 InitializePresetLighting("keyboard");
                 break;
             case nameof(KeyboardModTapAutoApply): AttachKeyboard(KeyboardModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime)); break;
+            case nameof(KeyboardDeadZone):
+                AutomationProperties.SetLabeledBy(KeyboardDeadZoneSelector, KeyboardDeadZoneLabel);
+                KeyboardDeadZoneSelector.SelectionRequested += async (sender, index) =>
+                {
+                    if (sender is Controls.SegmentedControl { DataContext: KeyboardAnalogViewModel analog })
+                        await analog.ApplyDeadZoneAsync(index, Lifetime);
+                };
+                ObserveTriggerEditor(KeyboardDeadZone);
+                break;
             case nameof(KeyboardOled) when Host is not null: KeyboardOledContentPanel.InitializePicker = Host.InitializePicker; break;
             case nameof(KeyboardKeyEditor):
                 KeyboardMapping.AttachTriggers(KeyboardTriggers);

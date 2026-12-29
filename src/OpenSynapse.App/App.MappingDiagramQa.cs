@@ -137,12 +137,14 @@ public partial class App
         {
             try
             {
+                StackPanel? deadZone = null;
                 if (device is RazerKeyboardViewModel manual)
                 {
                     var (devicePanel, sections, cache) = page.OpenPanelQa("keyboard");
                     devicePanel.DataContext = manual;
                     sections.SetContext("qa-trigger-only");
                     sections.Select("DeviceGroupKeys");
+                    deadZone = (StackPanel?)cache.Loaded("KeyboardDeadZone");
                     panel = (StackPanel?)cache.Loaded("KeyboardKeyEditor") ??
                         throw new InvalidOperationException("The trigger-only card was not loaded.");
                     view = panel.Children.OfType<RazerMappingView>().Single();
@@ -169,7 +171,17 @@ public partial class App
                 await Task.Delay(500);
                 if (transport.Writes != 0 || transport.Reads != reads || hid.Requests.Count != 0)
                     throw new InvalidOperationException("Switching editors contacted hardware.");
-                if (!keyboard) await CaptureAsync(panel!);
+                if (device is RazerKeyboardViewModel keyboardDevice)
+                {
+                    if (deadZone?.Children.OfType<Controls.SegmentedControl>().SingleOrDefault() is not
+                        { IsEnabled: true, SelectedIndex: 1 } selector || deadZone.ActualHeight <= 0)
+                        throw new InvalidOperationException("The dead-zone card is not usable independently of the key editor.");
+                    await CaptureElementAsync(deadZone, Path.Combine(OpenSynapse.Core.Storage.AppDataPaths.Root, "dead-zone.png"),
+                        (int)Math.Ceiling(deadZone.ActualWidth), (int)Math.Ceiling(deadZone.ActualHeight));
+                    await keyboardDevice.VerifyDeadZoneQaAsync();
+                    if (selector.SelectedIndex != 2) throw new InvalidOperationException("Dead-zone readback did not reach the selector.");
+                }
+                else await CaptureAsync(panel!);
                 result.Text = $"PASS {product:X4} · shared diagram, selection, drafts, no writes";
             }
             catch (Exception exception) { result.Text = "FAIL " + exception; }

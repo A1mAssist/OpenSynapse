@@ -14,6 +14,29 @@ public sealed partial class RazerKeyboardViewModel
 
     internal void EnableKeyEditorMappingPreview() => MappingVisibility = Microsoft.UI.Xaml.Visibility.Visible;
 
+    internal async Task VerifyDeadZoneQaAsync()
+    {
+        var transport = (AutoApplyTransport)_transport;
+        var analog = Analog!;
+        if (transport.Writes != 0 || analog.BottomDeadZoneIndex != 1)
+            throw new InvalidOperationException("The initial dead-zone read changed hardware.");
+        analog.ContinuousRapidTrigger = false;
+        await analog.ApplyDeadZoneAsync(2);
+        if (transport.Writes != 1 || transport.DeadZone != AnalogLayout!.BottomDeadZonePresets[2] ||
+            analog.BottomDeadZoneIndex != 2 || analog.ContinuousRapidTrigger)
+            throw new InvalidOperationException("Applying the dead zone also changed the Rapid Trigger draft.");
+        transport.FailNextWrite = true;
+        await analog.ApplyDeadZoneAsync(0);
+        if (transport.DeadZone != AnalogLayout.BottomDeadZonePresets[2] || analog.BottomDeadZoneIndex != 2 ||
+            string.IsNullOrWhiteSpace(analog.DeadZoneStatusText))
+            throw new InvalidOperationException("The rejected dead-zone change did not recover the previous selection.");
+        var writes = transport.Writes;
+        transport.ActiveProfile = 4;
+        await analog.ApplyDeadZoneAsync(0);
+        if (transport.Writes != writes || analog.ActiveProfileId != 4)
+            throw new InvalidOperationException("A dead-zone edit crossed a hardware slot change.");
+    }
+
     internal static RazerKeyboardViewModel CreateFullscreenPollingPreview(
         ProfileDocument profile, Func<CancellationToken, Task<bool>> save)
     {
@@ -105,6 +128,7 @@ public sealed partial class RazerKeyboardViewModel
         internal byte Polling = 0x08;
         internal byte Brightness = 153;
         internal byte DeadZone = 5;
+        internal byte ActiveProfile = 3;
         internal int Writes;
         internal bool FailNextWrite;
 
@@ -120,21 +144,22 @@ public sealed partial class RazerKeyboardViewModel
             if (devicePath != "qa-keyboard") throw new InvalidOperationException("Unexpected QA target");
             var bytes = request.ToArray();
             var command = (bytes[7], bytes[8]);
-            if (command is (0x00, 0x08) or (0x00, 0x40) or (0x10, 0x05))
+            if (command is (0x00, 0x08) or (0x00, 0x40) or (0x10, 0x05) or (0x02, 0x28))
             {
                 Writes++;
                 if (FailNextWrite) { FailNextWrite = false; throw new IOException("QA rejected write"); }
                 if (command == (0x00, 0x08)) GameMode = bytes[9] != 0;
                 else if (command == (0x00, 0x40)) Polling = bytes[10];
+                else if (command == (0x02, 0x28)) DeadZone = bytes[10];
                 else Brightness = bytes[11];
             }
             byte[] data = command switch
             {
-                (0x05, 0x84) => [3],
+                (0x05, 0x84) => [ActiveProfile],
                 (0x02, 0x99) or (0x02, 0x9A) => bytes[9..(9 + bytes[6])],
-                (0x02, 0xA0) => [3, 1],
-                (0x02, 0xA8) => [3, DeadZone],
-                (0x02, 0xA7) => [3, 1, 1, 31, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                (0x02, 0xA0) => [bytes[9], 1],
+                (0x02, 0xA8) or (0x02, 0x28) => [bytes[9], DeadZone],
+                (0x02, 0xA7) => [bytes[9], 1, 1, 31, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 (0x00, 0x88) or (0x00, 0x08) => [(byte)(GameMode ? 1 : 0), 0, 0, 0],
                 (0x00, 0xC0) or (0x00, 0x40) => [0, Polling],
                 (0x10, 0x85) or (0x10, 0x05) => [Brightness],
