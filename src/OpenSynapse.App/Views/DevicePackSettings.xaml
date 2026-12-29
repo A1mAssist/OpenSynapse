@@ -1,0 +1,105 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePackSettings"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:OpenSynapse.App.Views"
+    xmlns:local="using:OpenSynapse.App">
+  <UserControl.Resources>
+    <DataTemplate x:Key="PackDetails">
+      <StackPanel Spacing="5">
+        <Grid ColumnDefinitions="Auto,*">
+          <Image Source="{Binding Icon}" Visibility="{Binding IconVisibility}" Width="40" Height="40" Margin="0,0,12,0" />
+          <TextBlock Grid.Column="1" Text="{Binding Source}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </Grid>
+        <TextBlock Text="{Binding Access}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Text="{Binding Targets}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Reads}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Writes}" TextWrapping="Wrap" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel Spacing="16">
+    <Border x:Name="ImportCard" Style="{StaticResource CardStyle}" Padding="16">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="4">
+          <TextBlock local:Localized.Uid="PackTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock local:Localized.Uid="PackHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+          <Button x:Name="ImportButton" local:Localized.Uid="PackImport" AutomationProperties.AutomationId="PackImport"
+                  HorizontalAlignment="Stretch" Style="{StaticResource SecondaryButtonStyle}" Click="ImportClick" />
+          <Button x:Name="AuthorButton" local:Localized.Uid="PackAuthorTitle" Visibility="Collapsed" Click="AuthorClick"
+                  HorizontalAlignment="Stretch" Style="{StaticResource SecondaryButtonStyle}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border x:Name="CatalogCard" Style="{StaticResource CardStyle}" Padding="16">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="4">
+            <TextBlock x:Name="CatalogTitle" local:Localized.Uid="PackCatalogTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock local:Localized.Uid="PackCatalogHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button x:Name="BrowseCatalog" Grid.Column="1" local:Localized.Uid="PackCatalogBrowse" Click="BrowseCatalogClick"
+                  AutomationProperties.AutomationId="PackBrowseCatalog" VerticalAlignment="Center" Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+        <TextBlock x:Name="CatalogStatus" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <Grid x:Name="CatalogSelection" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Visibility="Collapsed">
+          <ComboBox x:Name="CatalogList" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Text, ElementName=CatalogTitle}">
+            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Grid.Column="1" local:Localized.Uid="StudioPreview" Click="CatalogPreviewClick" Style="{StaticResource SecondaryButtonStyle}" />
+          <Button Grid.Column="2" local:Localized.Uid="CommonClear" Click="CatalogClearClick" Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+    <ProgressBar x:Name="Progress" Visibility="Collapsed" IsIndeterminate="True" />
+    <InfoBar x:Name="LoadWarning" Severity="Warning" IsOpen="False" />
+    <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" AutomationProperties.LiveSetting="Assertive" />
+    <views:PackAuthorStudio x:Name="Author" Visibility="Collapsed" />
+    <Border x:Name="PreviewCard" Visibility="Collapsed" Style="{StaticResource CardStyle}" Padding="16"
+            BorderBrush="{StaticResource AccentBrush}" AutomationProperties.AutomationId="PackPreview">
+      <StackPanel Spacing="10">
+        <TextBlock x:Name="PreviewFile" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        <TextBlock x:Name="PreviewTitle" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap" />
+        <ContentControl x:Name="Details" ContentTemplate="{StaticResource PackDetails}" HorizontalContentAlignment="Stretch" />
+        <TextBlock x:Name="VectorStatus" TextWrapping="Wrap" Visibility="Collapsed" />
+        <ComboBox x:Name="SampleList" SelectionChanged="SampleSelected" Visibility="Collapsed" DisplayMemberPath="Id"
+                  AutomationProperties.Name="{Binding Text, ElementName=VectorStatus}" />
+        <ContentControl x:Name="Replay" HorizontalContentAlignment="Stretch" />
+        <views:PackButtonMap x:Name="LayoutPreview" />
+        <ScrollViewer MaxHeight="184"><TextBlock x:Name="Changes" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True" /></ScrollViewer>
+        <StackPanel x:Name="PreviewActions" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="InstallButton" Click="InstallClick" Style="{StaticResource PrimaryButtonStyle}" AutomationProperties.AutomationId="PackInstall" />
+          <Button x:Name="CancelButton" local:Localized.Uid="MacroCancel" Click="CancelClick" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.AutomationId="PackCancel" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <TextBlock x:Name="InstalledTitle" local:Localized.Uid="PackInstalled" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <ItemsControl x:Name="Packs" AutomationProperties.AutomationId="InstalledDevicePacks">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Style="{StaticResource CardStyle}" Padding="16" Margin="0,0,0,12">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" local:Localized.Uid="PackRevoke" Click="RevokeClick" Visibility="{Binding RevokeVisibility}"
+                        AutomationProperties.AutomationId="PackRevoke" Style="{StaticResource SecondaryButtonStyle}" />
+                <ToggleSwitch Grid.Column="2" IsOn="{Binding Enabled, Mode=OneWay}" IsEnabled="{Binding CanToggle}"
+                              OnContent="" OffContent="" MinWidth="44" Toggled="EnabledToggled"
+                              AutomationProperties.Name="{Binding Title}" AutomationProperties.AutomationId="{Binding ToggleId}" />
+              </Grid>
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PackDetails}" HorizontalContentAlignment="Stretch" />
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <Button local:Localized.Uid="PackUpdate" Click="UpdateClick" Style="{StaticResource SecondaryButtonStyle}" />
+                <Button Grid.Column="1" Visibility="{Binding RollbackVisibility}" Click="RollbackClick" Style="{StaticResource SecondaryButtonStyle}">
+                  <TextBlock Text="{Binding RollbackLabel}" TextWrapping="Wrap" />
+                </Button>
+                <Button Grid.Column="2" local:Localized.Uid="PackUninstall" Click="UninstallClick" Style="{StaticResource SecondaryButtonStyle}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

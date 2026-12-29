@@ -1,0 +1,79 @@
+#if DEBUG
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using OpenSynapse.App.ViewModels;
+using OpenSynapse.App.Views;
+using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Core.Sensors;
+using OpenSynapse.Windows.DevicePacks;
+
+namespace OpenSynapse.App;
+
+internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWorkspace registry,
+    ContentControl content, Func<string, Task> capture)
+{
+    private sealed class Reader(IOfflineMouseProtocol protocol, Func<byte[], byte[]> reply) : IPackMouseReader
+    {
+        public Task<PackMouseState> ReadAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(protocol.Replay(reply));
+        }
+        public void Dispose() { }
+    }
+
+    internal async Task<DevicePack> ImportAsync(string sample)
+    {
+        await settings.PreviewAsync(DevicePackImportQa.Sample(sample));
+        var pack = settings.Preview ?? throw new InvalidOperationException(sample + " preview");
+        if (!pack.IsOfflineProtocol || registry.Availability(pack) != PackAvailability.Offline ||
+            new DevicePackRow(registry, pack).CanToggle || UsbPackMouse.Supports(pack, pack.Matches[0]))
+            throw new InvalidOperationException(sample + " escaped offline mode");
+        if (pack.Fixtures.FirstOrDefault(f => f.State is not null)?.State is not { } state ||
+            settings.FindName("Replay") is not ContentControl { Content: PackMousePanel { DataContext: PackMouseViewModel preview } } ||
+            preview.Editor.CanWrite || preview.Editor.Pack != pack || preview.Editor.State != state)
+            throw new InvalidOperationException(sample + " missing or stale read-only fixture preview");
+        var caps = pack.Capabilities;
+        if (HasVector("set-stage") != caps.CanSwitchStage || HasVector("set-rate") != (caps.PollingRates.Count > 0) ||
+            HasVector("set-dpi") != caps.EncodeCurrentDpi)
+            throw new InvalidOperationException(sample + " encoder fixture coverage");
+        bool HasVector(string id) => pack.Fixtures.Any(f => f.Id == id && f.State is null);
+        await settings.InstallPreviewAsync();
+        var loaded = registry.Installed.Single(item => item.Pack.Id == pack.Id);
+        if (loaded.Enabled || loaded.Pack.OfflineProtocol is null) throw new InvalidOperationException(sample + " reload");
+        await registry.UninstallAsync(pack.Id);
+        return loaded.Pack;
+    }
+
+    internal async Task ShowAsync(DevicePack pack, Func<byte[], byte[]> reply, string name, Func<PackMouseViewModel, bool> check)
+    {
+        var document = ProfileDocument.CreateDefault();
+        var endpoint = FixtureMouse.Endpoint(pack.Name, name) with { Open = () => new Reader(pack.OfflineProtocol!, reply) };
+        var session = new PackMouseSession(pack, endpoint, 1, _ => { });
+        using var editor = new PackMouseEditor(session, new(), () => document, _ => document.ActiveProfileName,
+            () => PowerSourceKind.Battery, _ => throw new InvalidOperationException("Saving a replay"));
+        using var mouse = new PackMouseViewModel(editor);
+        await editor.RefreshAsync();
+        var panel = new PackMousePanel { DataContext = mouse };
+        content.Content = new StackPanel
+        {
+            Margin = new(24), Spacing = 14,
+            Children = { new TextBlock { Text = pack.Name, FontSize = 24, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = AppStrings.Text("PackOffline"), TextWrapping = TextWrapping.Wrap }, panel },
+        };
+        await capture(name);
+        if (editor.CanWrite || session.Error is not null || mouse.DpiStagesWriteVisibility == Visibility.Visible ||
+            mouse.PollingWriteVisibility == Visibility.Visible || document.Devices.Count != 0 || !check(mouse))
+            throw new InvalidOperationException(name + " offline panel: " + mouse.StatusText + " " + mouse.SummaryText);
+    }
+
+    internal static void Reject(Action action, string code)
+    {
+        try { action(); }
+        catch (InvalidDataException ex) when (ex.Message == code) { return; }
+        catch (ArgumentOutOfRangeException ex) when (ex.ParamName == code) { return; }
+        throw new InvalidOperationException("Expected rejection: " + code);
+    }
+}
+#endif

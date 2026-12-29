@@ -9,6 +9,17 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class SettingsPage
 {
+    internal void VerifyDeviceSupportSection()
+    {
+        EnsureVisibleSection();
+        if (SettingsGroupGeneral is null || DeviceSupport is not null)
+            throw new InvalidOperationException("Device support loaded before selection.");
+        Sections.Select(nameof(SettingsGroupDeviceSupport));
+        if (DeviceSupport is not { Visibility: Visibility.Visible } || SettingsGroupDisplay is not null)
+            throw new InvalidOperationException("Device support section did not load independently.");
+        DeviceSupport.Refresh();
+    }
+
     internal bool ReadmeKeyboardGamepadReady => _keyboardGamepadUiReady;
 
     internal ToggleSwitch ShowTrayPerformanceToggle()

@@ -1,0 +1,46 @@
+<UserControl x:Class="OpenSynapse.App.Views.PackAuthorStudio"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <Border Style="{StaticResource CardStyle}" Padding="16">
+    <StackPanel Spacing="12">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="4">
+          <TextBlock local:Localized.Uid="PackAuthorTitle" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock local:Localized.Uid="PackAuthorHint" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button x:Name="End" Grid.Column="1" local:Localized.Uid="PackAuthorClose" Click="CloseClick" Style="{StaticResource SecondaryButtonStyle}" />
+      </Grid>
+      <Grid x:Name="Chooser" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <ComboBox x:Name="Sources" local:Localized.Uid="PackAuthorSource" HorizontalAlignment="Stretch" />
+        <Button x:Name="Start" Grid.Column="1" local:Localized.Uid="PackAuthorStart" VerticalAlignment="Bottom"
+                Style="{StaticResource PrimaryButtonStyle}" Click="StartClick" />
+      </Grid>
+      <StackPanel x:Name="Editor" Visibility="Collapsed" Spacing="12">
+        <TextBlock x:Name="Origin" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <Grid ColumnDefinitions="2*,3*" ColumnSpacing="12">
+          <ComboBox x:Name="Documents" local:Localized.Uid="PackAuthorDocument" HorizontalAlignment="Stretch" SelectionChanged="DocumentChanged" />
+          <ComboBox x:Name="Sections" Grid.Column="1" local:Localized.Uid="PackAuthorSection" HorizontalAlignment="Stretch" SelectionChanged="SectionChanged" />
+        </Grid>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button x:Name="AddKey" local:Localized.Uid="PackAuthorKey" Click="AddKeyClick" />
+          <Button x:Name="AddView" local:Localized.Uid="PackAuthorView" Click="AddViewClick" />
+          <Button x:Name="AddLed" Content="+ LED" Click="AddLedClick" />
+          <Button x:Name="AddSample" local:Localized.Uid="PackAuthorSample" Click="AddSampleClick" />
+          <Button x:Name="RemoveItem" local:Localized.Uid="CommonRemove" Click="RemoveClick" />
+        </StackPanel>
+        <ScrollViewer x:Name="FieldScroll" MaxHeight="312" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+          <StackPanel x:Name="Fields" Spacing="8" Padding="0,0,16,0" />
+        </ScrollViewer>
+        <Border Height="1" Background="{StaticResource LineBrush}" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <Button x:Name="Check" local:Localized.Uid="PackAuthorVerify" Click="VerifyClick" Style="{StaticResource PrimaryButtonStyle}" />
+          <Button x:Name="Save" Grid.Column="1" local:Localized.Uid="PackAuthorExport" IsEnabled="False" Click="ExportClick" Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+      </StackPanel>
+      <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
+      <InfoBar x:Name="Feedback" IsOpen="False" AutomationProperties.LiveSetting="Polite" />
+      <Viewbox x:Name="LedMap" Visibility="Collapsed" MaxWidth="480" MaxHeight="256" Stretch="Uniform" HorizontalAlignment="Center" />
+    </StackPanel>
+  </Border>
+</UserControl>

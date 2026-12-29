@@ -135,6 +135,11 @@
                 </Button>
               </StackPanel>
             </ContentControl>
+            <ContentControl x:Name="DeviceSupportHost" Tag="SettingsGroupDeviceSupport" HorizontalContentAlignment="Stretch">
+              <StackPanel x:Name="SettingsGroupDeviceSupport" x:Load="False">
+                <views:DevicePackSettings x:Name="DeviceSupport" />
+              </StackPanel>
+            </ContentControl>
             <ContentControl x:Name="AdvancedSectionHost" Tag="SettingsGroupAdvanced" HorizontalContentAlignment="Stretch">
               <StackPanel x:Name="SettingsGroupAdvanced" x:Load="False" Spacing="16">
                 <Border x:Name="AdvancedFeaturesCard" Style="{StaticResource CardStyle}" Padding="16">
