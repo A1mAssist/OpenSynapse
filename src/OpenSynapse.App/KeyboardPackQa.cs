@@ -17,6 +17,15 @@ internal static class KeyboardPackQa
                 !pack.Fixtures.Any(f => f.Id == "set-profile") || !pack.Fixtures.Any(f => f.Id == "set-static"))
                 throw new InvalidOperationException(name + " keyboard vectors");
         }
+        var targets = new HashSet<string>();
+        foreach (var folder in Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "DevicePackQa"), "via-*"))
+        {
+            var pack = await qa.ImportAsync(Path.GetFileName(folder));
+            if (pack.Fixtures.Single(f => f.Id == "read").Keyboard is not { Layers: 4, Keys: [{ Code: 41 }, { Code: 0x1234 }, { Code: 0 }] } ||
+                !pack.Fixtures.Any(f => f.Id == "set-key") || pack.Matches.Any(m => !targets.Add(m.Model!)))
+                throw new InvalidOperationException(pack.Id + " matrix");
+        }
+        if (targets.Count != 224) throw new InvalidOperationException("VIA target coverage");
     }
 }
 #endif

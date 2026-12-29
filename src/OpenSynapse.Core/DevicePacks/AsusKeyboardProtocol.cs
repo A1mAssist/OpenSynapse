@@ -2,14 +2,6 @@ using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Core.DevicePacks;
 
-public sealed record PackKeyboardState(int? Profile = null, int? Percent = null, bool? Charging = null);
-
-internal interface IOfflineKeyboardProtocol
-{
-    PackKeyboardState Replay(Func<byte[], byte[]> reply);
-    byte[] Encode(PackJson action, Func<byte[], byte[]> reply);
-}
-
 internal sealed class AsusKeyboardProtocol(byte report, int length, int? percent, byte speed) : IOfflineKeyboardProtocol
 {
     internal static AsusKeyboardProtocol Parse(PackJson spec, PackJson caps)

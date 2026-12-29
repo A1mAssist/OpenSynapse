@@ -118,6 +118,7 @@ public static class DevicePackArchive
             IOfflineKeyboardProtocol reader = protocolId switch
             {
                 "asus.rog-keyboard" => AsusKeyboardProtocol.Parse(spec, capabilities),
+                "qmk.via" => ViaKeyboardProtocol.Parse(spec, capabilities),
                 "compx.power" or "mchose.keyboard-power" => ReceiverPowerProtocol.Parse(spec, protocolId, major, capabilities),
                 _ => throw protocol.Error("unsupported-keyboard"),
             };

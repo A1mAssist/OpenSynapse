@@ -108,6 +108,13 @@ public sealed partial class DevicePackSettings : UserControl
         if (keys.Profile is { } slot) fields.Add($"{AppStrings.Text("ProfileSummary_Item_OnboardProfile")}  {slot} / 6");
         if (keys.Percent is { } percent) fields.Add($"{AppStrings.Text("RazerHidBatteryLabel")}  {percent}%");
         if (keys.Charging == true) fields.Add(AppStrings.Text("Text_8FF04F66"));
+        if (keys.Keys is { } cells)
+        {
+            fields.Add($"VIA v{keys.ViaVersion}");
+            fields.Add($"{AppStrings.Text("Loc_38C9EAF77D")}  {keys.Layers}");
+            return string.Join("   ·   ", fields) + "\n" + string.Join("    ", cells.Select(key =>
+                $"L{key.Layer} [{key.Row},{key.Column}] → 0x{key.Code:X4}"));
+        }
         return string.Join("   ·   ", fields);
     }
 
@@ -267,7 +274,9 @@ public sealed class DevicePackRow
         Revoked = installed?.Revoked ?? workspace.IsRevoked(pack);
         Source = AppStrings.FormatText(pack.FromCatalog ? "PackCatalogOrigin" : "PackOrigin", pack.Id) +
             $" · {(pack.IsOfflineProtocol ? "L2" : "L1")} · {pack.ProtocolId} v{pack.ProtocolMajor}";
-        Targets = AppStrings.FormatText("PackMatches", string.Join(", ", pack.Matches.Select(Describe)));
+        Targets = AppStrings.FormatText("PackMatches", pack.Matches[0].Transport == "fixture" && pack.Matches.Count > 1
+            ? "fixture · " + string.Join(", ", pack.Matches.Select(m => m.Model))
+            : string.Join(", ", pack.Matches.Select(Describe)));
         var availability = workspace.Availability(pack);
         CanToggle = !Revoked && (Enabled || availability is not (PackAvailability.Offline or PackAvailability.Conflict));
         Access = Revoked ? AppStrings.Text("PackRevoked") : availability switch
@@ -285,6 +294,12 @@ public sealed class DevicePackRow
         var read = new List<string>();
         var write = new List<string>();
         var caps = pack.Capabilities;
+        if (pack.ProtocolId == "qmk.via" && pack.Category == OpenSynapse.Core.Devices.DeviceCategory.Keyboard)
+        {
+            var title = AppStrings.Text("RazerMappingActionKeyboardKey") + " (QMK)";
+            read.Add(title);
+            write.Add(title);
+        }
         if (pack.ProtocolId == "asus.rog-keyboard" && pack.Category == OpenSynapse.Core.Devices.DeviceCategory.Keyboard)
         {
             read.Add(AppStrings.Text("ProfileSummary_Item_OnboardProfile"));

@@ -48,6 +48,17 @@ public interface IOfflineMouseProtocol
     PackMouseState Replay(Func<byte[], byte[]> reply);
 }
 
+public sealed record PackKeyboardState(int? Profile = null, int? Percent = null, bool? Charging = null,
+    int? ViaVersion = null, int? Layers = null, PackKeyReading[]? Keys = null);
+
+public sealed record PackKeyReading(byte Layer, byte Row, byte Column, ushort Code);
+
+internal interface IOfflineKeyboardProtocol
+{
+    PackKeyboardState Replay(Func<byte[], byte[]> reply);
+    byte[] Encode(PackJson action, Func<byte[], byte[]> reply);
+}
+
 public sealed record PackMouseState(
     int? BatteryPercent = null,
     bool? Charging = null,

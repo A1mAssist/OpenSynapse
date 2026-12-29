@@ -37,7 +37,7 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
             if (view is not TextBlock { DataContext: PackKeyboardState shown } || shown != keys ||
                 pack.Category != Core.Devices.DeviceCategory.Keyboard || pack.OfflineProtocol is not null)
                 throw new InvalidOperationException(sample + " keyboard replay");
-            if (sample == "rog-falchion-omni")
+            if (sample is "rog-falchion-omni" or "via-akko")
             {
                 content.Content = settings;
                 await capture(sample);
@@ -53,8 +53,11 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
         bool HasVector(string id) => pack.Fixtures.Any(f => f.Id == id && f.State is null);
         await settings.InstallPreviewAsync();
         var loaded = registry.Installed.Single(item => item.Pack.Id == pack.Id);
+        var restored = loaded.Pack.Fixtures.First(f => f.HasReading).Keyboard;
         if (loaded.Enabled || !loaded.Pack.IsOfflineProtocol || loaded.Pack.Category != pack.Category ||
-            loaded.Pack.Fixtures.First(f => f.HasReading).Keyboard != first.Keyboard) throw new InvalidOperationException(sample + " reload");
+            (restored is null ? null : restored with { Keys = first.Keyboard?.Keys }) != first.Keyboard ||
+            !(restored?.Keys ?? []).SequenceEqual(first.Keyboard?.Keys ?? []))
+            throw new InvalidOperationException(sample + " reload");
         await registry.UninstallAsync(pack.Id);
         return loaded.Pack;
     }

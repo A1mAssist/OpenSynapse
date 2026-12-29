@@ -299,6 +299,7 @@ public partial class App
         await AsusScalarProtocolQa.RunAsync(offline);
         await LogitechHidPlusProtocolQa.RunAsync(offline);
         await KeyboardPackQa.RunAsync(offline);
+        display += ", VIA 224 targets, CompX/M HUB power";
         await ReceiverPowerQa.RunAsync(offline);
         await PackMouseEditorQa.RunAsync(async editor =>
         {
