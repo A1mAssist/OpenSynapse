@@ -45,8 +45,7 @@ internal static class AppFontService
         RegisterKnown(builtIn);
 
         var saved = AppUiFontSettings.Load();
-        var installed = InstalledFontLibrary.RefreshFontFamilies();
-        var selected = ResolveInstalledFamily(installed, saved);
+        var selected = ResolveInstalledFamily(saved);
         if (selected is null)
         {
             log?.Invoke($"Saved UI font '{saved}' is not installed; using the bundled font.");
@@ -90,9 +89,9 @@ internal static class AppFontService
     public static IReadOnlyList<string> RefreshInstalledFonts(bool notifyWindows = false) =>
         notifyWindows ? InstalledFontLibrary.RefreshAfterImport() : InstalledFontLibrary.RefreshFontFamilies();
 
-    public static FontFamily GetBuiltInFontFamily() =>
-        _builtIn?.Regular ??
-        (FontFamily)Application.Current.Resources[RegularKey];
+    public static FontFamily GetBuiltInFontFamily(bool semiBold = false) => semiBold
+        ? _builtIn?.SemiBold ?? (FontFamily)Application.Current.Resources[SemiBoldKey]
+        : _builtIn?.Regular ?? (FontFamily)Application.Current.Resources[RegularKey];
 
     /// <summary>
     /// Selects a family from the installed-font library, or the bundled font for
@@ -109,8 +108,7 @@ internal static class AppFontService
         }
 
         var requested = AppUiFontSettings.Normalize(family);
-        var installed = InstalledFontLibrary.GetFontFamilies();
-        var selected = ResolveInstalledFamily(installed, requested);
+        var selected = ResolveInstalledFamily(requested);
         if (selected is null) return false;
         if (StringComparer.Ordinal.Equals(selected, SelectedFamily)) return true;
 
@@ -179,10 +177,10 @@ internal static class AppFontService
         ExcludedElements.Add(element, new object());
     }
 
-    private static string? ResolveInstalledFamily(IReadOnlyList<string> installed, string requested)
+    private static string? ResolveInstalledFamily(string requested)
     {
         if (requested.Length == 0) return AppUiFontSettings.BuiltInFamily;
-        foreach (var family in installed)
+        foreach (var family in InstalledFontLibrary.GetFontFamilies())
         {
             if (StringComparer.OrdinalIgnoreCase.Equals(family, requested)) return family;
         }

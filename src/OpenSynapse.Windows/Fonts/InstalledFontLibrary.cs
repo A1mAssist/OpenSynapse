@@ -172,22 +172,17 @@ public static class InstalledFontLibrary
                 using var key = Registry.CurrentUser.CreateSubKey(UserFontsRegistryPath, writable: true);
                 if (key is null) throw new InvalidOperationException("The current-user font registry key is unavailable.");
                 var registeredPath = key.GetValue(valueName) as string;
-                if (!string.IsNullOrEmpty(registeredPath) && PathsEqual(registeredPath, destination))
+                var alreadyRegistered = !string.IsNullOrEmpty(registeredPath) && PathsEqual(registeredPath, destination);
+                if (alreadyRegistered && !createdFile) return FontImportStatus.AlreadyRegistered;
+
+                if (!alreadyRegistered)
                 {
-                    // Ensure the session has the face loaded as well; a duplicate
-                    // AddFontResource just increments its reference count.
-                    if (AddFontResourceW(destination) == 0)
-                    {
-                        invalidFont = true;
-                        throw new InvalidDataException("Windows could not load the registered font.");
-                    }
-                    return FontImportStatus.AlreadyRegistered;
+                    hadPreviousValue = registeredPath is not null;
+                    previousValue = registeredPath;
+                    key.SetValue(valueName, destination, RegistryValueKind.String);
+                    registryChanged = true;
                 }
 
-                hadPreviousValue = registeredPath is not null;
-                previousValue = registeredPath;
-                key.SetValue(valueName, destination, RegistryValueKind.String);
-                registryChanged = true;
                 if (AddFontResourceW(destination) == 0)
                 {
                     invalidFont = true;

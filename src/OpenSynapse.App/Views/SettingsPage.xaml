@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OpenSynapse.App"
     xmlns:controls="using:OpenSynapse.App.Controls"
+    xmlns:views="using:OpenSynapse.App.Views"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -83,7 +84,7 @@
                     <StackPanel Spacing="10">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="4">
-                          <TextBlock local:Localized.Uid="UiFontTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+                          <TextBlock x:Name="UiFontTitleText" local:Localized.Uid="UiFontTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                           <TextBlock local:Localized.Uid="UiFontDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <Button x:Name="UiFontImportButton" local:Localized.Uid="UiFontImportButton" Grid.Column="1"
@@ -91,11 +92,32 @@
                                 VerticalAlignment="Center" AutomationProperties.AutomationId="UiFontImportButton" />
                       </Grid>
                       <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="4,2">
-                        <ScrollViewer x:Name="UiFontScrollViewer" MaxHeight="188"
-                                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollMode="Disabled" VerticalScrollMode="Auto">
-                          <Grid x:Name="UiFontOptionsPanel" ColumnDefinitions="*,*" ColumnSpacing="8" />
-                        </ScrollViewer>
+                        <GridView x:Name="UiFontOptions" MaxHeight="188" SelectionMode="Single" SingleSelectionFollowsFocus="False"
+                                  SelectionChanged="UiFontSelectionChanged" ContainerContentChanging="UiFontContainerChanging"
+                                  Loaded="UiFontOptionsLoaded" SizeChanged="UiFontOptionsSizeChanged" AutomationProperties.AutomationId="UiFontOptions"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=UiFontTitleText}"
+                                  ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                  ScrollViewer.VerticalScrollMode="Enabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                          <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" ItemHeight="36" />
+                            </ItemsPanelTemplate>
+                          </GridView.ItemsPanel>
+                          <GridView.ItemContainerStyle>
+                            <Style TargetType="GridViewItem">
+                              <Setter Property="Margin" Value="0" />
+                              <Setter Property="Padding" Value="12,0" />
+                              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                              <Setter Property="VerticalContentAlignment" Value="Center" />
+                            </Style>
+                          </GridView.ItemContainerStyle>
+                          <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="views:UiFontOption">
+                              <TextBlock Text="{x:Bind Label}" FontFamily="{x:Bind Preview}" TextTrimming="CharacterEllipsis"
+                                         ToolTipService.ToolTip="{x:Bind Label}" Loaded="UiFontPreviewLoaded" />
+                            </DataTemplate>
+                          </GridView.ItemTemplate>
+                        </GridView>
                       </Border>
                       <TextBlock x:Name="UiFontStatusText" Foreground="{StaticResource MutedBrush}" FontSize="12"
                                  TextWrapping="Wrap" Visibility="Collapsed"

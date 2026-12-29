@@ -11,137 +11,99 @@ namespace OpenSynapse.App.Views;
 public sealed partial class SettingsPage
 {
     private bool _uiFontImportBusy;
+    private bool _updatingUiFontSelection;
     private IReadOnlyList<string> _uiFontFamilies = [];
 
     private void InitializeUiFontUi()
     {
-        if (UiFontOptionsPanel is null || Host is null) return;
+        if (UiFontOptions is null) return;
         _uiFontFamilies = AppFontService.RefreshInstalledFonts();
         RefreshUiFontOptions();
     }
 
     private void RefreshUiFontOptions()
     {
-        if (UiFontOptionsPanel is null) return;
-        UiFontOptionsPanel.Children.Clear();
-        UiFontOptionsPanel.RowDefinitions.Clear();
-
-        var options = new List<(string Family, string Label, FontFamily Preview)>
+        if (UiFontOptions is null) return;
+        var options = new List<UiFontOption>
         {
-            (AppUiFontSettings.BuiltInFamily, AppStrings.Text("UiFontBuiltInOption"),
-                AppFontService.GetBuiltInFontFamily()),
+            new(AppUiFontSettings.BuiltInFamily, AppStrings.Text("UiFontBuiltInOption")),
         };
-        foreach (var family in _uiFontFamilies)
-        {
-            if (string.IsNullOrWhiteSpace(family)) continue;
-            try
-            {
-                options.Add((family, family, new FontFamily(family)));
-            }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-            {
-                // A malformed display name from a third-party font driver must not
-                // prevent the rest of the installed fonts from being listed.
-            }
-        }
+        options.AddRange(_uiFontFamilies.Select(family => new UiFontOption(family, family)));
+        RestoreUiFontSelection(options);
+    }
 
-        var rows = (options.Count + 1) / 2;
-        for (var row = 0; row < rows; row++)
+    private void RestoreUiFontSelection(IReadOnlyList<UiFontOption>? options = null)
+    {
+        _updatingUiFontSelection = true;
+        try
         {
-            UiFontOptionsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (options is not null) UiFontOptions.ItemsSource = options;
+            var selected = UiFontOptions.Items.OfType<UiFontOption>().FirstOrDefault(option =>
+                StringComparer.OrdinalIgnoreCase.Equals(option.Family, AppFontService.SelectedFamily));
+            UiFontOptions.SelectedItem = selected;
+            if (selected is not null) UiFontOptions.ScrollIntoView(selected);
         }
-
-        CheckBox? selectedOption = null;
-        for (var index = 0; index < options.Count; index++)
+        finally
         {
-            var option = options[index];
-            var label = new TextBlock
-            {
-                Text = option.Label,
-                FontFamily = option.Preview,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                TextWrapping = TextWrapping.NoWrap,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            AppFontService.ExcludeFromFontUpdates(label);
-            var optionBox = new CheckBox
-            {
-                Tag = option.Family,
-                IsChecked = StringComparer.OrdinalIgnoreCase.Equals(
-                    option.Family, AppFontService.SelectedFamily),
-                Content = label,
-                MinWidth = 0,
-                MinHeight = 36,
-                Padding = new Thickness(8, 0, 6, 0),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            ToolTipService.SetToolTip(optionBox, option.Label);
-            AutomationProperties.SetName(optionBox, option.Label);
-            AutomationProperties.SetAutomationId(
-                optionBox,
-                option.Family.Length == 0 ? "UiFontBuiltInOption" : $"UiFontOption_{index}");
-            optionBox.Click += UiFontOptionClick;
-            Grid.SetRow(optionBox, index / 2);
-            Grid.SetColumn(optionBox, index % 2);
-            UiFontOptionsPanel.Children.Add(optionBox);
-            if (optionBox.IsChecked == true) selectedOption = optionBox;
-        }
-
-        if (selectedOption is not null)
-        {
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                if (selectedOption.XamlRoot is null || UiFontScrollViewer is null) return;
-                UiFontScrollViewer.UpdateLayout();
-                var position = selectedOption.TransformToVisual(UiFontOptionsPanel)
-                    .TransformPoint(new global::Windows.Foundation.Point());
-                var offset = Math.Max(0, position.Y + selectedOption.ActualHeight / 2 -
-                    UiFontScrollViewer.ViewportHeight / 2);
-                UiFontScrollViewer.ChangeView(null, offset, null, disableAnimation: true);
-            });
+            _updatingUiFontSelection = false;
         }
     }
 
-    private void UiFontOptionClick(object sender, RoutedEventArgs e)
+    private void UiFontSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is not CheckBox { Tag: string family } optionBox) return;
-        if (StringComparer.OrdinalIgnoreCase.Equals(family, AppFontService.SelectedFamily))
+        if (_updatingUiFontSelection || _uiFontImportBusy || Host is null) return;
+        if (UiFontOptions.SelectedItem is not UiFontOption option)
         {
-            optionBox.IsChecked = true;
+            if (e.RemovedItems.Count > 0) RestoreUiFontSelection();
             return;
         }
+        if (StringComparer.OrdinalIgnoreCase.Equals(option.Family, AppFontService.SelectedFamily)) return;
 
-        if (!AppFontService.TrySelect(family, out var error))
+        if (!AppFontService.TrySelect(option.Family, out var error))
         {
-            SetUiFontChecks(AppFontService.SelectedFamily);
-            if (error is null)
-            {
-                RefreshUiFontOptions();
-                ShowUiFontStatus(AppStrings.Text("UiFontUnavailable"), isError: true);
-            }
-            else
-            {
-                ShowUiFontStatus(AppStrings.FormatText("UiFontApplyError", error.Message), isError: true);
-            }
+            RestoreUiFontSelection();
+            ShowUiFontStatus(error is null ? AppStrings.Text("UiFontUnavailable") :
+                AppStrings.FormatText("UiFontApplyError", error.Message), isError: true);
             return;
         }
 
         UiFontStatusText.Visibility = Visibility.Collapsed;
-        SetUiFontChecks(AppFontService.SelectedFamily);
         ((App)Application.Current).RefreshUiFontAfterChange();
     }
 
-    private void SetUiFontChecks(string selectedFamily)
+    private void UiFontContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (UiFontOptionsPanel is null) return;
-        foreach (var option in UiFontOptionsPanel.Children.OfType<CheckBox>())
+        if (!args.InRecycleQueue && args.Item is UiFontOption option)
         {
-            option.IsChecked = option.Tag is string family &&
-                StringComparer.OrdinalIgnoreCase.Equals(family, selectedFamily);
+            AutomationProperties.SetName(args.ItemContainer, option.Label);
+            AutomationProperties.SetAutomationId(args.ItemContainer,
+                option.Family.Length == 0 ? "UiFontBuiltInOption" : $"UiFontOption_{args.ItemIndex}");
+        }
+        else
+        {
+            args.ItemContainer.ClearValue(AutomationProperties.NameProperty);
+            args.ItemContainer.ClearValue(AutomationProperties.AutomationIdProperty);
         }
     }
+
+    private void UiFontOptionsLoaded(object sender, RoutedEventArgs e)
+    {
+        var list = (GridView)sender;
+        SizeUiFontItems(list, list.ActualWidth);
+        if (list.SelectedItem is { } selected) list.ScrollIntoView(selected);
+    }
+
+    private void UiFontOptionsSizeChanged(object sender, SizeChangedEventArgs e) =>
+        SizeUiFontItems((GridView)sender, e.NewSize.Width);
+
+    private static void SizeUiFontItems(GridView list, double width)
+    {
+        if (list.ItemsPanelRoot is ItemsWrapGrid panel && width > 16)
+            panel.ItemWidth = Math.Floor((width - 16) / 2);
+    }
+
+    private void UiFontPreviewLoaded(object sender, RoutedEventArgs e) =>
+        AppFontService.ExcludeFromFontUpdates((TextBlock)sender);
 
     private async void UiFontImportClick(object sender, RoutedEventArgs e)
     {
@@ -174,7 +136,7 @@ public sealed partial class SettingsPage
     {
         _uiFontImportBusy = true;
         UiFontImportButton.IsEnabled = false;
-        SetUiFontOptionsEnabled(false);
+        UiFontOptions.IsEnabled = false;
         ShowUiFontStatus(AppStrings.Text("UiFontImporting"), isError: false);
         try
         {
@@ -196,7 +158,8 @@ public sealed partial class SettingsPage
                         Status = InstalledFontLibrary.ImportForCurrentUser(input.Path),
                     })
                     .ToArray();
-                return (Attempts: outcomes, Families: AppFontService.RefreshInstalledFonts(notifyWindows: true));
+                return (Attempts: outcomes, Families: AppFontService.RefreshInstalledFonts(
+                    notifyWindows: outcomes.Any(outcome => outcome.Status == FontImportStatus.Imported)));
             });
             var attempts = batch.Attempts;
             _uiFontFamilies = batch.Families;
@@ -252,16 +215,7 @@ public sealed partial class SettingsPage
         {
             _uiFontImportBusy = false;
             if (UiFontImportButton is not null) UiFontImportButton.IsEnabled = true;
-            SetUiFontOptionsEnabled(true);
-        }
-    }
-
-    private void SetUiFontOptionsEnabled(bool enabled)
-    {
-        if (UiFontOptionsPanel is null) return;
-        foreach (var option in UiFontOptionsPanel.Children.OfType<CheckBox>())
-        {
-            option.IsEnabled = enabled;
+            if (UiFontOptions is not null) UiFontOptions.IsEnabled = true;
         }
     }
 
@@ -288,8 +242,24 @@ public sealed partial class SettingsPage
 
     private void RefreshUiFontLocalization()
     {
-        if (UiFontOptionsPanel is null) return;
+        if (UiFontOptions is null) return;
         RefreshUiFontOptions();
         UiFontStatusText.Visibility = Visibility.Collapsed;
+    }
+}
+
+internal sealed record UiFontOption(string Family, string Label)
+{
+    public FontFamily Preview
+    {
+        get
+        {
+            if (Family.Length == 0) return AppFontService.GetBuiltInFontFamily();
+            try { return new FontFamily(Family); }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                return AppFontService.GetBuiltInFontFamily();
+            }
+        }
     }
 }

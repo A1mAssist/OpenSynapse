@@ -7,9 +7,6 @@ namespace OpenSynapse.Windows.Lifecycle;
 public sealed partial class TaskbarStatusWindow
 {
     private TaskbarStatusAppearance _appearance = new();
-    private static readonly Lazy<IReadOnlyList<string>> FontFamilies = new(EnumerateFontFamilies);
-
-    public static IReadOnlyList<string> GetFontFamilies() => FontFamilies.Value;
 
     public void SetAppearance(TaskbarStatusAppearance appearance)
     {
@@ -30,7 +27,7 @@ public sealed partial class TaskbarStatusWindow
     internal static uint ToColorRef(uint rgb) =>
         Rgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-    private static IReadOnlyList<string> EnumerateFontFamilies()
+    public static IReadOnlyList<string> GetFontFamilies()
     {
         EnsureDisplayFonts();
         var families = new HashSet<string>(
