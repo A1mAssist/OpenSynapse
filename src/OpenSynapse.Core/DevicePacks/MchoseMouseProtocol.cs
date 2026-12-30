@@ -75,6 +75,9 @@ internal sealed class MchoseMouseProtocol(bool g3, int link, PackDpiRange limits
         return (new(percent, charging == 1, table, rates[rate]), data);
     }
 
+    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply) =>
+        action.Has("hz") ? [EncodeRate(reply, action["hz"].Integer(1, 8000))] : throw action.Error("unsupported-operation");
+
     internal byte[] EncodeRate(Func<byte[], byte[]> reply, int hz)
     {
         int code = Array.IndexOf(rates, hz);

@@ -108,6 +108,19 @@ public sealed class DeclarativeHidProtocol
 
     internal (int X, int Y)? ReplayDpiRead(Func<byte[], byte[]> exchange) => _dpi?.Read(exchange);
 
+    void IOfflineMouseProtocol.VerifyDpiWrite(PackJson dpi, Func<byte[], byte[]> reply)
+    {
+        var xy = dpi.Array(2, 2);
+        var x = xy[0].Integer(1, 65535);
+        var y = xy[1].Integer(1, 65535);
+        ReplayDpiWrite(reply, x, y);
+        if (ReplayDpiRead(reply) != (x, y)) throw new InvalidDataException("response.dpi-readback");
+    }
+
+    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply) =>
+        action.Has("hz") ? EncodePolling(reply, action["hz"].Integer(1, 8000)) :
+        action.Has("stage") ? EncodeStage(reply, action["stage"].Byte()) : throw action.Error("unsupported-operation");
+
     internal byte[][] EncodePolling(Func<byte[], byte[]> exchange, int hz) =>
         (_pollingEncoding ?? throw new InvalidDataException("polling-rate.set: unsupported-operation")).EncodeRate(exchange, hz);
 

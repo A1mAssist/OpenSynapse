@@ -128,6 +128,17 @@ public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
 
     public PackMouseState Replay(Func<byte[], byte[]> reply) => ReplayAt(_address, reply);
 
+    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply)
+    {
+        if (action.Has("dpi"))
+        {
+            var xy = action["dpi"].Array(2, 2);
+            return [EncodeCurrentDpi(reply, xy[0].Integer(1, 65535), xy[1].Integer(1, 65535))];
+        }
+        if (action.Has("hz")) return [EncodePolling(reply, action["hz"].Integer(1, 8000))];
+        throw action.Error("unsupported-operation");
+    }
+
     public PackMouseState ReplayAt(byte address, Func<byte[], byte[]> reply)
     {
         if (_address == 0xff ? address != 0xff : address is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(address));

@@ -185,6 +185,13 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
         return new(percent, charging, table, RateCodes[rate]);
     }
 
+    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply)
+    {
+        var (change, commit) = action.Has("hz") ? EncodePolling(action["hz"].Integer(1, 8000)) :
+            action.Has("stage") ? EncodeSelection(Replay(reply).Stages!, action["stage"].Byte()) : throw action.Error("unsupported-operation");
+        return [change, commit];
+    }
+
     public (byte[] Change, byte[] Commit) EncodeSelection(PackStageTable baseline, byte stage)
     {
         if (_select is null || !baseline.Fits(_range) || stage < 1 || stage > baseline.Stages.Length)

@@ -46,6 +46,9 @@ public enum PackChargeLevel { Critical, Low, Medium, High, Full }
 public interface IOfflineMouseProtocol
 {
     PackMouseState Replay(Func<byte[], byte[]> reply);
+
+    internal byte[][] Encode(PackJson action, Func<byte[], byte[]> reply) => throw action.Error("unsupported-operation");
+    internal void VerifyDpiWrite(PackJson dpi, Func<byte[], byte[]> reply) => throw dpi.Error("unsupported-operation");
 }
 
 public sealed record PackKeyboardState(int? Profile = null, int? Percent = null, bool? Charging = null,

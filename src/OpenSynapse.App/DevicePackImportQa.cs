@@ -121,6 +121,11 @@ internal static class DevicePackImportQa
         });
         Reject(() => Vector("00020000", 73), "wrong-request");
         Reject(() => Vector("00010000", 74), "state-mismatch");
+        Reject(() => Read(manifest, Battery, Protocol, zip =>
+        {
+            using var file = zip.CreateEntry("fixtures/set-rate.json").Open();
+            file.Write("""{"steps":[],"encode":{"hz":500},"expect":["0001"]}"""u8);
+        }), "unsupported-operation");
         Reject(() => Read(manifest, Battery.Replace("percent", "level"), Protocol), "battery-only");
         Check(pack.IsOfflineProtocol && codec.EncodeRequest() is [0, 1, 0, 0] &&
             codec.DecodeResponse([0, 129, 73, 1]) == (73, true) && codec.DecodeResponse([0, 129, 0, 0]) == (0, false), "battery.get");

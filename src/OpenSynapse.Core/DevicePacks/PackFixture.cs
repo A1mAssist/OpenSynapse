@@ -26,7 +26,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         if (!pack.IsOfflineProtocol) throw test.Error("offline-protocol-required");
         var codec = pack.OfflineProtocol;
         test.Object("steps", "expect", "reject", "encode", "writeDpi");
-        // ROG rate changes encode directly; selection and HID++ still require their exact reads.
+        // An encoder may need zero or more preparation queries. Every supplied step must be consumed.
         var steps = test["steps"].Array(test.Has("encode") ? 0 : 1, 16);
         var index = 0;
         byte[] Reply(byte[] request)
@@ -38,7 +38,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         }
         var id = test.Path[9..^5];
         if (test.Has("reject") == test.Has("expect") || test.Has("reject") && test.Has("encode")) throw test.Error("expected-outcome");
-        if (test.Has("writeDpi") && (test.Has("encode") || !pack.Capabilities.EncodeCurrentDpi || codec is not DeclarativeHidProtocol))
+        if (test.Has("writeDpi") && (test.Has("encode") || !pack.Capabilities.EncodeCurrentDpi || codec is null))
             throw test["writeDpi"].Error("unsupported-operation");
         PackMouseState? state = null;
         PackKeyboardState? keyboard = null;
@@ -63,39 +63,14 @@ public sealed record PackFixture(string Id, PackMouseState? State)
             {
                 var action = test["encode"].Object("dpi", "hz", "stage");
                 if (action.Element.EnumerateObject().Count() != 1) throw action.Error("one-operation");
-                byte[][] frames;
-                if (codec is LogitechHidPlusProtocol logi && action.Has("dpi"))
-                {
-                    var xy = action["dpi"].Array(2, 2);
-                    frames = [logi.EncodeCurrentDpi(Reply, xy[0].Integer(1, 65535), xy[1].Integer(1, 65535))];
-                }
-                else if (codec is LogitechHidPlusProtocol hid && action.Has("hz"))
-                    frames = [hid.EncodePolling(Reply, action["hz"].Integer(1, 8000))];
-                else if (codec is MchoseMouseProtocol mchose && action.Has("hz"))
-                    frames = [mchose.EncodeRate(Reply, action["hz"].Integer(1, 8000))];
-                else if (codec is DeclarativeHidProtocol hidReport && !action.Has("dpi"))
-                    frames = action.Has("hz") ? hidReport.EncodePolling(Reply, action["hz"].Integer(1, 8000))
-                        : hidReport.EncodeStage(Reply, action["stage"].Byte());
-                else if (codec is AsusRogProtocol rog && !action.Has("dpi"))
-                {
-                    var (change, commit) = action.Has("hz")
-                        ? rog.EncodePolling(action["hz"].Integer(1, 8000))
-                        : rog.EncodeSelection(rog.Replay(Reply).Stages!, action["stage"].Byte());
-                    frames = [change, commit];
-                }
-                else throw action.Error("unsupported-operation");
+                var frames = codec!.Encode(action, Reply);
                 var expected = test["expect"].Array(frames.Length, frames.Length);
                 for (int i = 0; i < frames.Length; i++)
                     if (!Packet(expected[i]).SequenceEqual(frames[i])) throw expected[i].Error("wrong-encoding");
             }
             else if (test.Has("writeDpi"))
             {
-                var xy = test["writeDpi"].Array(2, 2);
-                var x = xy[0].Integer(1, 65535);
-                var y = xy[1].Integer(1, 65535);
-                var hid = (DeclarativeHidProtocol)codec!;
-                hid.ReplayDpiWrite(Reply, x, y);
-                if (hid.ReplayDpiRead(Reply) != (x, y)) throw new InvalidDataException("response.dpi-readback");
+                codec!.VerifyDpiWrite(test["writeDpi"], Reply);
                 if (test.Has("reject") || !test["expect"].Boolean()) throw test.Error("unexpected-success");
             }
             else
