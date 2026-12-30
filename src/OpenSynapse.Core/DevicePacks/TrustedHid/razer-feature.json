@@ -53,6 +53,8 @@
     "set_dpi_xy": { "size": 7, "class": 4, "id": 5 },
     "get_dpi_stages": { "size": 80, "class": 4, "id": 134 },
     "set_dpi_stages": { "size": 80, "class": 4, "id": 6 },
+    "get-compact-stages": { "size": 80, "class": 11, "id": 132 },
+    "set-compact-stages": { "size": 80, "class": 11, "id": 4 },
     "get_idle_time": { "size": 2, "class": 7, "id": 131 },
     "get_auto_sleep": { "size": 2, "class": 7, "id": 136 },
     "set_auto_sleep": { "size": 2, "class": 7, "id": 8 },

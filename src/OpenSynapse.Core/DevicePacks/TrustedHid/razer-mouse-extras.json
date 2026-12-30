@@ -1,4 +1,21 @@
 {
+  "privateKeys": {
+    "waitMs": 300, "modeTransaction": 0, "driverMode": 3, "normalMode": 0,
+    "stageKeys": { "up": 32, "down": 33, "cycle": 82 },
+    "stageActions": [
+      { "name": "DPI up", "code": 1, "step": 1, "wrap": false },
+      { "name": "DPI down", "code": 2, "step": -1, "wrap": false },
+      { "name": "DPI cycle up", "code": 6, "step": 1, "wrap": true },
+      { "name": "DPI cycle down", "code": 7, "step": -1, "wrap": true }
+    ],
+    "selection": {},
+    "overrides": [
+      { "products": ["00E5", "00E6"], "selection": {
+        "read": "get-compact-stages", "write": "set-compact-stages",
+        "omitStorage": true, "numberDelta": -1, "fullPayload": true
+      } }
+    ]
+  },
   "alternateProfiles": ["00BE", "00BF"],
   "singleSlot": [
     "0061", "0062", "0065", "0076", "0077", "0078", "0080", "0082", "0083", "008A",

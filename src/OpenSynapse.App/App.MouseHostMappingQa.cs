@@ -23,7 +23,7 @@ public partial class App
             try
             {
                 await VerifyMouseHostMappingInputsAsync();
-                await File.WriteAllTextAsync(output, "PASS fixed/multi-slot reads; Viper firmware DPI/power; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
+                await File.WriteAllTextAsync(output, "PASS fixed/multi-slot reads; Viper firmware DPI/power; stage selection frames; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
             }
             catch (Exception exception) { await File.WriteAllTextAsync(output, "FAIL " + exception); }
             finally { Exit(); }
@@ -72,6 +72,28 @@ public partial class App
                 !RazerHidDeviceService.GetCapabilities(Mouse(pid).Definition).Contains(RazerHidBackendCapability.DeviceModeWrite) &&
                 !await runtime.HandleAsync(pid, 82, CancellationToken.None),
                 $"Viper {pid:X4} DPI/power button was taken away from firmware.");
+
+        foreach (var pid in new ushort[] { 0x00A6, 0x00E5, 0x00E6 })
+        {
+            // Exercise both dialects with a synthetic owner only. Firmware-owned keys stay disabled above.
+            var fake = new StageKeyQaTransport(pid != 0x00A6);
+            var mouse = new WindowsHidDiscovery.HidInterfaceDescriptor($"qa-keys-{pid}", $"qa-mouse-{pid}",
+                0x1532, pid, 0, 0, 91, 1, 2, DeviceAccessState.Available, "QA");
+            var keys = new RazerMousePrivateKeyRuntime(transport: fake,
+                findInterfaces: _ => Task.FromResult<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>([mouse]));
+            try
+            {
+                await keys.SyncAsync([pid], default);
+                Require(!await keys.HandleDpiActionAsync(pid, 1, default) && fake.Writes == 0,
+                    "DPI up wrapped past the last stage.");
+                Require(await keys.HandleAsync(pid, 82, default) && fake.Writes == 1,
+                    "Private DPI cycle did not write the first stage.");
+                Require(await keys.HandleAsync(pid, 33, default) && fake.Writes == 1,
+                    "A firmware stage change was applied twice.");
+            }
+            finally { await keys.ResetAsync(); }
+            Require(fake.Mode == 0 && !keys.HasPendingModeRestore, "Original mode was not restored.");
+        }
 
         byte[] buttonIds = [1, 2, 3, 4, 5, 9, 10, 0x0F, 0x34, 0x35, 0x60, 0x6A];
         var visual = new RazerMappingVisual(new(new Uri("file:///mouse-qa.png"), 900, 1024,
@@ -171,6 +193,34 @@ public partial class App
             throw new InvalidOperationException("Takeover accepted a stopped private input channel.");
         }
         catch (IOException exception) when (exception.Message == "The mouse private-key input reader has stopped.") { }
+    }
+
+    private sealed class StageKeyQaTransport(bool compact) : IRazerFeatureTransport
+    {
+        internal byte Mode { get; private set; }
+        internal int Writes { get; private set; }
+
+        public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,
+            byte commandId, ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, CancellationToken cancellationToken,
+            bool allowRemainingPacketsMismatch = false)
+        {
+            var frame = RazerFeatureReport.CreateRequest(transactionId, dataSize, commandClass, commandId, arguments.Span);
+            var request = Convert.ToHexString(frame, 6, 3 + arguments.Length);
+            if (deviceWait.TotalMilliseconds != 300) throw new Exception("Unexpected private-key wait.");
+            if ((commandClass, commandId) == (0, 0x84)) frame[9] = Mode;
+            else if ((commandClass, commandId) == (0, 4)) Mode = frame[9];
+            else if (transactionId == 31 && request == (compact ? "500B8401" : "50048601"))
+            {
+                frame[6] = compact ? (byte)0 : (byte)17;
+                Convert.FromHexString((compact ? "" : "01") + "090203019001C2ABCD09032003E81234").CopyTo(frame, 9);
+            }
+            else if (transactionId == 31 && request == (compact
+                ? "100B04030202019001C2ABCD08032003E81234" : "11040601030203019001C2ABCD09032003E81234")) Writes++;
+            else throw new Exception($"Unexpected private-key frame: {request}");
+            frame[1] = 2;
+            frame[89] = RazerFeatureReport.CalculateCrc(frame);
+            return Task.FromResult(frame);
+        }
     }
 
     private sealed class MouseHostQaStream : Stream

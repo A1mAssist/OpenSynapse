@@ -6,7 +6,27 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerMouseExtrasWire
 {
     internal static readonly PackJson Definition = TrustedHidData.Load("razer-mouse-extras").Object(
-        "alternateProfiles", "singleSlot", "profiles", "sensitivity", "scroll", "hapticore", "profileName", "curve", "wheel", "layouts", "chargeFlag");
+        "privateKeys", "alternateProfiles", "singleSlot", "profiles", "sensitivity", "scroll", "hapticore", "profileName", "curve", "wheel", "layouts", "chargeFlag");
+    internal static readonly PackJson PrivateKeys = Definition["privateKeys"].Object(
+        "waitMs", "modeTransaction", "driverMode", "normalMode", "stageKeys", "stageActions", "selection", "overrides");
+    // Stored option indexes follow this order in the mapping editor.
+    internal static readonly (string Name, byte Code, int Step, bool Wrap)[] StageActions = PrivateKeys["stageActions"].Array(4, 4)
+        .Select(item =>
+        {
+            item.Object("name", "code", "step", "wrap");
+            var step = item["step"].Integer(-1, 1);
+            if (step == 0) throw item["step"].Error("invalid-direction");
+            return (item["name"].Text(), item["code"].Byte(), step, item["wrap"].Boolean());
+        }).ToArray();
+    private static readonly HidIndexedDpiTable.Selection DefaultSelection = new(RazerFeatureReport.Operations, PrivateKeys["selection"]);
+    private static readonly Dictionary<ushort, HidIndexedDpiTable.Selection> Selections = PrivateKeys["overrides"].Array(0, 32)
+        .SelectMany(row =>
+        {
+            var rule = new HidIndexedDpiTable.Selection(RazerFeatureReport.Operations, row.Object("products", "selection")["selection"]);
+            return row["products"].Array(1, 256).Select(pid => (Product: pid.HexId(), Rule: rule));
+        }).ToDictionary(entry => entry.Product, entry => entry.Rule);
+    internal static HidIndexedDpiTable.Selection Selection(ushort product) => Selections.GetValueOrDefault(product, DefaultSelection);
+
     internal static readonly HidCommandSet Profiles = new(Definition["profiles"], RazerFeatureReport.Frame);
     internal static readonly HidCommandSet Sensitivity = new(Definition["sensitivity"], RazerFeatureReport.Frame);
     internal static readonly HidCommandSet Scroll = new(Definition["scroll"], RazerFeatureReport.Frame);

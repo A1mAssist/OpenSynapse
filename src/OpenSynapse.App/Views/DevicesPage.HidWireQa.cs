@@ -12,6 +12,13 @@ public sealed partial class DevicesPage
         var state = new RazerHidDpiStages(2, [new(1, 400, 450, 0xABCD), new(2, 800, 1000, 0x1234)]);
         var bytes = RazerHidMouseProtocol.SetDpiStages(device, state, 1).Report;
         Check(Convert.ToHexString(bytes, 6, 20) == "11040601020200019001C2ABCD01032003E81234", "indexed XY stage write");
+        var raw = Convert.FromHexString("01090203019001C2ABCD09032003E81234");
+        Check(RazerMousePrivateKeyRuntime.NextStage(raw, 82) == 3 && RazerMousePrivateKeyRuntime.NextStage(raw[..^1], 32) is null,
+            "private key cycles by stage id, rejects a truncated table");
+        Check(Enumerable.Range(0, 4).Select(i => RazerHidMappingActions.CreateAction(RazerHidMappingGroup.Dpi, i)!.Data.Single())
+            .SequenceEqual(new byte[] { 1, 2, 6, 7 }), "stored DPI action order");
+        Check(RazerMousePrivateKeyRuntime.DeviceModeProbes(0xFF).SequenceEqual(new (bool, byte)[]
+            { (false, 255), (false, 0), (true, 255), (true, 0) }), "mode probe fallback order");
         var viper = ViperProduct184Protocol.CreateSetDpiStagesRequest(new(2, [new(1, 400, 450), new(2, 800, 1000)]));
         Check(Convert.ToHexString(viper, 6, 20) == "11040601020200019001C2000001032003E80000", "Viper stage write");
         Check(Convert.ToHexString(viper, 9, 17) == "01020200019001C2000001032003E80000",
