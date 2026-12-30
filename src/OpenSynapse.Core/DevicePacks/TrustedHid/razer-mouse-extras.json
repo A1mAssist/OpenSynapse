@@ -67,7 +67,11 @@
   "profileName": { "length": 250, "guidLength": 16, "textLength": 100, "chunkSize": 64 },
   "curve": { "profile": 1, "mode": 3, "points": 250, "successStatus": 2, "packetDelayMs": 15 },
   "wheel": { "customStage": 6, "nativeChunkPoints": 8, "metadataLength": 40, "directionPadding": [255, 255] },
+  "chargeFlag": 7,
   "layouts": {
+    "idleBE": [0], "dimBE": [0, 1, 2, 4], "gpu": [0, 1, 2],
+    "debounce": [0, 1, 2, 3, 4], "tap": [0, 1, 2, 3], "indicators": [0, 1, 2],
+    "macroStorageBE": [0, 2, 4, 6, 8, 10, 12],
     "single": [0],
     "pair": [0, 1],
     "color": [0, 1, 2, 3],

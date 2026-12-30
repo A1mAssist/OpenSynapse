@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using Wire = OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
 using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Devices;
 
@@ -81,7 +83,7 @@ internal static partial class RazerHidMouseProtocol
 
     internal static RazerHidRequest? GetActiveProfile(RazerHidDeviceDefinition device) =>
         device.Transactions.ContainsKey("razer_chroma_misc_get_active_profile")
-            ? CreateMisc(device, "get_active_profile", [], RazerMouseExtrasWire.Profiles["GetActiveProfileId"])
+            ? CreateMisc(device, "get_active_profile", [], Wire.Profiles["GetActiveProfileId"])
             : null;
 
     internal static RazerHidRequest GetDpi(RazerHidDeviceDefinition device, byte? storage = null)
@@ -171,14 +173,14 @@ internal static partial class RazerHidMouseProtocol
     // because the firmware generation differs between the wireless mice; the
     // middleware settles on 07:88 for the mouse family.
     internal static RazerHidRequest GetAutoSleep(RazerHidDeviceDefinition device, byte profileId = 0) =>
-        CreateMisc(device, "get_auto_sleep", [profileId]);
+        CreateMisc(device, "get_auto_sleep", Wire.Pair.Payload(profileId));
 
     internal static RazerHidRequest SetAutoSleep(RazerHidDeviceDefinition device, bool enabled, byte profileId = 0) =>
         CreateMisc(device, "set_auto_sleep",
-            [profileId, enabled ? (byte)1 : (byte)0]);
+            Wire.Pair.Payload(profileId, enabled ? (byte)1 : (byte)0));
 
     internal static RazerHidRequest GetTimeToDim(RazerHidDeviceDefinition device, byte profileId = 0) =>
-        CreateMisc(device, "get_time_to_dim", [profileId]);
+        CreateMisc(device, "get_time_to_dim", Wire.Dim.Payload(profileId));
 
     /// <summary>
     /// The middleware writes the dim delay as five bytes: profile id, enabled flag,
@@ -189,29 +191,32 @@ internal static partial class RazerHidMouseProtocol
         byte profileId,
         bool enabled,
         int seconds,
-        byte percentage) =>
-        CreateMisc(device, "set_time_to_dim",
-            [profileId, enabled ? (byte)1 : (byte)0, High(seconds), Low(seconds), percentage]);
+        byte percentage)
+    {
+        var payload = Wire.Dim.Payload(profileId, enabled ? (byte)1 : (byte)0, 0, percentage);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(Wire.Dim[2]), checked((ushort)seconds));
+        return CreateMisc(device, "set_time_to_dim", payload);
+    }
 
     internal static RazerHidRequest GetBatteryDischargeCurve(RazerHidDeviceDefinition device) =>
         CreateMisc(device, "get_battery_discharge_curve", []);
 
     internal static RazerHidRequest SetBatteryDischargeCurve(RazerHidDeviceDefinition device, byte chemistry) =>
         chemistry <= 2
-            ? CreateMisc(device, "set_battery_discharge_curve", [chemistry])
+            ? CreateMisc(device, "set_battery_discharge_curve", Wire.Single.Payload(chemistry))
             : throw new ArgumentOutOfRangeException(nameof(chemistry), "Chemistry must be 0..2.");
 
     internal static RazerHidRequest GetGpuCardDetection(RazerHidDeviceDefinition device, byte ledClassId) =>
-        CreateMisc(device, "get_gpu_card_detection", [ledClassId]);
+        CreateMisc(device, "get_gpu_card_detection", Wire.Gpu.Payload(ledClassId));
 
     internal static RazerHidRequest SetGpuCardDetection(
         RazerHidDeviceDefinition device,
         byte ledClassId,
         byte enabled) =>
-        CreateMisc(device, "set_gpu_card_detection", [ledClassId, enabled]);
+        CreateMisc(device, "set_gpu_card_detection", Wire.Gpu.Payload(ledClassId, enabled));
 
     internal static RazerHidRequest GetProfileDebounceTime(RazerHidDeviceDefinition device, byte profileId) =>
-        CreateMisc(device, "get_profile_debounce_time", [profileId]);
+        CreateMisc(device, "get_profile_debounce_time", Wire.Debounce.Payload(profileId));
 
     internal static RazerHidRequest SetProfileDebounceTime(
         RazerHidDeviceDefinition device,
@@ -221,10 +226,10 @@ internal static partial class RazerHidMouseProtocol
         byte breakDebounceTimeMs,
         byte breakMaskTimeMs) =>
         CreateMisc(device, "set_profile_debounce_time",
-            [profileId, makeDebounceTimeMs, makeMaskTimeMs, breakDebounceTimeMs, breakMaskTimeMs]);
+            Wire.Debounce.Payload(profileId, makeDebounceTimeMs, makeMaskTimeMs, breakDebounceTimeMs, breakMaskTimeMs));
 
     internal static RazerHidRequest GetChromaTap(RazerHidDeviceDefinition device, byte profileId) =>
-        CreateMisc(device, "get_chroma_tap", [profileId, 0x00, 0x00, 0x00]);
+        CreateMisc(device, "get_chroma_tap", Wire.Tap.Payload(profileId));
 
     internal static RazerHidRequest SetChromaTap(
         RazerHidDeviceDefinition device,
@@ -238,14 +243,14 @@ internal static partial class RazerHidMouseProtocol
             throw new ArgumentOutOfRangeException(nameof(status), "Chroma tap values are out of range.");
         }
         return CreateMisc(device, "set_chroma_tap",
-            [profileId, status, tapMode, functionId]);
+            Wire.Tap.Payload(profileId, status, tapMode, functionId));
     }
 
     internal static RazerHidRequest GetForceChromaCtrl(RazerHidDeviceDefinition device) =>
         CreateMisc(device, "get_force_chroma_ctrl", []);
 
     internal static RazerHidRequest SetForceChromaCtrl(RazerHidDeviceDefinition device, byte configuration) =>
-        CreateMisc(device, "set_force_chroma_ctrl", [configuration]);
+        CreateMisc(device, "set_force_chroma_ctrl", Wire.Single.Payload(configuration));
 
     internal static RazerHidRequest GetMacroStorageInfo(RazerHidDeviceDefinition device) =>
         CreateMisc(device, "get_macro_storage_info", []);
@@ -254,17 +259,14 @@ internal static partial class RazerHidMouseProtocol
         CreateMisc(device, "get_battery_charge_limiter", []);
 
     internal static RazerHidRequest SetBatteryChargeLimiter(RazerHidDeviceDefinition device, byte level, bool enabled) =>
-        CreateMisc(device, "set_battery_charge_limiter",
-            // The middleware packs the enabled flag into the high bit and the
-            // charge level into the low seven bits: `payload[0] = isEnabled << 7 | value`.
-            [(byte)((enabled ? 0x80 : 0x00) | (level & 0x7F))]);
+        CreateMisc(device, "set_battery_charge_limiter", Wire.ChargePayload(level, enabled));
 
     internal static RazerHidRequest GetIndicatorLedConfiguration(RazerHidDeviceDefinition device) =>
         CreateMisc(device, "get_indicator_led_configuration", []);
 
     internal static RazerHidRequest SetIndicatorLedConfiguration(RazerHidDeviceDefinition device, byte configuration) =>
         (device.UsesReceiverIndicatorModes ? configuration is >= 1 and <= 3 : configuration <= 1)
-            ? CreateMisc(device, "set_indicator_led_configuration", [configuration])
+            ? CreateMisc(device, "set_indicator_led_configuration", Wire.Single.Payload(configuration))
             : throw new ArgumentOutOfRangeException(nameof(configuration));
 
     internal static RazerHidRequest SetIdleTime(RazerHidDeviceDefinition device, int seconds)
@@ -273,7 +275,9 @@ internal static partial class RazerHidMouseProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(seconds));
         }
-        return CreateMisc(device, "set_idle_time", [High(seconds), Low(seconds)]);
+        var payload = new byte[Wire.Idle.Length];
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(Wire.Idle[0]), (ushort)seconds);
+        return CreateMisc(device, "set_idle_time", payload);
     }
 
     internal static RazerHidRequest GetLowBatteryThreshold(RazerHidDeviceDefinition device) =>
@@ -288,45 +292,45 @@ internal static partial class RazerHidMouseProtocol
         // The middleware writes `Math.ceil(percent / 100 * 255)`. Truncating puts
         // the threshold one unit below the official app for most of the range.
         var raw = checked((byte)Math.Ceiling(percent * 255d / 100d));
-        return CreateMisc(device, "set_low_battery_threshold", [raw]);
+        return CreateMisc(device, "set_low_battery_threshold", Wire.Single.Payload(raw));
     }
 
     // The bundle targets [1] or [1,n] from local data; OpenSynapse has no local n.
     internal static RazerHidRequest GetScrollMode(RazerHidDeviceDefinition device) =>
-        CreateMisc(device, "get_scroll_mode", [RazerHidStandardProtocol.VariableStore],
-            RazerMouseExtrasWire.Scroll["GetFreeNotchedMode"]);
+        CreateMisc(device, "get_scroll_mode", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore),
+            Wire.Scroll["GetFreeNotchedMode"]);
 
     internal static RazerHidRequest SetScrollMode(RazerHidDeviceDefinition device, byte mode) =>
-        CreateMisc(device, "set_scroll_mode", [RazerHidStandardProtocol.VariableStore, mode],
-            RazerMouseExtrasWire.Scroll["SetFreeNotchedMode"]);
+        CreateMisc(device, "set_scroll_mode", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore, mode),
+            Wire.Scroll["SetFreeNotchedMode"]);
 
     internal static RazerHidRequest GetScrollAcceleration(RazerHidDeviceDefinition device) =>
-        CreateMisc(device, "get_scroll_acceleration", [RazerHidStandardProtocol.VariableStore],
-            RazerMouseExtrasWire.Scroll["GetAcceleration"]);
+        CreateMisc(device, "get_scroll_acceleration", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore),
+            Wire.Scroll["GetAcceleration"]);
 
     internal static RazerHidRequest SetScrollAcceleration(RazerHidDeviceDefinition device, bool enabled) =>
-        CreateMisc(device, "set_scroll_acceleration", [RazerHidStandardProtocol.VariableStore, enabled ? (byte)1 : (byte)0],
-            RazerMouseExtrasWire.Scroll["SetAcceleration"]);
+        CreateMisc(device, "set_scroll_acceleration", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore, enabled ? (byte)1 : (byte)0),
+            Wire.Scroll["SetAcceleration"]);
 
     internal static RazerHidRequest GetSmartReel(RazerHidDeviceDefinition device) =>
-        CreateMisc(device, "get_scroll_smart_reel", [RazerHidStandardProtocol.VariableStore],
-            RazerMouseExtrasWire.Scroll["GetSmartReel"]);
+        CreateMisc(device, "get_scroll_smart_reel", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore),
+            Wire.Scroll["GetSmartReel"]);
 
     internal static RazerHidRequest SetSmartReel(RazerHidDeviceDefinition device, bool enabled) =>
-        CreateMisc(device, "set_scroll_smart_reel", [RazerHidStandardProtocol.VariableStore, enabled ? (byte)1 : (byte)0],
-            RazerMouseExtrasWire.Scroll["SetSmartReel"]);
+        CreateMisc(device, "set_scroll_smart_reel", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore, enabled ? (byte)1 : (byte)0),
+            Wire.Scroll["SetSmartReel"]);
 
     internal static RazerHidRequest GetSmartReelThreshold(RazerHidDeviceDefinition device) =>
-        CreateMisc(device, "get_scroll_smart_reel_threshold", [RazerHidStandardProtocol.VariableStore],
-            RazerMouseExtrasWire.Scroll["GetSmartReelLevel"]);
+        CreateMisc(device, "get_scroll_smart_reel_threshold", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore),
+            Wire.Scroll["GetSmartReelLevel"]);
 
     internal static RazerHidRequest SetSmartReelThreshold(RazerHidDeviceDefinition device, byte level) =>
-        CreateMisc(device, "set_scroll_smart_reel_threshold", [RazerHidStandardProtocol.VariableStore, level],
-            RazerMouseExtrasWire.Scroll["SetSmartReelLevel"]);
+        CreateMisc(device, "set_scroll_smart_reel_threshold", Wire.Pair.Payload(RazerHidStandardProtocol.VariableStore, level),
+            Wire.Scroll["SetSmartReelLevel"]);
 
     internal static RazerHidRequest GetLkScrollWheelMode(RazerHidDeviceDefinition device, byte profileId = 1) =>
-        CreateMisc(device, "get_lk_scroll_wheel_mode", [profileId],
-            RazerMouseExtrasWire.Scroll["GetEnabledModes"]);
+        CreateMisc(device, "get_lk_scroll_wheel_mode", Wire.Pair.Payload(profileId),
+            Wire.Scroll["GetEnabledModes"]);
 
     internal static RazerHidRequest SetLkScrollWheelMode(RazerHidDeviceDefinition device, byte modeMask, byte profileId = 1)
     {
@@ -334,8 +338,8 @@ internal static partial class RazerHidMouseProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(modeMask), "At least one scroll mode must stay enabled.");
         }
-        return CreateMisc(device, "set_lk_scroll_wheel_mode", [profileId, modeMask],
-            RazerMouseExtrasWire.Scroll["SetEnabledModes"]);
+        return CreateMisc(device, "set_lk_scroll_wheel_mode", Wire.Pair.Payload(profileId, modeMask),
+            Wire.Scroll["SetEnabledModes"]);
     }
 
     private static void ValidateDpi(RazerHidDeviceDefinition device, int value, string parameterName)
@@ -346,7 +350,4 @@ internal static partial class RazerHidMouseProtocol
             throw new ArgumentOutOfRangeException(parameterName, $"DPI must be between 100 and {maximum}.");
         }
     }
-
-    private static byte High(int value) => checked((byte)(value >> 8));
-    private static byte Low(int value) => checked((byte)(value & 0xFF));
 }
