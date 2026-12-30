@@ -195,11 +195,17 @@ public sealed partial class RazerCoolingPadViewModel
     private void ResetCurveDraft()
     {
         var defaults = RazerCoolingPadCurve.CpuPoints(RazerCoolingPadCurveMode.Balanced);
-        for (var index = 0; index < _customCurvePoints.Count; index++)
+        var suppress = _suppressFanAutoApply;
+        _suppressFanAutoApply = true;
+        try
         {
-            _customCurvePoints[index].Celsius = index < defaults.Length ? defaults[index].Celsius : 0;
-            _customCurvePoints[index].Rpm = index < defaults.Length ? defaults[index].Rpm : RazerCoolingPadProtocol.MinimumRpm;
+            for (var index = 0; index < _customCurvePoints.Count; index++)
+            {
+                _customCurvePoints[index].Celsius = index < defaults.Length ? defaults[index].Celsius : 0;
+                _customCurvePoints[index].Rpm = index < defaults.Length ? defaults[index].Rpm : RazerCoolingPadProtocol.MinimumRpm;
+            }
         }
+        finally { _suppressFanAutoApply = suppress; }
     }
 
     private void ReplayCustomCurveFromProfile(CoolingPadProfileSettings settings, bool resetDraft)
@@ -223,13 +229,19 @@ public sealed partial class RazerCoolingPadViewModel
         }
 
         if (!resetDraft && _curveActive && _activeCurveSource == source && _activeCustomCurve.SequenceEqual(points)) return;
-        for (var index = 0; index < _customCurvePoints.Count; index++)
+        var suppress = _suppressFanAutoApply;
+        _suppressFanAutoApply = true;
+        try
         {
-            _customCurvePoints[index].Celsius =
-                index < points.Count ? points[index].Celsius : 0;
-            _customCurvePoints[index].Rpm =
-                index < points.Count ? points[index].Rpm : RazerCoolingPadProtocol.MinimumRpm;
+            for (var index = 0; index < _customCurvePoints.Count; index++)
+            {
+                _customCurvePoints[index].Celsius =
+                    index < points.Count ? points[index].Celsius : 0;
+                _customCurvePoints[index].Rpm =
+                    index < points.Count ? points[index].Rpm : RazerCoolingPadProtocol.MinimumRpm;
+            }
         }
+        finally { _suppressFanAutoApply = suppress; }
 
         SelectedCurveSourceIndex = (int)source;
         SelectedCurveModeIndex = 4;

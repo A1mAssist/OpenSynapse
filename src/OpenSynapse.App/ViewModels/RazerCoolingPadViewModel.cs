@@ -482,6 +482,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         OnPropertyChanged(nameof(CanApplyLighting));
         OnPropertyChanged(nameof(CanApplyFixedMode));
         OnPropertyChanged(nameof(CanApplyCurve));
+        OnPropertyChanged(nameof(CanEditCurvePoints));
         OnPropertyChanged(nameof(FixedPresetVisibility));
         OnPropertyChanged(nameof(CurveVisibility));
     }

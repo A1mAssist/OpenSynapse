@@ -14,13 +14,16 @@ public sealed partial class RazerCoolingPadViewModel
 
     private void ScheduleCustomCurveEdit()
     {
-        if (SelectedFanControlIndex == 1 && SelectedCurveModeIndex == 4) ScheduleFanAutoApply();
+        if (SelectedFanControlIndex == 1 && SelectedCurveModeIndex == 4) ScheduleFanAutoApply(allowWhileBusy: true);
     }
 
     /// <summary>Coalesce slider, selector and curve-grid edits into one auto-apply.</summary>
-    private void ScheduleFanAutoApply()
+    private void ScheduleFanAutoApply(bool allowWhileBusy = false)
     {
-        if (_suppressFanAutoApply || !CanApply) return;
+        // Curve editors stay live during an in-flight save. Keep a newer edit
+        // pending; RunFanAutoApplyAsync waits for IsBusy to clear before writing.
+        var canSchedule = allowWhileBusy ? IsConnected && !_disposed && !FanLocked : CanApply;
+        if (_suppressFanAutoApply || !canSchedule) return;
 
         _fanAutoApplyCts?.Cancel();
         var cts = new CancellationTokenSource();
