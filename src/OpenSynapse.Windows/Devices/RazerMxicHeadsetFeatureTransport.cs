@@ -50,7 +50,8 @@ internal sealed class RazerMxicHeadsetFeatureTransport : IRazerMxicHeadsetTransp
             throw new ArgumentException("A 64-byte rzDevice40 report is required.", nameof(report));
         var request = report.ToArray();
         _transaction = (byte)((_transaction % 31) + 1);
-        request[2] = (byte)((report[2] & 0xE0) | _transaction);
+        var offset = RazerProtocol40HeadsetProtocol.Frame.TransactionOffset;
+        request[offset] = (byte)((report[offset] & 0xE0) | _transaction);
         return request;
     }
 
@@ -91,7 +92,7 @@ internal sealed class RazerMxicHeadsetFeatureTransport : IRazerMxicHeadsetTransp
                 var reply = await RunNativeAsync(_io.Read, timeout.Token).ConfigureAwait(false);
                 if (RazerProtocol40HeadsetProtocol.TryReadValue(reply, report, out var value))
                 {
-                    if ((report[8] & 0x80) == 0) return value;
+                    if (!RazerProtocol40HeadsetProtocol.Frame.IsRead(report)) return value;
                     if (!value.AsSpan().StartsWith(expectedHeader))
                         throw new InvalidDataException("rzDevice40 response selectors did not match.");
                     return value[expectedHeader.Length..];

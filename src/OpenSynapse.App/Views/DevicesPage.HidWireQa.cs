@@ -259,5 +259,56 @@ public sealed partial class DevicesPage
         static void Wire(RazerHidRequest request, string name, string wire) =>
             Check(request.BuilderName == "mapping." + name && request.Report.SequenceEqual(Expected(wire)), $"mapping wire: {name}");
     }
+
+    private static void VerifyProtocol40WireData()
+    {
+        Wire(RazerProtocol40HeadsetProtocol.CreateConnect(), "020060000000000087");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetBattery(), "020060000000000780");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetCharging(), "020060000000020784");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetEqPreset(), "0200600000000218800001");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetEqBands(), "0200600000000218810001");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetMicMute(), "0200600000000318840002");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetSidetone(), "0200600000000318840003");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetDnd(), "02006000000001188501");
+        Wire(RazerProtocol40HeadsetProtocol.CreateSetDnd(true), "0200600000000218050101");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetAudioGestureControl(), "0200600000000218A201");
+        Wire(RazerProtocol40HeadsetProtocol.CreateSetAudioGestureControl(true), "0200600000000218220101");
+        Wire(RazerProtocol40HeadsetProtocol.CreateGetTapSpeed(), "0200600000000218A701");
+        Wire(RazerProtocol40HeadsetProtocol.CreateSetTapSpeed(120), "02006000000004182701010078");
+        Wire(RazerMxicHeadsetProtocol.CreateGetEqBandsClass18(), "0200600000000C18810001");
+        Wire(RazerMxicHeadsetProtocol.CreateSetEqPresetClass18(3), "02006000000004180000010003");
+        Wire(RazerMxicHeadsetProtocol.CreateSetEqBandsClass18([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+            "0200600000000C180100010102030405060708090A");
+        Wire(RazerMxicHeadsetProtocol.CreateGetMicMuteClass18(), "0200600000000218840102");
+        Wire(RazerMxicHeadsetProtocol.CreateSetMicMuteClass18(true), "020060000000031804010201");
+        Wire(RazerMxicHeadsetProtocol.CreateSetAudioDnd(0x059F, true), "0200600000000218050001");
+        Wire(RazerProtocol40HeadsetProtocol.CreateChromaConnect(), "020001000000000087");
+        Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaBrightness(50), "020001000000030F0400007F");
+        Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, [10, 20, 30]), "020001000900090F020000010009010A141E");
+
+        var request = RazerProtocol40HeadsetProtocol.CreateGetBattery();
+        byte[] response = [.. Expected("020260000000020780FF3E"), 0xCC, 0xDD];
+        Check(RazerProtocol40HeadsetProtocol.TryReadValue(response, request, out var value) &&
+            RazerProtocol40HeadsetProtocol.ReadBatteryPercent(value) == 62, "protocol40 battery and padded reply");
+        foreach (var (offset, mutation) in new (int, byte)[] { (0, 1), (1, 1), (2, 1), (5, 1), (6, 0x40), (7, 1), (8, 1), (62, 1) })
+        {
+            var invalid = response.ToArray();
+            invalid[offset] ^= mutation;
+            if (offset is >= 3 and < 62) invalid[62] ^= mutation;
+            Check(!RazerProtocol40HeadsetProtocol.TryReadValue(invalid, request, out _), $"protocol40 rejects reply at {offset}");
+        }
+        Check(!RazerProtocol40HeadsetProtocol.TryReadValue(response.AsSpan(0, 63), request, out _) &&
+            RazerProtocol40HeadsetProtocol.ReadTapSpeed([1, 1, 0, 90]) == 90, "protocol40 short frame and tap speed");
+
+        static byte[] Expected(string wire)
+        {
+            var frame = new byte[64];
+            Convert.FromHexString(wire).CopyTo(frame, 0);
+            foreach (var item in frame.AsSpan(3, 59)) frame[62] ^= item;
+            return frame;
+        }
+
+        static void Wire(byte[] report, string wire) => Check(report.SequenceEqual(Expected(wire)), $"protocol40 wire: {wire}");
+    }
 }
 #endif

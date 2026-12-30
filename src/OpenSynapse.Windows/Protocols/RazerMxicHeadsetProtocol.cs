@@ -224,34 +224,23 @@ public static class RazerMxicHeadsetProtocol
     private const byte SpeakerSource = 0x01;
     private const byte MicrophoneSource = 0x02;
 
-    public static readonly byte[] EqPresetRequestClass18 = [2, Class18, 0x80];
     public static readonly byte[] EqPresetHeaderClass18 = [LiveProfile, SpeakerSource];
-    public static readonly byte[] EqBandsRequestClass18 = [12, Class18, 0x81];
     public static readonly byte[] EqBandsHeaderClass18 = [LiveProfile, SpeakerSource];
-    public static readonly byte[] MicMuteRequestClass18 = [2, Class18, 0x84];
     // BillieT3H's Protocol40DeviceInterface reads and writes the microphone through
     // profile 1 (getMicMuteState(1)/setMicMuteState(1, ...)).
     public static readonly byte[] MicMuteHeaderClass18 = [ControlProfile, MicrophoneSource];
-    public static readonly byte[] AudioDndRequestClass18 = [1, Class18, 0x85];
     public static readonly byte[] AudioDndRequestValkyrie = [2, Class18, 0x85];
     public static readonly byte[] AudioDndHeaderClass18 = [LiveProfile];
-    public static readonly byte[] SetAudioDndCommandClass18 = [2, Class18, 0x05];
     public static readonly byte[] SetAudioDndCommandValkyrie = [2, Class18, 0x05];
 
     public static byte[] CreateGetEqPresetClass18() =>
-        RazerProtocol40HeadsetProtocol.CreateRequest(EqPresetRequestClass18, [LiveProfile, SpeakerSource]);
+        RazerProtocol40HeadsetProtocol.CreateRequest("eq-preset", [LiveProfile, SpeakerSource]);
 
     public static byte[] CreateSetEqPresetClass18(byte preset) =>
-        RazerProtocol40HeadsetProtocol.CreateRequest([4, Class18, 0x00], [LiveProfile, SpeakerSource, 0x00, preset]);
+        RazerProtocol40HeadsetProtocol.CreateRequest("set-eq-preset", [LiveProfile, SpeakerSource, 0x00, preset]);
 
-    public static byte[] CreateGetEqBandsClass18()
-    {
-        // BillieT3H's parent allocates the declared buffer and sets profile/source.
-        var payload = new byte[EqBandsRequestClass18[0]];
-        payload[0] = LiveProfile;
-        payload[1] = SpeakerSource;
-        return RazerProtocol40HeadsetProtocol.CreateRequest(EqBandsRequestClass18, payload);
-    }
+    public static byte[] CreateGetEqBandsClass18() =>
+        RazerProtocol40HeadsetProtocol.CreateRequest("eq-bands-class18", [LiveProfile, SpeakerSource]);
 
     public static byte[] CreateSetEqBandsClass18(ReadOnlySpan<byte> bands)
     {
@@ -260,24 +249,24 @@ public static class RazerMxicHeadsetProtocol
             throw new ArgumentException("Equalizer data must contain 10 bands.", nameof(bands));
         }
 
-        var payload = new byte[EqBandsRequestClass18[0]];
+        var payload = new byte[2 + TenBandCount];
         payload[0] = LiveProfile;
         payload[1] = SpeakerSource;
         bands.CopyTo(payload.AsSpan(2));
-        return RazerProtocol40HeadsetProtocol.CreateRequest([12, Class18, 0x01], payload);
+        return RazerProtocol40HeadsetProtocol.CreateRequest("set-eq-bands", payload);
     }
 
     public static byte[] CreateGetMicMuteClass18(byte reportId = ReportId) =>
-        RazerProtocol40HeadsetProtocol.CreateRequest(MicMuteRequestClass18, [ControlProfile, MicrophoneSource]);
+        RazerProtocol40HeadsetProtocol.CreateRequest("mic-state-class18", [ControlProfile, MicrophoneSource]);
 
     public static byte[] CreateSetMicMuteClass18(bool muted, byte reportId = ReportId) =>
-        RazerProtocol40HeadsetProtocol.CreateRequest([3, Class18, 0x04], [ControlProfile, MicrophoneSource, muted ? (byte)1 : (byte)0]);
+        RazerProtocol40HeadsetProtocol.CreateRequest("set-mic-state", [ControlProfile, MicrophoneSource, muted ? (byte)1 : (byte)0]);
 
     public static byte[] CreateGetAudioDnd(ushort productId) =>
         UsesValkyrieT3Commands(productId)
             ? RazerValkyrieT3Protocol.Create(0x85, [LiveProfile, 0x00])
             : UsesClass18Commands(productId)
-                ? RazerProtocol40HeadsetProtocol.CreateRequest(AudioDndRequestClass18, [LiveProfile])
+                ? RazerProtocol40HeadsetProtocol.CreateRequest("dnd", [LiveProfile])
                 : CreateRequest(
                     GetAudioDnd,
                     reportId: UsesMabelT1(productId) ? MabelT1ReportId : ReportId);
@@ -288,7 +277,7 @@ public static class RazerMxicHeadsetProtocol
         return UsesValkyrieT3Commands(productId)
             ? RazerValkyrieT3Protocol.Create(0x05, [LiveProfile, state])
             : UsesClass18Commands(productId)
-                ? RazerProtocol40HeadsetProtocol.CreateRequest(SetAudioDndCommandClass18, [LiveProfile, state])
+                ? RazerProtocol40HeadsetProtocol.CreateRequest("set-dnd", [LiveProfile, state])
                 : CreateRequest(
                     SetAudioDndCommand,
                     [state],
@@ -387,7 +376,7 @@ public static class RazerMxicHeadsetProtocol
     // the profile, so the second byte stays 0. Reply: [profile, speaker, bands].
     public static byte[] CreateGetEqBandsJoliet()
     {
-        var payload = new byte[EqBandsRequestClass18[0]];
+        var payload = new byte[2 + TenBandCount];
         payload[0] = JolietProfile;
         return RazerValkyrieT3Protocol.Create(0x81, payload);
     }

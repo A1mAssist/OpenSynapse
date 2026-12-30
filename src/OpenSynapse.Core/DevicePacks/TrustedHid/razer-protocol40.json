@@ -1,0 +1,41 @@
+{
+  "frame": {
+    "length": 64, "reportId": 2, "statusOffset": 1, "successStatus": 2,
+    "transactionOffset": 2, "commandClassOffset": 7, "commandIdOffset": 8,
+    "payloadOffset": 9, "dataSizeOffset": 3, "packetSizeOffset": 5,
+    "checksumOffset": 62, "checksum": { "start": 3 }
+  },
+  "audioTransaction": 96,
+  "lightingTransaction": 1,
+  "responseFields": {
+    "battery": { "offset": 0, "length": 2 },
+    "charging": { "offset": 1, "length": 1 },
+    "eq-preset": { "offset": 3, "length": 1 },
+    "eq-bands": { "offset": 2, "length": 10 },
+    "mic-state": { "offset": 2, "length": 1 },
+    "dnd": { "offset": 1, "length": 1 },
+    "gesture": { "offset": 1, "length": 1 },
+    "tap-speed": { "offset": 2, "length": 2 }
+  },
+  "commands": {
+    "connect": { "size": 0, "class": 0, "id": 135 },
+    "battery": { "size": 0, "class": 7, "id": 128 },
+    "charging": { "size": 2, "class": 7, "id": 132 },
+    "eq-preset": { "size": 2, "class": 24, "id": 128 },
+    "set-eq-preset": { "size": 4, "class": 24, "id": 0 },
+    "eq-bands": { "size": 2, "class": 24, "id": 129 },
+    "eq-bands-class18": { "size": 12, "class": 24, "id": 129 },
+    "set-eq-bands": { "size": 12, "class": 24, "id": 1 },
+    "mic-state": { "size": 3, "class": 24, "id": 132 },
+    "mic-state-class18": { "size": 2, "class": 24, "id": 132 },
+    "set-mic-state": { "size": 3, "class": 24, "id": 4 },
+    "dnd": { "size": 1, "class": 24, "id": 133 },
+    "set-dnd": { "size": 2, "class": 24, "id": 5 },
+    "gesture": { "size": 2, "class": 24, "id": 162 },
+    "set-gesture": { "size": 2, "class": 24, "id": 34 },
+    "tap-speed": { "size": 2, "class": 24, "id": 167 },
+    "set-tap-speed": { "size": 4, "class": 24, "id": 39 },
+    "lighting-effect": { "size": 0, "class": 15, "id": 2 },
+    "lighting-brightness": { "size": 3, "class": 15, "id": 4 }
+  }
+}

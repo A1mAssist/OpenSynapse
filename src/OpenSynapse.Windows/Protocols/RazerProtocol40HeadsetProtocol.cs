@@ -1,3 +1,6 @@
+using OpenSynapse.Core.DevicePacks;
+using System.Buffers.Binary;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -10,26 +13,22 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class RazerProtocol40HeadsetProtocol
 {
-    public const byte ReportId = 2;
-    public const int ReportLength = 64;
-    public const byte TransactionId = 0x60;
-    public const byte StatusOk = 2;
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol40");
+    internal static readonly HidSizedFrame Frame = new(Definition["frame"]);
+    private static readonly byte AudioTransaction = Definition["audioTransaction"].Byte();
+    private static readonly byte LightingTransaction = Definition["lightingTransaction"].Byte();
+    private static readonly Dictionary<string, HidFeatureCommand> Commands = Definition["commands"].Element
+        .EnumerateObject().ToDictionary(entry => entry.Name, entry => HidFeatureCommand.Parse(Definition["commands"][entry.Name]));
+    private static readonly Dictionary<string, (int Offset, int Length)> ResponseFields = Definition["responseFields"].Element
+        .EnumerateObject().ToDictionary(entry => entry.Name, entry =>
+        {
+            var field = Definition["responseFields"][entry.Name].Object("offset", "length");
+            var offset = field["offset"].Integer(0, Frame.Capacity - 1);
+            return (offset, field["length"].Integer(1, Frame.Capacity - offset));
+        });
 
-    public static readonly byte[] GetBattery = [0x00, 0x07, 0x80];
-    public static readonly byte[] GetCharging = [0x02, 0x07, 0x84];
-    public static readonly byte[] GetConnect = [0x00, 0x00, 0x87];
-
-    public static readonly byte[] GetEqPreset = [0x02, 0x18, 0x80];
-    public static readonly byte[] GetEqBands = [0x02, 0x18, 0x81];
-    public static readonly byte[] GetMicState = [0x03, 0x18, 0x84];
-    // rzDevice40's class-0x18 command table uses [1,24,133] for DND get and
-    // [2,24,5] for DND set; 05B9/0A61 call both with profile 1.
-    public static readonly byte[] GetDnd = [0x01, 0x18, 0x85];
-    public static readonly byte[] SetDnd = [0x02, 0x18, 0x05];
-    public static readonly byte[] GetAudioGestureControl = [0x02, 0x18, 0xA2];
-    public static readonly byte[] SetAudioGestureControl = [0x02, 0x18, 0x22];
-    public static readonly byte[] GetTapSpeed = [0x02, 0x18, 0xA7];
-    public static readonly byte[] SetTapSpeed = [0x04, 0x18, 0x27];
+    public static byte ReportId => Frame.ReportId;
+    public static int ReportLength => Frame.Length;
 
     private const byte LiveProfile = 0x00;
     private const byte TouchProfile = 0x01;
@@ -68,38 +67,38 @@ public static class RazerProtocol40HeadsetProtocol
     public static bool UsesFeatureReportChannel(ushort productId) => productId is 0x05B9 or 0x059F;
 
     // rzDevice40Headset.connectDevice writes [0,0,135] once to wake the HID channel.
-    public static byte[] CreateConnect() => CreateRequest(GetConnect);
+    public static byte[] CreateConnect() => CreateRequest("connect");
 
-    public static byte[] CreateGetBattery() => CreateRequest(GetBattery);
+    public static byte[] CreateGetBattery() => CreateRequest("battery");
 
-    public static byte[] CreateGetCharging() => CreateRequest(GetCharging, [0x00, 0x00]);
+    public static byte[] CreateGetCharging() => CreateRequest("charging");
 
     public static byte[] CreateGetEqPreset() =>
-        CreateRequest(GetEqPreset, [LiveProfile, SpeakerSource]);
+        CreateRequest("eq-preset", [LiveProfile, SpeakerSource]);
 
     public static byte[] CreateGetEqBands() =>
-        CreateRequest(GetEqBands, [LiveProfile, SpeakerSource]);
+        CreateRequest("eq-bands", [LiveProfile, SpeakerSource]);
 
     public static byte[] CreateGetMicMute() =>
-        CreateRequest(GetMicState, [LiveProfile, MicrophoneSource, 0x00]);
+        CreateRequest("mic-state", [LiveProfile, MicrophoneSource, 0x00]);
 
     public static byte[] CreateGetSidetone() =>
-        CreateRequest(GetMicState, [LiveProfile, SidetoneSource, 0x00]);
+        CreateRequest("mic-state", [LiveProfile, SidetoneSource, 0x00]);
 
     public static byte[] CreateGetDnd() =>
-        CreateRequest(GetDnd, [TouchProfile]);
+        CreateRequest("dnd", [TouchProfile]);
 
     public static byte[] CreateSetDnd(bool enabled) =>
-        CreateRequest(SetDnd, [TouchProfile, enabled ? (byte)1 : (byte)0]);
+        CreateRequest("set-dnd", [TouchProfile, enabled ? (byte)1 : (byte)0]);
 
     public static byte[] CreateGetAudioGestureControl() =>
-        CreateRequest(GetAudioGestureControl, [TouchProfile]);
+        CreateRequest("gesture", [TouchProfile]);
 
     public static byte[] CreateSetAudioGestureControl(bool enabled) =>
-        CreateRequest(SetAudioGestureControl, [TouchProfile, enabled ? (byte)1 : (byte)0]);
+        CreateRequest("set-gesture", [TouchProfile, enabled ? (byte)1 : (byte)0]);
 
     public static byte[] CreateGetTapSpeed() =>
-        CreateRequest(GetTapSpeed, [TouchProfile]);
+        CreateRequest("tap-speed", [TouchProfile]);
 
     public static byte[] CreateSetTapSpeed(ushort milliseconds)
     {
@@ -109,14 +108,14 @@ public static class RazerProtocol40HeadsetProtocol
                 "Hammerhead V3 HyperSpeed tap speed must be 30, 60, 90 or 120 ms.");
         }
 
-        return CreateRequest(SetTapSpeed,
+        return CreateRequest("set-tap-speed",
             [TouchProfile, 0x01, (byte)(milliseconds >> 8), (byte)milliseconds]);
     }
 
     // rzDevice40.connectDevice wakes the channel with [0,0,135] before any
     // class-specific command. Chroma uses the Mouse transaction, not 0x60.
     public static byte[] CreateChromaConnect() =>
-        CreateChromaWrite(0x00, 0x87, [], declareSize: false);
+        Frame.Encode(LightingTransaction, Commands["connect"], [], mirrorLength: false);
 
     // The Chroma engine ignores the 0x18 audio class. The bundle's
     // _createDataSend writes both the data size (3..4) and the packet size
@@ -131,6 +130,7 @@ public static class RazerProtocol40HeadsetProtocol
         {
             throw new ArgumentException("A Chroma colour array must be RGB triplets.", nameof(rgb));
         }
+        if (rgb.Length > Frame.Capacity - 6) throw new ArgumentOutOfRangeException(nameof(rgb));
 
         Span<byte> data = stackalloc byte[6 + rgb.Length];
         data[0] = 0x00; // live profile
@@ -140,161 +140,69 @@ public static class RazerProtocol40HeadsetProtocol
         data[4] = rate;
         data[5] = (byte)(rgb.Length / 3);
         rgb.CopyTo(data[6..]);
-        return CreateChromaWrite(0x0F, 0x02, data, declareSize: true);
+        return Frame.Encode(LightingTransaction, Commands["lighting-effect"], data, mirrorLength: true);
     }
 
     public static byte[] CreateSetChromaBrightness(byte percent)
     {
         Span<byte> data = [0x00, 0x00, (byte)Math.Clamp(percent * 255 / 100, 0, 255)];
-        return CreateChromaWrite(0x0F, 0x04, data, declareSize: false);
+        return Frame.Encode(LightingTransaction, Commands["lighting-brightness"], data, mirrorLength: false);
     }
 
-    private static byte[] CreateChromaWrite(
-        byte commandClass,
-        byte command,
-        ReadOnlySpan<byte> data,
-        bool declareSize)
-    {
-        var report = new byte[ReportLength];
-        report[0] = ReportId;
-        // deviceType 0 (Mouse): the bundle starts its transaction counter at 1.
-        report[2] = 0x01;
-        if (declareSize)
-        {
-            report[3] = (byte)(data.Length >> 8);
-            report[4] = (byte)data.Length;
-        }
-        report[5] = (byte)(data.Length >> 8);
-        report[6] = (byte)data.Length;
-        report[7] = commandClass;
-        report[8] = command;
-        data.CopyTo(report.AsSpan(9));
-        report[62] = Checksum(report);
-        return report;
-    }
-
-    public static byte[] CreateRequest(
-        ReadOnlySpan<byte> command,
-        ReadOnlySpan<byte> data = default)
-    {
-        if (command.Length != 3)
-        {
-            throw new ArgumentException(
-                "A protocol40 headset command must be a three-byte triplet.", nameof(command));
-        }
-
-        if (9 + data.Length > ReportLength - 2)
-        {
-            throw new ArgumentException("protocol40 command and data exceed the 64-byte report.");
-        }
-
-        var report = new byte[ReportLength];
-        report[0] = ReportId;
-        report[2] = TransactionId;
-        report[6] = command[0];
-        report[7] = command[1];
-        report[8] = command[2];
-        data.CopyTo(report.AsSpan(9));
-        report[62] = Checksum(report);
-        return report;
-    }
+    internal static byte[] CreateRequest(string operation, ReadOnlySpan<byte> data = default) =>
+        Frame.Encode(AudioTransaction, Commands[operation], data, mirrorLength: false);
 
     public static bool TryReadValue(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request,
-        out byte[] value)
-    {
-        value = [];
-        if (response.Length < ReportLength ||
-            request.Length < 9 ||
-            response[0] != request[0] ||
-            response[1] != StatusOk ||
-            response[2] != request[2] ||
-            response[7] != request[7] ||
-            response[8] != request[8])
-        {
-            return false;
-        }
-
-        var length = (response[5] << 8) | response[6];
-        if (length > ReportLength - 11 || response[62] != Checksum(response))
-        {
-            return false;
-        }
-
-        value = response.Slice(9, length).ToArray();
-        return true;
-    }
+        out byte[] value) => Frame.TryReadPayload(response, request, out value);
 
     // The bundle reports both earbud levels and takes the lower one; a headset
     // reply carries the same level in both bytes.
     public static byte ReadBatteryPercent(ReadOnlySpan<byte> value)
     {
-        Require(value, 2);
-        var first = Math.Min(value[0], (byte)100);
-        var second = Math.Min(value[1], (byte)100);
-        return Math.Min(first, second);
+        var levels = ReadField("battery", value);
+        return Math.Min(Math.Min(levels[0], levels[1]), (byte)100);
     }
 
-    public static bool ReadChargingStatus(ReadOnlySpan<byte> value)
-    {
-        Require(value, 2);
-        return value[1] == 1;
-    }
+    public static bool ReadChargingStatus(ReadOnlySpan<byte> value) => ReadField("charging", value)[0] == 1;
 
     // rzDevice40 replies echo [profile, source, ...].
-    public static byte ReadEqPreset(ReadOnlySpan<byte> value)
-    {
-        Require(value, 4);
-        return value[3];
-    }
+    public static byte ReadEqPreset(ReadOnlySpan<byte> value) => ReadField("eq-preset", value)[0];
 
-    public static byte[] ReadEqBands(ReadOnlySpan<byte> value)
-    {
-        Require(value, 12);
-        return value[2..12].ToArray();
-    }
+    public static byte[] ReadEqBands(ReadOnlySpan<byte> value) => ReadField("eq-bands", value).ToArray();
 
-    public static bool ReadMicMute(ReadOnlySpan<byte> value)
-    {
-        Require(value, 3);
-        return value[2] == 1;
-    }
+    public static bool ReadMicMute(ReadOnlySpan<byte> value) => ReadField("mic-state", value)[0] == 1;
 
-    public static bool ReadSidetone(ReadOnlySpan<byte> value)
-    {
-        Require(value, 3);
-        return value[2] == 1;
-    }
+    public static bool ReadSidetone(ReadOnlySpan<byte> value) => ReadField("mic-state", value)[0] == 1;
 
     public static bool ReadDnd(ReadOnlySpan<byte> value)
     {
-        Require(value, 2);
-        return value[1] switch
+        var state = ReadField("dnd", value)[0];
+        return state switch
         {
             0 => false,
             1 => true,
             _ => throw new InvalidDataException(
-                $"Invalid protocol40 DND state: {value[1]}."),
+                $"Invalid protocol40 DND state: {state}."),
         };
     }
 
     public static bool ReadAudioGestureControl(ReadOnlySpan<byte> value)
     {
-        Require(value, 2);
-        return value[1] switch
+        var state = ReadField("gesture", value)[0];
+        return state switch
         {
             0 => false,
             1 => true,
             _ => throw new InvalidDataException(
-                $"Invalid Hammerhead gesture-control state: {value[1]}."),
+                $"Invalid Hammerhead gesture-control state: {state}."),
         };
     }
 
     public static ushort ReadTapSpeed(ReadOnlySpan<byte> value)
     {
-        Require(value, 4);
-        var milliseconds = (ushort)((value[2] << 8) | value[3]);
+        var milliseconds = BinaryPrimitives.ReadUInt16BigEndian(ReadField("tap-speed", value));
         return IsValidTapSpeed(milliseconds)
             ? milliseconds
             : throw new InvalidDataException(
@@ -305,23 +213,11 @@ public static class RazerProtocol40HeadsetProtocol
     public static double DecodeEqBandLevel(byte level) =>
         (level & 0x80) != 0 ? -(level & 0x7F) : level;
 
-    private static byte Checksum(ReadOnlySpan<byte> report)
+    private static ReadOnlySpan<byte> ReadField(string name, ReadOnlySpan<byte> value)
     {
-        byte checksum = 0;
-        for (var index = 3; index < ReportLength - 2; index++)
-        {
-            checksum ^= report[index];
-        }
-
-        return checksum;
-    }
-
-    private static void Require(ReadOnlySpan<byte> value, int length)
-    {
-        if (value.Length < length)
-        {
-            throw new InvalidDataException(
-                $"protocol40 response has {value.Length} data bytes; {length} required.");
-        }
+        var (offset, length) = ResponseFields[name];
+        if (value.Length < offset + length)
+            throw new InvalidDataException($"protocol40 response has {value.Length} data bytes; {offset + length} required for {name}.");
+        return value.Slice(offset, length);
     }
 }
