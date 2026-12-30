@@ -1,8 +1,5 @@
-using System.Collections.Concurrent;
-using System.ComponentModel;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Core.Diagnostics;
-using OpenSynapse.Windows.Devices;
 using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -216,10 +213,6 @@ internal enum RazerResponseMatch
 public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 {
     private readonly LocalDiagnosticLog? _diagnosticLog;
-    private static readonly ConcurrentDictionary<string, int[]> _dedicatedSequences =
-        new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, int[]> _transactionSequences =
-        new(StringComparer.OrdinalIgnoreCase);
 
     public RazerFeatureTransport(LocalDiagnosticLog? diagnosticLog = null)
     {
@@ -263,14 +256,15 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         ushort? logicalProductId,
         CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-        ThrowIfNativeCallPending(devicePath);
-        var handle = await HidFeaturePipeline.OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
-        var gate = HidEndpointGate.For(devicePath);
-        return new RazerFeatureSession(handle, gate, devicePath, logicalProductId,
-            diagnostic: (request, message) => WriteDiagnostic(devicePath, request, message));
+        var endpoint = Bind(devicePath, logicalProductId, persistent: true);
+        await endpoint.OpenAsync(cancellationToken).ConfigureAwait(false);
+        return new RazerFeatureSession(endpoint);
     }
+
+    private HidFeaturePipeline.Endpoint Bind(string devicePath, ushort? logicalProductId, bool persistent = false) =>
+        Pipeline.Bind(devicePath, logicalProductId, persistent,
+            paced: persistent && logicalProductId is { } id && RazerHidLightingProtocol.RequiresRowPacing(id),
+            diagnostic: _diagnosticLog is null ? null : (request, message) => WriteDiagnostic(devicePath, request, message));
 
     internal Task<byte[]> SendPreparedAsync(
         string devicePath,
@@ -309,37 +303,9 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             allowRemainingPacketsMismatch);
     }
 
-    public async Task SendBatchAsync(
-        string devicePath,
-        IReadOnlyList<byte[]> requests,
-        TimeSpan rowDelay,
-        CancellationToken cancellationToken)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        ArgumentNullException.ThrowIfNull(requests);
-        if (requests.Count == 0)
-            throw new ArgumentException("The HID report batch cannot be empty.", nameof(requests));
-        if (requests.Any(request => request.Length != RazerFeatureReport.Length))
-            throw new ArgumentException("Every HID report in the batch must be 91 bytes.", nameof(requests));
-
-        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-
-        // Every report is answered. Leaving the replies queued makes the next query
-        // decode the wrong report, so a batch must consume each response in order.
-        foreach (var request in requests)
-        {
-            await QueryAsync(
-                devicePath,
-                request[Frame.TransactionOffset],
-                request[DataSizeOffset],
-                request[CommandClassOffset],
-                request[CommandIdOffset],
-                request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[DataSizeOffset]),
-                rowDelay,
-                cancellationToken,
-                allowRemainingPacketsMismatch: true).ConfigureAwait(false);
-        }
-    }
+    public Task SendBatchAsync(string devicePath, IReadOnlyList<byte[]> requests, TimeSpan rowDelay,
+        CancellationToken cancellationToken) =>
+        Bind(devicePath, null).SendBatchAsync(requests, rowDelay, cancellationToken);
 
     internal static byte NextTransactionId(ref int sequence) =>
         Routing.Next(ref sequence);
@@ -347,66 +313,16 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
     internal static byte NextLeviathanTransactionId(ref int sequence) =>
         NextTransactionId(ref sequence);
 
-    private async Task<byte[]> ExecuteAsync(
+    private Task<byte[]> ExecuteAsync(
         string devicePath,
         byte[] request,
         TimeSpan deviceWait,
         byte responseReportId,
         CancellationToken cancellationToken,
         bool allowRemainingPacketsMismatch,
-        ushort? logicalProductId = null)
-    {
-        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-        // ponytail: paths are bounded by locally attached HID collections; prune only if
-        // long-running hot-plug churn ever makes this cache measurably large.
-        var gate = HidEndpointGate.For(devicePath);
-        var profile = ReplyProfile(devicePath, logicalProductId, session: false);
-        await gate.WaitAsync(cancellationToken);
-        try
-        {
-            if (profile.DrainReadMs != 0 && Retry.IsRead(request))
-                await WaitForReadAsync(devicePath, profile.DrainReadMs, cancellationToken).ConfigureAwait(false);
-            else
-                ThrowIfNativeCallPending(devicePath);
-            if (profile.OverrideReportId is { } reportId) request[0] = responseReportId = reportId;
-            if (profile.DedicatedSequence)
-            {
-                var sequence = _dedicatedSequences.GetOrAdd(devicePath, static _ => [-1]);
-                request[Frame.TransactionOffset] = Routing.Next(ref sequence[0]);
-            }
-            else PrepareStandardTransaction(devicePath, request, logicalProductId, freshDockHandle: true);
-
-            try
-            {
-                var handle = await HidFeaturePipeline.OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
-                Task? pending = null;
-                try
-                {
-                    return await Pipeline.ExchangeOnHandleAsync(
-                        handle,
-                        request,
-                        deviceWait,
-                        responseReportId,
-                        cancellationToken,
-                        allowRemainingPacketsMismatch,
-                        profile,
-                        directIo: false,
-                        message => WriteDiagnostic(devicePath, request, message),
-                        onPending: task => { pending = task; TrackPendingCall(devicePath, task); }).ConfigureAwait(false);
-                }
-                finally { DisposeHandleAfterCall(handle, pending); }
-            }
-            catch (Exception exception) when (exception is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
-            {
-                WriteDiagnostic(devicePath, request, $"failed: {exception.GetType().Name}: {exception.Message}");
-                throw;
-            }
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
+        ushort? logicalProductId = null) =>
+        Bind(devicePath, logicalProductId).QueryAsync(request, deviceWait, responseReportId, cancellationToken,
+            allowRemainingPacketsMismatch);
 
     internal static SemaphoreSlim EndpointGate(string devicePath) =>
         HidEndpointGate.For(devicePath);

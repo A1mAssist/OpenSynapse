@@ -1,4 +1,5 @@
 using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Windows.Devices;
 using Failure = OpenSynapse.Windows.Protocols.HidFeaturePipeline.Failure;
 using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
@@ -16,7 +17,10 @@ public sealed partial class RazerFeatureTransport
 
     private static readonly HidFeatureRetryRules Retry = new(Frame, Routing, Policy["retry"]);
 
-    internal static readonly HidFeaturePipeline Pipeline = new(Frame, Replies, Retry, (failure, detail) => failure switch
+    internal static readonly HidFeaturePipeline Pipeline = new(Frame, Routing, Replies, Retry, CatalogInput,
+        RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, Error);
+
+    private static Exception Error(Failure failure, string detail) => failure switch
     {
         Failure.PendingRead => new RazerHidReadPendingException(),
         Failure.Timeout => new RazerDeviceTimeoutException(detail),
@@ -29,5 +33,5 @@ public sealed partial class RazerFeatureTransport
             $"{RazerEndpointContentionException.LightingConflict} Stop competing lighting or Chroma output, then retry. " +
             $"Last foreign reply: {detail}."),
         _ => throw new ArgumentOutOfRangeException(nameof(failure)),
-    });
+    };
 }

@@ -1,9 +1,4 @@
-using System.ComponentModel;
-using Microsoft.Win32.SafeHandles;
-using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Devices;
-using static OpenSynapse.Windows.Protocols.HidFeaturePipeline;
-using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -11,312 +6,34 @@ public sealed partial class RazerFeatureTransport
 {
     internal static bool IsNativeCallPending(string devicePath) => HidEndpointGate.IsNativeCallPending(devicePath);
 
-    private static async ValueTask WaitForReadAsync(string devicePath, int timeoutMs, CancellationToken cancellationToken)
-    {
-        await HidEndpointGate.DrainAsync(devicePath, timeoutMs, cancellationToken).ConfigureAwait(false);
-        if (IsNativeCallPending(devicePath)) throw new RazerHidReadPendingException();
-    }
-
     internal static void ThrowIfNativeCallPending(string devicePath) => HidEndpointGate.ThrowIfNativeCallPending(devicePath);
 
     internal static void TrackPendingCall(string devicePath, Task task) => HidEndpointGate.TrackPendingCall(
         devicePath, task, RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath));
 
-    private static void DisposeHandleAfterCall(SafeFileHandle handle, Task? pending)
+    private sealed class RazerFeatureSession(HidFeaturePipeline.Endpoint endpoint) : IRazerFeatureSession
     {
-        if (pending is null || pending.IsCompleted) handle.Dispose();
-        else _ = pending.ContinueWith(_ => handle.Dispose(), CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-    }
+        public byte NextTransactionId() => endpoint.NextTransactionId();
 
-    internal sealed class RazerFeatureSession(
-        SafeFileHandle handle,
-        SemaphoreSlim gate,
-        string devicePath,
-        ushort? logicalProductId,
-        Func<CancellationToken, Task<SafeFileHandle>>? openHandle = null,
-        Transfer? featureIo = null,
-        Action<byte[], string>? diagnostic = null) : IRazerFeatureSession
-    {
-        private int _transactionId = -1;
-        private int _handleSequence = -1;
-        private int _disposed;
-        private Task? _pendingCall;
-        private bool _needsReopen;
+        public Task SendAsync(ReadOnlyMemory<byte> request, CancellationToken cancellationToken) =>
+            endpoint.SendAsync(request, cancellationToken);
 
-        private async Task EnsureUsableAsync(CancellationToken cancellationToken)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            cancellationToken.ThrowIfCancellationRequested();
-            ThrowIfNativeCallPending(devicePath);
-            if (!_needsReopen) return;
-            DisposeHandleAfterCall(handle, _pendingCall);
-            handle = await (openHandle is null
-                ? OpenHandleAsync(devicePath, cancellationToken)
-                : openHandle(cancellationToken)).ConfigureAwait(false);
-            _pendingCall = null;
-            _handleSequence = -1;
-            _needsReopen = false;
-        }
+        public Task SendBatchAsync(IReadOnlyList<byte[]> requests, TimeSpan rowDelay, CancellationToken cancellationToken) =>
+            endpoint.SendBatchAsync(requests, rowDelay, cancellationToken);
 
-        private void InvalidateHandle()
-        {
-            _needsReopen = true;
-            DisposeHandleAfterCall(handle, _pendingCall);
-        }
+        public Task<byte[]> QueryAsync(byte transactionId, byte dataSize, byte commandClass, byte commandId,
+            ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, byte responseReportId, CancellationToken cancellationToken,
+            bool allowRemainingPacketsMismatch = false) =>
+            endpoint.QueryAsync(RazerFeatureReport.CreateRequest(transactionId, dataSize, commandClass, commandId, arguments.Span),
+                deviceWait, responseReportId, cancellationToken, allowRemainingPacketsMismatch);
 
-        private void OnPending(Task task)
-        {
-            _pendingCall = task;
-            _needsReopen = true;
-            TrackPendingCall(devicePath, task);
-        }
+        public Task<byte[]> QueryPreparedFastAsync(ReadOnlyMemory<byte> request, TimeSpan deviceWait,
+            byte responseReportId, CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false) =>
+            endpoint.QueryPreparedFastAsync(request, deviceWait, responseReportId, cancellationToken, allowRemainingPacketsMismatch);
 
-        public byte NextTransactionId()
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            return Routing.NextSession(ref _transactionId);
-        }
+        public Task SendBatchFastAsync(IReadOnlyList<byte[]> requests, TimeSpan deviceWait, CancellationToken cancellationToken) =>
+            endpoint.SendBatchFastAsync(requests, deviceWait, cancellationToken);
 
-        public async Task SendAsync(
-            ReadOnlyMemory<byte> request,
-            CancellationToken cancellationToken)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            if (request.Length != RazerFeatureReport.Length)
-            {
-                throw new ArgumentException("A Razer feature report must be 91 bytes.", nameof(request));
-            }
-
-            var report = request.ToArray();
-            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
-                PrepareSessionTransaction(devicePath, logicalProductId, report, ref _handleSequence);
-                var transfer = featureIo ?? HidFeatureIo.Transfer;
-                var result = await CancellableNativeCall.RunAsync(() => transfer(handle, report, true),
-                    NativeCallTimeout, cancellationToken, OnPending).ConfigureAwait(false);
-                if (!result.Success)
-                {
-                    throw new Win32Exception(result.Error, "Razer feature session handshake failed.");
-                }
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }
-
-        public async Task SendBatchAsync(
-            IReadOnlyList<byte[]> requests,
-            TimeSpan rowDelay,
-            CancellationToken cancellationToken)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            ArgumentNullException.ThrowIfNull(requests);
-            if (requests.Count == 0 || requests.Any(request => request.Length != RazerFeatureReport.Length))
-            {
-                throw new ArgumentException("A Razer feature report batch must contain at least one 91-byte report.", nameof(requests));
-            }
-
-            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-            foreach (var request in requests)
-            {
-                await QueryAsync(
-                    request[Frame.TransactionOffset],
-                    request[DataSizeOffset],
-                    request[CommandClassOffset],
-                    request[CommandIdOffset],
-                    request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[DataSizeOffset]),
-                    rowDelay,
-                    request[0],
-                    cancellationToken,
-                    allowRemainingPacketsMismatch: true).ConfigureAwait(false);
-            }
-        }
-
-        public Task<byte[]> QueryAsync(
-            byte transactionId,
-            byte dataSize,
-            byte commandClass,
-            byte commandId,
-            ReadOnlyMemory<byte> arguments,
-            TimeSpan deviceWait,
-            byte responseReportId,
-            CancellationToken cancellationToken,
-            bool allowRemainingPacketsMismatch = false)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            var request = RazerFeatureReport.CreateRequest(
-                transactionId,
-                dataSize,
-                commandClass,
-                commandId,
-                arguments.Span);
-            return QueryCoreAsync(
-                request,
-                deviceWait,
-                responseReportId,
-                cancellationToken,
-                allowRemainingPacketsMismatch,
-                directIo: false);
-        }
-
-        public Task<byte[]> QueryPreparedFastAsync(
-            ReadOnlyMemory<byte> request,
-            TimeSpan deviceWait,
-            byte responseReportId,
-            CancellationToken cancellationToken,
-            bool allowRemainingPacketsMismatch = false)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            if (request.Length != RazerFeatureReport.Length)
-            {
-                throw new ArgumentException("A Razer feature report must be 91 bytes.", nameof(request));
-            }
-
-            return QueryCoreAsync(
-                request.ToArray(),
-                deviceWait,
-                responseReportId,
-                cancellationToken,
-                allowRemainingPacketsMismatch,
-                directIo: true);
-        }
-
-        public async Task SendBatchFastAsync(
-            IReadOnlyList<byte[]> requests,
-            TimeSpan deviceWait,
-            CancellationToken cancellationToken)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            ArgumentNullException.ThrowIfNull(requests);
-            if (requests.Count == 0 ||
-                requests.Any(request => request.Length != RazerFeatureReport.Length))
-            {
-                throw new ArgumentException(
-                    "A Razer feature report batch must contain at least one 91-byte report.",
-                    nameof(requests));
-            }
-
-            // A timed-out native call can still own these buffers after the pump returns.
-            requests = requests.Select(request => request.ToArray()).ToArray();
-
-            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
-                // One bounded worker owns the whole frame, without a pool hop for every row.
-                await CancellableNativeCall.RunAsync(token => SendFrameAsync(token).GetAwaiter().GetResult(),
-                    NativeCallTimeout, cancellationToken, OnPending).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is RazerReportMismatchException or
-                RazerDeviceTimeoutException { RequiresSessionReopen: true })
-            {
-                InvalidateHandle();
-                throw;
-            }
-            finally
-            {
-                gate.Release();
-            }
-
-            async Task<bool> SendFrameAsync(CancellationToken frameToken)
-            {
-                var rowDelay = BatchDelay(logicalProductId);
-                for (var index = 0; index < requests.Count - 1; index++)
-                {
-                    var request = requests[index];
-                    PrepareSessionTransaction(devicePath, logicalProductId, request, ref _handleSequence);
-                    var result = await TransferFeatureAsync(handle, request, write: true, directIo: true, frameToken, featureIo: featureIo)
-                        .ConfigureAwait(false);
-                    if (!result.Success)
-                    {
-                        throw new Win32Exception(result.Error, "A Razer frame report was rejected.");
-                    }
-                    if (rowDelay > TimeSpan.Zero)
-                        await WaitAsync(rowDelay, directIo: true, frameToken).ConfigureAwait(false);
-                }
-
-                var last = requests[^1];
-                PrepareSessionTransaction(devicePath, logicalProductId, last, ref _handleSequence);
-                await ExecuteOnHandleAsync(
-                    handle,
-                    last,
-                    deviceWait,
-                    last[0],
-                    frameToken,
-                    allowRemainingPacketsMismatch: true,
-                    devicePath, logicalProductId, session: true,
-                    directIo: true, featureIo: featureIo).ConfigureAwait(false);
-                return true;
-            }
-        }
-
-        private async Task<byte[]> QueryCoreAsync(
-            byte[] request,
-            TimeSpan deviceWait,
-            byte responseReportId,
-            CancellationToken cancellationToken,
-            bool allowRemainingPacketsMismatch,
-            bool directIo)
-        {
-            using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
-                PrepareSessionTransaction(devicePath, logicalProductId, request, ref _handleSequence);
-                if (directIo)
-                    return await CancellableNativeCall.RunAsync(token => ExecuteOnHandleAsync(
-                        handle, request, deviceWait, responseReportId, token,
-                        allowRemainingPacketsMismatch, devicePath, logicalProductId, session: true,
-                        directIo: true, featureIo: featureIo).GetAwaiter().GetResult(), NativeCallTimeout, cancellationToken,
-                        OnPending).ConfigureAwait(false);
-                return await ExecuteOnHandleAsync(
-                    handle,
-                    request,
-                    deviceWait,
-                    responseReportId,
-                    cancellationToken,
-                    allowRemainingPacketsMismatch,
-                    devicePath, logicalProductId, session: true,
-                    directIo: false, onPending: OnPending, featureIo: featureIo).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is RazerReportMismatchException or
-                RazerDeviceTimeoutException { RequiresSessionReopen: true })
-            {
-                InvalidateHandle();
-                diagnostic?.Invoke(request, $"session invalidated: {exception.GetType().Name}: {exception.Message}");
-                throw;
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                await gate.WaitAsync().ConfigureAwait(false);
-                try { DisposeHandleAfterCall(handle, _pendingCall); }
-                finally { gate.Release(); }
-            }
-        }
-    }
-
-    internal static void PrepareSessionTransaction(
-        string devicePath, ushort? logicalProductId, byte[] request, ref int sequence)
-    {
-        var route = Route(devicePath, logicalProductId, request);
-        if (route.Scope == HidTransactionRules.SessionScope.Shared)
-            ApplyShared(devicePath, logicalProductId, request, route, fresh: false);
-        else if (route.Scope == HidTransactionRules.SessionScope.Handle)
-            request[Frame.TransactionOffset] = route.Apply(request[Frame.TransactionOffset], ref sequence);
+        public ValueTask DisposeAsync() => endpoint.DisposeAsync();
     }
 }

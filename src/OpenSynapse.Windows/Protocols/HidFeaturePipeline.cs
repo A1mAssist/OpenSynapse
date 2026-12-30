@@ -5,28 +5,35 @@ using OpenSynapse.Core.Diagnostics;
 
 namespace OpenSynapse.Windows.Protocols;
 
-// One compiled frame and policy per binding. The host supplies only the public error contract.
+// One compiled frame and policy per binding. The host supplies catalog facts, maintenance and errors.
 internal sealed partial class HidFeaturePipeline
 {
     internal enum Failure { PendingRead, Timeout, Busy, StaleBusy, Rejected, Unsupported, Mismatch, Contended }
     internal delegate (bool Success, int Error) Transfer(SafeFileHandle handle, byte[] report, bool write);
     private const int ErrorTimeout = 1460;
-    internal static readonly TimeSpan NativeCallTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan NativeCallTimeout = TimeSpan.FromSeconds(2);
+    private readonly HidTransactionRules _routing;
+    private readonly Func<string, ushort?, HidTransactionRules.Input> _lookup;
+    private readonly Func<string, IDisposable> _enterOperation;
     private readonly Func<Failure, string, Exception> _failure;
-    private readonly HidFeatureFrame Frame;
-    private readonly HidFeatureReplyRules Replies;
-    private readonly HidFeatureRetryRules Retry;
+    private HidFeatureFrame Frame { get; }
+    private HidFeatureReplyRules Replies { get; }
+    private HidFeatureRetryRules Retry { get; }
 
-    internal HidFeaturePipeline(HidFeatureFrame frame, HidFeatureReplyRules replies, HidFeatureRetryRules retry,
-        Func<Failure, string, Exception> failure)
+    internal HidFeaturePipeline(HidFeatureFrame frame, HidTransactionRules routing, HidFeatureReplyRules replies,
+        HidFeatureRetryRules retry, Func<string, ushort?, HidTransactionRules.Input> lookup,
+        Func<string, IDisposable> enterOperation, Func<Failure, string, Exception> failure)
     {
         Frame = frame;
         Replies = replies;
         Retry = retry;
+        _routing = routing;
+        _lookup = lookup;
+        _enterOperation = enterOperation;
         _failure = failure;
     }
 
-    internal static Task<SafeFileHandle> OpenHandleAsync(string devicePath, CancellationToken token) =>
+    private static Task<SafeFileHandle> OpenHandleAsync(string devicePath, CancellationToken token) =>
         Task.Run(() => HidFeatureIo.OpenWrite(devicePath, "Could not open the HID feature collection."), token);
 
     internal async Task<byte[]> ExchangeOnHandleAsync(
@@ -213,7 +220,7 @@ internal sealed partial class HidFeaturePipeline
         throw new InvalidOperationException(lastError ?? "HID feature query failed.");
     }
 
-    internal static async Task<(bool Success, int Error)> TransferFeatureAsync(
+    private static async Task<(bool Success, int Error)> TransferFeatureAsync(
         SafeFileHandle handle,
         byte[] report,
         bool write,
@@ -238,7 +245,7 @@ internal sealed partial class HidFeaturePipeline
         }
     }
 
-    internal static async Task WaitAsync(
+    private static async Task WaitAsync(
         TimeSpan delay,
         bool directIo,
         CancellationToken cancellationToken)

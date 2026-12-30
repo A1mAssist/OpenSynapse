@@ -1,7 +1,6 @@
 using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
-using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -20,12 +19,8 @@ public sealed partial class RazerFeatureTransport
     private static bool PhysicalMatch(string devicePath, string condition) =>
         DeviceIdParser.TryParse(devicePath, out var vendor, out var product) && Routing.Matches(new(vendor, product), condition);
 
-    private static TimeSpan BatchDelay(ushort? productId) =>
-        Retry.BatchDelay(productId is { } id && RazerHidLightingProtocol.RequiresRowPacing(id));
-
     // Keep physical, addressed and canonical IDs distinct: an alias is not a second receiver child.
-    private static HidTransactionRules.Decision Route(string devicePath, ushort? logicalProductId,
-        byte requested, byte commandClass, byte commandId)
+    private static HidTransactionRules.Input CatalogInput(string devicePath, ushort? logicalProductId)
     {
         DeviceIdParser.TryParse(devicePath, out var vendor, out var physical);
         var addressed = logicalProductId ?? physical;
@@ -46,27 +41,23 @@ public sealed partial class RazerFeatureTransport
         if (RazerKeyboardProtocol.UsesDualLinkTransaction(physical)) facts |= CatalogFact.Dual;
         if (definition?.Category == DeviceCategory.Mouse) facts |= CatalogFact.Mouse;
         if (definition?.UsesDynamicTransactions == true) facts |= CatalogFact.Dynamic;
-        return Routing.Select(new(vendor, physical, product, family, (ulong)facts, commandClass, commandId, requested));
+        return new(vendor, physical, product, family, (ulong)facts);
     }
 
     internal static byte PrepareTransactionId(
         string devicePath, byte requested, byte commandClass, byte commandId, ref int sequence,
         ushort? logicalProductId = null, bool freshDockHandle = false) =>
-        Route(devicePath, logicalProductId, requested, commandClass, commandId).Apply(requested, ref sequence, freshDockHandle);
-
-    private static HidTransactionRules.Decision Route(string devicePath, ushort? logicalProductId, byte[] request) =>
-        Route(devicePath, logicalProductId, request[Frame.TransactionOffset], request[CommandClassOffset], request[CommandIdOffset]);
+        Routing.Select(CatalogInput(devicePath, logicalProductId) with { Requested = requested, Class = commandClass, Id = commandId })
+            .Apply(requested, ref sequence, freshDockHandle);
 
     internal static void PrepareStandardTransaction(
-        string devicePath, byte[] request, ushort? logicalProductId = null, bool freshDockHandle = false) =>
-        ApplyShared(devicePath, logicalProductId, request, Route(devicePath, logicalProductId, request), freshDockHandle);
-
-    private static void ApplyShared(string devicePath, ushort? logicalProductId, byte[] request,
-        HidTransactionRules.Decision route, bool fresh)
+        string devicePath, byte[] request, ushort? logicalProductId = null, bool freshDockHandle = false)
     {
-        // Distinct children keep a sequence across handle opens without consuming the parent's counter.
-        var key = route.Separate ? $"{devicePath}#{logicalProductId:X4}" : devicePath;
-        var sequence = _transactionSequences.GetOrAdd(key, static _ => [-1]);
-        request[Frame.TransactionOffset] = route.Apply(request[Frame.TransactionOffset], ref sequence[0], fresh && !route.Separate);
+        int unused = -1;
+        Pipeline.Bind(devicePath, logicalProductId).Prepare(request, ref unused, freshDockHandle);
     }
+
+    internal static void PrepareSessionTransaction(
+        string devicePath, ushort? logicalProductId, byte[] request, ref int sequence) =>
+        Pipeline.Bind(devicePath, logicalProductId, persistent: true).Prepare(request, ref sequence);
 }

@@ -193,6 +193,7 @@ public sealed partial class DevicesPage
     {
         VerifyFeatureFrames();
         VerifyFeatureTransportWireData();
+        await VerifyFeatureEndpointLifetimeAsync();
         VerifyFamilyContracts();
         await VerifyReadProbeAdmissionAsync();
         VerifyStandardHidCommands();
