@@ -65,7 +65,7 @@ internal static class RazerHidLightingProtocol
         if (builder.Selector && family.SizedSelector is { } selector && UsesSizedMatrixPackets(device.ProductId))
             return format.Encode(selector).Create(device, builder.Name);
         var direction = settings.Effect == RazerHidLightingEffect.Wheel
-            ? Math.Clamp(settings.Direction, (byte)1, (byte)2) : WaveWireDirection(device, settings.Direction);
+            ? Math.Clamp(settings.Direction, (byte)1, (byte)2) : RazerChromaWire.Direction(device.WaveAxis, settings.Direction);
         var maximum = settings.Effect == RazerHidLightingEffect.Reactive ? family.ReactiveSpeed : family.Speed;
         return format.Encode(settings.Effect, new(Storage: (byte)storage, Zone: family.Redirect ? WriteRegion(device, zone) : zone,
             Direction: direction, Speed: Math.Clamp(settings.Speed, (byte)1, maximum),
@@ -118,7 +118,7 @@ internal static class RazerHidLightingProtocol
         {
             return new RazerHidRequest(
                 Routes.WriteRegionEffect,
-                LeviathanV2XProtocol.CreateEffect(LeviathanV2XProtocol.LightingRegionId,
+                RazerChromaWire.Regional.CreateEffect(RazerChromaWire.Regional.DefaultRegion,
                     RazerHidLightingEffect.Custom, 0, default, default));
         }
         if (!device.HasSourceCapability(Routes.Get(RazerHidLightingEffect.Custom).Capability)) return null;
@@ -192,18 +192,6 @@ internal static class RazerHidLightingProtocol
     }
 
     private static RazerRgb ToRgb(RazerHidColor color) => new(color.Red, color.Green, color.Blue);
-
-    /// <summary>
-    /// The first UI option is the forward one. The wire ids follow the device's bundled
-    /// wave axis: right/left are 2/1, up/down are 3/4 and clockwise/counter-clockwise are 1/2.
-    /// </summary>
-    private static byte WaveWireDirection(RazerHidDeviceDefinition device, byte direction) =>
-        device.WaveAxis switch
-        {
-            RazerWaveDirectionAxis.LeftRight => direction == 1 ? (byte)2 : (byte)1,
-            RazerWaveDirectionAxis.UpDown => direction == 1 ? (byte)3 : (byte)4,
-            _ => Math.Clamp(direction, (byte)1, (byte)2),
-        };
 
     internal static RazerHidLedZone ResolveEffectZone(
         RazerHidDeviceDefinition device,

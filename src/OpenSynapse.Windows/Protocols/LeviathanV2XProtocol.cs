@@ -43,9 +43,6 @@ public static class LeviathanV2XProtocol
     public const ushort ProductId = 0x054A;
     private static readonly PackJson Wire = TrustedHidData.Load("razer-leviathan").Object(
         "reportId", "transactionPlaceholder", "lightingRegion", "wave", "edition", "effectId");
-    private static readonly PackJson Wave = Wire["wave"].Object("forward", "reverse");
-    private static readonly byte Forward = Wave["forward"].Byte(), Reverse = Wave["reverse"].Byte();
-    private static readonly int EffectId = Wire["effectId"].Integer(Chroma.Address.Size, Chroma.GetLegacyEffect.Size - 1);
     private static readonly HidFeatureCommand Firmware = RazerHidStandardProtocol.Command("firmware"),
         Edition = RazerHidStandardProtocol.Command("edition");
     private static readonly PackJson Identity = Wire["edition"].Object("keyboardLayout", "firmwareId");
@@ -55,7 +52,7 @@ public static class LeviathanV2XProtocol
     public const int EqBandCount = Headset.TenBandCount;
     public const byte EqLevelMax = 10;
     public const int EqDecibelRange = 10;
-    public static byte LightingRegionId { get; } = Wire["lightingRegion"].Byte();
+    public static byte LightingRegionId => Chroma.Regional.DefaultRegion;
 
     // NoaT3 reads state from profile 0 and writes presets to profile 0, but the
     // middleware writes live bass and custom-EQ levels to profile 1. Lighting and
@@ -170,7 +167,7 @@ public static class LeviathanV2XProtocol
     public static byte[] CreateGetRegionIds() => Chroma.Regions.Create(TransportTransactionId);
 
     public static byte[] CreateGetEffect(byte profileId, byte regionId) =>
-        RazerFeatureReport.CreateRequest(TransportTransactionId, Chroma.GetLegacyEffect, Chroma.Address.Encode(profileId, regionId));
+        Chroma.Regional.GetEffect(profileId, regionId);
 
     public static byte[] CreateSetEffect(
         byte profileId,
@@ -195,20 +192,7 @@ public static class LeviathanV2XProtocol
         byte regionId,
         byte row,
         byte startColumn,
-        ReadOnlySpan<byte> rgb)
-    {
-        if (rgb.Length < 3 || rgb.Length > Chroma.RowLimit * 3 || rgb.Length % 3 != 0)
-        {
-            throw new ArgumentException("A custom frame row must contain 1 to 25 RGB triples.", nameof(rgb));
-        }
-        if (startColumn + rgb.Length / 3 - 1 > byte.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(startColumn));
-        }
-
-        return RazerMatrixWire.ExtendedRow.Encode(true, row, startColumn, rgb, profileId, regionId)
-            .Create(TransportTransactionId);
-    }
+        ReadOnlySpan<byte> rgb) => Chroma.Regional.CreateRow(profileId, regionId, row, startColumn, rgb);
 
     /// <summary>
     /// Quick-effect payload the 1354 middleware builds: effect id, flags (breathing color
@@ -220,21 +204,7 @@ public static class LeviathanV2XProtocol
         RazerHidLightingEffect effect,
         byte direction,
         RazerHidColor primary,
-        RazerHidColor secondary)
-    {
-        if (effect is not (RazerHidLightingEffect.Off or RazerHidLightingEffect.Static or
-            RazerHidLightingEffect.BreathingDual or RazerHidLightingEffect.Spectrum or
-            RazerHidLightingEffect.Wave or RazerHidLightingEffect.Custom))
-            throw new NotSupportedException($"The Leviathan V2 X does not expose the {effect} lighting effect.");
-
-        var fields = new RazerMatrixWire.Fields(Storage: LightingProfile, Zone: regionId,
-            Direction: direction == 1 ? Forward : Reverse,
-            Primary: new(primary.Red, primary.Green, primary.Blue),
-            Secondary: new(secondary.Red, secondary.Green, secondary.Blue));
-        return (effect == RazerHidLightingEffect.Custom
-            ? RazerMatrixWire.Extended.Encode("custom-regional", fields)
-            : RazerMatrixWire.Extended.Encode(effect, fields)).Create(TransportTransactionId);
-    }
+        RazerHidColor secondary) => Chroma.Regional.CreateEffect(regionId, effect, direction, primary, secondary);
 
     public static byte[] CreateGetFirmware() => RazerFeatureReport.CreateRequest(TransportTransactionId, Firmware);
 
@@ -311,22 +281,11 @@ public static class LeviathanV2XProtocol
         _ => "Razer Leviathan V2 X",
     };
 
-    public static byte ReadFirstRegion(ReadOnlySpan<byte> response) =>
-        Arguments(response, Chroma.RegionId + 1)[Chroma.RegionId];
+    public static byte ReadFirstRegion(ReadOnlySpan<byte> response) => Chroma.Regional.FirstRegion(response);
 
-    public static byte ReadEffect(ReadOnlySpan<byte> response, out byte profileId, out byte regionId)
-    {
-        var arguments = Arguments(response, EffectId + 1);
-        profileId = arguments[Chroma.Address[0]];
-        regionId = arguments[Chroma.Address[1]];
-        return arguments[EffectId];
-    }
+    public static byte ReadEffect(ReadOnlySpan<byte> response, out byte profileId, out byte regionId) =>
+        Chroma.Regional.ReadEffect(response, out profileId, out regionId);
 
-    // 054A transport checks the command and transaction. Firmware variants disagree on reply checksum.
-    private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, int minimumLength)
-    {
-        if (response.Length != RazerFeatureReport.Length || !RazerFeatureReport.IsAcceptedStatus(response[1]))
-            throw new InvalidDataException("Leviathan response is invalid or unsuccessful.");
-        return Chroma.Arguments(response, minimumLength);
-    }
+    private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, int minimumLength) =>
+        Chroma.Regional.AcceptedArguments(response, minimumLength);
 }

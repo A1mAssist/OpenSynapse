@@ -41,6 +41,7 @@ internal sealed class HidLightingRoutes<TEffect, TZone, TClassic>
     internal string ReadRegionEffect { get; }
     internal string WriteRegionEffect { get; }
     internal string Trigger { get; }
+    internal string TriggerFormat { get; }
     internal HidLightingRow[] Rows { get; }
     internal bool StudioSized { get; }
     internal (string Off, string Static)[] StaticAliases { get; }
@@ -157,7 +158,9 @@ internal sealed class HidLightingRoutes<TEffect, TZone, TClassic>
         Regions = special["regions"].Text();
         ReadRegionEffect = special["readRegionEffect"].Text();
         WriteRegionEffect = special["writeRegionEffect"].Text();
-        Trigger = special["trigger"].Text();
+        var trigger = special["trigger"].Object("builder", "format");
+        Trigger = trigger["builder"].Text();
+        TriggerFormat = trigger["format"].Identifier();
     }
 
     private static bool Flag(PackJson row, string key) => row.Has(key) && row[key].Boolean();

@@ -8,7 +8,7 @@ internal static class RazerChromaWire
     internal static readonly HidLightingRoutes<RazerHidLightingEffect, RazerHidLedZone, RazerHidClassicLedEffect> Lighting =
         new(TrustedHidData.Load("razer-lighting"), RazerHidLightingEffect.Off, RazerHidLightingEffect.Static, RazerHidLightingEffect.Custom);
     private static readonly PackJson Data = TrustedHidData.Load("razer-chroma")
-        .Object("commands", "standardEffect", "layouts", "read", "stripes", "leviathan");
+        .Object("commands", "standardEffect", "layouts", "read", "stripes", "rowLimit", "directions", "regional");
     private static readonly PackJson Commands = Data["commands"].Object("get-effect", "get-brightness", "set-brightness",
         "get-legacy-effect", "get-regions", "get-color-table", "set-color-table", "get-rgb-max", "set-rgb-max", "set-sleep-led");
     private static HidFeatureCommand Command(string name) => HidFeatureCommand.Parse(Commands[name]);
@@ -32,13 +32,72 @@ internal static class RazerChromaWire
         RegionId = Read["regionId"].Integer(0, RegionRecordSize - 1);
     internal static PackJson Stripes => Data["stripes"];
 
-    private static readonly PackJson Leviathan = Data["leviathan"].Object("rowLimit", "effects");
-    internal static readonly int RowLimit = Leviathan["rowLimit"].Integer(1, 25);
-    private static readonly PackJson Effects = Leviathan["effects"].Object("Off", "Static", "BreathingDual", "Spectrum", "Wave", "Custom");
-    private static readonly Dictionary<byte, RazerHidLightingEffect> ReadEffects = Effects.Element.EnumerateObject()
-        .ToDictionary(entry => Effects[entry.Name].Byte(), entry => Enum.Parse<RazerHidLightingEffect>(entry.Name));
+    internal static readonly int RowLimit = Data["rowLimit"].Integer(1, 25);
+    private static readonly PackJson Directions = Data["directions"].Object(Enum.GetNames<Devices.RazerWaveDirectionAxis>());
+    private static readonly Dictionary<Devices.RazerWaveDirectionAxis, byte[]> Axes = Directions.Element.EnumerateObject()
+        .ToDictionary(item => Enum.Parse<Devices.RazerWaveDirectionAxis>(item.Name),
+            item => Directions[item.Name].Array(2, 2).Select(direction => direction.Byte()).ToArray());
 
-    internal static RazerHidLightingEffect? ReadLeviathanEffect(byte value) => ReadEffects.TryGetValue(value, out var effect) ? effect : null;
+    internal static byte Direction(Devices.RazerWaveDirectionAxis axis, byte direction) =>
+        Axes.TryGetValue(axis, out var values) ? values[direction == 1 ? 0 : 1] : Math.Clamp(direction, (byte)1, (byte)2);
+
+    internal static class Regional
+    {
+        private static readonly PackJson Config = Data["regional"].Object("wire", "profile", "format", "row", "selector", "effects");
+        private static readonly PackJson Wire = TrustedHidData.Load(Config["wire"].Identifier());
+        private static readonly PackJson Wave = Wire["wave"].Object("forward", "reverse");
+        private static readonly byte Forward = Wave["forward"].Byte(), Reverse = Wave["reverse"].Byte();
+        private static readonly int EffectId = Wire["effectId"].Integer(Address.Size, GetLegacyEffect.Size - 1);
+        private static readonly byte Transaction = Wire["transactionPlaceholder"].Byte();
+        private static readonly RazerMatrixWire.EffectsFormat Format = RazerMatrixWire.Effect(Config["format"].Identifier());
+        private static readonly RazerMatrixWire.RowFormat Row = RazerMatrixWire.Row(Config["row"].Identifier());
+        private static readonly string Selector = Config["selector"].Identifier();
+        private static readonly PackJson Effects = Config["effects"].Object(Enum.GetNames<RazerHidLightingEffect>());
+        private static readonly Dictionary<byte, RazerHidLightingEffect> ReadEffects = Effects.Element.EnumerateObject()
+            .ToDictionary(entry => Effects[entry.Name].Byte(), entry => Enum.Parse<RazerHidLightingEffect>(entry.Name));
+        internal static readonly byte DefaultRegion = Wire["lightingRegion"].Byte(), ReportId = Wire["reportId"].Byte(),
+            Profile = Config["profile"].Byte();
+
+        internal static RazerHidLightingEffect? Decode(byte value) => ReadEffects.TryGetValue(value, out var effect) ? effect : null;
+
+        internal static byte[] GetEffect(byte profileId, byte regionId) =>
+            RazerFeatureReport.CreateRequest(Transaction, GetLegacyEffect, Address.Encode(profileId, regionId));
+
+        internal static byte[] CreateEffect(byte regionId, RazerHidLightingEffect effect, byte direction,
+            RazerHidColor primary, RazerHidColor secondary)
+        {
+            if (!ReadEffects.ContainsValue(effect)) throw new NotSupportedException($"Unsupported regional lighting effect: {effect}.");
+            var fields = new RazerMatrixWire.Fields(Storage: Profile, Zone: regionId, Direction: direction == 1 ? Forward : Reverse,
+                Primary: new(primary.Red, primary.Green, primary.Blue), Secondary: new(secondary.Red, secondary.Green, secondary.Blue));
+            return Format.Encode(effect == RazerHidLightingEffect.Custom ? Selector : effect.ToString(), fields).Create(Transaction);
+        }
+
+        internal static byte[] CreateRow(byte profileId, byte regionId, byte row, byte startColumn, ReadOnlySpan<byte> rgb)
+        {
+            if (rgb.Length < Rgb.Size || rgb.Length > RowLimit * Rgb.Size || rgb.Length % Rgb.Size != 0)
+                throw new ArgumentException($"A custom frame row must contain 1 to {RowLimit} RGB triples.", nameof(rgb));
+            if (startColumn + rgb.Length / Rgb.Size - 1 > byte.MaxValue) throw new ArgumentOutOfRangeException(nameof(startColumn));
+            return Row.Encode(true, row, startColumn, rgb, profileId, regionId).Create(Transaction);
+        }
+
+        internal static byte FirstRegion(ReadOnlySpan<byte> response) => AcceptedArguments(response, RegionId + 1)[RegionId];
+
+        internal static byte ReadEffect(ReadOnlySpan<byte> response, out byte profileId, out byte regionId)
+        {
+            var arguments = AcceptedArguments(response, EffectId + 1);
+            profileId = arguments[Address[0]];
+            regionId = arguments[Address[1]];
+            return arguments[EffectId];
+        }
+
+        // Transport already checked the command and transaction. Some profiles do not echo a checksum.
+        internal static ReadOnlySpan<byte> AcceptedArguments(ReadOnlySpan<byte> response, int minimum)
+        {
+            if (!RazerFeatureReport.Frame.AcceptsStatus(response))
+                throw new InvalidDataException("The feature response is invalid or unsuccessful.");
+            return Arguments(response, minimum);
+        }
+    }
 
     internal static byte ReadLightingBrightness(string builder, ReadOnlySpan<byte> response)
     {
@@ -47,14 +106,18 @@ internal static class RazerChromaWire
     }
 
     internal static byte[] RowColors(IReadOnlyList<RazerHidColor> colors)
+        => RowColors(colors, 0, colors.Count);
+
+    internal static byte[] RowColors(IReadOnlyList<RazerHidColor> colors, int start, int count)
     {
-        var bytes = new byte[colors.Count * Rgb.Size];
-        for (var index = 0; index < colors.Count; index++)
+        var bytes = new byte[count * Rgb.Size];
+        for (var index = 0; index < count; index++)
         {
+            var color = colors[start + index];
             var offset = index * Rgb.Size;
-            bytes[offset + Rgb[0]] = colors[index].Red;
-            bytes[offset + Rgb[1]] = colors[index].Green;
-            bytes[offset + Rgb[2]] = colors[index].Blue;
+            bytes[offset + Rgb[0]] = color.Red;
+            bytes[offset + Rgb[1]] = color.Green;
+            bytes[offset + Rgb[2]] = color.Blue;
         }
         return bytes;
     }

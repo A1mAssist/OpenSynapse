@@ -121,8 +121,8 @@ public sealed partial class DevicesPage
         Reject<InvalidDataException>(() => RazerChromaWire.ReadLightingBrightness("razer_chroma_standard_get_led_brightness",
             Frame("0203830102")), "missing brightness");
         Check(RazerChromaWire.RowLimit == 25 && RazerChromaWire.RowColors([new(1, 2, 3), new(4, 5, 6)]).SequenceEqual(colors) &&
-            RazerChromaWire.ReadLeviathanEffect(2) == RazerHidLightingEffect.BreathingDual &&
-            RazerChromaWire.ReadLeviathanEffect(8) == RazerHidLightingEffect.Custom && RazerChromaWire.ReadLeviathanEffect(7) is null,
+            RazerChromaWire.Regional.Decode(2) == RazerHidLightingEffect.BreathingDual &&
+            RazerChromaWire.Regional.Decode(8) == RazerHidLightingEffect.Custom && RazerChromaWire.Regional.Decode(7) is null,
             "soundbar RGB and restricted effect map");
     }
 }

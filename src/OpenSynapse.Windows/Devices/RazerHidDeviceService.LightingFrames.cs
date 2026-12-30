@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using OpenSynapse.Windows.Protocols;
+using Regional = OpenSynapse.Windows.Protocols.RazerChromaWire.Regional;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -10,7 +11,7 @@ public sealed partial class RazerHidDeviceService
     internal Lighting.CapsLockOverlay CapsLockOverlay { get; } = new();
     private readonly ConcurrentDictionary<string, FrameSession> _frameSessions =
         new(StringComparer.OrdinalIgnoreCase);
-    private int _leviathanFrameTransaction;
+    private int _regionalFrameTransaction;
 
     private sealed class FrameSession
     {
@@ -34,45 +35,33 @@ public sealed partial class RazerHidDeviceService
         }
         ArgumentNullException.ThrowIfNull(frame);
         var dimensions = connection.Definition.MatrixDimensions ??
-            throw new NotSupportedException("The RazerHid device does not expose matrix dimensions.");
+            throw new NotSupportedException("The device does not expose matrix dimensions.");
         if (!connection.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite) ||
             frame.Count != dimensions.Rows * dimensions.Columns)
         {
             throw new NotSupportedException(
-                $"RazerHid device 1532:{connection.Definition.ProductId:X4} does not support this matrix frame.");
+                $"Device {RazerHidDeviceDefinition.VendorId:X4}:{connection.Definition.ProductId:X4} does not support this matrix frame.");
         }
 
         RequireReady(connection);
-        if (prepareEffect && connection.Definition.ProductId == 0x00A4)
+        if (prepareEffect && LightingRoutes.For(connection.Definition.ProductId).SwitchMode)
             await EnsureLightingDeviceModeAsync(connection,
                 RazerHidStandardProtocol.DriverDeviceMode, cancellationToken).ConfigureAwait(false);
-        if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
+        if (LightingRoutes.UsesReportedRegion(connection.Definition.ProductId))
         {
             if (prepareEffect)
                 await SetCustomFrameEffectAsync(connection, cancellationToken).ConfigureAwait(false);
-            var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
+            var region = await GetLightingRegionAsync(connection, cancellationToken).ConfigureAwait(false);
             for (var row = 0; row < dimensions.Rows; row++)
             {
-                var rgb = new byte[dimensions.Columns * 3];
-                var rowOffset = row * dimensions.Columns;
-                for (var column = 0; column < dimensions.Columns; column++)
-                {
-                    var color = frame[rowOffset + column];
-                    var rgbOffset = column * 3;
-                    rgb[rgbOffset] = color.Red;
-                    rgb[rgbOffset + 1] = color.Green;
-                    rgb[rgbOffset + 2] = color.Blue;
-                }
-                await SendLeviathanFrameAsync(
-                    connection,
-                    LeviathanV2XProtocol.CreateSetCustomFrame(
-                        LeviathanV2XProtocol.LightingProfile, region,
-                        checked((byte)row), 0, rgb),
+                var rgb = RazerChromaWire.RowColors(frame, row * dimensions.Columns, dimensions.Columns);
+                await SendRegionalFrameAsync(connection,
+                    Regional.CreateRow(Regional.Profile, region, checked((byte)row), 0, rgb),
                     cancellationToken).ConfigureAwait(false);
             }
             return;
         }
-        if (RazerChromaWire.Lighting.For(connection.Definition.ProductId).SingleRow)
+        if (LightingRoutes.For(connection.Definition.ProductId).SingleRow)
         {
             // The selector has a reply; the row itself is write-only.
             if (prepareEffect)
@@ -147,7 +136,7 @@ public sealed partial class RazerHidDeviceService
                 sessionState.ProductId = connection.Definition.ProductId;
             }
             if (CapsLockOverlay.FnHeld(connection.InstanceId)) return true;
-            if (RazerChromaWire.Lighting.For(connection.Definition.ProductId).SingleRow)
+            if (LightingRoutes.For(connection.Definition.ProductId).SingleRow)
                 await session.SendAsync(reports.Single(), cancellationToken).ConfigureAwait(false);
             else
                 await session.SendBatchFastAsync(reports, connection.Definition.DeviceWait, cancellationToken)
@@ -266,20 +255,17 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    /// <summary>
-    /// NoaT3 frame rows are write-only: the middleware sends them with
-    /// checkUSBTransferIn=false and never reads a feature reply back.
-    /// </summary>
-    private async Task SendLeviathanFrameAsync(
+    // The regional frame stream is write-only; the selector still requires a reply.
+    private async Task SendRegionalFrameAsync(
         RazerHidDeviceConnection connection,
         byte[] request,
         CancellationToken cancellationToken)
     {
         RequireReady(connection);
         var path = connection.DevicePath ??
-            throw new NotSupportedException("The Leviathan feature collection path is unavailable.");
-        request[0] = LeviathanV2XProtocol.ReportId;
-        request[2] = RazerFeatureTransport.NextLeviathanTransactionId(ref _leviathanFrameTransaction);
+            throw new NotSupportedException("The feature collection path is unavailable.");
+        request[0] = Regional.ReportId;
+        request[RazerFeatureReport.Frame.TransactionOffset] = RazerFeatureTransport.NextTransactionId(ref _regionalFrameTransaction);
         await _frameSender(path, request, cancellationToken).ConfigureAwait(false);
     }
 }

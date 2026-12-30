@@ -75,6 +75,37 @@ public sealed partial class DevicesPage
         Reject<ArgumentOutOfRangeException>(() => Soundbar.CreateSetCustomFrame(0, 10, 0, 255, [1, 2, 3, 4, 5, 6]), "column overflow");
         Reject<ArgumentException>(() => Soundbar.CreateSetCustomFrame(0, 10, 0, 0, new byte[78]), "oversized row");
 
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled) return;
+        var transport = new RegionalLightingQaTransport();
+        var sent = new List<byte[]>();
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var definition = catalog.Find(RazerHidDeviceDefinition.VendorId, Soundbar.ProductId)!;
+        RazerHidDeviceConnection Connect() => new(definition, "qa-lighting", "qa-lighting", RazerHidEndpointState.Resolved,
+            RazerHidDeviceService.GetCapabilities(definition), RazerHidDeviceService.GetLightingZoneCapabilities(definition), null);
+        var service = new RazerHidDeviceService(catalog, transport, frameSender: (_, report, _) =>
+        {
+            sent.Add(report.ToArray());
+            return Task.CompletedTask;
+        });
+        var connection = Connect();
+        Check(service.GetBrightnessAsync(connection).GetAwaiter().GetResult() == 123, "regional brightness read");
+        service.SetBrightnessAsync(connection, 32).GetAwaiter().GetResult();
+        service.SetLightingAsync(connection, new(RazerHidLightingEffect.Static, Primary: new(1, 2, 3))).GetAwaiter().GetResult();
+        service.SetCustomFrameEffectAsync(connection).GetAwaiter().GetResult();
+        service.SetCustomRowAsync(connection, 0, 2, [new(1, 2, 3)]).GetAwaiter().GetResult();
+        Check(service.GetLedEffectAsync(connection, RazerHidStorage.Temporary, RazerHidLedZone.All).GetAwaiter().GetResult()
+            == RazerHidLightingEffect.Custom, "regional effect reply");
+        // Reconnecting must resolve the region again, not reuse the first device's address.
+        transport.Region = 13;
+        service.SetCustomRowAsync(Connect(), 0, 2, [new(1, 2, 3)]).GetAwaiter().GetResult();
+        string[] expected = ["500F80", "030F84000B", "030F04000B20", "090F02000B01000001010203", "060F02000B08000000", "500F82000B", "500F80"];
+        Check(transport.Queries.Count == expected.Length && transport.Queries.Select((r, i) => r.SequenceEqual(Frame(expected[i], 0))).All(ok => ok),
+            "single region lookup per connection, brightness, effects and reconnect order");
+        var firstRow = Frame("080F03000B000202010203", 0, 1);
+        var nextRow = Frame("080F03000D000202010203", 0, 2);
+        firstRow[0] = nextRow[0] = 7;
+        Check(sent.Count == 2 && sent[0].SequenceEqual(firstRow) && sent[1].SequenceEqual(nextRow), "write-only row stream");
+
         static RazerHidDeviceDefinition Definition(bool admitted) => new(
             0x054A, "Leviathan QA", DeviceCategory.Accessory, new HashSet<string>(), null, [], new(1, 14), TimeSpan.Zero,
             admitted ? new Dictionary<string, byte> { ["razer_standard_get_edition_info"] = 0x1D } : new Dictionary<string, byte>(),
@@ -100,6 +131,32 @@ public sealed partial class DevicesPage
             try { action(); }
             catch (T) { return; }
             throw new InvalidOperationException($"Leviathan QA accepted {name}.");
+        }
+    }
+
+    private sealed class RegionalLightingQaTransport : IRazerFeatureTransport
+    {
+        internal byte Region = 11;
+        internal List<byte[]> Queries { get; } = [];
+
+        public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass, byte commandId,
+            ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, CancellationToken cancellationToken,
+            bool allowRemainingPacketsMismatch = false) => throw new InvalidOperationException("Expected prepared queries.");
+
+        public Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request, TimeSpan deviceWait,
+            CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false)
+        {
+            Queries.Add(request.ToArray());
+            var reply = request.ToArray();
+            reply[1] = 2;
+            switch (reply[8])
+            {
+                case 0x80: reply[6] = 1; reply[9] = Region; break;
+                case 0x82: reply[6] = 3; reply[11] = 8; break;
+                case 0x84: reply[11] = 123; break;
+            }
+            reply[89] = RazerFeatureReport.CalculateCrc(reply);
+            return Task.FromResult(reply);
         }
     }
 }

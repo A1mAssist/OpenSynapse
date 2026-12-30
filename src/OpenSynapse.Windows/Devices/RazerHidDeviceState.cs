@@ -339,9 +339,8 @@ public sealed class RazerHidDeviceConnection
     public string InstanceId { get; }
     internal string? DevicePath { get; }
 
-    // 054A lighting commands target the region the device reports. The physical
-    // link owns that mapping; a rescan rebuilds the connection after reconnecting.
-    internal byte? LeviathanRegionId { get; set; }
+    // Firmware reports the active lighting region per physical connection; never reuse it after reconnect.
+    internal byte? LightingRegionId { get; set; }
 
     /// <summary>
     /// The polling-rate command family the firmware accepted on this connection. A

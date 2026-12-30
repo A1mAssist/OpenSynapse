@@ -310,9 +310,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
     internal static byte NextTransactionId(ref int sequence) =>
         Routing.Next(ref sequence);
 
-    internal static byte NextLeviathanTransactionId(ref int sequence) =>
-        NextTransactionId(ref sequence);
-
     private Task<byte[]> ExecuteAsync(
         string devicePath,
         byte[] request,

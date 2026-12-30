@@ -68,6 +68,6 @@
     "regions": "razer_chroma_extended_matrix_get_region_ids",
     "writeRegionEffect": "razer_chroma_extended_matrix_effect_leviathan",
     "readRegionEffect": "razer_chroma_extended_matrix_effect_leviathan_read",
-    "trigger": "razer_chroma_misc_matrix_reactive_trigger"
+    "trigger": { "builder": "razer_chroma_misc_matrix_reactive_trigger", "format": "standard" }
   }
 }
