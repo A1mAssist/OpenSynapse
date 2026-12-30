@@ -26,7 +26,7 @@ public sealed partial class RazerHidDeviceService
             var writeCustom = false;
             if (draft.Custom is { } custom)
             {
-                custom.Metadata[0] = profileId;
+                custom.Metadata[RazerHapticoreScrollProtocol.MetadataProfileOffset] = profileId;
                 writeCustom = !custom.ContentEquals(previous.Custom!);
                 if (writeCustom) await CheckHapticTableCapacityAsync(connection, custom, token);
             }
@@ -68,7 +68,7 @@ public sealed partial class RazerHidDeviceService
     {
         RequireHapticCurve(connection);
         var stages = await GetHapticScrollStagesAsync(connection, profileId, token);
-        if (stages.ProfileId != profileId || stages.MaxStage is < 1 or > 6)
+        if (stages.ProfileId != profileId || stages.MaxStage is < 1 or > RazerHapticoreScrollProtocol.MaxStage)
             throw new IOException("Hapticore returned a different profile or an invalid stage count.");
         var result = new HapticScrollProfile
         {
@@ -81,9 +81,11 @@ public sealed partial class RazerHidDeviceService
             var metadataRequest = RazerHapticoreScrollProtocol.CreateGetGeneratorCustomMetaDataRequest(MiddlewareTransactionId, profileId);
             var metadata = RazerHapticoreScrollProtocol.ParseGeneratorCustomMetaDataRaw(
                 await HapticExchangeAsync(connection, metadataRequest, token), metadataRequest);
-            var request = RazerHapticoreScrollProtocol.CreateGetGeneratorSettingRequest(MiddlewareTransactionId, profileId, 6);
+            var request = RazerHapticoreScrollProtocol.CreateGetGeneratorSettingRequest(
+                MiddlewareTransactionId, profileId, RazerHapticoreScrollProtocol.CustomStage);
             var generator = RazerHapticoreScrollProtocol.ParseGeneratorSetting(await HapticExchangeAsync(connection, request, token), request);
-            if (metadata[0] != profileId || generator.ProfileId != profileId || generator.Stage != 6)
+            if (metadata[RazerHapticoreScrollProtocol.MetadataProfileOffset] != profileId ||
+                generator.ProfileId != profileId || generator.Stage != RazerHapticoreScrollProtocol.CustomStage)
                 throw new IOException("Hapticore returned a different custom profile or stage.");
             result.Custom = new HapticScrollCustomProfile
             {
@@ -112,9 +114,10 @@ public sealed partial class RazerHidDeviceService
         for (var offset = 0; offset < size; offset += RazerHapticoreScrollProtocol.NativeGeneratorTableChunkPoints)
         {
             var count = (ushort)Math.Min(RazerHapticoreScrollProtocol.NativeGeneratorTableChunkPoints, size - offset);
-            var request = RazerHapticoreScrollProtocol.CreateGetGeneratorTableRequest(MiddlewareTransactionId, profileId, 6, tableClass, (ushort)offset, count);
+            var request = RazerHapticoreScrollProtocol.CreateGetGeneratorTableRequest(
+                MiddlewareTransactionId, profileId, RazerHapticoreScrollProtocol.CustomStage, tableClass, (ushort)offset, count);
             var table = RazerHapticoreScrollProtocol.ParseGeneratorTable(await HapticExchangeAsync(connection, request, token), request);
-            if (table.ProfileId != profileId || table.Stage != 6 || table.TableClass != tableClass ||
+            if (table.ProfileId != profileId || table.Stage != RazerHapticoreScrollProtocol.CustomStage || table.TableClass != tableClass ||
                 table.PointOffset != offset || table.PointSize != count)
                 throw new IOException("Hapticore returned an out-of-order or incomplete curve table.");
             points.AddRange(table.Points.Select(p => new HapticScrollPoint(p.X, p.Y)));
@@ -138,7 +141,7 @@ public sealed partial class RazerHidDeviceService
             await HapticWriteAsync(connection, RazerHapticoreScrollProtocol.CreateSetGeneratorCustomMetaDataRawRequest(
                 MiddlewareTransactionId, profileId, custom.Metadata), token);
             await HapticWriteAsync(connection, RazerHapticoreScrollProtocol.CreateSetGeneratorSettingRequest(
-                MiddlewareTransactionId, profileId, 6, custom.Enabled, custom.AlternateCurrent,
+                MiddlewareTransactionId, profileId, RazerHapticoreScrollProtocol.CustomStage, custom.Enabled, custom.AlternateCurrent,
                 custom.ReductionAngleCw, custom.IndexCountAngleCw, custom.ReductionAngleCcw, custom.IndexCountAngleCcw,
                 (ushort)custom.Cw.Count, (ushort)custom.Ccw.Count, (ushort)custom.Velocity.Count), token);
             foreach (var (tableClass, points) in new[] { (RazerHapticoreScrollTableClass.CwTable, custom.Cw),
@@ -149,7 +152,7 @@ public sealed partial class RazerHidDeviceService
                     var chunk = points.Skip(offset).Take(RazerHapticoreScrollProtocol.NativeGeneratorTableChunkPoints)
                         .Select(p => new RazerHapticoreScrollGeneratorPoint(p.X, p.Y)).ToArray();
                     await HapticWriteAsync(connection, RazerHapticoreScrollProtocol.CreateSetGeneratorTableRequest(
-                        MiddlewareTransactionId, profileId, 6, tableClass, (ushort)offset, chunk), token);
+                        MiddlewareTransactionId, profileId, RazerHapticoreScrollProtocol.CustomStage, tableClass, (ushort)offset, chunk), token);
                 }
             }
         }

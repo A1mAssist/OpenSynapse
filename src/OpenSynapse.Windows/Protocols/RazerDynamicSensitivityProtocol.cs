@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using OpenSynapse.Core.DevicePacks;
+using Wire = OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -11,12 +13,25 @@ public static class RazerDynamicSensitivityProtocol
 {
     // 00C0/6120.8edb169da43f3f616033.js: acceleration state/mode and curve-data builders;
     // taskRunner writes 250 Float32Array values in 32-byte chunks, with a 15 ms gap after full chunks.
-    public const byte CommandClass = 0x0B;
-    public const byte ProfileId = 1;
+    private static readonly PackJson Spec = Wire.Definition["curve"].Object("profile", "mode", "points", "successStatus", "packetDelayMs");
+    public static byte CommandClass => Wire.Sensitivity["GetState"].Class;
+    public static byte ProfileId { get; } = Spec["profile"].Byte();
     public const byte CustomMode = 3;
     public const int CustomCurvePointCount = 250;
-    public const int PointsPerPacket = 8;
-    public const byte CurveDataSize = 37;
+    private static readonly byte CurveMode = (byte)Spec["mode"].Integer(CustomMode, CustomMode);
+    private static readonly byte CurveCount = (byte)Spec["points"].Integer(CustomCurvePointCount, CustomCurvePointCount);
+    private static readonly byte Success = Spec["successStatus"].Byte();
+    internal static int PacketDelayMs { get; } = Spec["packetDelayMs"].Integer(1, 1000);
+    public static byte CurveDataSize => Wire.Sensitivity["GetCurve"].Size;
+    public static int PointsPerPacket { get; } = (CurveDataSize - Wire.Curve.Length) / sizeof(float);
+
+    static RazerDynamicSensitivityProtocol()
+    {
+        if (PointsPerPacket < 1 || Wire.Curve.Length + PointsPerPacket * sizeof(float) != CurveDataSize ||
+            CurveDataSize != Wire.Sensitivity["SetCurve"].Size)
+            throw Spec.Error("invalid-curve-packet-size");
+    }
+
     // The firmware stores float32 verbatim, but a mismatch smaller than this is
     // below anything the editor can express and must not fail an otherwise good write.
     public const float CurveComparisonTolerance = 1e-4f;
@@ -86,76 +101,70 @@ public static class RazerDynamicSensitivityProtocol
     }
 
     public static byte[] CreateGetStateRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(transactionId, 2, CommandClass, 0x90, [ProfileId, 0]);
+        Wire.Sensitivity.Request(transactionId, "GetState", Wire.Pair.Payload(ProfileId));
 
     public static byte[] CreateSetStateRequest(byte transactionId, bool enabled) =>
-        RazerFeatureReport.CreateRequest(transactionId, 2, CommandClass, 0x10,
-            [ProfileId, enabled ? (byte)1 : (byte)0]);
+        Wire.Sensitivity.Request(transactionId, "SetState", Wire.Pair.Payload(ProfileId, enabled ? (byte)1 : (byte)0));
 
     public static byte[] CreateGetModeRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(transactionId, 2, CommandClass, 0x91, [ProfileId, 0]);
+        Wire.Sensitivity.Request(transactionId, "GetMode", Wire.Pair.Payload(ProfileId));
 
     public static byte[] CreateSetModeRequest(byte transactionId, byte mode)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(mode, CustomMode);
-        return RazerFeatureReport.CreateRequest(transactionId, 2, CommandClass, 0x11, [ProfileId, mode]);
+        return Wire.Sensitivity.Request(transactionId, "SetMode", Wire.Pair.Payload(ProfileId, mode));
     }
 
-    public static byte[] CreateGetCurveDataRequest(byte transactionId, int pointOffset, int pointCount)
+    private static byte[] CurveHeader(int pointOffset, int count)
     {
-        ValidateChunk(pointOffset, pointCount);
-        return RazerFeatureReport.CreateRequest(transactionId, CurveDataSize, CommandClass, 0x93,
-            [ProfileId, CustomMode, CustomCurvePointCount, (byte)pointOffset, (byte)pointCount]);
+        ValidateChunk(pointOffset, count);
+        return Wire.Curve.Payload(ProfileId, CurveMode, CurveCount, (byte)pointOffset, (byte)count);
     }
+
+    public static byte[] CreateGetCurveDataRequest(byte transactionId, int pointOffset, int pointCount) =>
+        Wire.Sensitivity.Request(transactionId, "GetCurve", CurveHeader(pointOffset, pointCount));
 
     public static byte[] CreateSetCurveDataRequest(byte transactionId, int pointOffset, ReadOnlySpan<float> points)
     {
-        ValidateChunk(pointOffset, points.Length);
         var arguments = new byte[CurveDataSize];
-        arguments[0] = ProfileId;
-        arguments[1] = CustomMode;
-        arguments[2] = CustomCurvePointCount;
-        arguments[3] = (byte)pointOffset;
-        arguments[4] = (byte)points.Length;
+        CurveHeader(pointOffset, points.Length).CopyTo(arguments, 0);
         for (var index = 0; index < points.Length; index++)
         {
             if (!float.IsFinite(points[index]))
                 throw new ArgumentException("Dynamic sensitivity curve points must be finite.", nameof(points));
-            // The middleware copies Float32Array bytes into Uint8Array on Windows.
-            BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(5 + index * sizeof(float)), points[index]);
+            BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Curve.Length + index * sizeof(float)), points[index]);
         }
-        return RazerFeatureReport.CreateRequest(transactionId, CurveDataSize, CommandClass, 0x13, arguments);
+        return Wire.Sensitivity.Request(transactionId, "SetCurve", arguments);
     }
 
     public static bool ParseEnabled(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, 2);
-        if (arguments[1] > 1)
-            throw new InvalidDataException("Dynamic sensitivity returned an unknown enabled state.");
-        return arguments[1] == 1;
+        var value = Payload(response, request, Wire.Pair.Length, Wire.Pair[0])[Wire.Pair[1]];
+        if (value > 1) throw new InvalidDataException("Dynamic sensitivity returned an unknown enabled state.");
+        return value == 1;
     }
 
     public static byte ParseMode(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, 2);
-        if (arguments[1] > CustomMode)
-            throw new InvalidDataException("Dynamic sensitivity returned an unknown mode.");
-        return arguments[1];
+        var value = Payload(response, request, Wire.Pair.Length, Wire.Pair[0])[Wire.Pair[1]];
+        if (value > CustomMode) throw new InvalidDataException("Dynamic sensitivity returned an unknown mode.");
+        return value;
     }
 
     public static float[] ParseCurveData(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, CurveDataSize);
-        var requested = request.Slice(RazerFeatureReport.ArgumentsOffset, 5);
-        ValidateChunk(requested[3], requested[4]);
-        if (requested[1] != CustomMode || requested[2] != CustomCurvePointCount ||
-            !arguments[..5].SequenceEqual(requested))
+        var fields = Wire.Curve;
+        var arguments = Payload(response, request, CurveDataSize, fields[0]);
+        var requested = request.Slice(RazerFeatureReport.ArgumentsOffset, fields.Length);
+        ValidateChunk(requested[fields[3]], requested[fields[4]]);
+        if (requested[fields[1]] != CurveMode || requested[fields[2]] != CurveCount ||
+            !arguments[..fields.Length].SequenceEqual(requested))
             throw new InvalidDataException("Dynamic sensitivity returned a different curve chunk.");
 
-        var points = new float[requested[4]];
+        var points = new float[requested[fields[4]]];
         for (var index = 0; index < points.Length; index++)
         {
-            points[index] = BinaryPrimitives.ReadSingleLittleEndian(arguments.Slice(5 + index * sizeof(float), sizeof(float)));
+            points[index] = BinaryPrimitives.ReadSingleLittleEndian(arguments[(fields.Length + index * sizeof(float))..]);
             if (!float.IsFinite(points[index]))
                 throw new InvalidDataException("Dynamic sensitivity returned a non-finite curve point.");
         }
@@ -192,8 +201,8 @@ public static class RazerDynamicSensitivityProtocol
     private static void ValidateChunk(int pointOffset, int pointCount)
     {
         if (pointOffset < 0 || pointOffset >= CustomCurvePointCount ||
-            pointCount is < 1 or > PointsPerPacket || pointOffset + pointCount > CustomCurvePointCount)
-            throw new ArgumentOutOfRangeException(nameof(pointOffset), "A curve chunk must contain 1..8 points within the 250-point curve.");
+            pointCount < 1 || pointCount > PointsPerPacket || pointOffset + pointCount > CustomCurvePointCount)
+            throw new ArgumentOutOfRangeException(nameof(pointOffset), $"A curve chunk must contain 1..{PointsPerPacket} points within the {CustomCurvePointCount}-point curve.");
     }
 
     private static float ValidatedRatio(float ratio)
@@ -205,10 +214,11 @@ public static class RazerDynamicSensitivityProtocol
         return ratio;
     }
 
-    private static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request, byte size)
+    private static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request, byte size, int profile)
     {
-        if (!RazerFeatureReport.MatchesCommand(request, response) || request[7] != CommandClass || response[1] != 2 ||
-            response[6] != size || response[RazerFeatureReport.ArgumentsOffset] != ProfileId)
+        if (!RazerFeatureReport.MatchesCommand(request, response) ||
+            request[RazerFeatureReport.CommandClassOffset] != CommandClass || response[1] != Success ||
+            response[RazerFeatureReport.DataSizeOffset] != size || response[RazerFeatureReport.ArgumentsOffset + profile] != ProfileId)
             throw new InvalidDataException("Dynamic sensitivity returned an invalid or unsuccessful feature report.");
         return response.Slice(RazerFeatureReport.ArgumentsOffset, size);
     }

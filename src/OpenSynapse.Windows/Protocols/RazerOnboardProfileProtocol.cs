@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
 using System.Text;
+using OpenSynapse.Core.DevicePacks;
+using Wire = OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -22,168 +25,64 @@ public readonly record struct RazerProfileColor(
 /// </summary>
 public static class RazerOnboardProfileProtocol
 {
-    private const byte CommandClass = 0x05;
-    /// <summary>
-    /// The DeathAdder V4 Pro family (00BE/00BF) exposes the same profile commands under
-    /// class 0x03 instead of 0x05, so the firmware rejects a class 0x05 write with 0x03.
-    /// The command ids differ as well: max profiles is 0x89 (not 0x8A), the profile count
-    /// list is 0x80, the active id is 0x83 and the create/delete ids are 0x02/0x03.
-    /// </summary>
-    private const byte AltCommandClass = 0x03;
-    private const byte AltGetMaxProfilesSupportedCommand = 0x89;
-    private const byte AltGetNumberOfProfilesCommand = 0x80;
-    private const byte AltCreateNewProfileCommand = 0x02;
-    private const byte AltDeleteProfileCommand = 0x03;
-    private const byte AltSetActiveProfileIdCommand = 0x04;
-    private const byte AltGetActiveProfileIdCommand = 0x83;
-    private const byte GetMaxProfilesSupportedCommand = 0x8A;
-    private const byte GetNumberOfProfilesCommand = 0x80;
-    private const byte GetProfileIdsCommand = 0x81;
-    private const byte CreateNewProfileCommand = 0x02;
-    private const byte DeleteProfileCommand = 0x03;
-    private const byte SetProfileResetCommand = 0x0B;
-    private const byte SetActiveProfileIdCommand = 0x04;
-    private const byte GetActiveProfileIdCommand = 0x84;
-    private const byte SetProfileColorCommand = 0x0C;
-    private const byte GetProfileColorCommand = 0x8C;
-    private const byte GetProfileNameCommand = 0x88;
-    private const byte SetProfileNameCommand = 0x08;
-    private const byte ProfileNameHeaderSize = 5;
-    private const int ProfileNameGuidSize = 16;
-    private const int ProfileNameTextSize = 100;
-
-    /// <summary>
-    /// The stored name structure is GUID[16] + UTF-8 name[100] + owner[128] + 6 reserved
-    /// bytes, read 64 bytes at a time with the five-byte profile/offset/size header.
-    /// shortcut: this is the rzDevice25 layout; rzDevice30 uses 78-byte chunks without
-    /// the five-byte header, so it needs a separate branch when a product requires it.
-    /// </summary>
+    private static readonly PackJson NameSpec = Wire.Definition["profileName"].Object("length", "guidLength", "textLength", "chunkSize");
+    private static readonly int ProfileNameGuidSize = NameSpec["guidLength"].Integer(16, 16);
+    private static readonly int ProfileNameTextSize = NameSpec["textLength"].Integer(1, ProfileNameStructureLength - ProfileNameGuidSize);
+    private static readonly byte ProfileNameHeaderSize = Wire.Name.Length;
+    // Also exposed as a compile-time byte-sized length in callers constructing profile fixtures.
     public const int ProfileNameStructureLength = 250;
-    public const int ProfileNameChunkSize = 64;
-    private const byte ProfileIdSize = 1;
-    private const byte ProfileIdListSize = 80;
-    private const byte ProfileColorSize = 4;
+    public static int ProfileNameChunkSize { get; } = NameSpec["chunkSize"].Integer(1,
+        Math.Min(Wire.Profiles["GetProfileName"].Size, Wire.Profiles["SetProfileName"].Size) - ProfileNameHeaderSize);
 
-    public static byte[] CreateGetMaxProfilesSupportedRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            CommandClass,
-            GetMaxProfilesSupportedCommand,
-            []);
+    static RazerOnboardProfileProtocol() => NameSpec["length"].Integer(ProfileNameStructureLength, ProfileNameStructureLength);
 
-    /// <summary>
-    /// The class 0x03 profile dialect used by the DeathAdder V4 Pro family.
-    /// </summary>
     public static byte[] CreateAltGetMaxProfilesSupportedRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            AltCommandClass,
-            AltGetMaxProfilesSupportedCommand,
-            []);
+        Wire.Profiles.Request(transactionId, "AltGetMaxProfilesSupported");
 
     public static byte[] CreateAltGetNumberOfProfilesRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            AltCommandClass,
-            AltGetNumberOfProfilesCommand,
-            []);
+        Wire.Profiles.Request(transactionId, "AltGetNumberOfProfiles");
 
     public static byte[] CreateAltCreateNewProfileRequest(byte transactionId, byte profileId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            AltCommandClass,
-            AltCreateNewProfileCommand,
-            [profileId]);
+        Wire.Profiles.Request(transactionId, "AltCreateNewProfile", Wire.Single.Payload(profileId));
 
     public static byte[] CreateAltDeleteProfileRequest(byte transactionId, byte profileId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            AltCommandClass,
-            AltDeleteProfileCommand,
-            [profileId]);
+        Wire.Profiles.Request(transactionId, "AltDeleteProfile", Wire.Single.Payload(profileId));
 
     public static byte[] CreateAltSetActiveProfileIdRequest(byte transactionId, byte profileId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            AltCommandClass,
-            AltSetActiveProfileIdCommand,
-            [profileId]);
+        Wire.Profiles.Request(transactionId, "AltSetActiveProfileId", Wire.Single.Payload(profileId));
 
     public static byte[] CreateAltGetActiveProfileIdRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            AltCommandClass,
-            AltGetActiveProfileIdCommand,
-            []);
+        Wire.Profiles.Request(transactionId, "AltGetActiveProfileId");
+
+    public static byte[] CreateGetMaxProfilesSupportedRequest(byte transactionId) =>
+        Wire.Profiles.Request(transactionId, "GetMaxProfilesSupported");
 
     public static byte[] CreateGetNumberOfProfilesRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            CommandClass,
-            GetNumberOfProfilesCommand,
-            []);
+        Wire.Profiles.Request(transactionId, "GetNumberOfProfiles");
 
-    /// <summary>
-    /// The middleware asks for the id list with an 80-byte response buffer even though
-    /// only the first byte (count) and the following ids are meaningful.
-    /// </summary>
     public static byte[] CreateGetProfileIdsRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdListSize,
-            CommandClass,
-            GetProfileIdsCommand,
-            []);
+        Wire.Profiles.Request(transactionId, "GetProfileIds");
 
     public static byte[] CreateNewProfileRequest(byte transactionId, byte profileId) =>
-        CreateProfileIdRequest(transactionId, CreateNewProfileCommand, profileId);
+        Wire.Profiles.Request(transactionId, "CreateNewProfile", Wire.Single.Payload(profileId));
 
     public static byte[] CreateDeleteProfileRequest(byte transactionId, byte profileId) =>
-        CreateProfileIdRequest(transactionId, DeleteProfileCommand, profileId);
+        Wire.Profiles.Request(transactionId, "DeleteProfile", Wire.Single.Payload(profileId));
 
     public static byte[] CreateSetProfileResetRequest(byte transactionId, byte profileId) =>
-        CreateProfileIdRequest(transactionId, SetProfileResetCommand, profileId);
+        Wire.Profiles.Request(transactionId, "SetProfileReset", Wire.Single.Payload(profileId));
 
     public static byte[] CreateSetActiveProfileIdRequest(byte transactionId, byte profileId) =>
-        CreateProfileIdRequest(transactionId, SetActiveProfileIdCommand, profileId);
+        Wire.Profiles.Request(transactionId, "SetActiveProfileId", Wire.Single.Payload(profileId));
 
     public static byte[] CreateGetActiveProfileIdRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            CommandClass,
-            GetActiveProfileIdCommand,
-            []);
+        Wire.Profiles.Request(transactionId, "GetActiveProfileId");
 
-    public static byte[] CreateSetProfileColorRequest(
-        byte transactionId,
-        byte profileId,
-        byte red,
-        byte green,
-        byte blue) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileColorSize,
-            CommandClass,
-            SetProfileColorCommand,
-            [profileId, red, green, blue]);
+    public static byte[] CreateSetProfileColorRequest(byte transactionId, byte profileId, byte red, byte green, byte blue) =>
+        Wire.Profiles.Request(transactionId, "SetProfileColor", Wire.Color.Payload(profileId, red, green, blue));
 
     public static byte[] CreateGetProfileColorRequest(byte transactionId, byte profileId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileColorSize,
-            CommandClass,
-            GetProfileColorCommand,
-            // The middleware declares four bytes but only fills the profile id.
-            [profileId]);
+        Wire.Profiles.Request(transactionId, "GetProfileColor", Wire.Color.Payload(profileId));
 
     public static byte[] CreateGetProfileNameRequest(
         byte transactionId,
@@ -195,26 +94,16 @@ public static class RazerOnboardProfileProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(offset));
         }
-        if (chunkSize is < 0 or > 80 - ProfileNameHeaderSize)
+        if (chunkSize < 0 || chunkSize > Wire.Profiles["GetProfileName"].Size - ProfileNameHeaderSize)
         {
             throw new ArgumentOutOfRangeException(nameof(chunkSize));
         }
 
         // rzDevice25 sends the chunk size plus the five-byte reply header as the
         // declared report length, while the read request's size field stays zero.
-        var declared = chunkSize + ProfileNameHeaderSize;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)declared,
-            CommandClass,
-            GetProfileNameCommand,
-            [
-                profileId,
-                (byte)(offset >> 8),
-                (byte)offset,
-                0,
-                0,
-            ]);
+        var arguments = Wire.Name.Payload(profileId);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Name[1]), (ushort)offset);
+        return Wire.Profiles.Request(transactionId, "GetProfileName", arguments, chunkSize + ProfileNameHeaderSize);
     }
 
     /// <summary>
@@ -237,34 +126,27 @@ public static class RazerOnboardProfileProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(offset));
         }
-        if (chunk.Length is < 1 or > ProfileNameChunkSize || chunk.Length > totalLength - offset)
+        if (chunk.Length < 1 || chunk.Length > ProfileNameChunkSize || chunk.Length > totalLength - offset)
         {
             throw new ArgumentOutOfRangeException(nameof(chunk));
         }
 
         var arguments = new byte[ProfileNameHeaderSize + chunk.Length];
-        arguments[0] = profileId;
-        arguments[1] = (byte)(offset >> 8);
-        arguments[2] = (byte)offset;
-        arguments[3] = (byte)(totalLength >> 8);
-        arguments[4] = (byte)totalLength;
+        arguments[Wire.Name[0]] = profileId;
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Name[1]), (ushort)offset);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Name[2]), (ushort)totalLength);
         chunk.CopyTo(arguments.AsSpan(ProfileNameHeaderSize));
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            SetProfileNameCommand,
-            arguments);
+        return Wire.Profiles.Request(transactionId, "SetProfileName", arguments, arguments.Length);
     }
 
     public static byte ParseNumberOfProfiles(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
-        Arguments(response, request, ProfileIdSize, "Number of profiles")[0];
+        Arguments(response, request, Wire.Single.Length, "Number of profiles")[Wire.Single[0]];
 
     public static byte ParseMaxProfilesSupported(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
-        Arguments(response, request, ProfileIdSize, "Maximum profile count")[0];
+        Arguments(response, request, Wire.Single.Length, "Maximum profile count")[Wire.Single[0]];
 
     public static byte ParseProfileId(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
-        Arguments(response, request, ProfileIdSize, "Profile id")[0];
+        Arguments(response, request, Wire.Single.Length, "Profile id")[Wire.Single[0]];
 
     public static byte[] ParseProfileNameChunk(
         ReadOnlySpan<byte> response,
@@ -273,8 +155,8 @@ public static class RazerOnboardProfileProtocol
         int offset)
     {
         var arguments = Arguments(response, request, ProfileNameHeaderSize, "Profile name");
-        var payload = arguments[..response[6]];
-        if (payload[0] != profileId || ((payload[1] << 8) | payload[2]) != offset)
+        var payload = arguments[..response[RazerFeatureReport.DataSizeOffset]];
+        if (payload[Wire.Name[0]] != profileId || BinaryPrimitives.ReadUInt16BigEndian(payload[Wire.Name[1]..]) != offset)
         {
             throw new InvalidOperationException(
                 "Profile name reply does not match the requested profile or offset.");
@@ -338,35 +220,26 @@ public static class RazerOnboardProfileProtocol
         // rejected the 7-byte reply some firmware sends, because its CRC covers only the
         // bytes it actually filled.
         if (response.Length != RazerFeatureReport.Length ||
-            response[6] > 80 ||
+            request.Length != RazerFeatureReport.Length ||
+            response[RazerFeatureReport.DataSizeOffset] < Wire.Single.Length ||
+            response[RazerFeatureReport.DataSizeOffset] > Wire.Profiles["GetProfileIds"].Size ||
             !RazerFeatureReport.IsAcceptedStatus(response[1]) ||
-            response[7] != request[7] ||
-            response[8] != request[8])
+            response[RazerFeatureReport.CommandClassOffset] != request[RazerFeatureReport.CommandClassOffset] ||
+            response[RazerFeatureReport.CommandIdOffset] != request[RazerFeatureReport.CommandIdOffset])
         {
             throw new InvalidOperationException(
                 "Profile id list returned an invalid or out-of-order feature report.");
         }
 
-        var payload = response[RazerFeatureReport.ArgumentsOffset..][..response[6]];
-        return payload.Slice(1, Math.Min(payload[0], payload.Length - 1)).ToArray();
+        var payload = response.Slice(RazerFeatureReport.ArgumentsOffset, response[RazerFeatureReport.DataSizeOffset]);
+        return payload.Slice(Wire.Single.Length, Math.Min(payload[Wire.Single[0]], payload.Length - Wire.Single.Length)).ToArray();
     }
 
     public static RazerProfileColor ParseProfileColor(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, ProfileColorSize, "Profile color");
-        return new RazerProfileColor(arguments[0], arguments[1], arguments[2], arguments[3]);
+        var arguments = Arguments(response, request, Wire.Color.Length, "Profile color");
+        return new(arguments[Wire.Color[0]], arguments[Wire.Color[1]], arguments[Wire.Color[2]], arguments[Wire.Color[3]]);
     }
-
-    private static byte[] CreateProfileIdRequest(
-        byte transactionId,
-        byte commandId,
-        byte profileId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ProfileIdSize,
-            CommandClass,
-            commandId,
-            [profileId]);
 
     private static ReadOnlySpan<byte> Arguments(
         ReadOnlySpan<byte> response,

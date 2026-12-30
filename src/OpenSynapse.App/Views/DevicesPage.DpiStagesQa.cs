@@ -206,6 +206,7 @@ public sealed partial class DevicesPage
         VerifyHapticsWireData();
         VerifyOledWireData();
         VerifyAnalogWireData();
+        VerifyMouseExtrasWireData();
         VerifyP2WireData();
         VerifyArgbWireData();
         VerifyMatrixWireData();

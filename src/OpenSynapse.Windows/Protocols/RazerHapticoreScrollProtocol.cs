@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using OpenSynapse.Core.DevicePacks;
+using Wire = OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -108,45 +110,37 @@ public sealed record RazerHapticoreScrollGeneratorCustomMetaDataState(
 /// </summary>
 public static class RazerHapticoreScrollProtocol
 {
-    public const byte CommandClass = 0x15;
+    public static byte CommandClass => Wire.Hapticore["GetActiveStage"].Class;
     public const int MaxProfileId = 5;
     public const int MaxStage = 6;
-    public const int MaxGeneratorTablePoints = 9;
-    public const int NativeGeneratorTableChunkPoints = 8;
-
-    private const byte StateSize = 2;
-    private const byte GroupSize = 80;
-    private const byte MaxPointCountSize = 6;
-    private const byte LibraryVersionSize = 2;
-    private const byte StageInformationSize = 9;
-    private const byte BrowserModeSize = 1;
-    private const byte CustomMetaDataSize = 40;
+    private static readonly PackJson Wheel = Wire.Definition["wheel"].Object(
+        "customStage", "nativeChunkPoints", "metadataLength", "directionPadding");
+    public static int MaxGeneratorTablePoints { get; } =
+        (Wire.Hapticore["SetGeneratorTable"].Size - Wire.Table.Length) / Wire.Point.Length;
+    public static int NativeGeneratorTableChunkPoints { get; } = Wheel["nativeChunkPoints"].Integer(1, MaxGeneratorTablePoints);
+    internal static byte CustomStage { get; } = (byte)Wheel["customStage"].Integer(1, MaxStage);
+    internal static int MetadataProfileOffset => Wire.Metadata[0];
+    internal static byte RequestedStageProfile(ReadOnlySpan<byte> request) =>
+        request[RazerFeatureReport.ArgumentsOffset + Wire.Pair[0]];
+    private static readonly byte StageInformationSize = Wire.Hapticore["GetStageInformation"].Size;
+    private static readonly byte CustomMetaDataSize = (byte)Wheel["metadataLength"].Integer(
+        Wire.Metadata.Length, Wire.Hapticore["SetGeneratorCustomMetaData"].Size);
+    private static readonly byte[] DirectionPadding = Wheel["directionPadding"].Array(2, 2).Select(value => value.Byte()).ToArray();
     private const int DirectionControlPointCount = 5;
+    private static readonly byte MinimumMetadata = checked((byte)(Math.Max(Wire.Metadata[9], Wire.Metadata[10]) +
+        DirectionControlPointCount * Wire.Pair.Length));
 
-    private const byte GetActiveStageCommandId = 0x80;
-    private const byte SetActiveStageCommandId = 0x00;
-    private const byte GetMaxStageCommandId = 0x81;
-    private const byte SetMaxStageCommandId = 0x01;
-    private const byte GetTickSettingCommandId = 0x82;
-    private const byte SetTickSettingCommandId = 0x02;
-    private const byte GetGeneratorSettingCommandId = 0x83;
-    private const byte SetGeneratorSettingCommandId = 0x03;
-    private const byte GetGeneratorTableCommandId = 0x84;
-    private const byte SetGeneratorTableCommandId = 0x04;
-    private const byte GetGeneratorTableMaxPointCountCommandId = 0x85;
-    private const byte GetLibraryVersionCommandId = 0x86;
-    private const byte GetStageInformationCommandId = 0x87;
-    private const byte SetStageInformationCommandId = 0x07;
-    private const byte GetBrowserModeCommandId = 0x88;
-    private const byte SetBrowserModeCommandId = 0x08;
-    private const byte GetGeneratorCustomMetaDataCommandId = 0x89;
-    private const byte SetGeneratorCustomMetaDataCommandId = 0x09;
-    private const byte SetStageResetCommandId = 0x0A;
+    static RazerHapticoreScrollProtocol()
+    {
+        if (StageInformationSize != Wire.Stages.Length + MaxStage || StageInformationSize != Wire.Hapticore["SetStageInformation"].Size ||
+            Wire.Pair.Length != 2 || CustomMetaDataSize != 40 || Wire.Hapticore["GetGeneratorTable"].Size != Wire.Hapticore["SetGeneratorTable"].Size)
+            throw Wheel.Error("incompatible-scroll-layout");
+    }
 
     public static byte[] CreateGetActiveStageRequest(byte transactionId, byte profileId)
     {
         ValidateProfile(profileId);
-        return Create(transactionId, StateSize, GetActiveStageCommandId, profileId);
+        return Wire.Hapticore.Request(transactionId, "GetActiveStage", Wire.Pair.Payload(profileId));
     }
 
     public static byte[] CreateSetActiveStageRequest(
@@ -156,13 +150,13 @@ public static class RazerHapticoreScrollProtocol
     {
         ValidateProfile(profileId);
         ValidateStage(stage);
-        return Create(transactionId, StateSize, SetActiveStageCommandId, profileId, stage);
+        return Wire.Hapticore.Request(transactionId, "SetActiveStage", Wire.Pair.Payload(profileId, stage));
     }
 
     public static byte[] CreateGetMaxStageRequest(byte transactionId, byte profileId)
     {
         ValidateProfile(profileId);
-        return Create(transactionId, StateSize, GetMaxStageCommandId, profileId);
+        return Wire.Hapticore.Request(transactionId, "GetMaxStage", Wire.Pair.Payload(profileId));
     }
 
     public static byte[] CreateSetMaxStageRequest(
@@ -171,7 +165,7 @@ public static class RazerHapticoreScrollProtocol
         byte maxStage)
     {
         ValidateProfile(profileId);
-        return Create(transactionId, StateSize, SetMaxStageCommandId, profileId, maxStage);
+        return Wire.Hapticore.Request(transactionId, "SetMaxStage", Wire.Pair.Payload(profileId, maxStage));
     }
 
     public static byte[] CreateGetTickSettingRequest(
@@ -181,7 +175,7 @@ public static class RazerHapticoreScrollProtocol
     {
         ValidateProfile(profileId);
         ValidateStage(stage);
-        return Create(transactionId, GroupSize, GetTickSettingCommandId, profileId, stage);
+        return Wire.Hapticore.Request(transactionId, "GetTickSetting", Wire.Tick.Payload(profileId, stage));
     }
 
     public static byte[] CreateSetTickSettingRequest(
@@ -199,18 +193,18 @@ public static class RazerHapticoreScrollProtocol
         ValidateProfile(profileId);
         ValidateStage(stage);
 
-        var arguments = new byte[24];
-        arguments[0] = profileId;
-        arguments[1] = stage;
-        arguments[2] = enabled ? (byte)0x01 : (byte)0x00;
-        arguments[3] = (byte)mode;
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(4), tickAngle);
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(8), tickCurrent);
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(12), velocityFactor);
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(16), indexWindowAngle);
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(20), windowAngle);
+        var arguments = new byte[Wire.Tick.Length];
+        arguments[Wire.Tick[0]] = profileId;
+        arguments[Wire.Tick[1]] = stage;
+        arguments[Wire.Tick[2]] = enabled ? (byte)0x01 : (byte)0x00;
+        arguments[Wire.Tick[3]] = (byte)mode;
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Tick[4]), tickAngle);
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Tick[5]), tickCurrent);
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Tick[6]), velocityFactor);
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Tick[7]), indexWindowAngle);
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Tick[8]), windowAngle);
 
-        return Create(transactionId, GroupSize, SetTickSettingCommandId, arguments);
+        return Wire.Hapticore.Request(transactionId, "SetTickSetting", arguments);
     }
 
     public static byte[] CreateGetGeneratorSettingRequest(
@@ -220,7 +214,7 @@ public static class RazerHapticoreScrollProtocol
     {
         ValidateProfile(profileId);
         ValidateStage(stage);
-        return Create(transactionId, GroupSize, GetGeneratorSettingCommandId, profileId, stage);
+        return Wire.Hapticore.Request(transactionId, "GetGeneratorSetting", Wire.Generator.Payload(profileId, stage));
     }
 
     public static byte[] CreateSetGeneratorSettingRequest(
@@ -240,20 +234,20 @@ public static class RazerHapticoreScrollProtocol
         ValidateProfile(profileId);
         ValidateStage(stage);
 
-        var arguments = new byte[26];
-        arguments[0] = profileId;
-        arguments[1] = stage;
-        arguments[2] = enabled ? (byte)0x01 : (byte)0x00;
-        arguments[3] = alternateCurrent;
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(4), reductionAngleCw);
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(8), indexCountAngleCw);
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(12), reductionAngleCcw);
-        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(16), indexCountAngleCcw);
-        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(20), currentTableSizeCw);
-        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(22), currentTableSizeCcw);
-        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(24), velocityFactorTableSize);
+        var arguments = new byte[Wire.Generator.Length];
+        arguments[Wire.Generator[0]] = profileId;
+        arguments[Wire.Generator[1]] = stage;
+        arguments[Wire.Generator[2]] = enabled ? (byte)0x01 : (byte)0x00;
+        arguments[Wire.Generator[3]] = alternateCurrent;
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Generator[4]), reductionAngleCw);
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Generator[5]), indexCountAngleCw);
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Generator[6]), reductionAngleCcw);
+        BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(Wire.Generator[7]), indexCountAngleCcw);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Generator[8]), currentTableSizeCw);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Generator[9]), currentTableSizeCcw);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Generator[10]), velocityFactorTableSize);
 
-        return Create(transactionId, GroupSize, SetGeneratorSettingCommandId, arguments);
+        return Wire.Hapticore.Request(transactionId, "SetGeneratorSetting", arguments);
     }
 
     public static byte[] CreateGetGeneratorTableRequest(
@@ -268,14 +262,14 @@ public static class RazerHapticoreScrollProtocol
         ValidateStage(stage);
         ValidateTableClass(tableClass);
 
-        var arguments = new byte[7];
-        arguments[0] = profileId;
-        arguments[1] = stage;
-        arguments[2] = (byte)tableClass;
-        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(3), pointOffset);
-        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(5), pointSize);
+        var arguments = new byte[Wire.Table.Length];
+        arguments[Wire.Table[0]] = profileId;
+        arguments[Wire.Table[1]] = stage;
+        arguments[Wire.Table[2]] = (byte)tableClass;
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Table[3]), pointOffset);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Table[4]), pointSize);
 
-        return Create(transactionId, GroupSize, GetGeneratorTableCommandId, arguments);
+        return Wire.Hapticore.Request(transactionId, "GetGeneratorTable", arguments);
     }
 
     public static byte[] CreateSetGeneratorTableRequest(
@@ -298,33 +292,33 @@ public static class RazerHapticoreScrollProtocol
                 $"At most {MaxGeneratorTablePoints} generator table points fit.");
         }
 
-        var arguments = new byte[7 + (points.Count * 8)];
-        arguments[0] = profileId;
-        arguments[1] = stage;
-        arguments[2] = (byte)tableClass;
-        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(3), pointOffset);
-        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(5), (ushort)points.Count);
+        var arguments = new byte[Wire.Table.Length + points.Count * Wire.Point.Length];
+        arguments[Wire.Table[0]] = profileId;
+        arguments[Wire.Table[1]] = stage;
+        arguments[Wire.Table[2]] = (byte)tableClass;
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Table[3]), pointOffset);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(Wire.Table[4]), (ushort)points.Count);
         for (var index = 0; index < points.Count; index++)
         {
             var point = points[index];
-            var offset = 7 + (index * 8);
-            BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(offset), point.X);
-            BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(offset + 4), point.Y);
+            var offset = Wire.Table.Length + index * Wire.Point.Length;
+            BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(offset + Wire.Point[0]), point.X);
+            BinaryPrimitives.WriteSingleLittleEndian(arguments.AsSpan(offset + Wire.Point[1]), point.Y);
         }
 
-        return Create(transactionId, GroupSize, SetGeneratorTableCommandId, arguments);
+        return Wire.Hapticore.Request(transactionId, "SetGeneratorTable", arguments);
     }
 
     public static byte[] CreateGetGeneratorTableMaxPointCountRequest(byte transactionId) =>
-        Create(transactionId, MaxPointCountSize, GetGeneratorTableMaxPointCountCommandId);
+        Wire.Hapticore.Request(transactionId, "GetGeneratorTableMaxPointCount");
 
     public static byte[] CreateGetLibraryVersionRequest(byte transactionId) =>
-        Create(transactionId, LibraryVersionSize, GetLibraryVersionCommandId);
+        Wire.Hapticore.Request(transactionId, "GetLibraryVersion");
 
     public static byte[] CreateGetStageInformationRequest(byte transactionId, byte profileId)
     {
         ValidateProfile(profileId);
-        return Create(transactionId, StageInformationSize, GetStageInformationCommandId, profileId);
+        return Wire.Hapticore.Request(transactionId, "GetStageInformation", Wire.Stages.Payload(profileId));
     }
 
     public static byte[] CreateSetStageInformationRequest(
@@ -346,44 +340,40 @@ public static class RazerHapticoreScrollProtocol
         }
 
         var arguments = new byte[StageInformationSize];
-        arguments[0] = profileId;
-        arguments[1] = activeStage;
-        arguments[2] = maxStage;
+        arguments[Wire.Stages[0]] = profileId;
+        arguments[Wire.Stages[1]] = activeStage;
+        arguments[Wire.Stages[2]] = maxStage;
         for (var index = 0; index < stageTypes.Count; index++)
         {
-            arguments[3 + index] = (byte)stageTypes[index];
+            arguments[Wire.Stages.Length + index] = (byte)stageTypes[index];
         }
 
-        return Create(transactionId, StageInformationSize, SetStageInformationCommandId, arguments);
+        return Wire.Hapticore.Request(transactionId, "SetStageInformation", arguments);
     }
 
     // The bundle omits the payload for this getter; the tuple still declares one byte.
     public static byte[] CreateGetBrowserModeRequest(byte transactionId) =>
-        Create(transactionId, BrowserModeSize, GetBrowserModeCommandId, 0x00);
+        Wire.Hapticore.Request(transactionId, "GetBrowserMode");
 
     public static byte[] CreateSetBrowserModeRequest(byte transactionId, bool enabled) =>
-        Create(
-            transactionId,
-            BrowserModeSize,
-            SetBrowserModeCommandId,
-            enabled ? (byte)0x01 : (byte)0x00);
+        Wire.Hapticore.Request(transactionId, "SetBrowserMode", Wire.Single.Payload(enabled ? (byte)0x01 : (byte)0x00));
 
     public static byte[] CreateGetGeneratorCustomMetaDataRequest(
         byte transactionId,
         byte profileId)
     {
         ValidateProfile(profileId);
-        return Create(transactionId, GroupSize, GetGeneratorCustomMetaDataCommandId, profileId);
+        return Wire.Hapticore.Request(transactionId, "GetGeneratorCustomMetaData", Wire.Metadata.Payload(profileId));
     }
 
     public static byte[] CreateSetGeneratorCustomMetaDataRawRequest(byte transactionId, byte profileId, byte[] metadata)
     {
         ValidateProfile(profileId);
-        if (metadata is not { Length: CustomMetaDataSize })
+        if (metadata is null || metadata.Length != CustomMetaDataSize)
             throw new ArgumentException("Hapticore metadata must contain 40 bytes.", nameof(metadata));
         var arguments = (byte[])metadata.Clone();
-        arguments[0] = profileId;
-        return Create(transactionId, GroupSize, SetGeneratorCustomMetaDataCommandId, arguments);
+        arguments[Wire.Metadata[0]] = profileId;
+        return Wire.Hapticore.Request(transactionId, "SetGeneratorCustomMetaData", arguments);
     }
 
     public static byte[] ParseGeneratorCustomMetaDataRaw(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
@@ -407,86 +397,86 @@ public static class RazerHapticoreScrollProtocol
         ValidateDirection(downDirection, nameof(downDirection));
 
         var arguments = new byte[CustomMetaDataSize];
-        arguments[0] = profileId;
-        arguments[1] = CustomMetaDataSize;
-        arguments[2] = order;
-        arguments[3] = isActive ? (byte)0x01 : (byte)0x00;
-        arguments[4] = isLink ? (byte)0x01 : (byte)0x00;
-        arguments[5] = upScrollSteps;
-        arguments[6] = upScrollTension;
-        arguments[7] = downScrollSteps;
-        arguments[8] = downScrollTension;
-        WriteDirection(arguments, 9, upDirection);
-        WriteDirection(arguments, 21, downDirection);
+        arguments[Wire.Metadata[0]] = profileId;
+        arguments[Wire.Metadata[1]] = CustomMetaDataSize;
+        arguments[Wire.Metadata[2]] = order;
+        arguments[Wire.Metadata[3]] = isActive ? (byte)0x01 : (byte)0x00;
+        arguments[Wire.Metadata[4]] = isLink ? (byte)0x01 : (byte)0x00;
+        arguments[Wire.Metadata[5]] = upScrollSteps;
+        arguments[Wire.Metadata[6]] = upScrollTension;
+        arguments[Wire.Metadata[7]] = downScrollSteps;
+        arguments[Wire.Metadata[8]] = downScrollTension;
+        WriteDirection(arguments, Wire.Metadata[9], upDirection);
+        WriteDirection(arguments, Wire.Metadata[10], downDirection);
 
-        return Create(transactionId, GroupSize, SetGeneratorCustomMetaDataCommandId, arguments);
+        return Wire.Hapticore.Request(transactionId, "SetGeneratorCustomMetaData", arguments);
     }
 
     public static byte[] CreateSetStageResetRequest(
         byte transactionId,
         byte profileId,
         byte activeStage) =>
-        Create(transactionId, StateSize, SetStageResetCommandId, profileId, activeStage);
+        Wire.Hapticore.Request(transactionId, "SetStageReset", Wire.Pair.Payload(profileId, activeStage));
 
     public static RazerHapticoreScrollProfileStageState ParseActiveStage(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, StateSize, "Hapticore scroll active stage");
-        return new RazerHapticoreScrollProfileStageState(arguments[0], arguments[1]);
+        var arguments = Arguments(response, request, Wire.Pair.Length, "Hapticore scroll active stage");
+        return new RazerHapticoreScrollProfileStageState(arguments[Wire.Pair[0]], arguments[Wire.Pair[1]]);
     }
 
     public static RazerHapticoreScrollProfileMaxStageState ParseMaxStage(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, StateSize, "Hapticore scroll max stage");
-        return new RazerHapticoreScrollProfileMaxStageState(arguments[0], arguments[1]);
+        var arguments = Arguments(response, request, Wire.Pair.Length, "Hapticore scroll max stage");
+        return new RazerHapticoreScrollProfileMaxStageState(arguments[Wire.Pair[0]], arguments[Wire.Pair[1]]);
     }
 
     public static RazerHapticoreScrollTickSettingState ParseTickSetting(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, 24, "Hapticore scroll tick setting");
+        var arguments = Arguments(response, request, Wire.Tick.Length, "Hapticore scroll tick setting");
         return new RazerHapticoreScrollTickSettingState(
-            arguments[0],
-            arguments[1],
-            arguments[2] != 0,
-            (RazerHapticoreScrollTickMode)arguments[3],
-            ReadSingle(arguments, 4),
-            ReadSingle(arguments, 8),
-            ReadSingle(arguments, 12),
-            ReadSingle(arguments, 16),
-            ReadSingle(arguments, 20));
+            arguments[Wire.Tick[0]],
+            arguments[Wire.Tick[1]],
+            arguments[Wire.Tick[2]] != 0,
+            (RazerHapticoreScrollTickMode)arguments[Wire.Tick[3]],
+            ReadSingle(arguments, Wire.Tick[4]),
+            ReadSingle(arguments, Wire.Tick[5]),
+            ReadSingle(arguments, Wire.Tick[6]),
+            ReadSingle(arguments, Wire.Tick[7]),
+            ReadSingle(arguments, Wire.Tick[8]));
     }
 
     public static RazerHapticoreScrollGeneratorSettingState ParseGeneratorSetting(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, 26, "Hapticore scroll generator setting");
+        var arguments = Arguments(response, request, Wire.Generator.Length, "Hapticore scroll generator setting");
         return new RazerHapticoreScrollGeneratorSettingState(
-            arguments[0],
-            arguments[1],
-            arguments[2] != 0,
-            arguments[3],
-            ReadSingle(arguments, 4),
-            ReadSingle(arguments, 8),
-            ReadSingle(arguments, 12),
-            ReadSingle(arguments, 16),
-            ReadUInt16BigEndian(arguments, 20),
-            ReadUInt16BigEndian(arguments, 22),
-            ReadUInt16BigEndian(arguments, 24));
+            arguments[Wire.Generator[0]],
+            arguments[Wire.Generator[1]],
+            arguments[Wire.Generator[2]] != 0,
+            arguments[Wire.Generator[3]],
+            ReadSingle(arguments, Wire.Generator[4]),
+            ReadSingle(arguments, Wire.Generator[5]),
+            ReadSingle(arguments, Wire.Generator[6]),
+            ReadSingle(arguments, Wire.Generator[7]),
+            ReadUInt16BigEndian(arguments, Wire.Generator[8]),
+            ReadUInt16BigEndian(arguments, Wire.Generator[9]),
+            ReadUInt16BigEndian(arguments, Wire.Generator[10]));
     }
 
     public static RazerHapticoreScrollGeneratorTableState ParseGeneratorTable(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, 7, "Hapticore scroll generator table");
-        var pointSize = ReadUInt16BigEndian(arguments, 5);
-        var requiredSize = 7 + (pointSize * 8);
+        var arguments = Arguments(response, request, Wire.Table.Length, "Hapticore scroll generator table");
+        var pointSize = ReadUInt16BigEndian(arguments, Wire.Table[4]);
+        var requiredSize = Wire.Table.Length + pointSize * Wire.Point.Length;
         if (requiredSize > arguments.Length)
         {
             throw new InvalidOperationException(
@@ -496,17 +486,17 @@ public static class RazerHapticoreScrollProtocol
         var points = new RazerHapticoreScrollGeneratorPoint[pointSize];
         for (var index = 0; index < points.Length; index++)
         {
-            var offset = 7 + (index * 8);
+            var offset = Wire.Table.Length + index * Wire.Point.Length;
             points[index] = new RazerHapticoreScrollGeneratorPoint(
-                ReadSingle(arguments, offset),
-                ReadSingle(arguments, offset + 4));
+                ReadSingle(arguments, offset + Wire.Point[0]),
+                ReadSingle(arguments, offset + Wire.Point[1]));
         }
 
         return new RazerHapticoreScrollGeneratorTableState(
-            arguments[0],
-            arguments[1],
-            (RazerHapticoreScrollTableClass)arguments[2],
-            ReadUInt16BigEndian(arguments, 3),
+            arguments[Wire.Table[0]],
+            arguments[Wire.Table[1]],
+            (RazerHapticoreScrollTableClass)arguments[Wire.Table[2]],
+            ReadUInt16BigEndian(arguments, Wire.Table[3]),
             pointSize,
             points);
     }
@@ -515,19 +505,19 @@ public static class RazerHapticoreScrollProtocol
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, MaxPointCountSize, "Hapticore scroll table max point count");
+        var arguments = Arguments(response, request, Wire.Limits.Length, "Hapticore scroll table max point count");
         return new RazerHapticoreScrollTableMaxPointCountState(
-            ReadUInt16BigEndian(arguments, 0),
-            ReadUInt16BigEndian(arguments, 2),
-            ReadUInt16BigEndian(arguments, 4));
+            ReadUInt16BigEndian(arguments, Wire.Limits[0]),
+            ReadUInt16BigEndian(arguments, Wire.Limits[1]),
+            ReadUInt16BigEndian(arguments, Wire.Limits[2]));
     }
 
     public static RazerHapticoreScrollLibraryVersionState ParseLibraryVersion(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, LibraryVersionSize, "Hapticore scroll library version");
-        return new RazerHapticoreScrollLibraryVersionState(arguments[0], arguments[1]);
+        var arguments = Arguments(response, request, Wire.Pair.Length, "Hapticore scroll library version");
+        return new RazerHapticoreScrollLibraryVersionState(arguments[Wire.Pair[0]], arguments[Wire.Pair[1]]);
     }
 
     public static RazerHapticoreScrollStageInformationState ParseStageInformation(
@@ -538,13 +528,13 @@ public static class RazerHapticoreScrollProtocol
         var stageTypes = new RazerHapticoreScrollStageType[MaxStage];
         for (var index = 0; index < stageTypes.Length; index++)
         {
-            stageTypes[index] = (RazerHapticoreScrollStageType)arguments[3 + index];
+            stageTypes[index] = (RazerHapticoreScrollStageType)arguments[Wire.Stages.Length + index];
         }
 
         return new RazerHapticoreScrollStageInformationState(
-            arguments[0],
-            arguments[1],
-            arguments[2],
+            arguments[Wire.Stages[0]],
+            arguments[Wire.Stages[1]],
+            arguments[Wire.Stages[2]],
             stageTypes);
     }
 
@@ -552,27 +542,27 @@ public static class RazerHapticoreScrollProtocol
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, BrowserModeSize, "Hapticore scroll browser mode");
-        return new RazerHapticoreScrollBrowserModeState(arguments[0] != 0);
+        var arguments = Arguments(response, request, Wire.Single.Length, "Hapticore scroll browser mode");
+        return new RazerHapticoreScrollBrowserModeState(arguments[Wire.Single[0]] != 0);
     }
 
     public static RazerHapticoreScrollGeneratorCustomMetaDataState ParseGeneratorCustomMetaData(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        var arguments = Arguments(response, request, 31, "Hapticore scroll generator custom metadata");
+        var arguments = Arguments(response, request, MinimumMetadata, "Hapticore scroll generator custom metadata");
         return new RazerHapticoreScrollGeneratorCustomMetaDataState(
-            arguments[0],
-            arguments[1],
-            arguments[2],
-            arguments[3] != 0,
-            arguments[4] != 0,
-            arguments[5],
-            arguments[6],
-            arguments[7],
-            arguments[8],
-            ReadDirection(arguments, 9),
-            ReadDirection(arguments, 21));
+            arguments[Wire.Metadata[0]],
+            arguments[Wire.Metadata[1]],
+            arguments[Wire.Metadata[2]],
+            arguments[Wire.Metadata[3]] != 0,
+            arguments[Wire.Metadata[4]] != 0,
+            arguments[Wire.Metadata[5]],
+            arguments[Wire.Metadata[6]],
+            arguments[Wire.Metadata[7]],
+            arguments[Wire.Metadata[8]],
+            ReadDirection(arguments, Wire.Metadata[9]),
+            ReadDirection(arguments, Wire.Metadata[10]));
     }
 
     // The middleware reports the request's profile and stage, not response bytes.
@@ -580,22 +570,10 @@ public static class RazerHapticoreScrollProtocol
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        Arguments(response, request, StateSize, "Hapticore scroll stage reset");
+        Arguments(response, request, Wire.Pair.Length, "Hapticore scroll stage reset");
         var requestArguments = request[RazerFeatureReport.ArgumentsOffset..];
-        return new RazerHapticoreScrollProfileStageState(requestArguments[0], requestArguments[1]);
+        return new RazerHapticoreScrollProfileStageState(requestArguments[Wire.Pair[0]], requestArguments[Wire.Pair[1]]);
     }
-
-    private static byte[] Create(
-        byte transactionId,
-        byte dataSize,
-        byte commandId,
-        params byte[] arguments) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            dataSize,
-            CommandClass,
-            commandId,
-            arguments);
 
     private static ReadOnlySpan<byte> Arguments(
         ReadOnlySpan<byte> response,
@@ -672,12 +650,11 @@ public static class RazerHapticoreScrollProtocol
         for (var index = 0; index < DirectionControlPointCount; index++)
         {
             var point = direction.ControlPoints[index];
-            arguments[offset + (index * 2)] = point.X;
-            arguments[offset + (index * 2) + 1] = point.Y;
+            arguments[offset + index * Wire.Pair.Length + Wire.Pair[0]] = point.X;
+            arguments[offset + index * Wire.Pair.Length + Wire.Pair[1]] = point.Y;
         }
 
-        arguments[offset + 10] = 0xFF;
-        arguments[offset + 11] = 0xFF;
+        DirectionPadding.CopyTo(arguments[(offset + DirectionControlPointCount * Wire.Pair.Length)..]);
     }
 
     private static RazerHapticoreScrollDirection ReadDirection(
@@ -688,8 +665,8 @@ public static class RazerHapticoreScrollProtocol
         for (var index = 0; index < points.Length; index++)
         {
             points[index] = new RazerHapticoreScrollControlPoint(
-                arguments[offset + (index * 2)],
-                arguments[offset + (index * 2) + 1]);
+                arguments[offset + index * Wire.Pair.Length + Wire.Pair[0]],
+                arguments[offset + index * Wire.Pair.Length + Wire.Pair[1]]);
         }
 
         return new RazerHapticoreScrollDirection(points);

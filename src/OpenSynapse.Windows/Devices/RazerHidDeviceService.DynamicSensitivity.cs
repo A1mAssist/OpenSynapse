@@ -106,7 +106,7 @@ public sealed partial class RazerHidDeviceService
                             RazerDynamicSensitivityProtocol.CreateSetCurveDataRequest(
                                 MiddlewareTransactionId, offset, table.AsSpan(offset, count))), token).ConfigureAwait(false);
                     if (count == RazerDynamicSensitivityProtocol.PointsPerPacket)
-                        await Task.Delay(15, token).ConfigureAwait(false);
+                        await Task.Delay(RazerDynamicSensitivityProtocol.PacketDelayMs, token).ConfigureAwait(false);
                 }
             }
 
