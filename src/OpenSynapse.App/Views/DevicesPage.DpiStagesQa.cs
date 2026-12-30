@@ -201,6 +201,7 @@ public sealed partial class DevicesPage
         VerifyBle30WireData();
         VerifyAudioBleWireData();
         VerifyGamepadWireData();
+        VerifyPairingWireData();
         VerifyP2WireData();
         VerifyArgbWireData();
         VerifyMatrixWireData();

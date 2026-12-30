@@ -7,7 +7,7 @@ public sealed partial class RazerHidDeviceService
 {
     // Scan (0x46) and pairing mode (0x41) take 0x00; the transport rewrites the
     // DualLink keyboard and 00A4 dock branches itself.
-    private const byte PairingTransactionId = 0x00;
+    private static byte PairingTransactionId => RazerPairingProtocol.PairingTransactionId;
 
     public async Task<RazerWirelessConnectionState> GetActiveWirelessConnectionStateAsync(
         RazerHidDeviceConnection connection,
