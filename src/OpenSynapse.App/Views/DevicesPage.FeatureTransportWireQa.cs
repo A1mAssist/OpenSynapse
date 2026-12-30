@@ -1,0 +1,104 @@
+#if DEBUG
+using Microsoft.Win32.SafeHandles;
+using OpenSynapse.Windows.Protocols;
+using static OpenSynapse.Windows.Protocols.RazerFeatureTransport;
+
+namespace OpenSynapse.App.Views;
+
+public sealed partial class DevicesPage
+{
+    private static void VerifyFeatureTransportWireData()
+    {
+        int sequence = -1;
+        byte Next(ushort pid, byte id = 0x81, byte cls = 0, byte requested = 0xFF, ushort? child = null, bool fresh = false) =>
+            PrepareTransactionId($"VID_1532&PID_{pid:X4}", requested, cls, id, ref sequence, child, fresh);
+
+        Check(Next(0x00A4) == 0xE0 && Next(0x00A4) == 0xE1 && Next(0x00A4, fresh: true) == 0xE0 &&
+            Next(0x00A4, 0x46) == 1 && Next(0x00A4, 0x41, child: 0x00A7, fresh: true) == 2 &&
+            !UsesMouseDockLinker("VID_1234&PID_00A4"), "dock handle restart and independent low-bank child");
+        foreach (ushort linker in new ushort[] { 0x00B3, 0x00CF, 0x00F1 })
+            Check(Next(linker, fresh: true) == 0xE0 && Next(linker, 0x41) == 1, $"linker pairing {linker:X4}");
+        sequence = 29;
+        Check(Next(0x02DA) == 0x9E && Next(0x02DA, 0x46) == 0 && Next(0x00A7) == 1 &&
+            Next(0x00A7, 0x41) == 0x82, "dual-link keyboard and mouse pairing use opposite banks");
+        sequence = 30;
+        Check(Next(0x00A7) == 0 && NextTransactionId(ref sequence) == 0, "mouse wraps before 31; standard wraps after 31");
+        Check(Next(0x0088, 0x80, 7, 0x3F) == 0x1F && Next(0x0088, 0x84, 7, 0x3F) == 0x3F &&
+            Next(0x025C, 0x80, 7, 0x1F) == 0x9F && Next(0x025C, 0x84, 7, 0x1F) == 0x9F &&
+            Next(0x0086, requested: 0) == 0x1F && Next(0x0086) == 0xFF, "physical receiver and pinned battery banks");
+
+        var request = GoldenFeature(0x12, "020780");
+        RazerResponseMatch Match(byte[] candidate, bool dock = false, bool leviathan = false) =>
+            ClassifyResponse(request, candidate, 0, leviathan, false, dock);
+        var busy = GoldenFeature(0x11, "020780");
+        busy[1] = 1;
+        Check(Match(busy) == RazerResponseMatch.BusyReceipt, "stale busy receipt");
+        busy[2] = 0x12;
+        busy[89] ^= 1;
+        Check(Match(busy) == RazerResponseMatch.Mismatched, "same-exchange busy cannot hide a corrupt CRC");
+        busy[0] = 4;
+        Check(Match(busy, leviathan: true) == RazerResponseMatch.Matched &&
+            Match(busy, dock: true) == RazerResponseMatch.Mismatched, "report id exemption is soundbar only");
+        busy[0] = 0;
+        busy[6] = 1;
+        Check(Match(busy, dock: true) == RazerResponseMatch.Matched && RazerFeatureReport.Matches(request, busy),
+            "dock accepts short replies and normalizes checksum");
+
+        foreach (var hex in new[] { "030F02", "0C0F02", "080F03", "500F03", "030F04" })
+            Check(IsForeignLightingResponse(request, GoldenFeature(0x1F, hex)) &&
+                !IsForeignLightingResponse(GoldenFeature(0xFF, hex), GoldenFeature(0x1F, hex)), $"foreign fixed lighting {hex}");
+        foreach (var hex in new[] { "020F02", "0D0F02", "070F03", "510F03", "040F04" })
+            Check(!IsForeignLightingResponse(request, GoldenFeature(0x1F, hex)), $"foreign size gate {hex}");
+        Check(IsForeignLightingResponse(request, GoldenFeature(0x3F, "02030A")), "latched classic receipt");
+        foreach (var hex in new[] { "02030A0500", "34030BFF00000F", "080F030000000000" })
+        {
+            var rolling = GoldenFeature(0x1E, hex);
+            rolling[1] = 2;
+            Check(IsForeignLightingResponse(request, rolling), $"rolling lighting {hex}");
+            rolling[9] ^= 1;
+            rolling[89] ^= 1;
+            Check(!IsForeignLightingResponse(request, rolling), $"rolling prefix gate {hex}");
+        }
+
+        foreach (var hex in new[] { "09030A190101010203", "09030A190202010203040506", "09030A190303" })
+            RazerFeatureReport.ValidatePreparedStarlightRequest(GoldenFeature(0xFF, hex));
+        foreach (var hex in new[] { "09030A190001", "09030A190104", "09030A19010101020304", "09030A19030101", "09030A19030100000000000001" })
+        {
+            try { RazerFeatureReport.ValidatePreparedStarlightRequest(GoldenFeature(0xFF, hex)); }
+            catch (ArgumentException) { continue; }
+            throw new InvalidOperationException($"Invalid prepared Starlight frame accepted: {hex}");
+        }
+
+        using var handle = new SafeFileHandle(IntPtr.Zero, false);
+        int writes = 0, reads = 0;
+        byte[] Run(byte[] command, params byte[] statuses)
+        {
+            writes = reads = 0;
+            return ExecuteOnHandleAsync(handle, command, TimeSpan.Zero, 0, CancellationToken.None, false, false, false,
+                directIo: true, featureIo: (_, report, write) =>
+                {
+                    if (write) writes++;
+                    else
+                    {
+                        command.CopyTo(report, 0);
+                        report[1] = statuses[Math.Min(reads++, statuses.Length - 1)];
+                    }
+                    return (true, 0);
+                }).GetAwaiter().GetResult();
+        }
+        Check(Run(request, 1, 2)[1] == 2 && writes == 1 && reads == 2 && GetQueryAttempts(request) == 5,
+            "busy reply is polled before reissuing a query");
+        try { Run(request, 5); throw new InvalidOperationException("Unsupported command accepted"); }
+        catch (RazerCommandUnsupportedException) { Check(writes == 1 && reads == 1, "unsupported is terminal"); }
+        try { Run(request, 3); throw new InvalidOperationException("Rejected command accepted"); }
+        catch (RazerCommandRejectedException) { Check(writes == 5, "rejected command keeps its query budget"); }
+        try { Run(request, 4); throw new InvalidOperationException("Silent command accepted"); }
+        catch (RazerDeviceTimeoutException ex) { Check(!ex.IsRetryableBusy && writes == 5, "silence is not a busy receipt"); }
+        try { Run(GoldenFeature(0x12, "010B0901"), 1); throw new InvalidOperationException("Busy control accepted"); }
+        catch (RazerDeviceTimeoutException ex)
+        {
+            Check(ex.IsRetryableBusy && writes == 1 && reads == 10, "never replay a sensor start/stop after lost acknowledgement");
+        }
+    }
+}
+#endif

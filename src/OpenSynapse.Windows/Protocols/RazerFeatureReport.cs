@@ -10,7 +10,7 @@ public static class RazerFeatureReport
     public const int CommandClassOffset = 7;
     public const int CommandIdOffset = 8;
     internal const int RazerHidLogicalLength = Length - 1;
-    private static readonly HidFeatureFrame Frame = new(
+    internal static readonly HidFeatureFrame Frame = new(
         TrustedHidData.Load("razer-feature"), Length, ArgumentsOffset, DataSizeOffset);
 
     internal static byte[] CreateRequest(byte transactionId, HidFeatureCommand command, ReadOnlySpan<byte> arguments = default) =>
@@ -63,34 +63,42 @@ public static class RazerFeatureReport
         return windowsReport;
     }
 
+    private static class Starlight
+    {
+        private static readonly PackJson[] Layout = TrustedHidData.Load("razer-matrix")["effects"]["standard"]
+            ["payloads"]["blade-starlight"].Array(1, 80);
+        internal static readonly int Mode = Offset("mode"), Speed = Offset("speed");
+        private static readonly int R1 = Offset("r1"), G1 = Offset("g1"), B1 = Offset("b1"),
+            R2 = Offset("r2"), G2 = Offset("g2"), B2 = Offset("b2");
+
+        private static int Offset(string field)
+        {
+            var offset = Array.FindIndex(Layout, slot => slot.Element.ValueKind == System.Text.Json.JsonValueKind.String && slot.Text() == field);
+            return offset >= 0 ? offset : throw Layout[0].Error($"missing-starlight-{field}");
+        }
+
+        internal static RazerRgb First(ReadOnlySpan<byte> data) => new(data[R1], data[G1], data[B1]);
+        internal static RazerRgb Second(ReadOnlySpan<byte> data) => new(data[R2], data[G2], data[B2]);
+    }
+
     internal static void ValidatePreparedStarlightRequest(ReadOnlySpan<byte> report)
     {
         ValidatePreparedRequest(report);
-        if (report[1] != 0x00 ||
-            report[2] != 0xFF ||
-            report[3] != 0x00 ||
-            report[4] != 0x00 ||
-            report[5] != 0x00 ||
-            report[6] != 0x09 ||
-            report[7] != 0x03 ||
-            report[8] != 0x0A ||
-            report[ArgumentsOffset] != 0x19 ||
-            report[ArgumentsOffset + 1] is < 0x01 or > 0x03 ||
-            report[ArgumentsOffset + 2] is < 0x01 or > 0x03 ||
-            report[18..89].ContainsAnyExcept((byte)0x00) ||
-            report[90] != 0x00 ||
-            report[89] != CalculateCrc(report))
-        {
+        // Rebuild with the production matrix template. Report ID belongs to the caller;
+        // the full remaining frame (including unused colors and padding) must match.
+        var data = report[ArgumentsOffset..];
+        var speed = data[Starlight.Speed];
+        if (speed is < 1 or > 3)
             throw new ArgumentException("The prebuilt Starlight report is invalid.", nameof(report));
-        }
-
-        var colorMode = report[ArgumentsOffset + 1];
-        var colors = report[(ArgumentsOffset + 3)..(ArgumentsOffset + 9)];
-        if ((colorMode == 0x03 && colors.ContainsAnyExcept((byte)0x00)) ||
-            (colorMode == 0x01 && colors[3..].ContainsAnyExcept((byte)0x00)))
+        var expected = data[Starlight.Mode] switch
         {
-            throw new ArgumentException("The prebuilt Starlight report has an invalid color mode.", nameof(report));
-        }
+            1 => BladeLightingProtocol.CreateStarlightSingleRequest(speed, Starlight.First(data)),
+            2 => BladeLightingProtocol.CreateStarlightDualRequest(speed, Starlight.First(data), Starlight.Second(data)),
+            3 => BladeLightingProtocol.CreateStarlightRandomRequest(speed),
+            _ => throw new ArgumentException("The prebuilt Starlight report has an invalid color mode.", nameof(report)),
+        };
+        if (!report[1..].SequenceEqual(expected.AsSpan(1)))
+            throw new ArgumentException("The prebuilt Starlight report is invalid.", nameof(report));
     }
 
     internal static void ValidatePreparedRequest(ReadOnlySpan<byte> report)
@@ -185,12 +193,11 @@ public static class RazerFeatureReport
         ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response,
         bool allowRemainingPacketsMismatch = false) =>
-        MatchesTransaction(request, response, allowRemainingPacketsMismatch) && response[6] <= request[6];
+        MatchesTransaction(request, response, allowRemainingPacketsMismatch) && response[DataSizeOffset] <= request[DataSizeOffset];
 
     internal static bool MatchesTransaction(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response,
         bool allowRemainingPacketsMismatch) =>
-        Frame.MatchesEcho(request, response, allowRemainingPacketsMismatch) &&
-        (response[2] == request[2] || request[2] == 0xFF);
+        Frame.MatchesTransaction(request, response, allowRemainingPacketsMismatch);
 
     /// <summary>
     /// True when the report carries either checksum range. The transport already dropped
@@ -215,9 +222,9 @@ public static class RazerFeatureReport
         // this command's reply. Callers that read only part of it opt into that here;
         // the rest keep demanding the exact length they asked for.
         (allowRemainingPacketsMismatch
-            ? response[6] >= minimumArguments
-            : response[6] == request[6]) &&
-        minimumArguments <= response[6] &&
+            ? response[DataSizeOffset] >= minimumArguments
+            : response[DataSizeOffset] == request[DataSizeOffset]) &&
+        minimumArguments <= response[DataSizeOffset] &&
         IsAcceptedChecksum(response);
 
     internal static bool IsAcceptedStatus(byte status) => Frame.AcceptsStatus(status);

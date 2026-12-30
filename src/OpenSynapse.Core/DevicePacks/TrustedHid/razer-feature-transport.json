@@ -1,0 +1,36 @@
+{
+  "transactions": {
+    "dualLinkPrefix": 128, "linkerStatus": { "class": 0, "id": 197 },
+    "linkers": ["00B3", "00CF", "00F1"], "rollingKeyboards": ["02DA"], "rollingPanels": ["026D"],
+    "pinnedProducts": ["025C", "0086", "0088", "0F19"], "pinnedBanks": [0, 31, 63, 159], "zeroBank": 31,
+    "wireless": [
+      { "product": "025C", "command": "get_battery_level", "transaction": 159 },
+      { "product": "025C", "command": "get_charging_status", "transaction": 159 },
+      { "product": "0088", "command": "get_battery_level", "transaction": 31 }
+    ],
+    "rollingMice": [
+      "0046", "0050", "0053", "0059", "005C", "0060", "0062", "0063", "0064", "0065",
+      "0067", "006A", "006B", "006C", "006E", "0070", "0071", "0073", "0074", "0075",
+      "0078", "007A", "007C", "0080", "0083", "0084", "0085", "008A", "008C", "008D",
+      "008F", "0091", "0093", "0094", "0096", "0098", "0099", "009A", "009C", "009E",
+      "00A1", "00A3", "00A5", "00A7", "00AA", "00AF", "00B2", "00B4", "00B6", "00B8",
+      "00B9", "00C0", "00C2", "00C4", "00C7", "00CB", "00CC", "00D0", "00D3", "00D6",
+      "00DA", "00DD", "00DE", "00E0", "00E2", "00E5", "00E7", "00EB", "00EF"
+    ],
+    "dualLinkMice": [
+      "007C", "008F", "0094", "009A", "009C", "00A5", "00A7", "00AA", "00AF", "00B4",
+      "00B6", "00B8", "00B9", "00C0", "00C4", "00CC", "00D3", "00D6", "00DA", "00DE",
+      "00E2", "00E7", "00EB"
+    ]
+  },
+  "status": { "busy": 1, "success": 2, "rejected": 3, "silent": 4, "unsupported": 5 },
+  "retry": {
+    "queryAttempts": 5, "readAttempts": 10, "foreignReads": 16, "getMask": 128,
+    "readMs": 5, "queryMs": 10, "keyboardRowMs": 1, "leviathanDrainMs": 3000
+  },
+  "foreignLighting": {
+    "latched": 63, "fixedBanks": [31, 255, 63], "statuses": [0, 1, 2],
+    "effectSize": [3, 12], "rowSize": [8, 80],
+    "classicLatch": [2, 5, 0], "classicRow": [52, 255, 0, 0, 15], "extendedRow": [8, 0, 0, 0, 0, 0]
+  }
+}

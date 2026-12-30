@@ -1,3 +1,5 @@
+using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public sealed partial class RazerFeatureTransport
@@ -34,11 +36,11 @@ public sealed partial class RazerFeatureTransport
             {
                 // Downstream parsers still enforce a checksum. Normalize the dock reply
                 // after the middleware's transaction/command gate accepted it.
-                candidate[89] = RazerFeatureReport.CalculateCrc(candidate);
+                candidate[Frame.ChecksumOffset] = RazerFeatureReport.CalculateCrc(candidate);
             }
             return RazerResponseMatch.Matched;
         }
-        if (candidate[1] != 0x01)
+        if (candidate[Frame.StatusOffset] != Reply.Busy)
         {
             return RazerResponseMatch.Mismatched;
         }

@@ -192,6 +192,7 @@ public sealed partial class DevicesPage
     internal static async Task VerifyDpiRegressionAsync()
     {
         VerifyFeatureFrames();
+        VerifyFeatureTransportWireData();
         VerifyFamilyContracts();
         VerifyStandardHidCommands();
         VerifyMappingWireData();

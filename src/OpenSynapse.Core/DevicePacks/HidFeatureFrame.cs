@@ -9,11 +9,17 @@ internal sealed class HidFeatureFrame
     private readonly int[] _requestFields, _requestZeros;
     private readonly (int, int)[] _commandEcho, _remainingEcho;
 
+    internal int TransactionOffset => _requestFields[0];
+    internal int StatusOffset => _statusOffset;
+    internal int ChecksumOffset => _checksumOffset;
+    internal byte WildcardTransaction { get; }
+
     internal HidFeatureFrame(PackJson json, int expectedLength, int expectedPayload, int expectedSize)
     {
         json.Object("length", "payloadOffset", "payloadSizeOffset", "checksumOffset", "checksum",
             "checksumWithTransaction", "requestFields", "commandEcho", "remainingPacketsEcho", "requestZeros",
-            "statusOffset", "successStatuses");
+            "statusOffset", "successStatuses", "wildcardTransaction");
+        WildcardTransaction = json["wildcardTransaction"].Byte();
         _length = json["length"].Integer(expectedLength, expectedLength);
         _payload = json["payloadOffset"].Integer(expectedPayload, expectedPayload);
         _size = json["payloadSizeOffset"].Integer(expectedSize, expectedSize);
@@ -76,6 +82,10 @@ internal sealed class HidFeatureFrame
             throw new InvalidDataException("RazerHid response is invalid or unsuccessful.");
         return report.Slice(_payload, fullCapacity ? capacity : report[_size]);
     }
+
+    internal bool MatchesTransaction(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response, bool ignoreRemaining) =>
+        MatchesEcho(request, response, ignoreRemaining) &&
+        (request[TransactionOffset] == WildcardTransaction || response[TransactionOffset] == request[TransactionOffset]);
 
     internal bool MatchesEcho(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response, bool ignoreRemaining) =>
         request.Length == _length && response.Length == _length &&

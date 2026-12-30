@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
+using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -11,7 +12,6 @@ public sealed partial class RazerFeatureTransport
 {
     private static readonly ConcurrentDictionary<string, (Task Worker, long Since)> _pendingCalls =
         new(StringComparer.OrdinalIgnoreCase);
-    private const int LeviathanDrainMilliseconds = 3000;
 
     internal static bool IsNativeCallPending(string devicePath) =>
         _pendingCalls.TryGetValue(devicePath, out var pending) && !pending.Worker.IsCompleted;
@@ -20,7 +20,7 @@ public sealed partial class RazerFeatureTransport
     internal static async ValueTask WaitForLeviathanReadAsync(string devicePath, CancellationToken cancellationToken)
     {
         if (!_pendingCalls.TryGetValue(devicePath, out var pending) || pending.Worker.IsCompleted) return;
-        var remaining = LeviathanDrainMilliseconds - (Environment.TickCount64 - pending.Since);
+        var remaining = Reply.LeviathanDrainMs - (Environment.TickCount64 - pending.Since);
         if (remaining > 0)
         {
             // Only completion matters here; the original caller owns its failure.
@@ -106,7 +106,7 @@ public sealed partial class RazerFeatureTransport
             lock (_transactionSync)
             {
                 var current = _transactionId;
-                _transactionId = current == 30 ? (byte)0 : (byte)(current + 1);
+                _transactionId = current + 1 == Routing.Count ? (byte)0 : (byte)(current + 1);
                 return current;
             }
         }
@@ -161,11 +161,11 @@ public sealed partial class RazerFeatureTransport
             foreach (var request in requests)
             {
                 await QueryAsync(
-                    request[2],
-                    request[6],
-                    request[7],
-                    request[8],
-                    request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
+                    request[Frame.TransactionOffset],
+                    request[DataSizeOffset],
+                    request[CommandClassOffset],
+                    request[CommandIdOffset],
+                    request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[DataSizeOffset]),
                     rowDelay,
                     request[0],
                     cancellationToken,
@@ -276,7 +276,7 @@ public sealed partial class RazerFeatureTransport
                     }
                     // rzDevice25.setChromaFrameLightingEngine spaces consecutive rows by 1 ms.
                     if (pacedKeyboard)
-                        await WaitAsync(TimeSpan.FromMilliseconds(1), directIo: true, frameToken).ConfigureAwait(false);
+                        await WaitAsync(Reply.RowDelay, directIo: true, frameToken).ConfigureAwait(false);
                 }
 
                 var last = requests[^1];
@@ -354,7 +354,7 @@ public sealed partial class RazerFeatureTransport
         string devicePath, ushort? logicalProductId, byte[] request, ref int sequence)
     {
         if (!DeviceIdParser.TryParse(devicePath, out var vendorId, out var productId) ||
-            vendorId != 0x1532)
+            vendorId != RazerHidDeviceDefinition.VendorId)
         {
             return;
         }
@@ -362,7 +362,7 @@ public sealed partial class RazerFeatureTransport
         var isHost = RazerDualDongleCatalog.CanHost(productId);
         var transactionProductId = RazerProductAliases.Canonical(logicalProductId ?? productId);
         var definition = RazerHidDeviceCatalog.BuiltIn.Find(vendorId, transactionProductId);
-        if (UsesRzDevice25KeyboardCounter(transactionProductId, request[7]) ||
+        if (UsesRzDevice25KeyboardCounter(transactionProductId, request[CommandClassOffset]) ||
             definition?.UsesDynamicTransactions == true ||
             definition?.Category == DeviceCategory.Mouse ||
             RazerGamepadService.IsSupported(transactionProductId))
@@ -375,10 +375,11 @@ public sealed partial class RazerFeatureTransport
             // Linked children share their rolling counter with single queries across HID opens.
             PrepareStandardTransaction(devicePath, request, childProductId);
         }
-        else if (productId is 0x00A4 or 0x00B3 or 0x00CF or 0x00F1 or 0x02DA || isHost && IsLinkerCommand(request[7], request[8]))
+        else if (productId == RazerDockPowerProtocol.ProductId || Routing.Linkers.Contains(productId) ||
+            Routing.RollingKeyboards.Contains(productId) || isHost && Routing.IsLinker(request[CommandClassOffset], request[CommandIdOffset]))
         {
-            request[2] = PrepareTransactionId(
-                devicePath, request[2], request[7], request[8], ref sequence, logicalProductId);
+            request[Frame.TransactionOffset] = PrepareTransactionId(
+                devicePath, request[Frame.TransactionOffset], request[CommandClassOffset], request[CommandIdOffset], ref sequence, logicalProductId);
         }
     }
 }
