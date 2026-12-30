@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
-using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Windows.Devices;
 using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
@@ -222,8 +220,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, int[]> _transactionSequences =
         new(StringComparer.OrdinalIgnoreCase);
-    private const int ErrorTimeout = 1460;
-    private static readonly TimeSpan NativeCallTimeout = TimeSpan.FromSeconds(2);
 
     public RazerFeatureTransport(LocalDiagnosticLog? diagnosticLog = null)
     {
@@ -270,7 +266,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         ThrowIfNativeCallPending(devicePath);
-        var handle = await OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
+        var handle = await HidFeaturePipeline.OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
         var gate = HidEndpointGate.For(devicePath);
         return new RazerFeatureSession(handle, gate, devicePath, logicalProductId,
             diagnostic: (request, message) => WriteDiagnostic(devicePath, request, message));
@@ -382,11 +378,11 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
             try
             {
-                var handle = await OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
+                var handle = await HidFeaturePipeline.OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
                 Task? pending = null;
                 try
                 {
-                    return await ExchangeOnHandleAsync(
+                    return await Pipeline.ExchangeOnHandleAsync(
                         handle,
                         request,
                         deviceWait,
@@ -418,282 +414,14 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
     internal static bool IsForeignLightingResponse(ReadOnlySpan<byte> request, ReadOnlySpan<byte> candidate) =>
         Retry.IsForeign(request, candidate);
 
-    private static async Task<SafeFileHandle> OpenHandleAsync(
-        string devicePath,
-        CancellationToken cancellationToken)
-    {
-        var openResult = await Task.Run(() =>
-        {
-            var handle = NativeMethods.CreateFile(
-                devicePath,
-                NativeMethods.GENERIC_WRITE,
-                NativeMethods.FILE_SHARE_READ | NativeMethods.FILE_SHARE_WRITE,
-                IntPtr.Zero,
-                NativeMethods.OPEN_EXISTING,
-                0,
-                IntPtr.Zero);
-            return (Handle: handle, Error: Marshal.GetLastWin32Error());
-        }, cancellationToken).ConfigureAwait(false);
-        if (!openResult.Handle.IsInvalid)
-        {
-            return openResult.Handle;
-        }
-
-        openResult.Handle.Dispose();
-        throw new Win32Exception(openResult.Error, "Could not open the Razer feature collection.");
-    }
-
-    internal delegate (bool Success, int Error) FeatureIo(SafeFileHandle handle, byte[] report, bool write);
-
     internal static Task<byte[]> ExecuteOnHandleAsync(
         SafeFileHandle handle, byte[] request, TimeSpan deviceWait, byte responseReportId, CancellationToken cancellationToken,
         bool allowRemainingPacketsMismatch, string devicePath, ushort? logicalProductId = null, bool session = false,
-        bool directIo = false, Action<Task>? onPending = null, FeatureIo? featureIo = null) =>
-        ExchangeOnHandleAsync(handle, request, deviceWait, responseReportId, cancellationToken, allowRemainingPacketsMismatch,
+        bool directIo = false, Action<Task>? onPending = null, HidFeaturePipeline.Transfer? featureIo = null) =>
+        Pipeline.ExchangeOnHandleAsync(handle, request, deviceWait, responseReportId, cancellationToken, allowRemainingPacketsMismatch,
             ReplyProfile(devicePath, logicalProductId, session), directIo, onPending: onPending, featureIo: featureIo);
 
-    private static async Task<byte[]> ExchangeOnHandleAsync(
-        SafeFileHandle handle,
-        byte[] request,
-        TimeSpan deviceWait,
-        byte responseReportId,
-        CancellationToken cancellationToken,
-        bool allowRemainingPacketsMismatch,
-        HidFeatureReplyRules.Profile profile,
-        bool directIo = false,
-        Action<string>? diagnostic = null,
-        Action<Task>? onPending = null,
-        FeatureIo? featureIo = null)
-    {
-        string? lastError = null;
-        var rejectedResponses = 0;
-        var silentResponses = 0;
-        var busyResponses = 0;
-        var retry = new HidFeatureRetryRules.State(Retry, request, deviceWait);
-        var engine = new HidReportEngine(retry.Attempts, retry.ReadLimit);
-        string? readError = null;
-
-        async ValueTask<bool> Send()
-        {
-            var attempt = engine.Attempt;
-            var setResult = await TransferFeatureAsync(handle, request, write: true, directIo, cancellationToken, onPending, featureIo)
-                .ConfigureAwait(false);
-            if (!setResult.Success)
-            {
-                if (setResult.Error == ErrorTimeout)
-                    throw new RazerDeviceTimeoutException(
-                        "The HID feature write did not complete; the endpoint is not answering.");
-                lastError = new Win32Exception(setResult.Error).Message;
-                diagnostic?.Invoke($"attempt {attempt}: HidD_SetFeature failed, win32={setResult.Error} ({lastError})");
-                await WaitAsync(Retry.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
-                return false;
-            }
-
-            await WaitAsync(retry.AfterSend(), directIo, cancellationToken).ConfigureAwait(false);
-            readError = null;
-            return true;
-        }
-
-        async ValueTask<HidReply> Receive()
-        {
-            var attempt = engine.Attempt;
-            var readAttempt = engine.Read;
-            if (readAttempt > 1) await WaitAsync(retry.ReadDelay, directIo, cancellationToken).ConfigureAwait(false);
-
-            var candidate = new byte[Frame.Length];
-            candidate[0] = responseReportId;
-            var getResult = await TransferFeatureAsync(handle, candidate, write: false, directIo, cancellationToken, onPending, featureIo)
-                .ConfigureAwait(false);
-            if (!getResult.Success)
-            {
-                if (getResult.Error == ErrorTimeout)
-                    throw new RazerDeviceTimeoutException(
-                        "The HID feature read did not complete; the endpoint is not answering.");
-                throw new Win32Exception(getResult.Error, "Razer feature response could not be read.");
-            }
-
-            var conflict = retry.Observe(candidate, attempt);
-            engine.ReadLimit = retry.ReadLimit;
-            if (conflict != HidFeatureRetryRules.Conflict.None)
-            {
-                readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, txn=0x{candidate[Frame.TransactionOffset]:X2}, " +
-                    $"class=0x{candidate[Frame.ClassOffset]:X2}, command=0x{candidate[Frame.IdOffset]:X2}, len={candidate[Frame.SizeOffset]}";
-                if (conflict == HidFeatureRetryRules.Conflict.Contended)
-                {
-                    diagnostic?.Invoke(
-                        $"attempt {attempt}: foreign lighting writer held the feature report for {retry.Consecutive} reads ({readError})");
-                    throw new RazerEndpointContentionException(
-                        $"{RazerEndpointContentionException.LightingConflict} Stop competing lighting or Chroma output, then retry. " +
-                        $"Last foreign reply: {readError}.");
-                }
-                return conflict == HidFeatureRetryRules.Conflict.ResendRead ? HidReply.SendAgain : HidReply.ReadAgain;
-            }
-
-            var classification = Replies.Classify(profile, request, candidate, responseReportId,
-                allowRemainingPacketsMismatch, canPoll: readAttempt < engine.ReadLimit);
-            if (classification == HidFeatureReplyRules.Result.StaleBusy)
-            {
-                // A busy receipt left by an earlier command must not be reported as a
-                // mismatch: it says nothing about the request we just sent.
-                busyResponses++;
-                silentResponses++;
-                lastError = $"The device is busy (0x{Replies.Busy:X2}). want txn=0x{request[Frame.TransactionOffset]:X2}, " +
-                    $"class=0x{request[CommandClassOffset]:X2}, command=0x{request[CommandIdOffset]:X2}; " +
-                    $"received txn=0x{candidate[Frame.TransactionOffset]:X2}, class=0x{candidate[CommandClassOffset]:X2}, " +
-                    $"command=0x{candidate[CommandIdOffset]:X2}, len={candidate[DataSizeOffset]}.";
-                diagnostic?.Invoke($"attempt {attempt}: stale busy receipt ({lastError})");
-                // Another writer (a lighting frame pump) leaves its reply in the same
-                // collection. Drain it here instead of re-sending on top of it; the
-                // reply to this request is usually the next one in the buffer.
-                return HidReply.ReadAgain;
-            }
-            if (classification == HidFeatureReplyRules.Result.Mismatched)
-            {
-                readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, " +
-                    $"txn=0x{candidate[Frame.TransactionOffset]:X2} (want 0x{request[Frame.TransactionOffset]:X2}), " +
-                    $"class=0x{candidate[CommandClassOffset]:X2} (want 0x{request[CommandClassOffset]:X2}), " +
-                    $"command=0x{candidate[CommandIdOffset]:X2} (want 0x{request[CommandIdOffset]:X2}), " +
-                    $"len={candidate[DataSizeOffset]} (want {request[DataSizeOffset]}), crc=0x{candidate[Frame.ChecksumOffset]:X2}, " +
-                    $"computed=0x{RazerFeatureReport.CalculateCrc(candidate):X2}, {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}";
-                return HidReply.ReadAgain;
-            }
-
-            // Poll the same transaction first: a resend restarts slow flash commits.
-            if (classification == HidFeatureReplyRules.Result.Poll) return HidReply.ReadAgain;
-
-            if (classification == HidFeatureReplyRules.Result.Success)
-            {
-                // The firmware answers a successful command without echoing the payload, so
-                // the response arguments are the only evidence of what it actually stored.
-                if (LocalDiagnosticLog.TraceSuccessfulHidRequests)
-                {
-                    diagnostic?.Invoke($"attempt {attempt}: success, status=0x{Replies.Success:X2}, {DescribeResponseArguments(candidate)}");
-                }
-                return new(candidate);
-            }
-            else if (classification == HidFeatureReplyRules.Result.Busy)
-            {
-                // Busy is a resend request for reads and writes alike; it never confirms
-                // that a write reached the device.
-                lastError = $"The device is busy (0x{Replies.Busy:X2}).";
-                silentResponses++;
-                busyResponses++;
-                diagnostic?.Invoke($"attempt {attempt}: {lastError}; retrying");
-            }
-            else if (classification == HidFeatureReplyRules.Result.Unsupported)
-            {
-                throw new RazerCommandUnsupportedException(
-                    $"The device does not support this command. {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}");
-            }
-            else if (classification == HidFeatureReplyRules.Result.Rejected)
-            {
-                rejectedResponses++;
-                lastError = $"The device rejected the query (0x{Replies.Rejected:X2}), {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}.";
-                diagnostic?.Invoke($"attempt {attempt}: {lastError}");
-            }
-            else
-            {
-                if (classification == HidFeatureReplyRules.Result.Silent) silentResponses++;
-                lastError = classification == HidFeatureReplyRules.Result.Silent
-                    ? $"The device did not answer this command (0x{Replies.Silent:X2})."
-                    : $"Device response status: 0x{candidate[Frame.StatusOffset]:X2}.";
-                lastError += $" {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}";
-                diagnostic?.Invoke($"attempt {attempt}: {lastError}");
-            }
-
-            await WaitAsync(Retry.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
-            return HidReply.SendAgain;
-        }
-
-        async ValueTask NoMatch()
-        {
-            var attempt = engine.Attempt;
-            var detail = readError ?? lastError ?? "No reply matched the request.";
-            diagnostic?.Invoke($"attempt {attempt}: response validation failed after {engine.ReadLimit} reads ({detail})");
-            if (retry.MayResendMismatch(attempt))
-            {
-                await WaitAsync(Retry.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-            if (readError is null && busyResponses > 0)
-                throw new RazerDeviceTimeoutException(detail, retryableBusy: true, requiresSessionReopen: true);
-            throw new RazerReportMismatchException(
-                $"No matching response after {engine.ReadLimit} reads: {detail}");
-        }
-
-        var result = await engine.ExchangeAsync(Send, Receive, cancellationToken, NoMatch).ConfigureAwait(false);
-        if (result is not null) return result;
-        if (rejectedResponses == retry.Attempts)
-            throw new RazerCommandRejectedException(lastError!);
-
-        // A dead endpoint fails every command on its path, so busy/silent means the
-        // firmware does not answer this command, not that the transport is gone.
-        if (busyResponses > 0)
-            throw new RazerDeviceTimeoutException(lastError ?? $"The device is busy (0x{Replies.Busy:X2}).",
-                retryableBusy: true);
-
-        if (silentResponses == retry.Attempts)
-            throw new RazerDeviceTimeoutException(lastError ?? "The device did not answer this command.",
-                busyResponses > 0);
-
-        throw new InvalidOperationException(lastError ?? "Razer feature query failed.");
-    }
-
     internal static int GetQueryAttempts(ReadOnlySpan<byte> request) => Retry.Attempts(request);
-
-    private static async Task<(bool Success, int Error)> TransferFeatureAsync(
-        SafeFileHandle handle,
-        byte[] report,
-        bool write,
-        bool directIo,
-        CancellationToken cancellationToken,
-        Action<Task>? onPending = null,
-        FeatureIo? featureIo = null)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var transfer = featureIo ?? HidFeatureIo.Transfer;
-        if (directIo) return transfer(handle, report, write);
-
-        try
-        {
-            return await CancellableNativeCall.RunAsync(() => transfer(handle, report, write),
-                NativeCallTimeout, cancellationToken, onPending).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            // A wedged endpoint keeps every later call queued behind it. Do not retry.
-            return (false, ErrorTimeout);
-        }
-    }
-
-    private static async Task WaitAsync(
-        TimeSpan delay,
-        bool directIo,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (delay <= TimeSpan.Zero)
-        {
-            return;
-        }
-
-        if (directIo)
-        {
-            if (delay <= TimeSpan.FromMilliseconds(1))
-            {
-                // Sleep(1) can stretch each keyboard row to a 15.6 ms scheduler tick.
-                HighResolutionTimer.Sleep(delay);
-            }
-            else
-            {
-                Thread.Sleep(delay);
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            return;
-        }
-
-        await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-    }
 
     private void WriteDiagnostic(string devicePath, byte[] request, string message)
     {
@@ -709,32 +437,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         return parts.Length > 1 ? parts[1] : "<redacted>";
     }
 
-    /// <summary>
-    /// Formats the response payload for the diagnostic log. Some devices declare a
-    /// one-byte payload but answer in the second byte, so a fixed window is shown
-    /// instead of the declared length.
-    /// </summary>
-    internal static string DescribeResponseArguments(ReadOnlySpan<byte> response)
-    {
-        var length = Math.Min(8, response.Length - RazerFeatureReport.ArgumentsOffset);
-        return $"len={response[DataSizeOffset]}, args={Convert.ToHexString(response[RazerFeatureReport.ArgumentsOffset..(RazerFeatureReport.ArgumentsOffset + length)])}";
-    }
-
-    private static class NativeMethods
-    {
-        internal const uint GENERIC_WRITE = 0x40000000;
-        internal const uint FILE_SHARE_READ = 0x00000001;
-        internal const uint FILE_SHARE_WRITE = 0x00000002;
-        internal const uint OPEN_EXISTING = 3;
-
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        internal static extern SafeFileHandle CreateFile(
-            string fileName,
-            uint desiredAccess,
-            uint shareMode,
-            IntPtr securityAttributes,
-            uint creationDisposition,
-            uint flagsAndAttributes,
-            IntPtr templateFile);
-    }
+    internal static string DescribeResponseArguments(ReadOnlySpan<byte> response) =>
+        Pipeline.DescribeResponseArguments(response);
 }

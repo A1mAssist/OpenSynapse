@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Devices;
+using static OpenSynapse.Windows.Protocols.HidFeaturePipeline;
 using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -34,7 +35,7 @@ public sealed partial class RazerFeatureTransport
         string devicePath,
         ushort? logicalProductId,
         Func<CancellationToken, Task<SafeFileHandle>>? openHandle = null,
-        FeatureIo? featureIo = null,
+        Transfer? featureIo = null,
         Action<byte[], string>? diagnostic = null) : IRazerFeatureSession
     {
         private int _transactionId = -1;
