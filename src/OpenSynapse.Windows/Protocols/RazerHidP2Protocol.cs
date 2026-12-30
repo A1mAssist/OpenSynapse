@@ -1,173 +1,89 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
-/// <summary>
-/// Synapse 2 P2 profile packets use a six-byte header. The RzUdd 0x88883024
-/// transfer wraps that packet in a 91-byte P2 envelope; it is not the P1 class/id
-/// frame. Only the four confirmed read commands are exposed. The builders in this
-/// file have no write flag and the transport rejects a packet whose read flag is
-/// clear.
-/// </summary>
+// P2 is a compact packet wrapped in the RzUdd envelope, not a P1 class/id frame.
 internal static class RazerHidP2Protocol
 {
-    internal const int HeaderLength = 6;
-    internal const byte ReadFlag = 0x01;
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-p2");
+    private static readonly HidPacketEnvelope Envelope = new(Definition["frame"]);
+    private static readonly byte ReadFlag = Definition["readFlag"].Byte();
+    private static readonly byte WriteFlag = Definition["writeFlag"].Byte();
+    private static readonly int ReadStatusOffset = Definition["readReply"]["statusOffset"].Integer(1, Envelope.Length - 1);
+    private static readonly byte[] ReadStatuses = Definition["readReply"]["statuses"].Array(1, 256).Select(x => x.Byte()).ToArray();
+    private static readonly int LegacyVersionOffset = Definition["legacyReply"]["versionOffset"].Integer(1, Envelope.Length - 1);
+    private static readonly int LegacyStatusOffset = Definition["legacyReply"]["statusOffset"].Integer(1, Envelope.Length - 1);
+    private static readonly byte LegacyVersion = Definition["legacyReply"]["version"].Byte();
+    private static readonly byte LegacyStatus = Definition["legacyReply"]["status"].Byte();
+    private static readonly (byte Id, int Size) ActiveProfile = Command("active-profile");
+    private static readonly (byte Id, int Size) ProfileData = Command("profile-data");
+    private static readonly (byte Id, int Size) ProfileName = Command("profile-name");
+    private static readonly (byte Id, int Size) CallbackState = Command("callback-state");
 
-    internal const byte GetActiveProfileCommand = 0x05;
-    internal const byte GetProfileDataCommand = 0x06;
-    internal const byte GetProfileNameCommand = 0x22;
-    internal const byte GetCallbackStateCommand = 0x29;
+    internal static int TransportLength => Envelope.Length;
+    internal static int ProfileDataLength => ProfileData.Size;
+    internal static byte[] CreateReadActiveProfilePacket() => CreatePacket(ActiveProfile, ReadFlag);
+    internal static byte[] CreateReadProfileDataPacket(byte profileId) => CreatePacket(ProfileData, ReadFlag, [profileId]);
+    internal static byte[] CreateReadProfileNamePacket(byte profileId) => CreatePacket(ProfileName, ReadFlag, [profileId]);
+    internal static byte[] CreateReadCallbackStatePacket() => CreatePacket(CallbackState, ReadFlag);
 
-    internal const int ActiveProfilePayloadLength = 5;
-    internal const int ProfileDataPayloadLength = 72;
-    // The get/set name packets carry the profile index plus the 40-byte name.
-    internal const int ProfileNamePayloadLength = 41;
-    internal const int CallbackStatePayloadLength = 1;
-
-    internal const int TransportLength = RazerFeatureReport.Length;
-    private const int TransportDataOffset = RazerFeatureReport.ArgumentsOffset;
-    private const int TransportDataLength = TransportLength - TransportDataOffset - 2;
-
-    internal static byte[] CreateReadActiveProfilePacket() =>
-        CreateReadPacket(GetActiveProfileCommand, new byte[ActiveProfilePayloadLength]);
-
-    internal static byte[] CreateReadProfileDataPacket(byte profileId)
-    {
-        var payload = new byte[ProfileDataPayloadLength];
-        payload[0] = profileId;
-        return CreateReadPacket(GetProfileDataCommand, payload);
-    }
-
-    internal static byte[] CreateReadProfileNamePacket(byte profileId)
-    {
-        var payload = new byte[ProfileNamePayloadLength];
-        payload[0] = profileId;
-        return CreateReadPacket(GetProfileNameCommand, payload);
-    }
-
-    internal static byte[] CreateReadCallbackStatePacket() =>
-        CreateReadPacket(GetCallbackStateCommand, new byte[CallbackStatePayloadLength]);
-
-    internal static byte[] CreateReadPacket(byte command, ReadOnlySpan<byte> payload)
-    {
-        if (payload.Length > byte.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(payload));
-        }
-
-        var packet = new byte[HeaderLength + payload.Length];
-        packet[0] = command;
-        packet[1] = (byte)payload.Length;
-        packet[2] = ReadFlag;
-        payload.CopyTo(packet.AsSpan(HeaderLength));
-        return packet;
-    }
-
-    /// <summary>
-    /// Guard for the read-only transport: a packet with the set flag, or a payload
-    /// length that does not match the buffer, never reaches the driver.
-    /// </summary>
-    internal static void ValidateReadPacket(ReadOnlySpan<byte> packet)
-    {
-        if (packet.Length < HeaderLength ||
-            packet[1] != packet.Length - HeaderLength ||
-            packet[2] != ReadFlag)
-        {
-            throw new ArgumentException(
-                "The P2 packet must be a read with a payload length matching its buffer.",
-                nameof(packet));
-        }
-    }
-
-    /// <summary>
-    /// Wraps the six-byte P2 packet in the 91-byte envelope CRzIoctl sends through
-    /// 0x88883024. The mapping is the one in rzdevicedll FUN_100f2fe0: command at
-    /// 4, payload length at 5, payload at 9, checksum at 89 and the trailing 1 at 90.
-    /// </summary>
     internal static byte[] CreateTransportFrame(ReadOnlySpan<byte> packet)
     {
         ValidateReadPacket(packet);
-        if (packet[1] > TransportDataLength)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(packet),
-                "A P2 transport frame carries at most 80 payload bytes.");
-        }
-
-        var frame = new byte[TransportLength];
-        frame[1] = 0x01;
-        frame[3] = packet[2];
-        frame[4] = packet[0];
-        frame[5] = packet[1];
-        frame[6] = packet[4];
-        frame[7] = packet[3];
-        frame[8] = packet[5];
-        packet[HeaderLength..].CopyTo(frame.AsSpan(TransportDataOffset));
-        frame[TransportLength - 2] = RazerFeatureReport.CalculateCrc(frame);
-        frame[TransportLength - 1] = 0x01;
-        return frame;
+        return Envelope.Encode(packet);
     }
 
-    /// <summary>
-    /// Converts a 91-byte P2 response envelope back to the six-byte packet header
-    /// shape so callers can use the same parsers as the handoff packet table.
-    /// </summary>
     internal static byte[] ParseTransportFrame(ReadOnlySpan<byte> frame, ReadOnlySpan<byte> requestPacket)
     {
         ValidateReadPacket(requestPacket);
-        if (frame.Length != TransportLength ||
-            frame[0] != 0 ||
-            !RazerFeatureReport.IsAcceptedStatus(frame[1]) ||
-            frame[3] != ReadFlag ||
-            frame[4] != requestPacket[0] ||
-            frame[5] != requestPacket[1] ||
-            !RazerFeatureReport.IsAcceptedChecksum(frame))
-        {
-            throw new InvalidDataException("The P2 transport response header or checksum is invalid.");
-        }
-        if (frame[5] > TransportDataLength)
-        {
-            throw new InvalidDataException("The P2 transport response payload is too long.");
-        }
-
-        var response = new byte[HeaderLength + frame[5]];
-        response[0] = frame[4];
-        response[1] = frame[5];
-        response[2] = frame[3];
-        response[3] = frame[7];
-        response[4] = frame[6];
-        response[5] = frame[8];
-        frame.Slice(TransportDataOffset, frame[5]).CopyTo(response.AsSpan(HeaderLength));
-        return response;
+        if (frame.Length != TransportLength || !ReadStatuses.AsSpan().Contains(frame[ReadStatusOffset]))
+            throw new InvalidDataException("The P2 transport response status is invalid.");
+        return Envelope.Decode(frame, requestPacket, allowAlternateChecksum: true);
     }
 
-    internal static byte[] ParseActiveProfile(ReadOnlySpan<byte> response) =>
-        ReadPayload(response, GetActiveProfileCommand, ActiveProfilePayloadLength).ToArray();
+    // Only the legacy hardware owner can call this after validating the snapshot.
+    internal static byte[] CreateLegacyWriteFrame(ReadOnlySpan<byte> profile) =>
+        Envelope.Encode(CreatePacket(ProfileData, WriteFlag, profile));
 
-    internal static byte[] ParseProfileData(ReadOnlySpan<byte> response) =>
-        ReadPayload(response, GetProfileDataCommand, ProfileDataPayloadLength).ToArray();
-
-    internal static byte[] ParseProfileName(ReadOnlySpan<byte> response)
+    internal static byte[] ParseLegacyReply(ReadOnlySpan<byte> frame, ReadOnlySpan<byte> request)
     {
-        var payload = ReadPayload(response, GetProfileNameCommand, ProfileNamePayloadLength);
-        return payload[1..].ToArray();
+        if (frame.Length != TransportLength || frame[LegacyVersionOffset] != LegacyVersion || frame[LegacyStatusOffset] != LegacyStatus)
+            throw new InvalidDataException("The P2 hardware response version or status is invalid.");
+        return Envelope.DecodeReply(frame, request);
     }
 
-    internal static bool ParseCallbackState(ReadOnlySpan<byte> response) =>
-        ReadPayload(response, GetCallbackStateCommand, CallbackStatePayloadLength)[0] != 0;
+    internal static byte[] ParseActiveProfile(ReadOnlySpan<byte> response) => ReadPayload(response, ActiveProfile).ToArray();
+    internal static byte[] ParseProfileData(ReadOnlySpan<byte> response) => ReadPayload(response, ProfileData).ToArray();
+    internal static byte[] ParseProfileName(ReadOnlySpan<byte> response) => ReadPayload(response, ProfileName)[1..].ToArray();
+    internal static bool ParseCallbackState(ReadOnlySpan<byte> response) => ReadPayload(response, CallbackState)[0] != 0;
 
-    private static ReadOnlySpan<byte> ReadPayload(
-        ReadOnlySpan<byte> response,
-        byte command,
-        int payloadLength)
+    private static (byte Id, int Size) Command(string name)
     {
-        if (response.Length != HeaderLength + payloadLength ||
-            response[0] != command ||
-            response[1] != payloadLength ||
-            response[2] != ReadFlag)
-        {
+        var command = Definition["commands"][name].Object("id", "size");
+        return (command["id"].Byte(), command["size"].Integer(1, Envelope.Capacity));
+    }
+
+    private static byte[] CreatePacket((byte Id, int Size) command, byte flag, ReadOnlySpan<byte> payload = default)
+    {
+        var packet = new byte[Envelope.PacketHeaderLength + command.Size];
+        packet[0] = command.Id;
+        packet[1] = (byte)command.Size;
+        packet[2] = flag;
+        payload.CopyTo(packet.AsSpan(Envelope.PacketHeaderLength));
+        return packet;
+    }
+
+    private static void ValidateReadPacket(ReadOnlySpan<byte> packet)
+    {
+        if (packet.Length < Envelope.PacketHeaderLength || packet[1] != packet.Length - Envelope.PacketHeaderLength || packet[2] != ReadFlag)
+            throw new ArgumentException("The P2 packet must be a read with a payload length matching its buffer.", nameof(packet));
+    }
+
+    private static ReadOnlySpan<byte> ReadPayload(ReadOnlySpan<byte> response, (byte Id, int Size) command)
+    {
+        if (response.Length != Envelope.PacketHeaderLength + command.Size ||
+            response[0] != command.Id || response[1] != command.Size || response[2] != ReadFlag)
             throw new InvalidDataException("The P2 response header or length is invalid.");
-        }
-
-        return response[HeaderLength..];
+        return response[Envelope.PacketHeaderLength..];
     }
 }

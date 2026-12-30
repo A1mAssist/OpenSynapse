@@ -85,7 +85,7 @@ internal sealed class RazerLegacyMouseHardwareControl
     {
         var request = RazerHidP2Protocol.CreateTransportFrame(packet);
         return RazerLegacyMouseHardwareProtocol.ParseP2Response(
-            _transfer(_identity.Path, request, 91, RazerLegacyMouseHardwareProtocol.ReadP2Ioctl), request);
+            _transfer(_identity.Path, request, request.Length, RazerLegacyMouseHardwareProtocol.ReadP2Ioctl), request);
     }
 
     private void Write(RazerLegacyMouseHardwareSnapshot snapshot)
@@ -94,7 +94,7 @@ internal sealed class RazerLegacyMouseHardwareControl
         // Match CRzIoctl::SetFeatureP2's firmware settling interval before each set.
         Thread.Sleep(500);
         _ = RazerLegacyMouseHardwareProtocol.ParseP2Response(
-            _transfer(_identity.Path, request, 91, RazerLegacyMouseHardwareProtocol.WriteP2Ioctl), request);
+            _transfer(_identity.Path, request, request.Length, RazerLegacyMouseHardwareProtocol.WriteP2Ioctl), request);
     }
 
     private void RequireIdentity(RazerLegacyMouseHardwareSnapshot snapshot)

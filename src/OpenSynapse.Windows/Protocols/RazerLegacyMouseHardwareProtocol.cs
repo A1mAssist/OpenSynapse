@@ -10,7 +10,6 @@ internal static class RazerLegacyMouseHardwareProtocol
 {
     internal const uint ReadP2Ioctl = 0x8888303C;
     internal const uint WriteP2Ioctl = 0x88883024;
-    internal const int P2ProfileLength = 72;
     private static readonly byte[] OrochiSources = [1, 2, 3, 4, 5, 8, 9, 0x20, 0x21];
 
     internal static bool IsOrochi(ushort productId) => productId is 0x0013 or 0x0014;
@@ -32,7 +31,7 @@ internal static class RazerLegacyMouseHardwareProtocol
     internal static void Validate(RazerLegacyMouseHardwareSnapshot snapshot)
     {
         if (!Supports(snapshot.ProductId) || snapshot.Data is null ||
-            snapshot.Data.Length != P2ProfileLength ||
+            snapshot.Data.Length != RazerHidP2Protocol.ProfileDataLength ||
             snapshot.ProfileId is 0 or 255 || snapshot.Data[0] != snapshot.ProfileId)
             throw new ArgumentException("Invalid legacy mouse hardware snapshot.", nameof(snapshot));
     }
@@ -133,32 +132,12 @@ internal static class RazerLegacyMouseHardwareProtocol
     internal static byte[] CreateP2WriteFrame(RazerLegacyMouseHardwareSnapshot snapshot)
     {
         Validate(snapshot);
-        var packet = RazerHidP2Protocol.CreateReadProfileDataPacket(snapshot.ProfileId);
-        var frame = RazerHidP2Protocol.CreateTransportFrame(packet);
-        frame[3] = 0;
-        snapshot.Data.CopyTo(frame, 9);
-        frame[89] = RazerFeatureReport.CalculateCrc(frame);
-        return frame;
+        return RazerHidP2Protocol.CreateLegacyWriteFrame(snapshot.Data);
     }
 
-    internal static byte[] ParseP2Response(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
-    {
-        // CRzIoctl::GetFeatureP2 decodes status from byte 2; byte 1 is the envelope version.
-        if (request.Length != 91 || response.Length != 91 || response[0] != 0 ||
-            response[1] != 1 || response[2] != 2 || response[3] != request[3] ||
-            response[4] != request[4] || response[5] != request[5] || response[5] > 80 ||
-            response[89] != RazerFeatureReport.CalculateCrc(response))
-            throw new InvalidDataException("The P2 hardware response status, header or checksum is invalid.");
-        var packet = new byte[6 + response[5]];
-        packet[0] = response[4];
-        packet[1] = response[5];
-        packet[2] = response[3];
-        packet[3] = response[7];
-        packet[4] = response[6];
-        packet[5] = response[8];
-        response.Slice(9, response[5]).CopyTo(packet.AsSpan(6));
-        return packet;
-    }
+    // CRzIoctl::GetFeatureP2 uses a different status field from the read-only probe.
+    internal static byte[] ParseP2Response(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
+        RazerHidP2Protocol.ParseLegacyReply(response, request);
 
     private static uint Read(byte[] data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset));
 }
