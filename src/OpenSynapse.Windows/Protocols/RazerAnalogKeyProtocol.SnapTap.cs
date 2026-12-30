@@ -11,11 +11,7 @@ public sealed record RazerAnalogSnapTapState(
 
 public static partial class RazerAnalogKeyProtocol
 {
-    public const int MaxSnapTapPairs = 4;
-
-    // Tuples are [15, command class 2, id] from the middleware Snap Tap implementation.
-    private const byte GetSnapTapCtrl = 0xA7;
-    private const byte SetSnapTapCtrl = 0x27;
+    public static int MaxSnapTapPairs => RazerAnalogWire.SnapTap.MaxRows;
 
     internal static void ValidateSnapTap(AnalogKeyboardLayout? layout, bool enabled,
         IReadOnlyList<RazerAnalogSnapTapPair> pairs, bool legacy = false)
@@ -47,59 +43,41 @@ public static partial class RazerAnalogKeyProtocol
         catch (ArgumentException error) { throw new InvalidDataException("Invalid Snap Tap pair or mode.", error); }
     }
 
-    public static byte[] CreateGetAnalogSnapTapRequest(byte transactionId, byte profileId)
-    {
-        var arguments = new byte[15];
-        arguments[0] = profileId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId, (byte)arguments.Length, CommandClass, GetSnapTapCtrl, arguments);
-    }
+    public static byte[] CreateGetAnalogSnapTapRequest(byte transactionId, byte profileId) =>
+        RazerAnalogWire.SnapTap.Get(transactionId, [profileId]);
 
     public static byte[] CreateSetAnalogSnapTapRequest(
-        byte transactionId,
-        byte profileId,
-        bool enabled,
-        IReadOnlyList<RazerAnalogSnapTapPair> pairs)
+        byte transactionId, byte profileId, bool enabled, IReadOnlyList<RazerAnalogSnapTapPair> pairs)
     {
         ArgumentNullException.ThrowIfNull(pairs);
-        if (pairs.Count > MaxSnapTapPairs)
+        var command = RazerAnalogWire.SnapTap;
+        if (pairs.Count > command.MaxRows)
+            throw new ArgumentOutOfRangeException(nameof(pairs), $"At most {command.MaxRows} pairs fit.");
+        var data = command.Payload([profileId, (byte)pairs.Count, Flag(enabled)], pairs.Count);
+        for (var i = 0; i < pairs.Count; i++)
         {
-            throw new ArgumentOutOfRangeException(nameof(pairs), $"At most {MaxSnapTapPairs} pairs fit.");
+            var row = data.AsSpan(command.Offset(i), command.Stride);
+            row[command.Row[0]] = pairs[i].KeyId1;
+            row[command.Row[1]] = pairs[i].KeyId2;
+            row[command.Row[2]] = pairs[i].Mode;
         }
-
-        // The middleware sends the full 15-byte staging buffer, zero padded.
-        var arguments = new byte[15];
-        arguments[0] = profileId;
-        arguments[1] = (byte)pairs.Count;
-        arguments[2] = enabled ? (byte)0x01 : (byte)0x00;
-        for (var index = 0; index < pairs.Count; index++)
-        {
-            var offset = 3 + (index * 3);
-            arguments[offset] = pairs[index].KeyId1;
-            arguments[offset + 1] = pairs[index].KeyId2;
-            arguments[offset + 2] = pairs[index].Mode;
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId, (byte)arguments.Length, CommandClass, SetSnapTapCtrl, arguments);
+        return command.Request(transactionId, true, data);
     }
 
     public static RazerAnalogSnapTapState ParseAnalogSnapTap(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response, 3);
-        var count = data[1];
-        if (count > MaxSnapTapPairs || data.Length < 3 + (count * 3))
-        {
+        var command = RazerAnalogWire.SnapTap;
+        var data = command.Read(response);
+        var count = data[command.Header[1]];
+        if (count > command.MaxRows || data.Length < command.Offset(count))
             throw new InvalidDataException("Razer response has a malformed Snap Tap record.");
-        }
 
-        var pairs = new List<RazerAnalogSnapTapPair>(count);
-        for (var offset = 0; offset < count; offset++)
+        var pairs = new RazerAnalogSnapTapPair[count];
+        for (var i = 0; i < count; i++)
         {
-            var index = 3 + (offset * 3);
-            pairs.Add(new RazerAnalogSnapTapPair(data[index], data[index + 1], data[index + 2]));
+            var row = data.Slice(command.Offset(i), command.Stride);
+            pairs[i] = new(row[command.Row[0]], row[command.Row[1]], row[command.Row[2]]);
         }
-
-        return new RazerAnalogSnapTapState(data[0], data[2] != 0, pairs);
+        return new(data[command.Header[0]], data[command.Header[2]] != 0, pairs);
     }
 }

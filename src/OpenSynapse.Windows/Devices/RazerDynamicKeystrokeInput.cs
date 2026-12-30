@@ -27,7 +27,8 @@ internal sealed class RazerDynamicKeystrokeInput(Stream stream, int reportLength
     internal static Task<RazerDynamicKeystrokeInput> OpenAnalogV1Async(
         RazerHidDeviceConnection connection, Action<string>? log, CancellationToken token) =>
         connection.Definition.ProductId == RazerAnalogHostOptions.ProductId
-            ? OpenReportAsync(connection, RazerAnalogDepthReport.AnalogV1ReportId, 4, log, token)
+            ? OpenReportAsync(connection, RazerAnalogDepthReport.AnalogV1ReportId,
+                RazerAnalogDepthReport.AnalogV1MinimumInputLength, log, token)
             : throw new NotSupportedException("This keyboard has no analog-v1 host input.");
 
     private static async Task<RazerDynamicKeystrokeInput> OpenReportAsync(
