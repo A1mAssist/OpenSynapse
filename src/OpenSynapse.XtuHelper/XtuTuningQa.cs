@@ -21,6 +21,7 @@ internal static class XtuTuningQa
         var platform = IntelXtuPlatform.For(0x029F)
             ?? throw new InvalidOperationException("The QA platform is unavailable.");
         Check("delayed EC readback is accepted", DelayedReadbackSucceeds(platform));
+        Check("firmware restoration above 100 W never unlocks manual tuning", CheckFirmwareRestore(platform));
         Check("stalled readback reports the mismatched control and values",
             ReadbackMismatchIsReported(platform));
         Check("uniform per-core offsets permit the matching aggregate control",
@@ -40,6 +41,23 @@ internal static class XtuTuningQa
             ? "xtu-tuning QA: PASS"
             : $"xtu-tuning QA: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static bool CheckFirmwareRestore(IntelXtuPlatform platform)
+    {
+        var state = InitialState();
+        state[XtuTuning.Pl1] = new(XtuTuning.Pl1, 46, true, [46, 100, 150], "W");
+        state[XtuTuning.Pl2] = new(XtuTuning.Pl2, 95, true, [95, 100, 101, 175], "W");
+        var tuning = new XtuTuning(platform, () => new(state), (changes, validate) =>
+        {
+            validate(changes.Select(p => new XtuProposedChange(p.Key, p.Value, false)).ToArray());
+            foreach (var pair in changes) state[pair.Key] = WithValue(state[pair.Key], pair.Value);
+        });
+        var restored = tuning.Execute(new() { Restore = true, Pl1 = 150, Pl2 = 175 });
+        if (restored is not { Pl1: 150, Pl2: 175, MaxPl1: 100, MaxPl2: 100 }) return false;
+        try { tuning.Execute(new() { Pl1 = 100, Pl2 = 101 }); return false; }
+        catch (InvalidDataException) { }
+        return tuning.Execute(new() { Pl1 = 100, Pl2 = 100 }) is { Pl1: 100, Pl2: 100 };
     }
 
     private static bool DelayedReadbackSucceeds(IntelXtuPlatform platform)

@@ -92,7 +92,8 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
         if (request.Pl1 is null && request.Pl2 is null) return state;
         if (request.Pl1 is not { } pl1 || request.Pl2 is not { } pl2 || state.Locked ||
             pl1 < 8 || pl2 < 8 || pl1 > 250 || pl2 > 250 ||
-            (!request.Restore && (pl2 < pl1 || pl1 > state.MaxPl1 || pl2 > state.MaxPl2)) ||
+            (!request.Restore && (pl2 < pl1 || pl1 > state.MaxPl1 || pl2 > state.MaxPl2 ||
+                pl2 > IntelXtuState.ManualMaximumWatts)) ||
             !state.Supports(request.Settings))
             throw new InvalidDataException("unsupported or locked request.");
 
@@ -232,8 +233,8 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
             longWall.Value is < 8 or > 250 || shortWall.Value is < 8 or > 250)
             throw new InvalidDataException("missing or invalid package limits.");
 
-        var longValues = Offered(longWall, 8, IntelXtuState.MaxLongWatts);
-        var shortValues = Offered(shortWall, 8, IntelXtuState.MaxShortWatts);
+        var longValues = Offered(longWall, 8, IntelXtuState.ManualMaximumWatts);
+        var shortValues = Offered(shortWall, 8, IntelXtuState.ManualMaximumWatts);
         controls.TryGetValue(ShortEnabled, out var toggle);
         controls.TryGetValue(Window, out var window);
         var settings = new IntelXtuSettings

@@ -124,7 +124,7 @@ public static class OpenSynapseServiceProtocol
             settings.OffsetMillivolts is < IntelXtuState.MinOffsetMillivolts or > 0) return false;
         // Firmware baselines can exceed the interactive caps or have the short wall disabled.
         return request.Operation == IntelXtuRestoreOperation || request.Operation == IntelXtuWriteOperation &&
-            request.Pl1Watts <= IntelXtuState.MaxLongWatts && request.Pl2Watts <= IntelXtuState.MaxShortWatts &&
+            request.Pl1Watts <= CpuPowerLimit.MaximumWatts && request.Pl2Watts <= CpuPowerLimit.MaximumWatts &&
             request.Pl2Watts >= request.Pl1Watts;
     }
 

@@ -61,7 +61,7 @@ public readonly record struct CpuPowerLimit(
     double Pl2TimeSeconds)
 {
     public const double MinimumWatts = 8;
-    public const double MaximumWatts = 100;
+    public const double MaximumWatts = IntelXtuState.ManualMaximumWatts;
     public const double MaximumRestoreWatts = 250;
     public const double MinimumTimeSeconds = 0.001;
     public const double MaximumTimeSeconds = 0.25;

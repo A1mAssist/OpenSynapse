@@ -118,6 +118,7 @@ public static class CpuPowerLimitProfile
 
         if (!double.IsFinite(intent.Pl1Watts) ||
             !double.IsFinite(intent.Pl2Watts) ||
+            intent.Pl1Watts > CpuPowerLimit.MaximumWatts || intent.Pl2Watts > CpuPowerLimit.MaximumWatts ||
             intent.Pl1Watts < report.MinimumWatts ||
             intent.Pl2Watts < (report.Xtu is { } shortWall ? (double)shortWall.MinPl2 : report.MinimumWatts) ||
             intent.Pl1Watts > (report.Xtu is { } longWall ? (double)longWall.MaxPl1 : report.MaximumWatts) ||

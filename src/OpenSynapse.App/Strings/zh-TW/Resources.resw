@@ -2462,7 +2462,7 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安裝 PawnIO，可在 CPU 功耗牆卡片開啟下載頁。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>缺少 RyzenSMU.bin，請重新安裝應用程式。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>寫入失敗，詳情見上方提示。</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>限制 CPU 封裝功耗（PL1/PL2）。所有效能模式都可編輯；自動會恢復該模式自己的韌體功耗牆。</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>各效能模式可分別設定 CPU 功耗。手動設定時，PL1 和 PL2 均不超過 100 W；自動會還原目前模式的韌體值，可能高於 100 W。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自動（韌體）</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>未安裝 PawnIO。點“下載 PawnIO”安裝後重啟 OpenSynapse。</value></data>

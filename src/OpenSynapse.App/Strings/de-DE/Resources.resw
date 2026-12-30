@@ -2080,7 +2080,7 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO ist für den Ryzen-SMU-Pfad erforderlich. Öffnen Sie die Downloadseite über die Karte „CPU-Energiegrenze“.</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin fehlt; installieren Sie die App erneut.</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>Der Schreibvorgang ist fehlgeschlagen; siehe Meldung oben.</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Begrenzt die CPU-Paketleistung (PL1/PL2). In jedem Leistungsmodus editierbar; Automatisch stellt die Firmware-Grenze des jeweiligen Modus wieder her.</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Die CPU-Leistung lässt sich pro Leistungsmodus einstellen. Manuell sind PL1 und PL2 auf jeweils 100 W begrenzt. „Automatisch“ stellt die gegebenenfalls höheren Firmwarewerte des Modus wieder her.</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>Automatisch (Firmware)</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO ist nicht installiert. Wählen Sie „PawnIO herunterladen“, installieren Sie es und starten Sie OpenSynapse dann neu.</value></data>

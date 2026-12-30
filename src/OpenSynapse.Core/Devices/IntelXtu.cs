@@ -38,6 +38,8 @@ public struct IntelXtuSettings
 
 public sealed class IntelXtuState
 {
+    public const int ManualMaximumWatts = 100;
+    // Retain the old schema bounds so existing profiles load without being rewritten.
     public const int MaxLongWatts = 120;
     public const int MaxShortWatts = 160;
     public const int MinOffsetMillivolts = -100;

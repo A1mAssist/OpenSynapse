@@ -51,6 +51,8 @@ internal static class XtuRecoveryQa
         Check("a hung write still reports unknown hardware state", interruptedWrite.GetAwaiter().GetResult());
         Check("only a denied read switches routes; service reads skip the local timeout", CheckRoutesAsync().GetAwaiter().GetResult());
         Check("XTU service only accepts scoped reads, writes and restores", CheckServiceRequests());
+        Check("Auto merges same-mode firmware walls with old and new XTU controls", CheckFirmwareWalls());
+        Check("Auto displays full readback without lifting the 100 W manual cap", CheckEditorLimits());
 
         var rapl = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 70, 95, 70, 95, 120,
             IsLocked: false, SupportsSeparateLimits: true, Backend: CpuPowerLimitBackend.IntelRapl);
@@ -75,6 +77,55 @@ internal static class XtuRecoveryQa
             ? "xtu-recovery QA: PASS"
             : $"xtu-recovery QA: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static bool CheckEditorLimits()
+    {
+        var target = new BladeProfileSettings();
+        var editor = new CpuPowerLimitProfileEditor(() => target, () => true, () => false,
+            () => BladePerformanceMode.Custom, _ => throw new InvalidOperationException(), () => { });
+        var report = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 150, 175, 150, 175, 160,
+            false, SupportsSeparateLimits: true, Backend: CpuPowerLimitBackend.RazerIntelXtu,
+            Xtu: new() { MaxPl1 = 120, MaxPl2 = 160, CanSetPl2 = true });
+        editor.AttachReportSource(() => report);
+        if (!editor.IsAuto || editor.CanEditNumbers || editor.Pl1Watts != 150 || editor.Pl2Watts != 175 ||
+            editor.MaximumPl1Watts < 150 || editor.MaximumWatts < 175) return false;
+        editor.IsAuto = false;
+        if (editor.MaximumPl1Watts != 100 || editor.MaximumWatts != 100 ||
+            editor.Pl1Watts != 100 || editor.Pl2Watts != 100) return false;
+        editor.Pl1Watts = 65;
+        editor.IsAuto = true;
+        if (editor.Pl1Watts != 150 || editor.Pl2Watts != 175) return false;
+        editor.IsAuto = false;
+        return editor.Pl1Watts == 65 && CpuPowerLimitProfile.Read(target) is null &&
+            CpuPowerLimitProfile.Validate(new(false, 100, 100), report) == CpuPowerLimitIntentValidation.Valid &&
+            CpuPowerLimitProfile.Validate(new(false, 70, 101), report) == CpuPowerLimitIntentValidation.OutOfRange;
+    }
+
+    private static bool CheckFirmwareWalls()
+    {
+        var folder = Directory.CreateTempSubdirectory("opensynapse-xtu-");
+        var path = Path.Combine(folder.FullName, "xtu.txt");
+        try
+        {
+            var firmware = new CpuPowerBaselineStore(Path.Combine(folder.FullName, "mode.txt"));
+            var settings = new IntelXtuSettings { Pl2Enabled = true, WindowSeconds = 56, OffsetMillivolts = -20 };
+            var report = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 46, 95, 46, 95, 100,
+                false, Backend: CpuPowerLimitBackend.RazerIntelXtu, Xtu: new() { Current = settings,
+                    CanTogglePl2 = true, Windows = [56], Offsets = [-20] });
+            var xtu = new CpuPowerBaselineStore(path, firmware: firmware);
+            xtu.Capture(report);
+            if (xtu.Current != new CpuPowerLimitBaseline(46, 95, Xtu: settings)) return false;
+            firmware.Capture(report with { Backend = CpuPowerLimitBackend.IntelRapl, Pl1Watts = 150, Pl2Watts = 175, Xtu = null });
+            var expected = new CpuPowerLimitBaseline(150, 175, Xtu: settings);
+            if (xtu.Current != expected || new CpuPowerBaselineStore(path, firmware: firmware).Current != expected ||
+                new CpuPowerBaselineStore(path).Current?.Pl1Watts != 46) return false;
+            var fresh = Path.Combine(folder.FullName, "fresh.txt");
+            new CpuPowerBaselineStore(fresh, firmware: firmware).Capture(report);
+            return new CpuPowerBaselineStore(fresh).Current == expected &&
+                CpuPowerLimitBaseline.FromReport(report) == new CpuPowerLimitBaseline(46, 95, Xtu: settings);
+        }
+        finally { folder.Delete(recursive: true); }
     }
 
     private static async Task<bool> CheckRoutesAsync()
@@ -107,8 +158,9 @@ internal static class XtuRecoveryQa
             OpenSynapseServiceProtocol.IntelXtuReadOperation, null, ProductId: 0x02C7);
         var write = read with { Operation = OpenSynapseServiceProtocol.IntelXtuWriteOperation,
             Pl1Watts = 70, Pl2Watts = 95, XtuSettings = new IntelXtuSettings { OffsetMillivolts = -50 } };
-        var restore = write with { Operation = OpenSynapseServiceProtocol.IntelXtuRestoreOperation, Pl2Watts = 180 };
+        var restore = write with { Operation = OpenSynapseServiceProtocol.IntelXtuRestoreOperation, Pl1Watts = 150, Pl2Watts = 175 };
         return Accepted(read) && Accepted(write) && Accepted(restore) && !Accepted(read with { ProductId = 0x02E0 }) &&
+            Accepted(write with { Pl1Watts = 100, Pl2Watts = 100 }) && !Accepted(write with { Pl2Watts = 101 }) &&
             !Accepted(read with { PackagePath = "user" }) && !Accepted(read with { Pl1Watts = 70 }) &&
             !Accepted(write with { Pl1Watts = double.NaN }) && !Accepted(write with { Pl2Watts = null }) &&
             !Accepted(write with { Pl2Watts = 69 }) && !Accepted(write with { Pl2Watts = 180 }) &&

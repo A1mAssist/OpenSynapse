@@ -70,7 +70,8 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
 
     public double Pl1Watts
     {
-        get => _pl1Watts;
+        get => IsAuto && _cpuPowerLimitReport is { Availability: CpuPowerLimitAvailability.Available } report
+            ? report.Pl1Watts : _pl1Watts;
         set
         {
             if (!SetField(ref _pl1Watts, value))
@@ -87,7 +88,8 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
 
     public double Pl2Watts
     {
-        get => _pl2Watts;
+        get => IsAuto && _cpuPowerLimitReport is { Availability: CpuPowerLimitAvailability.Available } report
+            ? report.Pl2Watts : _pl2Watts;
         set => SetField(ref _pl2Watts, value);
     }
 
@@ -101,6 +103,15 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
                 return;
             }
 
+            OnPropertyChanged(nameof(MaximumPl1Watts));
+            OnPropertyChanged(nameof(MaximumWatts));
+            if (!IsAuto)
+            {
+                Pl1Watts = Math.Min(Pl1Watts, MaximumPl1Watts);
+                Pl2Watts = Math.Min(Pl2Watts, MaximumWatts);
+            }
+            OnPropertyChanged(nameof(Pl1Watts));
+            OnPropertyChanged(nameof(Pl2Watts));
             OnPropertyChanged(nameof(CanEditNumbers));
             OnPropertyChanged(nameof(CanEditPl2));
         }
@@ -249,10 +260,10 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     public double MinimumWatts =>
         _cpuPowerLimitReport?.MinimumWatts ?? CpuPowerLimit.MinimumWatts;
 
-    public double MaximumWatts =>
-        Xtu.MissingBackend ? IntelXtuState.MaxShortWatts : _cpuPowerLimitReport?.MaximumWatts ?? CpuPowerLimit.MaximumWatts;
-
-    public double MaximumPl1Watts => _cpuPowerLimitReport?.Xtu is { } x ? (double)x.MaxPl1 : MaximumWatts;
+    public double MaximumWatts => IsAuto ? CpuPowerLimit.MaximumRestoreWatts :
+        Math.Min(_cpuPowerLimitReport?.MaximumWatts ?? CpuPowerLimit.MaximumWatts, CpuPowerLimit.MaximumWatts);
+    public double MaximumPl1Watts => !IsAuto && _cpuPowerLimitReport?.Xtu is { } x
+        ? Math.Min((double)x.MaxPl1, CpuPowerLimit.MaximumWatts) : MaximumWatts;
     public double MinimumPl2Watts => _cpuPowerLimitReport?.Xtu is { } x ? (double)x.MinPl2 : MinimumWatts;
 
     public double StepWatts =>
