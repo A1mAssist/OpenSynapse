@@ -5,6 +5,8 @@ namespace OpenSynapse.Windows.Protocols;
 /// <summary>Chroma-specific layouts. The shared matrix, standard and ARGB tables own common commands.</summary>
 internal static class RazerChromaWire
 {
+    internal static readonly HidLightingRoutes<RazerHidLightingEffect, RazerHidLedZone, RazerHidClassicLedEffect> Lighting =
+        new(TrustedHidData.Load("razer-lighting"), RazerHidLightingEffect.Off, RazerHidLightingEffect.Static, RazerHidLightingEffect.Custom);
     private static readonly PackJson Data = TrustedHidData.Load("razer-chroma")
         .Object("commands", "standardEffect", "layouts", "read", "stripes", "leviathan");
     private static readonly PackJson Commands = Data["commands"].Object("get-effect", "get-brightness", "set-brightness",
@@ -22,13 +24,12 @@ internal static class RazerChromaWire
         RgbMax = new("rgbMax", 6), Sleep = new("sleep", 4), Rgb = new("rgb", 3), Firmware = new("firmware", 2);
     private static readonly Layout Effect = new("effect", 4);
     private static readonly PackJson Read = Data["read"].Object("standardBrightnessRegion", "legacyEffectPrefix", "standardBrightness",
-        "bladeBrightness", "dockBrightness", "battery", "serial", "regionRecordSize", "regionId");
+        "battery", "serial", "regionRecordSize", "regionId");
     internal static readonly byte StandardBrightnessRegion = Read["standardBrightnessRegion"].Byte();
     internal static readonly int LegacyEffectPrefix = Read["legacyEffectPrefix"].Integer(0, GetLegacyEffect.Size - Effect.Size),
         StandardBrightness = Read["standardBrightness"].Integer(0, 79), Battery = Read["battery"].Integer(0, 79),
         Serial = Read["serial"].Integer(0, 79), RegionRecordSize = Read["regionRecordSize"].Integer(1, Regions.Command.Size),
         RegionId = Read["regionId"].Integer(0, RegionRecordSize - 1);
-    private static readonly int BladeBrightness = Read["bladeBrightness"].Integer(0, 79), DockBrightness = Read["dockBrightness"].Integer(0, 79);
     internal static PackJson Stripes => Data["stripes"];
 
     private static readonly PackJson Leviathan = Data["leviathan"].Object("rowLimit", "effects");
@@ -41,12 +42,7 @@ internal static class RazerChromaWire
 
     internal static byte ReadLightingBrightness(string builder, ReadOnlySpan<byte> response)
     {
-        var offset = builder switch
-        {
-            "razer_chroma_misc_get_dock_brightness" => DockBrightness,
-            "razer_chroma_misc_get_blade_brightness" => BladeBrightness,
-            _ => Level[2],
-        };
+        var offset = Lighting.BrightnessOffset(builder, Level[2]);
         return RazerHidStandardProtocol.Arguments(response, (byte)(offset + 1))[offset];
     }
 

@@ -29,8 +29,6 @@
     "standardBrightnessRegion": 1,
     "legacyEffectPrefix": 2,
     "standardBrightness": 0,
-    "bladeBrightness": 1,
-    "dockBrightness": 0,
     "battery": 1,
     "serial": 0,
     "regionRecordSize": 5,
