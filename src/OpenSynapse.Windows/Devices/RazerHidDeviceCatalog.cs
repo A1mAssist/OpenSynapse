@@ -162,6 +162,7 @@ public sealed partial class RazerHidDeviceCatalog
     private const int ExpectedDeviceCount = 264;
     private static readonly ushort[] ReservedProductIds = [0x02C6];
     private static readonly HashSet<ushort> MappingProductIds = [];
+    private static readonly HashSet<ushort> SiblingReadProbes = [];
     private static readonly string[] ResourceSuffixes =
     [
         ".Devices.RazerHid.accessories.json",
@@ -205,6 +206,13 @@ public sealed partial class RazerHidDeviceCatalog
         _ = BuiltIn;
         return MappingProductIds.Contains(productId);
     }
+
+    internal static bool IsReadProbe(RazerHidDeviceDefinition device)
+    {
+        _ = BuiltIn;
+        return device.UsesLegacyInfo || SiblingReadProbes.Contains(device.ProductId);
+    }
+
     public RazerHidDeviceDefinition? Find(ushort vendorId, ushort productId) =>
         vendorId == RazerHidDeviceDefinition.VendorId
             ? _byProductId.GetValueOrDefault(productId)
@@ -462,6 +470,7 @@ public sealed partial class RazerHidDeviceCatalog
                 sibling.DefaultLedZone,
                 new Dictionary<string, IReadOnlyList<RazerHidCommandStep>>(),
                 readOnlyCommandSizes));
+            SiblingReadProbes.Add(productId);
         }
 
         // Local identity/Chroma (054A) and single-profile mouse (00B8) rows use the same

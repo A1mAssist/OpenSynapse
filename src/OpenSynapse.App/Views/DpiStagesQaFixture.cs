@@ -251,7 +251,7 @@ internal sealed class DpiStagesQaFixture(ushort pid, LocalDiagnosticLog? log = n
 internal sealed class DpiStagesQaTransport : IRazerFeatureTransport
 {
     internal RazerHidDpiStages Stages = new(1, [new(1, 400, 400, 71)]);
-    internal int X = 400, Y = 400, Writes, LiveReads, StageReads;
+    internal int X = 400, Y = 400, Writes, LiveReads, StageReads, Requests;
     internal byte Mode;
     internal string? FailNext;
     public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,
@@ -261,6 +261,7 @@ internal sealed class DpiStagesQaTransport : IRazerFeatureTransport
     public Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request, TimeSpan deviceWait,
         CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false)
     {
+        Requests++;
         var response = request.ToArray();
         var args = response.AsSpan(RazerFeatureReport.ArgumentsOffset);
         if (response[7] == 0 && response[8] == 0x82) "QA-MOUSE-A"u8.CopyTo(args);

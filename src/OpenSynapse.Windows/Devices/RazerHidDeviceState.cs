@@ -230,6 +230,9 @@ public sealed class RazerHidDeviceConnection
         if (!string.IsNullOrWhiteSpace(devicePath))
             RazerPeripheralFirmwareMaintenance.RegisterEndpoint(definition.ProductId, devicePath, InstanceId);
         EndpointState = endpointState;
+        // Optional and dock probes can contribute paired writes after the middleware result has been merged.
+        if (RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(definition.ProductId))
+            capabilities = capabilities.Where(c => c.ToString().EndsWith("Read", StringComparison.Ordinal)).ToFrozenSet();
         _effectiveCapabilities = Capabilities = capabilities;
         LightingZones = lightingZones;
         SupportedLedZones = lightingZones.Keys.ToFrozenSet();

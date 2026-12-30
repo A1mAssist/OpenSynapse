@@ -2,11 +2,37 @@
 using System.Text.Json.Nodes;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
+using Cap = OpenSynapse.Windows.Devices.RazerHidBackendCapability;
 
 namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
+    private static async Task VerifyReadProbeAdmissionAsync()
+    {
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var transport = new DpiStagesQaTransport();
+        var service = new RazerHidDeviceService(catalog, transport);
+        foreach (var id in new ushort[] { 0x0016, 0x0116, 0x0119, 0x004D, 0x005F })
+        {
+            var definition = catalog.Find(0x1532, id)!;
+            var extra = await service.ProbeMiddlewareCapabilitiesAsync(definition, "qa-only");
+            var optional = await service.ProbeOptionalStateCapabilitiesAsync(definition, "qa-only");
+            Check((id == 0x0016 ? extra.SetEquals([Cap.MappingRead, Cap.MappingWrite]) : extra.Count == 0) &&
+                optional.Count == 0 && transport.Requests == 0 && RazerHidDeviceService.GetCapabilities(definition)
+                    .All(c => c.ToString().EndsWith("Read", StringComparison.Ordinal)), "read probe vs separate legacy mapping");
+        }
+        var cobra = catalog.Find(0x1532, 0x00A2)!;
+        var connection = new RazerHidDeviceConnection(cobra, null, "qa-only", RazerHidEndpointState.Resolved,
+            new HashSet<Cap> { Cap.DpiStagesRead, Cap.SensorRotationRead, Cap.SensorRotationWrite, Cap.MappingWrite },
+            RazerHidDeviceService.GetLightingZoneCapabilities(cobra), null);
+        connection.ExcludeUnsupportedRead(Cap.SensorRotationRead);
+        connection.ResetUnsupportedReads();
+        Check(connection.Capabilities.SetEquals([Cap.DpiStagesRead, Cap.SensorRotationRead]) &&
+            connection.EffectiveCapabilities.SetEquals(connection.Capabilities) &&
+            connection.CapabilitySnapshot.Protocols.SetEquals(connection.Capabilities), "optional probes cannot bypass a read-only link");
+    }
+
     private static void VerifyFamilyContracts()
     {
         Check(RazerProductAliases.Canonical(0x0A75) == 0x0A74 && !RazerProductAliases.IsWirelessAlias(0x0A75) &&

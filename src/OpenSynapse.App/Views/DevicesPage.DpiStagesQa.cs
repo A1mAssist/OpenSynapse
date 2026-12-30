@@ -194,6 +194,7 @@ public sealed partial class DevicesPage
         VerifyFeatureFrames();
         VerifyFeatureTransportWireData();
         VerifyFamilyContracts();
+        await VerifyReadProbeAdmissionAsync();
         VerifyStandardHidCommands();
         VerifyMappingWireData();
         VerifyProtocol40WireData();

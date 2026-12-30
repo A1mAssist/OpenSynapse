@@ -49,7 +49,7 @@ public sealed partial class RazerHidDeviceService
         string devicePath,
         CancellationToken cancellationToken = default)
     {
-        if (definition.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard))
+        if (definition.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard) || RazerHidDeviceCatalog.IsReadProbe(definition))
         {
             return FrozenSet<RazerHidBackendCapability>.Empty;
         }

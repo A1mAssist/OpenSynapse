@@ -101,6 +101,11 @@ public sealed partial class RazerHidDeviceService
             return FrozenSet<RazerHidBackendCapability>.Empty;
         }
 
+        // Catalog probes only admit their declared reads. Legacy assignments use a separate rzudd channel.
+        if (RazerHidDeviceCatalog.IsReadProbe(definition))
+            return RazerLegacyMouseMappingCatalog.Find(definition.ProductId) is null
+                ? FrozenSet<RazerHidBackendCapability>.Empty : MappingCapabilities;
+
         var result = new HashSet<RazerHidBackendCapability>();
         var isProbeDefinition =
             definition.SourceCapabilities.Count == 0 && definition.Transactions.Count == 0;
@@ -179,8 +184,6 @@ public sealed partial class RazerHidDeviceService
         await ProbeScrollSmartReelAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
         await ProbeDpiStagesAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
 
-        if (RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(definition.ProductId))
-            result.RemoveWhere(capability => capability.ToString().EndsWith("Write", StringComparison.Ordinal));
         return result.ToFrozenSet();
     }
 
