@@ -8,13 +8,6 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
-    // 00A4's own bundle proves LINKER/00:BF. The 0088 identity has no equivalent
-    // local target-selection evidence; a sibling's linker is not its admission.
-    private const ushort MouseDockProProductId = 0x00A4;
-    // 00B3 is a single-device HyperPolling bridge. The paired mouse owns the polling
-    // setting; the dongle only forwards it. Reading the link status first yields the
-    // mouse's product id, whose definition carries the high-rate pair.
-    private const ushort HyperPollingDongleProductId = 0x00B3;
     private const string LinkedStatusProbe = "linked.deviceStatus";
 
     // A host that rejects 0xBF stays rejected until its HID path changes; rescanning
@@ -46,8 +39,8 @@ public sealed partial class RazerHidDeviceService
 
         // 00A4's linker answers the dock transaction. Every other host starts on the
         // middleware bank and the transport rewrites linker commands to its own bank.
-        var transactionId = parentDefinition.ProductId == MouseDockProProductId
-            ? (byte)0xE0
+        var transactionId = parentDefinition.ProductId == RazerPairingProtocol.Dock
+            ? RazerPairingProtocol.DockTransaction
             : MiddlewareTransactionId;
         var request = RazerPairingProtocol.CreateGetMultipleDeviceWirelessConnectionStatusV2Request(
             transactionId);
@@ -139,7 +132,7 @@ public sealed partial class RazerHidDeviceService
                         children.Contains(status.ProductId)))
                     return true;
 
-                if (parent.Definition.ProductId != MouseDockProProductId) continue;
+                if (parent.Definition.ProductId != RazerPairingProtocol.Dock) continue;
                 foreach (var status in statuses.Where(status => status.Status == 0 && children.Contains(status.ProductId)))
                 {
                     var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, status.ProductId);
@@ -171,7 +164,7 @@ public sealed partial class RazerHidDeviceService
     }
 
     internal static bool IsDualLinkParent(ushort productId) =>
-        productId == MouseDockProProductId;
+        productId == RazerPairingProtocol.Dock;
 
     internal static bool IsLinkedDeviceParent(ushort productId) =>
         RazerDualDongleCatalog.CanHost(productId);
@@ -183,7 +176,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken) =>
         TryCreateLinkedConnectionAsync(
             new(RazerPairingProtocol.WirelessLinkConnected, productId),
-            HyperPollingDongleProductId, [parentPath], parentDeviceKey, cancellationToken,
+            RazerPairingProtocol.RateBridge, [parentPath], parentDeviceKey, cancellationToken,
             allowDockLinker: true);
 
     internal async Task<RazerHidDeviceConnection?> TryCreateLinkedConnectionAsync(
@@ -207,7 +200,7 @@ public sealed partial class RazerHidDeviceService
         // A dock's status can lag behind its paired mouse; only a live child battery
         // reply can override status 0. Other receivers keep their status semantics.
         var probeDisconnectedDockMouse = status.Status == 0 && allowDockLinker &&
-            parentProductId == MouseDockProProductId && definition.Category == DeviceCategory.Mouse &&
+            parentProductId == RazerPairingProtocol.Dock && definition.Category == DeviceCategory.Mouse &&
             definition.Transactions.ContainsKey(LinkedBatteryProbe);
         if (!connected && !probeDisconnectedDockMouse)
         {
@@ -360,9 +353,9 @@ public sealed partial class RazerHidDeviceService
 
         var probe = CreateProbeDefinition(productId, RazerDualDongleCatalog.DisplayName(productId),
             RazerDualDongleCatalog.CategoryOf(productId));
-        // Joro's 02DA radio is a DualLink keyboard sibling of 02CD. Borrow only the
-        // read-only handshake; controls still require a successful capability probe.
-        if (productId == 0x02DA && _catalog.Find(RazerHidDeviceDefinition.VendorId, 0x02CD) is { } wired &&
+        // Borrow only the firmware transaction. No controls or capabilities are inherited.
+        if (RazerPairingProtocol.FirmwareProbes.TryGetValue(productId, out var sibling) &&
+            _catalog.Find(RazerHidDeviceDefinition.VendorId, sibling) is { } wired &&
             wired.Transactions.TryGetValue(LinkedFirmwareProbe, out var transaction))
             return probe.WithCapabilitiesAndTransactions(probe.SourceCapabilities,
                 new Dictionary<string, byte>(StringComparer.Ordinal) { [LinkedFirmwareProbe] = transaction });
@@ -494,6 +487,6 @@ public sealed partial class RazerHidDeviceService
             .Replace(" (Wired)", string.Empty, StringComparison.Ordinal)
             .Replace(" (Wireless)", string.Empty, StringComparison.Ordinal);
 
-    private const string LinkedBatteryProbe = "razer_chroma_misc_get_battery_level";
-    private const string LinkedFirmwareProbe = "razer_chroma_standard_get_firmware_version";
+    private static string LinkedBatteryProbe => RazerFeatureReport.Operations.Battery.Name;
+    private static string LinkedFirmwareProbe => RazerHidStandardProtocol.FirmwareBuilder;
 }

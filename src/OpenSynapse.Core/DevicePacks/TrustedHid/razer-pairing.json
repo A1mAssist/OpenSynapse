@@ -1,4 +1,8 @@
 {
+  "receivers": {
+    "dock": "00A4", "dockTransaction": 224, "rateBridge": "00B3",
+    "firmwareProbes": [{ "pid": "02DA", "sibling": "02CD" }]
+  },
   "pairingTransaction": 0,
   "scanStart": 1,
   "scanCancel": 4,

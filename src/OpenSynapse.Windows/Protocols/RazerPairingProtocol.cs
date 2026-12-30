@@ -12,7 +12,12 @@ public static class RazerPairingProtocol
 {
     private static readonly PackJson Spec = TrustedHidData.Load("razer-pairing").Object(
         "pairingTransaction", "scanStart", "scanCancel", "pairMode", "connected", "pair", "scan", "unpair",
-        "links", "activeGet", "activeSet", "modeProduct", "linkList", "active");
+        "links", "activeGet", "activeSet", "modeProduct", "linkList", "active", "receivers");
+    private static readonly PackJson Receivers = Spec["receivers"].Object("dock", "dockTransaction", "rateBridge", "firmwareProbes");
+    internal static readonly ushort Dock = Receivers["dock"].HexId(), RateBridge = Receivers["rateBridge"].HexId();
+    internal static readonly byte DockTransaction = Receivers["dockTransaction"].Byte();
+    internal static readonly IReadOnlyDictionary<ushort, ushort> FirmwareProbes = Receivers["firmwareProbes"].Array(0, 64)
+        .ToDictionary(row => row.Object("pid", "sibling")["pid"].HexId(), row => row["sibling"].HexId());
     private static readonly HidFeatureCommand Pair = HidFeatureCommand.Parse(Spec["pair"]);
     private static readonly HidFeatureCommand Scan = HidFeatureCommand.Parse(Spec["scan"]);
     private static readonly HidFeatureCommand Unpair = HidFeatureCommand.Parse(Spec["unpair"]);

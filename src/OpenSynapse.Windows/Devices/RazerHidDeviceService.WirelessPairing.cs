@@ -78,7 +78,7 @@ public sealed partial class RazerHidDeviceService
                 .ConfigureAwait(false);
         }
         catch (RazerDeviceTimeoutException exception) when (
-            connection.Definition.ProductId == MouseDockProProductId && exception.IsRetryableBusy)
+            connection.Definition.ProductId == RazerPairingProtocol.Dock && exception.IsRetryableBusy)
         {
             // A Dock left scanning by an earlier attempt answers Busy; pairing can still proceed.
             WriteDiagnostic(connection.Definition.ProductId,
