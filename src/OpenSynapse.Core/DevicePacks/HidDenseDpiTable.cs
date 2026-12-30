@@ -11,6 +11,8 @@ internal sealed class HidDenseDpiTable(HidReportSequence reports, PackDpiRange r
     internal sealed record RowsField(PageField Page, int Axes, int Scale, int Bias);
     internal sealed record RateField(int Step, HidByteLookup Lookup);
 
+    internal byte EncodeStage(byte oneBased) => (byte)(oneBased - 1 + profile.ActiveBase);
+
     internal static HidDenseDpiTable Parse(PackJson operation, PackDpiRange range, bool hasRate)
     {
         operation.Object("steps", "profile", "rows", "colors", "verifyStep", "pollingRate");

@@ -73,6 +73,9 @@ public sealed record PackFixture(string Id, PackMouseState? State)
                     frames = [hid.EncodePolling(Reply, action["hz"].Integer(1, 8000))];
                 else if (codec is MchoseMouseProtocol mchose && action.Has("hz"))
                     frames = [mchose.EncodeRate(Reply, action["hz"].Integer(1, 8000))];
+                else if (codec is DeclarativeHidProtocol hidReport && !action.Has("dpi"))
+                    frames = action.Has("hz") ? hidReport.EncodePolling(Reply, action["hz"].Integer(1, 8000))
+                        : hidReport.EncodeStage(Reply, action["stage"].Byte());
                 else if (codec is AsusRogProtocol rog && !action.Has("dpi"))
                 {
                     var (change, commit) = action.Has("hz")
@@ -90,8 +93,9 @@ public sealed record PackFixture(string Id, PackMouseState? State)
                 var xy = test["writeDpi"].Array(2, 2);
                 var x = xy[0].Integer(1, 65535);
                 var y = xy[1].Integer(1, 65535);
-                ((DeclarativeHidProtocol)codec!).ReplayDpiWrite(Reply, x, y);
-                if (codec.Replay(Reply).CurrentDpi != (x, y)) throw new InvalidDataException("response.dpi-readback");
+                var hid = (DeclarativeHidProtocol)codec!;
+                hid.ReplayDpiWrite(Reply, x, y);
+                if (hid.ReplayDpiRead(Reply) != (x, y)) throw new InvalidDataException("response.dpi-readback");
                 if (test.Has("reject") || !test["expect"].Boolean()) throw test.Error("unexpected-success");
             }
             else

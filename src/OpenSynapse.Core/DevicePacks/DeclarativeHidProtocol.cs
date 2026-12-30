@@ -9,25 +9,31 @@ public sealed class DeclarativeHidProtocol
     private readonly HidScalarDpi? _dpi;
     private readonly PollingField? _polling;
     private readonly HidDenseDpiTable? _stages;
+    private readonly HidReportEncoding? _stageEncoding, _pollingEncoding;
 
-    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi, PollingField? polling, HidDenseDpiTable? stages) =>
-        (_battery, _dpi, _polling, _stages) = (battery, dpi, polling, stages);
+    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi, PollingField? polling, HidDenseDpiTable? stages,
+        HidReportEncoding? stageEncoding, HidReportEncoding? pollingEncoding) =>
+        (_battery, _dpi, _polling, _stages, _stageEncoding, _pollingEncoding) = (battery, dpi, polling, stages, stageEncoding, pollingEncoding);
 
     internal static DeclarativeHidProtocol Parse(PackJson operations, PackCapabilities caps)
     {
         operations.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet,
-            CapabilityIds.DpiStagesGet, CapabilityIds.PollingRateGet);
+            CapabilityIds.DpiStagesGet, CapabilityIds.DpiStagesSet, CapabilityIds.PollingRateGet, CapabilityIds.PollingRateSet);
         var sharedPolling = caps.PollingRate && caps.Stages is not null && !operations.Has(CapabilityIds.PollingRateGet);
         if (operations.Has(CapabilityIds.BatteryGet) != caps.Battery ||
             operations.Has(CapabilityIds.CurrentDpiGet) != (caps.CurrentDpi is not null) ||
             operations.Has(CapabilityIds.CurrentDpiSet) != caps.EncodeCurrentDpi ||
             operations.Has(CapabilityIds.DpiStagesGet) != (caps.Stages is not null) ||
+            operations.Has(CapabilityIds.DpiStagesSet) != caps.CanSwitchStage || caps.WriteTable ||
+            operations.Has(CapabilityIds.PollingRateSet) != (caps.PollingRates.Count > 0) ||
             operations.Has(CapabilityIds.PollingRateGet) != (caps.PollingRate && !sharedPolling))
             throw operations.Error("capability-mismatch");
         var battery = caps.Battery ? ParseBattery(operations[CapabilityIds.BatteryGet]) : null;
         return new(battery, caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null,
             caps.PollingRate && !sharedPolling ? PollingField.Parse(operations[CapabilityIds.PollingRateGet]) : null,
-            caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null);
+            caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null,
+            caps.CanSwitchStage ? HidReportEncoding.Parse(operations[CapabilityIds.DpiStagesSet], null) : null,
+            caps.PollingRates.Count > 0 ? HidReportEncoding.Parse(operations[CapabilityIds.PollingRateSet], caps.PollingRates) : null);
     }
 
     private sealed record PollingField(HidReportSequence Reports, HidByteLookup Field)
@@ -99,6 +105,19 @@ public sealed class DeclarativeHidProtocol
     /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>
     public void ReplayDpiWrite(Func<byte[], byte[]> exchange, int x, int y) =>
         (_dpi ?? throw new InvalidDataException("current-dpi.set: unsupported-operation")).Write(exchange, x, y);
+
+    internal (int X, int Y)? ReplayDpiRead(Func<byte[], byte[]> exchange) => _dpi?.Read(exchange);
+
+    internal byte[][] EncodePolling(Func<byte[], byte[]> exchange, int hz) =>
+        (_pollingEncoding ?? throw new InvalidDataException("polling-rate.set: unsupported-operation")).EncodeRate(exchange, hz);
+
+    internal byte[][] EncodeStage(Func<byte[], byte[]> exchange, byte stage)
+    {
+        var encoder = _stageEncoding ?? throw new InvalidDataException("dpi-stages.set: unsupported-operation");
+        var table = Replay(exchange).Stages!;
+        if (stage < 1 || stage > table.Stages.Length) throw new ArgumentOutOfRangeException(nameof(stage));
+        return encoder.Encode(exchange, _stages!.EncodeStage(stage));
+    }
 
     PackKeyboardState IOfflineKeyboardProtocol.Replay(Func<byte[], byte[]> exchange)
     {

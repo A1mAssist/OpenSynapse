@@ -28,6 +28,8 @@ internal static class HidReportDpiQa
         DevicePackImportQa.RejectProtocol(Sample, "\"input\":", "\"unused\":", "unknown-field");
         DevicePackImportQa.RejectProtocol(Sample, "\"current-dpi.set\":", "\"unused\":", "unknown-field");
         var codec = (DeclarativeHidProtocol)pack.OfflineProtocol!;
+        Check(pack.Fixtures.Any(f => f.Id == "set-rate") && pack.Fixtures.Any(f => f.State?.PollingRate == 1000), "polling wire fixtures");
+        DevicePackImportQa.RejectProtocol(Sample, "\"value\":250,\"code\":4", "\"value\":251,\"code\":4", "unsupported-or-duplicate");
         byte[] Unexpected(byte[] _) => throw new InvalidOperationException("Invalid DPI sent a report");
         OfflineMouseQa.Reject(() => codec.ReplayDpiWrite(Unexpected, 1251, 1251), "x");
         OfflineMouseQa.Reject(() => codec.ReplayDpiWrite(Unexpected, 1250, 1200), "x");
@@ -64,7 +66,8 @@ internal static class HidReportDpiQa
             while (vm.IsEditing) await Task.Delay(10, deadline.Token);
             await capture("hid-dpi-saved");
             Check(saves == 1 && a.Dpi == 1250 && editor.State.CurrentDpi == (1250, 1250) && editor.RestoreDpi && restore.IsChecked == true &&
-                a.Trace.TakeLast(4).SequenceEqual(["10FF0008220100", "10FF12390004E2", "10FF0008220100", "10FF1229000000"]),
+                editor.State.PollingRate == 1000 && a.Trace.TakeLast(6).SequenceEqual(
+                    ["10FF0008220100", "10FF12390004E2", "10FF0008220100", "10FF1229000000", "10FF000A806000", "10FF131B000000"]),
                 "encoded write then confirmed read and save");
             a.IgnoreWrites = true;
             Check(!await editor.ApplyAsync(editor.BeginEdit(), null, null, dpi: (1500, 1500)) &&
@@ -86,12 +89,13 @@ internal static class HidReportDpiQa
             var replay = await coordinator.ApplyAsync(doc, [resumed.Device, sibling.Device], PowerSourceKind.Battery,
                 mouseDpiReplay: MouseDpiReplayKind.Reconnect);
             Check(replay.Succeeded && resumed.State.CurrentDpi == (1250, 1250) && a.Trace.Contains("10FF0A390004E2") &&
-                b.Dpi == 1600 && b.Trace.All(frame => frame is "10FF0008220100" or "10FF1229000000") && saves == 1,
+                b.Dpi == 1600 && b.Trace.All(frame => frame is "10FF0008220100" or "10FF1229000000" or "10FF000A806000" or "10FF131B000000") && saves == 1,
                 "reconnect did not resolve a fresh index or touched a sibling");
             a.Dpi = 900;
             count = a.Trace.Count;
             await coordinator.ApplyAsync(doc, [resumed.Device], PowerSourceKind.Battery, mouseDpiReplay: MouseDpiReplayKind.Reconnect);
-            Check(a.Dpi == 900 && a.Trace.Skip(count).SequenceEqual(["10FF0008220100", "10FF0A29000000"]), "repeated restore");
+            Check(a.Dpi == 900 && a.Trace.Skip(count).SequenceEqual(
+                ["10FF0008220100", "10FF0A29000000", "10FF000A806000", "10FF131B000000"]), "repeated restore");
         }
         finally { File.Delete(store.FilePath); }
     }
@@ -113,6 +117,8 @@ internal static class HidReportDpiQa
                 response[4] = Index;
                 response[6] = 2;
             }
+            else if (request is [0x10, 0xff, 0, 0x0a, 0x80, 0x60, 0]) response[4] = 0x13;
+            else if (request is [0x10, 0xff, 0x13, 0x1b, 0, 0, 0]) response[4] = 1;
             else if (request is [0x10, 0xff, var index, 0x29, 0, 0, 0] && index == Index)
                 BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(5), Dpi);
             else if (request is [0x10, 0xff, var feature, 0x39, 0, _, _] && feature == Index)

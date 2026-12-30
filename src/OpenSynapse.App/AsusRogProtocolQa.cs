@@ -116,6 +116,7 @@ internal static class AsusRogProtocolQa
         DevicePackImportQa.RejectProtocol(report, "\"code\":4", "\"code\":3", "duplicate");
         DevicePackImportQa.RejectProtocol(report, "\"slotOffset\":11", "\"slotOffset\":12", "overlap");
         DevicePackImportQa.RejectProtocol(report, "\"verifyStep\": 4", "\"verifyStep\": 1", "integer-range");
+        DevicePackImportQa.RejectProtocol(report, "\"input\": { \"offset\": 5", "\"input\": { \"offset\": 0", "integer-range");
         await qa.ShowAsync(declared, Reply, report, m => m.BatteryPercent == 47 && m.ChargingText.Length != 0 &&
             m.DpiStages.Count == 4 && m.DpiStages[2].IsActive &&
             m.DpiStages[1].StageBrush.Color is { R: 255, G: 0, B: 255 } && m.PollingRateText == "1000 Hz");
