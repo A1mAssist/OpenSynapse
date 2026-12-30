@@ -61,7 +61,7 @@ public readonly record struct CpuPowerLimit(
     double Pl2TimeSeconds)
 {
     public const double MinimumWatts = 8;
-    public const double MaximumWatts = IntelXtuState.ManualMaximumWatts;
+    public const double MaximumWatts = 100;
     public const double MaximumRestoreWatts = 250;
     public const double MinimumTimeSeconds = 0.001;
     public const double MaximumTimeSeconds = 0.25;
@@ -203,6 +203,13 @@ public sealed record CpuPowerLimitReport(
 {
     public bool XtuViaService { get; init; }
     public bool XtuMachineServiceRequired { get; init; }
+
+    public double ManualPl1Maximum() => Xtu is { } x
+        ? Math.Min((double)x.MaxPl1, IntelXtuState.MaximumRequestWatts) : ManualPl2Maximum();
+
+    public double ManualPl2Maximum() => Xtu is { } x
+        ? Math.Min((double)x.MaxPl2, IntelXtuState.MaximumRequestWatts)
+        : Math.Min(MaximumWatts, CpuPowerLimit.MaximumWatts);
 
     public static CpuPowerLimitReport Unavailable(
         CpuPowerLimitAvailability availability,

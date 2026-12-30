@@ -104,9 +104,9 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         _report?.MinimumWatts ?? CpuPowerLimit.MinimumWatts;
 
     public double MaximumWatts => IsAuto ? CpuPowerLimit.MaximumRestoreWatts :
-        Math.Min(_report?.MaximumWatts ?? CpuPowerLimit.MaximumWatts, CpuPowerLimit.MaximumWatts);
-    public double MaximumPl1Watts => !IsAuto && _report?.Xtu is { } x
-        ? Math.Min((double)x.MaxPl1, CpuPowerLimit.MaximumWatts) : MaximumWatts;
+        _report?.ManualPl2Maximum() ?? CpuPowerLimit.MaximumWatts;
+    public double MaximumPl1Watts => IsAuto ? CpuPowerLimit.MaximumRestoreWatts :
+        _report?.ManualPl1Maximum() ?? CpuPowerLimit.MaximumWatts;
     public double MinimumPl2Watts => _report?.Xtu is { } x ? (double)x.MinPl2 : MinimumWatts;
     public IntelXtuEditor Xtu { get; private set; } = new();
     public Visibility XtuInstallVisibility => _device?.XtuInstallVisibility ?? Visibility.Collapsed;
@@ -250,9 +250,8 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         try
         {
             var requested = Xtu.Intent(IsAuto, Pl1Watts, Pl2Watts);
-            if (!requested.IsAuto && _report?.Xtu is not null &&
-                CpuPowerLimitProfile.Validate(requested, _report) != CpuPowerLimitIntentValidation.Valid)
-                throw new InvalidOperationException(AppStrings.Text("CpuXtuUnsupported"));
+            if (!requested.IsAuto && _report?.Xtu is not null)
+                CpuPowerLimitApplication.Validate(_report, requested);
             if (_isCurrent() && !_hasHigherOverride())
             {
                 var mode = _getPerformanceMode();

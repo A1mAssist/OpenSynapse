@@ -52,10 +52,12 @@ internal static class XtuRecoveryQa
         Check("only a denied read switches routes; service reads skip the local timeout", CheckRoutesAsync().GetAwaiter().GetResult());
         Check("XTU service only accepts scoped reads, writes and restores", CheckServiceRequests());
         Check("Auto merges same-mode firmware walls with old and new XTU controls", CheckFirmwareWalls());
-        Check("Auto displays full readback without lifting the 100 W manual cap", CheckEditorLimits());
+        Check("manual limits follow XTU ranges and survive profile reload", CheckEditorLimitsAsync().GetAwaiter().GetResult());
 
         var rapl = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 70, 95, 70, 95, 120,
             IsLocked: false, SupportsSeparateLimits: true, Backend: CpuPowerLimitBackend.IntelRapl);
+        Check("RAPL retains its 100 W manual cap",
+            CpuPowerLimitProfile.Validate(new(false, 70, 101), rapl) == CpuPowerLimitIntentValidation.OutOfRange);
         foreach (var auto in new[] { false, true })
         {
             var intent = new CpuPowerLimitProfileIntent(auto, 70, 95, new IntelXtuSettings());
@@ -79,27 +81,41 @@ internal static class XtuRecoveryQa
         return failures == 0 ? 0 : 1;
     }
 
-    private static bool CheckEditorLimits()
+    private static async Task<bool> CheckEditorLimitsAsync()
     {
-        var target = new BladeProfileSettings();
+        var document = ProfileDocument.CreateDefault();
+        var target = document.Global.Blade;
         var editor = new CpuPowerLimitProfileEditor(() => target, () => true, () => false,
             () => BladePerformanceMode.Custom, _ => throw new InvalidOperationException(), () => { });
-        var report = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 150, 175, 150, 175, 160,
+        var report = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 150, 175, 150, 175, 190,
             false, SupportsSeparateLimits: true, Backend: CpuPowerLimitBackend.RazerIntelXtu,
-            Xtu: new() { MaxPl1 = 120, MaxPl2 = 160, CanSetPl2 = true });
+            Xtu: new() { MinPl1 = 8, MinPl2 = 25, MaxPl1 = 155, MaxPl2 = 190, CanSetPl2 = true });
         editor.AttachReportSource(() => report);
         if (!editor.IsAuto || editor.CanEditNumbers || editor.Pl1Watts != 150 || editor.Pl2Watts != 175 ||
             editor.MaximumPl1Watts < 150 || editor.MaximumWatts < 175) return false;
         editor.IsAuto = false;
-        if (editor.MaximumPl1Watts != 100 || editor.MaximumWatts != 100 ||
-            editor.Pl1Watts != 100 || editor.Pl2Watts != 100) return false;
+        if (editor.MaximumPl1Watts != 155 || editor.MaximumWatts != 190 ||
+            editor.Pl1Watts != 150 || editor.Pl2Watts != 175) return false;
+        var intent = editor.Xtu.Intent(false, editor.Pl1Watts, editor.Pl2Watts);
         editor.Pl1Watts = 65;
         editor.IsAuto = true;
         if (editor.Pl1Watts != 150 || editor.Pl2Watts != 175) return false;
         editor.IsAuto = false;
-        return editor.Pl1Watts == 65 && CpuPowerLimitProfile.Read(target) is null &&
-            CpuPowerLimitProfile.Validate(new(false, 100, 100), report) == CpuPowerLimitIntentValidation.Valid &&
-            CpuPowerLimitProfile.Validate(new(false, 70, 101), report) == CpuPowerLimitIntentValidation.OutOfRange;
+        if (editor.Pl1Watts != 65 || CpuPowerLimitProfile.Read(target) is not null || intent.Xtu is null ||
+            CpuPowerLimitProfile.Validate(intent, report) != CpuPowerLimitIntentValidation.Valid ||
+            CpuPowerLimitProfile.Validate(new(false, 156, 175), report) != CpuPowerLimitIntentValidation.OutOfRange ||
+            CpuPowerLimitProfile.Validate(new(false, 70, 191), report) != CpuPowerLimitIntentValidation.OutOfRange) return false;
+        var folder = Directory.CreateTempSubdirectory("opensynapse-xtu-profile-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "profiles.json");
+            CpuPowerLimitProfile.Write(target, intent);
+            await ProfileStore.ExportAsync(document, path);
+            var restored = CpuPowerLimitProfile.Read((await ProfileStore.ImportAsync(path)).Global.Blade);
+            return restored == intent && CpuPowerLimitProfile.Validate(intent,
+                report with { Xtu = new() { MaxPl1 = 120, MaxPl2 = 160 } }) == CpuPowerLimitIntentValidation.OutOfRange;
+        }
+        finally { folder.Delete(recursive: true); }
     }
 
     private static bool CheckFirmwareWalls()
@@ -160,10 +176,10 @@ internal static class XtuRecoveryQa
             Pl1Watts = 70, Pl2Watts = 95, XtuSettings = new IntelXtuSettings { OffsetMillivolts = -50 } };
         var restore = write with { Operation = OpenSynapseServiceProtocol.IntelXtuRestoreOperation, Pl1Watts = 150, Pl2Watts = 175 };
         return Accepted(read) && Accepted(write) && Accepted(restore) && !Accepted(read with { ProductId = 0x02E0 }) &&
-            Accepted(write with { Pl1Watts = 100, Pl2Watts = 100 }) && !Accepted(write with { Pl2Watts = 101 }) &&
+            Accepted(write with { Pl1Watts = 150, Pl2Watts = 175 }) && !Accepted(write with { Pl2Watts = 251 }) &&
             !Accepted(read with { PackagePath = "user" }) && !Accepted(read with { Pl1Watts = 70 }) &&
             !Accepted(write with { Pl1Watts = double.NaN }) && !Accepted(write with { Pl2Watts = null }) &&
-            !Accepted(write with { Pl2Watts = 69 }) && !Accepted(write with { Pl2Watts = 180 }) &&
+            !Accepted(write with { Pl2Watts = 69 }) && !Accepted(write with { Pl1Watts = 7 }) &&
             !Accepted(write with { XtuSettings = new IntelXtuSettings { OffsetMillivolts = 1 } }) &&
             !Accepted(write with { XtuSettings = new IntelXtuSettings { WindowSeconds = 129 } }) &&
             !Accepted(restore with { Pl1Watts = 251 });

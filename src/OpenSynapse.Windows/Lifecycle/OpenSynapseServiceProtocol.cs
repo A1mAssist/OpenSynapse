@@ -118,13 +118,13 @@ public static class OpenSynapseServiceProtocol
                 XtuSettings: request.XtuSettings)) return false;
         if (request.Operation == IntelXtuReadOperation)
             return request is { Pl1Watts: null, Pl2Watts: null, XtuSettings: null };
-        if (request.Pl1Watts is not (>= 8 and <= 250) || request.Pl2Watts is not (>= 8 and <= 250) ||
+        if (request.Pl1Watts is not (>= 8 and <= IntelXtuState.MaximumRequestWatts) ||
+            request.Pl2Watts is not (>= 8 and <= IntelXtuState.MaximumRequestWatts) ||
             request.XtuSettings is not { } settings ||
             settings.WindowSeconds is < 0.001m or > IntelXtuState.MaxWindowSeconds ||
             settings.OffsetMillivolts is < IntelXtuState.MinOffsetMillivolts or > 0) return false;
-        // Firmware baselines can exceed the interactive caps or have the short wall disabled.
+        // The helper checks exact SDK values on the device before submitting any changes.
         return request.Operation == IntelXtuRestoreOperation || request.Operation == IntelXtuWriteOperation &&
-            request.Pl1Watts <= CpuPowerLimit.MaximumWatts && request.Pl2Watts <= CpuPowerLimit.MaximumWatts &&
             request.Pl2Watts >= request.Pl1Watts;
     }
 

@@ -2481,7 +2481,7 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安装 PawnIO，可在 CPU 功耗墙卡片打开下载页。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>缺少 RyzenSMU.bin，请重新安装应用。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>写入失败，详情见上方提示。</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>各性能模式可分别设置 CPU 功耗。手动设置时，PL1 和 PL2 均不超过 100 W；自动恢复当前模式的固件值，可能高于 100 W。</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>各性能模式可分别设置 CPU 功耗。手动设置时，PL1 和 PL2 的可调范围由当前设备和驱动决定。自动恢复当前模式的固件值。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自动（固件）</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>未安装 PawnIO。点“下载 PawnIO”安装后重启 OpenSynapse。</value></data>
@@ -2509,7 +2509,7 @@
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>应用</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>当前 AMD 后端只提供一个 PPT 值，PL2 跟随 PL1。</value></data>
   <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>当前 CPU 后端不支持分别设置 PL1 和 PL2，请改用合并功耗上限。</value></data>
-  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 不能低于 PL1，且两者都必须在 {0:0.###}–{1:0.###} W 之间。</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 不能低于 PL1。可调范围：PL1 {0:0.###}–{1:0.###} W · PL2 {2:0.###}–{3:0.###} W</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>当前性能模式还没有可信的固件基线。请先切换一次性能模式，再试自动。</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>已保存到此配置，激活该配置后生效。</value></data>
   <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>正在编辑当前配置，应用后会立即写入 CPU 功耗墙。</value></data>

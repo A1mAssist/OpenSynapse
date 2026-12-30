@@ -38,10 +38,8 @@ public struct IntelXtuSettings
 
 public sealed class IntelXtuState
 {
-    public const int ManualMaximumWatts = 100;
-    // Retain the old schema bounds so existing profiles load without being rewritten.
-    public const int MaxLongWatts = 120;
-    public const int MaxShortWatts = 160;
+    // Protocol guard only. The SDK supplies the writable values for each wall.
+    public const int MaximumRequestWatts = 250;
     public const int MinOffsetMillivolts = -100;
     public const int MaxWindowSeconds = 128;
 

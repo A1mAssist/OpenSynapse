@@ -161,7 +161,7 @@ internal static class CpuPowerLimitApplication
         }
     }
 
-    private static void Validate(
+    internal static void Validate(
         CpuPowerLimitReport report,
         CpuPowerLimitProfileIntent intent)
     {
@@ -178,8 +178,8 @@ internal static class CpuPowerLimitApplication
             case CpuPowerLimitIntentValidation.Pl2BelowPl1:
                 throw new InvalidOperationException(AppStrings.FormatText(
                     "CpuPowerLimitInvalid",
-                    report.MinimumWatts,
-                    report.MaximumWatts));
+                    report.MinimumWatts, report.ManualPl1Maximum(),
+                    report.Xtu is { } x ? (double)x.MinPl2 : report.MinimumWatts, report.ManualPl2Maximum()));
             case CpuPowerLimitIntentValidation.SeparateUnsupported:
                 throw new InvalidOperationException(
                     AppStrings.Text("CpuPowerLimitSeparateUnsupported"));

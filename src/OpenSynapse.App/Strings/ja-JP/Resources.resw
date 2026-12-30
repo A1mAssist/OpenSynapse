@@ -2080,7 +2080,7 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>Ryzen SMU パスには PawnIO が必要です。CPU 電力上限カードからダウンロード ページを開いてください。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin が見つかりません。アプリを再インストールしてください。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>書き込みに失敗しました。上のメッセージを参照してください。</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>パフォーマンス モードごとに CPU 電力を設定します。手動設定では PL1 と PL2 はそれぞれ最大 100 W です。自動では、そのモードのファームウェア設定に戻るため、100 W を超える場合があります。</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>パフォーマンス モードごとに CPU 電力を設定します。PL1 と PL2 の手動設定範囲はデバイスとドライバーによって異なります。自動では、現在のモードのファームウェア設定に戻ります。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自動（ファームウェア）</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO がインストールされていません。PawnIO のダウンロードを選択してインストールし、OpenSynapse を再起動してください。</value></data>
@@ -2108,7 +2108,7 @@
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>適用</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>この AMD バックエンドは単一の PPT 値のみを公開します。PL2 は PL1 に追従します。</value></data>
   <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>この CPU バックエンドは PL1 と PL2 の個別設定に対応していません。統合電力上限を使用してください。</value></data>
-  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 は PL1 以上で、両方とも {0:0.###}～{1:0.###} W の範囲内である必要があります。</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 は PL1 以上にしてください。設定範囲：PL1 {0:0.###}–{1:0.###} W · PL2 {2:0.###}–{3:0.###} W</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>このパフォーマンス モードには信頼できるファームウェア基準値がありません。一度モードを切り替えてから、もう一度自動を試してください。</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>このプロファイルに保存済みです。プロファイルを有効にすると適用されます。</value></data>
   <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>現在のプロファイルを編集中です。適用すると CPU 電力上限がすぐに書き込まれます。</value></data>

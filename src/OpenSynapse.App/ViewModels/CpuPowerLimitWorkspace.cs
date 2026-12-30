@@ -261,9 +261,9 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         _cpuPowerLimitReport?.MinimumWatts ?? CpuPowerLimit.MinimumWatts;
 
     public double MaximumWatts => IsAuto ? CpuPowerLimit.MaximumRestoreWatts :
-        Math.Min(_cpuPowerLimitReport?.MaximumWatts ?? CpuPowerLimit.MaximumWatts, CpuPowerLimit.MaximumWatts);
-    public double MaximumPl1Watts => !IsAuto && _cpuPowerLimitReport?.Xtu is { } x
-        ? Math.Min((double)x.MaxPl1, CpuPowerLimit.MaximumWatts) : MaximumWatts;
+        _cpuPowerLimitReport?.ManualPl2Maximum() ?? CpuPowerLimit.MaximumWatts;
+    public double MaximumPl1Watts => IsAuto ? CpuPowerLimit.MaximumRestoreWatts :
+        _cpuPowerLimitReport?.ManualPl1Maximum() ?? CpuPowerLimit.MaximumWatts;
     public double MinimumPl2Watts => _cpuPowerLimitReport?.Xtu is { } x ? (double)x.MinPl2 : MinimumWatts;
 
     public double StepWatts =>

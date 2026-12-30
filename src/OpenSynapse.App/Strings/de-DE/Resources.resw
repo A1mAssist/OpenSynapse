@@ -2080,7 +2080,7 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO ist für den Ryzen-SMU-Pfad erforderlich. Öffnen Sie die Downloadseite über die Karte „CPU-Energiegrenze“.</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin fehlt; installieren Sie die App erneut.</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>Der Schreibvorgang ist fehlgeschlagen; siehe Meldung oben.</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Die CPU-Leistung lässt sich pro Leistungsmodus einstellen. Manuell sind PL1 und PL2 auf jeweils 100 W begrenzt. „Automatisch“ stellt die gegebenenfalls höheren Firmwarewerte des Modus wieder her.</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>CPU-Leistung pro Leistungsmodus einstellen. Die manuellen Bereiche für PL1 und PL2 hängen von Gerät und Treiber ab. „Automatisch“ stellt die Firmwarewerte des aktuellen Modus wieder her.</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>Automatisch (Firmware)</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO ist nicht installiert. Wählen Sie „PawnIO herunterladen“, installieren Sie es und starten Sie OpenSynapse dann neu.</value></data>
@@ -2108,7 +2108,7 @@
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>Anwenden</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>Dieses AMD-Backend stellt nur einen PPT-Wert bereit; PL2 folgt PL1.</value></data>
   <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>Dieses CPU-Backend unterstützt keine getrennten Einstellungen für PL1 und PL2. Verwende stattdessen das gemeinsame Leistungslimit.</value></data>
-  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 muss mindestens PL1 entsprechen; beide müssen zwischen {0:0.###} und {1:0.###} W liegen.</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 muss mindestens so hoch wie PL1 sein. Zulässige Bereiche: PL1 {0:0.###}–{1:0.###} W · PL2 {2:0.###}–{3:0.###} W</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>Für diesen Leistungsmodus gibt es keinen vertrauenswürdigen Firmware-Basiswert. Wechseln Sie einmal den Leistungsmodus und versuchen Sie Automatisch erneut.</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>In diesem Profil gespeichert; wirksam, sobald das Profil aktiv wird.</value></data>
   <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>Das aktive Profil wird bearbeitet. Anwenden schreibt die CPU-Grenze sofort.</value></data>
