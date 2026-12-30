@@ -124,7 +124,7 @@ public sealed partial class BlackSharkHeadsetService
         {
             var response = await ReadResponseAsync(
                 CreateGetMicEqPreset(_connection.Wireless), token).ConfigureAwait(false);
-            if (response is { CommandClass: GetMicEqPreset })
+            if (response?.CommandClass == GetMicEqPreset)
             {
                 actual = ReadMicEqPreset(response.Arguments);
             }
@@ -146,7 +146,7 @@ public sealed partial class BlackSharkHeadsetService
         {
             var response = await ReadResponseAsync(
                 CreateGetMicEqBands(_connection.Wireless), token).ConfigureAwait(false);
-            if (response is { CommandClass: GetMicEqBands })
+            if (response?.CommandClass == GetMicEqBands)
             {
                 actual = ReadMicEqBands(response.Arguments);
             }
@@ -229,7 +229,7 @@ public sealed partial class BlackSharkHeadsetService
         {
             var response = await ReadResponseAsync(
                 CreateGetHyperSpeedMode(_connection.Wireless), token).ConfigureAwait(false);
-            if (response is { CommandClass: GetHyperSpeedMode })
+            if (response?.CommandClass == GetHyperSpeedMode)
             {
                 actual = ReadHyperSpeedMode(response.Arguments);
             }
