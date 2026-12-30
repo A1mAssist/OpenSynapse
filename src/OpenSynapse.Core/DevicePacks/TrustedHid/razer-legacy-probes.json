@@ -1,0 +1,35 @@
+{
+  "transaction": 255, "waitMs": 5,
+  "dockZero": ["0021", "0031", "0033"],
+  "mouseBrightness": [1], "keyboardBrightness": [1, 5],
+  "mice": [
+    {"pid": "0016", "name": "Razer DeathAdder 3500", "maxDpi": 3500},
+    {"pid": "0014", "name": "Razer Orochi", "maxDpi": 4000},
+    {"pid": "0021", "name": "Razer Naga Epic", "maxDpi": 5600},
+    {"pid": "0033", "name": "Razer Ouroboros", "maxDpi": 8200},
+    {"pid": "003C", "name": "Razer Abyssus 1800", "maxDpi": 1800},
+    {"pid": "0007", "name": "Razer DeathAdder"},
+    {"pid": "0029", "name": "Razer DeathAdder Black"},
+    {"pid": "002A", "name": "Razer SWTOR Gaming Mouse"},
+    {"pid": "0031", "name": "Razer SWTOR Gaming Mouse"},
+    {"pid": "0035", "name": "Razer Krait 2013"},
+    {"pid": "0049", "name": "Razer Turret Mouse"},
+    {"pid": "0056", "name": "Razer Orochi"}
+  ],
+  "keyboards": [
+    {"pid": "0119", "name": "Razer DeathStalker Essential"},
+    {"pid": "011F", "name": "Razer DeathStalker Essential"},
+    {"pid": "002B", "name": "Razer SWTOR Gaming Keyboard"},
+    {"pid": "0109", "name": "Razer Lycosa"},
+    {"pid": "010B", "name": "Razer Arctosa"},
+    {"pid": "0110", "name": "Razer Cyclosa"},
+    {"pid": "0114", "name": "Razer Deathstalker Ultimate"},
+    {"pid": "011E", "name": "Razer Edge"},
+    {"pid": "020D", "name": "Razer Cynosa Pro"},
+    {"pid": "020E", "name": "Razer Cynosa"}
+  ],
+  "firmwareOnly": [
+    {"pid": "0116", "name": "Razer Blade Keyboard", "category": "keyboard"},
+    {"pid": "011D", "name": "Razer Blade", "category": "laptop"}
+  ]
+}

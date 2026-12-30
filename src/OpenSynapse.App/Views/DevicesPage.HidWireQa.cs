@@ -144,8 +144,35 @@ public sealed partial class DevicesPage
         const string serial = "razer_chroma_standard_get_serial";
         const string mode = "razer_chroma_standard_get_device_mode";
         const string setMode = "razer_chroma_standard_set_device_mode";
-        CheckProbe(0x0016, "04008700000000", "0200810000", "160082");
-        CheckProbe(0x0021, "04009300000000", "0200910000", "160092");
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var legacy = catalog.Devices.Where(d => d.UsesLegacyInfo).ToArray();
+        Check(legacy.Length == 24 && legacy.Count(d => d.UsesP1DpiScale) == 12 &&
+            catalog.Find(0x1532, 0x0206) is null && catalog.Find(0x1532, 0x0900) is null,
+            "P1 read-only probe inventory");
+        foreach (var probe in legacy)
+        {
+            var infoOnly = probe.ProductId is 0x0116 or 0x011D;
+            var mouse = probe.UsesP1DpiScale;
+            Check(probe.Transactions.Count == (infoOnly ? 1 : mouse ? 6 : 3) &&
+                probe.Transactions.All(t => t.Key.Contains("_get_", StringComparison.Ordinal) && t.Value == 0xFF) &&
+                probe.SourceCapabilities.All(c => c.StartsWith("get_", StringComparison.Ordinal)) &&
+                probe.PollingRates.Count == 0 && probe.CommandSequences.Count == 0 &&
+                probe.DeviceWait.TotalMilliseconds == 5, $"P1 probe admission {probe.ProductId:X4}");
+            if (infoOnly)
+            {
+                Check(probe.SourceCapabilities.SetEquals(["get_firmware"]) && probe.BuilderArgumentPrefixes.Count == 0,
+                    "Blade firmware only");
+                Verify(RazerHidStandardProtocol.GetFirmware(probe), firmware, "04008700000000", 0xFF);
+                continue;
+            }
+            Check(Convert.ToHexString(probe.BuilderArgumentPrefixes["razer_chroma_standard_get_led_brightness"].Single().Span)
+                == (mouse ? "01" : "0105"), "P1 brightness prefix");
+            if (probe.ProductId is 0x0021 or 0x0031 or 0x0033)
+                CheckProbe(probe.ProductId, "04009300000000", "0200910000", "160092");
+            else CheckProbe(probe.ProductId, "04008700000000", "0200810000", "160082");
+        }
+        Check(catalog.Find(0x1532, 0x0033)!.MaximumDpi == 8200 && catalog.Find(0x1532, 0x0007)!.MaximumDpi is null,
+            "known and unknown P1 DPI limits");
         CheckProbe(0x00A6, "0200810000", "0200870000", "160082");
         CheckProbe(0x00C4, "0200810000", "04008700000000", "160082");
 

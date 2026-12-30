@@ -42,7 +42,7 @@ internal static class RazerHidStandardProtocol
     // Synapse 2 Info firmware reads use 00/87 with a four-byte payload for
     // dockType 1, and 00/93 for dockType 0. Modern RazerHid devices keep the
     // existing 00/81 two-byte read. The three dockType-0 product ids are listed
-    // in RazerHidDeviceCatalog.LegacyReadProbes.cs.
+    // in the trusted legacy probe table.
     internal static RazerHidRequest GetFirmware(RazerHidDeviceDefinition device) =>
         Create(device, FirmwareBuilder, FirmwareCommand(device, fallback: false), []);
 
