@@ -148,9 +148,25 @@ internal sealed class DpiStagesQaFixture(ushort pid, LocalDiagnosticLog? log = n
         if (!condition) throw new InvalidOperationException(message);
     }
 
+    private static void VerifyCatalogEvidence()
+    {
+        static IReadOnlySet<Cap> For(ushort id) => RazerHidDeviceService.GetCapabilities(
+            RazerHidDeviceCatalog.BuiltIn.Find(0x1532, id)!);
+        var host = For(0x0F59);
+        Check(host.Contains(Cap.HostButtonMapping) && !host.Contains(Cap.MappingRead) && !host.Contains(Cap.MappingWrite),
+            "host-only mapping must not publish a firmware table");
+        var keyboard = For(0x02B0);
+        Check(keyboard.Contains(Cap.ModTapWrite) && keyboard.Contains(Cap.GameModeWrite) &&
+            !keyboard.Contains(Cap.TimeToDimWrite), "keyboard controls must ignore inherited misc builders");
+        var mouse = For(0x00E2);
+        Check(mouse.Contains(Cap.BatteryRead) && !mouse.Contains(Cap.LkScrollWheelModeWrite) &&
+            !mouse.Contains(Cap.SmartReelWrite), "profile-addressed scroll must wait for a successful probe");
+    }
+
     internal static async Task<string> VerifyCatalogAsync()
     {
         await VerifyDiagnosticsAsync();
+        VerifyCatalogEvidence();
         var withoutLiveRead = new List<string>();
         var withLiveRead = 0;
         var readOnly = 0;

@@ -802,7 +802,9 @@ public sealed partial class RazerHidDeviceService
         bool placeholder = false)
     {
         var resolved = state == RazerHidEndpointState.Resolved;
-        var capabilities = resolved ? GetCapabilities(definition) : FrozenSet<RazerHidBackendCapability>.Empty;
+        var zones = resolved ? GetLightingZoneCapabilities(definition)
+            : FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty;
+        var capabilities = resolved ? ResolveCapabilities(definition, zones.Values) : FrozenSet<RazerHidBackendCapability>.Empty;
         if (resolved && excludedCapabilities is not null)
         {
             capabilities = capabilities.Except(excludedCapabilities).ToFrozenSet();
@@ -811,12 +813,7 @@ public sealed partial class RazerHidDeviceService
         {
             capabilities = capabilities.Union(extraCapabilities).ToFrozenSet();
         }
-        return new(definition, path, physicalDeviceKey, state,
-            capabilities,
-            resolved
-                ? GetLightingZoneCapabilities(definition)
-                : FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty,
-            error)
+        return new(definition, path, physicalDeviceKey, state, capabilities, zones, error)
         {
             IsPlaceholder = placeholder,
         };
