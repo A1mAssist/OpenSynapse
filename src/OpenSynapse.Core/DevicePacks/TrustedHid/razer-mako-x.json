@@ -1,0 +1,14 @@
+{
+  "strip": { "ledCount": 10, "storage": 0, "zone": 0, "row": 0, "start": 0 },
+  "brightness": { "offset": 0, "maximum": 255 },
+  "effects": {
+    "Off": { "template": "Off" },
+    "Static": { "template": "Static" },
+    "Breathing": { "template": "BreathingSingle", "multiple": "BreathingDual" },
+    "Spectrum": { "template": "Spectrum" },
+    "Wave": { "template": "Wave", "direction": 1 },
+    "CustomFrame": { "template": "custom-regional" }
+  },
+  "autoSleep": { "type": "u8", "request": [0], "echo": 1, "read": 0, "write": 1, "off": 0, "on": 1 },
+  "sleepTime": { "request": [0, 0], "echo": 0, "read": 0, "write": 0, "type": "u16be", "unitsPerMinute": 60, "maxMinutes": 60 }
+}

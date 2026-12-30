@@ -1,4 +1,5 @@
 using OpenSynapse.Windows.Protocols;
+using Wire = OpenSynapse.Windows.Protocols.RazerMakoXProtocol;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -19,8 +20,8 @@ internal interface IHeadsetFrameOutput : IAsyncDisposable
 /// </summary>
 internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IHeadsetFrameOutput
 {
-    internal const int LedCount = 10;
-    public int FrameLedCount => LedCount;
+    internal const int LedCount = Wire.StripLength;
+    public int FrameLedCount => Wire.LedCount;
     private static bool LightingHardwareControlDisabled =>
         OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
 
@@ -49,34 +50,27 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
 
         byte? brightness = null;
         RazerChromaEffect? effect = null;
-        var colors = new List<byte>();
+        byte[] colors = [];
         var errors = new List<string>();
 
         try
         {
-            var value = await QueryAsync(
-                Create(0x84, [0x00, 0x00, 0x00]), [0x00, 0x00], "read brightness", cancellationToken)
+            var value = await QueryAsync(Wire.GetBrightness(), "read brightness", cancellationToken)
                 .ConfigureAwait(false);
-            brightness = (byte)Math.Ceiling(value[0] / 255d * 100);
+            brightness = Wire.ReadBrightness(value);
         }
-        catch (Exception exception) when (IsExpected(exception))
+        catch (Exception exception) when (IsExpected(exception) || exception is InvalidDataException)
         {
             errors.Add(exception.Message);
         }
 
         try
         {
-            var value = await QueryAsync(
-                Create(0x82, [0x00, 0x00]), [0x00, 0x00], "read effect", cancellationToken)
+            var value = await QueryAsync(Wire.GetEffect(), "read effect", cancellationToken)
                 .ConfigureAwait(false);
             _diagnostic?.Invoke(
                 $"mako-x lighting effect readback: {Convert.ToHexString(value, 0, Math.Min(value.Length, 12))}");
-            if (value.Length >= 4 && FromFirmwareEffectId(value[0]) is { } parsed)
-            {
-                effect = parsed;
-                var count = Math.Min(value[3], (value.Length - 4) / 3);
-                for (var index = 0; index < count * 3; index++) colors.Add(value[4 + index]);
-            }
+            (effect, colors) = Wire.ReadEffect(value);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -94,8 +88,7 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
             return Task.CompletedTask;
         }
 
-        var scaled = (byte)(Math.Min(percent, (byte)100) * 255 / 100);
-        return SendAsync(Create(0x04, [0x00, 0x00, scaled]), "set brightness", cancellationToken);
+        return SendAsync(Wire.SetBrightness(percent), "set brightness", cancellationToken);
     }
 
     public Task SetEffectAsync(
@@ -108,30 +101,7 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
             return Task.CompletedTask;
         }
 
-        ArgumentNullException.ThrowIfNull(colors);
-        if (!Enum.IsDefined(effect)) throw new ArgumentOutOfRangeException(nameof(effect));
-        if (!IsFirmwareEffect(effect))
-        {
-            // 1532:05AD answers status 0x05 and blanks the strip for every id
-            // outside its six firmware effects, so an unsupported id must never
-            // reach the wire. Starlight/Fire/Audio Meter are rendered as frames.
-            throw new ArgumentOutOfRangeException(
-                nameof(effect),
-                effect,
-                "The Mako X firmware only has Off, Static, Breathing, Spectrum, Wave and CustomFrame.");
-        }
-
-        if (colors.Count % 3 != 0) throw new ArgumentException("Lighting colors must be RGB triples.", nameof(colors));
-
-        var colorCount = colors.Count / 3;
-        var flags = effect switch
-        {
-            RazerChromaEffect.Breathing => (byte)(colorCount > 1 ? 2 : 1),
-            RazerChromaEffect.Wave => (byte)1,
-            _ => (byte)0,
-        };
-        var rate = effect == RazerChromaEffect.Wave ? (byte)40 : (byte)0;
-        return SetEffectAsync(effect, colors, flags, rate, cancellationToken);
+        return SendAsync(Wire.SetEffect(effect, colors), "set effect", cancellationToken);
     }
 
     internal Task SetEffectAsync(
@@ -146,8 +116,7 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
             return Task.CompletedTask;
         }
 
-        var payload = CreateEffectPayload(effect, colors, flags, rate);
-        return SendAsync(Create(0x02, payload), "set effect", cancellationToken);
+        return SendAsync(Wire.SetEffect(effect, colors, flags, rate), "set effect", cancellationToken);
     }
 
     public Task SetCustomFrameEffectAsync(CancellationToken cancellationToken = default) =>
@@ -160,82 +129,24 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
             return Task.CompletedTask;
         }
 
-        var payload = CreateFramePayload(colors);
         // A 25 fps effect pump would otherwise write one log line per frame, and
         // a missed ACK must not stop the pump, so frames are fire-and-forget.
         return SendAsync(
-            Create(0x03, payload), "set frame", cancellationToken, log: false, waitForAck: false);
+            Wire.SetFrame(colors), "set frame", cancellationToken, log: false, waitForAck: false);
     }
 
-    internal static byte[] CreateEffectPayload(
-        RazerChromaEffect effect,
-        IReadOnlyList<byte> colors,
-        byte flags,
-        byte rate)
-    {
-        ArgumentNullException.ThrowIfNull(colors);
-        if (!Enum.IsDefined(effect)) throw new ArgumentOutOfRangeException(nameof(effect));
-        if (colors.Count % 3 != 0) throw new ArgumentException("Lighting colors must be RGB triples.", nameof(colors));
-        if (colors.Count / 3 > byte.MaxValue)
-            throw new ArgumentException("A Chroma effect carries at most 255 colors.", nameof(colors));
+    internal static byte[] CreateEffectPayload(RazerChromaEffect effect, IReadOnlyList<byte> colors, byte flags, byte rate) =>
+        Wire.EffectPayload(effect, colors, flags, rate);
 
-        var payload = new byte[6 + colors.Count];
-        payload[2] = ToFirmwareEffectId(effect);
-        payload[3] = flags;
-        payload[4] = rate;
-        payload[5] = (byte)(colors.Count / 3);
-        for (var index = 0; index < colors.Count; index++) payload[6 + index] = colors[index];
-        return payload;
-    }
-
-    internal static bool IsFirmwareEffect(RazerChromaEffect effect) => effect is
-        RazerChromaEffect.Off or RazerChromaEffect.Static or RazerChromaEffect.Breathing or
-        RazerChromaEffect.Spectrum or RazerChromaEffect.Wave or RazerChromaEffect.CustomFrame;
-
-    internal static byte ToFirmwareEffectId(RazerChromaEffect effect) => effect switch
-    {
-        // 1532:05AD accepts 0/1/2/3/4/8 on class 0x0F command 0x02 and answers
-        // success for each. Off/Static/Breathing/Spectrum/Wave keep the shared
-        // middleware numbering; 8 selects the per-LED frame mode.
-        RazerChromaEffect.Off or RazerChromaEffect.Static or RazerChromaEffect.Breathing or
-            RazerChromaEffect.Spectrum or RazerChromaEffect.Wave or RazerChromaEffect.CustomFrame =>
-            (byte)effect,
-        _ => throw new ArgumentOutOfRangeException(
-            nameof(effect),
-            effect,
-            "The Mako X firmware has no id for this effect."),
-    };
-
-    internal static RazerChromaEffect? FromFirmwareEffectId(byte effect) => effect switch
-    {
-        0x00 => RazerChromaEffect.Off,
-        0x01 => RazerChromaEffect.Static,
-        0x02 => RazerChromaEffect.Breathing,
-        0x03 => RazerChromaEffect.Spectrum,
-        0x04 => RazerChromaEffect.Wave,
-        0x08 => RazerChromaEffect.CustomFrame,
-        _ => null,
-    };
-
-    internal static byte[] CreateFramePayload(IReadOnlyList<byte> colors)
-    {
-        ArgumentNullException.ThrowIfNull(colors);
-        if (colors.Count != LedCount * 3)
-            throw new ArgumentException($"A Mako X frame carries {LedCount} RGB triples.", nameof(colors));
-
-        var payload = new byte[5 + colors.Count];
-        payload[4] = LedCount - 1;
-        for (var index = 0; index < colors.Count; index++) payload[5 + index] = colors[index];
-        return payload;
-    }
-
-    private static byte[] Create(byte command, ReadOnlySpan<byte> payload) =>
-        RazerValkyrieT3Protocol.Create(0x0F, command, payload);
+    internal static bool IsFirmwareEffect(RazerChromaEffect effect) => Wire.IsFirmwareEffect(effect);
+    internal static byte ToFirmwareEffectId(RazerChromaEffect effect) => Wire.ToFirmwareEffectId(effect);
+    internal static RazerChromaEffect? FromFirmwareEffectId(byte effect) => Wire.FromFirmwareEffectId(effect);
+    internal static byte[] CreateFramePayload(IReadOnlyList<byte> colors) => Wire.Frame(colors).Payload;
 
     private RazerValkyrieT3Transport GetTransport() =>
         _keepOpen
-            ? _transport ??= new RazerValkyrieT3Transport(_devicePath, 0x60)
-            : new RazerValkyrieT3Transport(_devicePath, 0x60);
+            ? _transport ??= new RazerValkyrieT3Transport(_devicePath, RazerValkyrieT3Protocol.JolietMask)
+            : new RazerValkyrieT3Transport(_devicePath, RazerValkyrieT3Protocol.JolietMask);
 
     private async Task SendAsync(
         byte[] report,
@@ -249,12 +160,13 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
         {
             if (log)
             {
-                var payloadLength = Math.Min(report[6], (byte)12);
+                var size = report[RazerFeatureReport.DataSizeOffset];
+                var payloadLength = Math.Min(size, (byte)12);
                 var payload = payloadLength > 0
-                    ? $" payload={Convert.ToHexString(report, 9, payloadLength)}"
+                    ? $" payload={Convert.ToHexString(report, RazerFeatureReport.ArgumentsOffset, payloadLength)}"
                     : string.Empty;
                 _diagnostic?.Invoke(
-                    $"mako-x lighting {label}: class=0x{report[7]:X2} id=0x{report[8]:X2} size=0x{report[6]:X2}{payload}");
+                    $"mako-x lighting {label}: {Wire.Describe(report)} size=0x{size:X2}{payload}");
             }
 
             if (waitForAck)
@@ -282,16 +194,15 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
     }
 
     private async Task<byte[]> QueryAsync(
-        byte[] report,
-        byte[] header,
+        Wire.Query query,
         string label,
         CancellationToken cancellationToken)
     {
         var transport = GetTransport();
         try
         {
-            _diagnostic?.Invoke($"mako-x lighting {label}: class=0x{report[7]:X2} id=0x{report[8]:X2}");
-            return await transport.QueryAsync(report, header, cancellationToken).ConfigureAwait(false) ??
+            _diagnostic?.Invoke($"mako-x lighting {label}: {Wire.Describe(query.Report)}");
+            return await transport.QueryAsync(query.Report, query.Header, cancellationToken).ConfigureAwait(false) ??
                 throw new InvalidOperationException($"Mako X {label} returned no matching response.");
         }
         catch

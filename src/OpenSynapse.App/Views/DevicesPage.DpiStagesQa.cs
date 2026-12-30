@@ -207,6 +207,7 @@ public sealed partial class DevicesPage
         VerifyMixerWireData();
         VerifyAudioFeatureWireData();
         VerifyMxicWireData();
+        VerifyMakoXWireData();
         VerifyKrakenWireData();
         VerifyVideoWireData();
         VerifyBlackSharkWireData();
