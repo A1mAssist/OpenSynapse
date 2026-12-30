@@ -251,32 +251,16 @@ internal static class RazerHidStandardProtocol
             : new Version(arguments[0], arguments[1]);
     }
 
-    internal static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, byte minimumLength)
-    {
-        if (response.Length != RazerFeatureReport.Length || !RazerFeatureReport.IsAcceptedStatus(response[1]) ||
-            response[6] < minimumLength || response[6] > 80 ||
-            !RazerFeatureReport.IsAcceptedChecksum(response))
-        {
-            throw new InvalidDataException("RazerHid response is invalid or unsuccessful.");
-        }
-        return response.Slice(RazerFeatureReport.ArgumentsOffset, response[6]);
-    }
+    internal static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, byte minimumLength) =>
+        RazerFeatureReport.ReadPayload(response, minimumLength);
 
     /// <summary>
     /// Validates a response and returns its whole argument area. RazerHid reads some
     /// responses at a fixed argument index without trusting the declared data_size, so a
     /// caller that follows upstream must not be limited to the declared length.
     /// </summary>
-    internal static ReadOnlySpan<byte> RawArguments(ReadOnlySpan<byte> response)
-    {
-        if (response.Length != RazerFeatureReport.Length || !RazerFeatureReport.IsAcceptedStatus(response[1]) ||
-            response[6] > 80 ||
-            !RazerFeatureReport.IsAcceptedChecksum(response))
-        {
-            throw new InvalidDataException("RazerHid response is invalid or unsuccessful.");
-        }
-        return response.Slice(RazerFeatureReport.ArgumentsOffset, 80);
-    }
+    internal static ReadOnlySpan<byte> RawArguments(ReadOnlySpan<byte> response) =>
+        RazerFeatureReport.ReadPayload(response, 0, fullCapacity: true);
 
     private static ReadOnlySpan<byte> LedArguments(
         ReadOnlySpan<byte> response,

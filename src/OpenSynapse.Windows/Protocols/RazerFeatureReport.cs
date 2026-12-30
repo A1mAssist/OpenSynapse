@@ -206,7 +206,7 @@ public static class RazerFeatureReport
         byte minimumArguments,
         bool allowRemainingPacketsMismatch = false) =>
         Frame.MatchesEcho(request, response, ignoreRemaining: true) &&
-        IsAcceptedStatus(response[1]) &&
+        Frame.AcceptsStatus(response) &&
         // The transport already matched the transaction, command and checksum, so a
         // firmware that answers with more payload than the request declared is still
         // this command's reply. Callers that read only part of it opt into that here;
@@ -217,5 +217,8 @@ public static class RazerFeatureReport
         minimumArguments <= response[6] &&
         IsAcceptedChecksum(response);
 
-    internal static bool IsAcceptedStatus(byte status) => status is 0x01 or 0x02;
+    internal static bool IsAcceptedStatus(byte status) => Frame.AcceptsStatus(status);
+
+    internal static ReadOnlySpan<byte> ReadPayload(ReadOnlySpan<byte> response, byte minimumLength, bool fullCapacity = false) =>
+        Frame.ReadPayload(response, minimumLength, fullCapacity);
 }

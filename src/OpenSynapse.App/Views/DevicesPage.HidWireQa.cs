@@ -58,6 +58,7 @@ public sealed partial class DevicesPage
         expected[89] ^= 0x1F;
         Check(!RazerFeatureReport.Matches(request, expected) && RazerFeatureReport.MatchesWithTransactionChecksum(request, expected)
             && RazerFeatureReport.MatchesCommand(request, expected), "transaction XOR is route-specific");
+        VerifyFeaturePayload();
         expected[89] = 0;
         Check(RazerFeatureReport.MatchesLeviathanResponse(request, expected) && !RazerFeatureReport.MatchesCommand(request, expected),
             "soundbar exception does not relax other routes");
@@ -86,6 +87,34 @@ public sealed partial class DevicesPage
         try { RazerFeatureReport.CreateRequest(0, 1, 0, 0, full); }
         catch (ArgumentOutOfRangeException) { return; }
         throw new InvalidOperationException("Unexpected overlong standard request");
+    }
+
+    private static void VerifyFeaturePayload()
+    {
+        var frame = RazerFeatureReport.CreateRequestWithDeclaredSize(0x1F, 1, 0, 0x85, [0, 4]);
+        frame[1] = 1;
+        Check(RazerHidStandardProtocol.Arguments(frame, 1).SequenceEqual(new byte[] { 0 }) &&
+            RazerHidStandardProtocol.RawArguments(frame) is { Length: 80 } raw && raw[1] == 4,
+            "declared and full-capacity payload views");
+        frame[1] = 2;
+        frame[89] ^= 0x1F;
+        Check(RazerHidStandardProtocol.Arguments(frame, 1).Length == 1, "transaction-inclusive payload XOR");
+        Reject(frame[..^1], 1);
+        Reject(frame, 2);
+        foreach (var (offset, value) in new (int, byte)[] { (1, 3), (6, 81), (89, 0) })
+        {
+            var invalid = frame.ToArray();
+            invalid[offset] = value;
+            if (offset == 6) invalid[89] = RazerFeatureReport.CalculateCrc(invalid);
+            Reject(invalid, 1);
+        }
+
+        static void Reject(byte[] invalid, byte minimum)
+        {
+            try { RazerHidStandardProtocol.Arguments(invalid, minimum); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("Invalid feature payload accepted");
+        }
     }
 
     private static void VerifyScalarDpi()
