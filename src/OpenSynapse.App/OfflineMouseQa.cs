@@ -23,9 +23,11 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
         public void Dispose() { }
     }
 
-    internal async Task<DevicePack> ImportAsync(string sample)
+    internal Task<DevicePack> ImportAsync(string sample) => ImportAsync(sample, DevicePackImportQa.Sample(sample));
+
+    internal async Task<DevicePack> ImportAsync(string sample, string path, int? percent = null)
     {
-        await settings.PreviewAsync(DevicePackImportQa.Sample(sample));
+        await settings.PreviewAsync(path);
         var pack = settings.Preview ?? throw new InvalidOperationException(sample + " preview");
         if (!pack.IsOfflineProtocol || registry.Availability(pack) != PackAvailability.Offline ||
             new DevicePackRow(registry, pack).CanToggle || UsbPackMouse.Supports(pack, pack.Matches[0]))
@@ -46,6 +48,20 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
         else if (view is not PackMousePanel { DataContext: PackMouseViewModel preview } ||
             preview.Editor.CanWrite || preview.Editor.Pack != pack || preview.Editor.State != first.State)
             throw new InvalidOperationException(sample + " missing or stale read-only fixture preview");
+        if (percent is { } expected)
+        {
+            content.Content = settings;
+            settings.UpdateLayout();
+            var text = view switch
+            {
+                TextBlock keyboard => keyboard.Text,
+                PackMousePanel mouse when mouse.FindName("Battery") is TextBlock battery => battery.Text,
+                _ => string.Empty,
+            };
+            if (!text.Contains($"{expected}%", StringComparison.Ordinal))
+                throw new InvalidOperationException(sample + " displayed battery: " + text);
+            await capture(sample);
+        }
         var caps = pack.Capabilities;
         if (HasVector("set-stage") != caps.CanSwitchStage || HasVector("set-rate") != (caps.PollingRates.Count > 0) ||
             HasVector("set-dpi") != caps.EncodeCurrentDpi)
@@ -58,6 +74,11 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
             (restored is null ? null : restored with { Keys = first.Keyboard?.Keys }) != first.Keyboard ||
             !(restored?.Keys ?? []).SequenceEqual(first.Keyboard?.Keys ?? []))
             throw new InvalidOperationException(sample + " reload");
+        if (percent.HasValue)
+        {
+            try { await registry.SetEnabledAsync(pack.Id, true); throw new InvalidOperationException(sample + " enabled"); }
+            catch (InvalidDataException error) when (error.Message == "manifest.json.match: not-admitted") { }
+        }
         await registry.UninstallAsync(pack.Id);
         return loaded.Pack;
     }

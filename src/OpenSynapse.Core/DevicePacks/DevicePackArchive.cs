@@ -111,6 +111,13 @@ public static class DevicePackArchive
         var matches = manifest["match"].Array(1, 32).Select(ParseMatch).ToArray();
         if (matches.Distinct().Count() != matches.Length || matches.Any(m => m.Transport != matches[0].Transport))
             throw manifest["match"].Error("duplicate-or-mixed-transport");
+        if (offline is { } declared && declared.Element.ValueKind == System.Text.Json.JsonValueKind.Object && declared.Has("schema"))
+        {
+            var reader = DeclarativeHidProtocol.Parse(declared, protocolId, major, capabilities);
+            var pack = new DevicePack(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
+                Array.AsReadOnly(matches), new(PackBatteryUnit.Percent, null, PackStageSwitch.None, false, []), keyboard ? null : reader);
+            return keyboard ? pack with { Keyboard = reader } : pack;
+        }
         if (keyboard)
         {
             if (offline is not { } spec || matches[0].Transport != "fixture" || major != 1)
