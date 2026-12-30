@@ -140,6 +140,7 @@ public static class DevicePackArchive
         IOfflineMouseProtocol? codec = offline is not { } definition ? null : protocolId switch
         {
             "compx.power" => ReceiverPowerProtocol.Parse(definition, protocolId, major, capabilities),
+            "mchose.l7" or "mchose.g3" => MchoseMouseProtocol.Parse(definition, protocolId, major, declarations),
             "asus.rog-xy" or "asus.rog-scalar" => AsusRogProtocol.Parse(definition, protocolId, major, declarations),
             "logitech.hidpp" => LogitechHidPlusProtocol.Parse(definition, major, declarations),
             _ => OfflineBatteryProtocol.Parse(definition, protocolId, major, declarations),

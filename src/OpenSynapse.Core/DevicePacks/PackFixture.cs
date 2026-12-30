@@ -69,6 +69,8 @@ public sealed record PackFixture(string Id, PackMouseState? State)
                 }
                 else if (codec is LogitechHidPlusProtocol hid && action.Has("hz"))
                     frames = [hid.EncodePolling(Reply, action["hz"].Integer(1, 8000))];
+                else if (codec is MchoseMouseProtocol mchose && action.Has("hz"))
+                    frames = [mchose.EncodeRate(Reply, action["hz"].Integer(1, 8000))];
                 else if (codec is AsusRogProtocol rog && !action.Has("dpi"))
                 {
                     var (change, commit) = action.Has("hz")

@@ -301,6 +301,7 @@ public partial class App
         await KeyboardPackQa.RunAsync(offline);
         display += ", VIA 224 targets, CompX/M HUB power";
         await ReceiverPowerQa.RunAsync(offline);
+        await MchoseMouseQa.RunAsync(offline);
         await PackMouseEditorQa.RunAsync(async editor =>
         {
             using var failed = new PackMouseViewModel(editor);
