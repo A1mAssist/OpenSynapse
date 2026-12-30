@@ -1,5 +1,7 @@
 {
+  "order": ["current-dpi.get", "polling-rate.get", "battery.get"],
   "frame": {
+    "errors": "hidpp",
     "short": { "bytes": [16], "length": 7, "input": { "offset": 4, "type": "u16be" } },
     "long": { "bytes": [17], "length": 20, "input": { "offset": 4, "type": "u16be" } },
     "directAddress": 255, "receiverSlots": 6, "softwareBits": 4, "softwareMax": 10,

@@ -58,6 +58,7 @@ internal static class DevicePackImportQa
         VerifyBatteryCodec();
         VerifyReportTemplates();
         VerifyInlineSnapshot();
+        VerifyIndexedRate();
         VerifyPresentation();
         VerifyInstallation();
     }
@@ -77,6 +78,32 @@ internal static class DevicePackImportQa
         Reject(() => Read(Manifest, caps, spec.Replace("\"link\":", "\"id\":\"fixture.mouse\",\"link\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("\"parameters\":", "\"operations\":{},\"parameters\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("fixture.mouse", "other.id")), "unsupported-value");
+    }
+
+    private static void VerifyIndexedRate()
+    {
+        const string caps = """{"polling-rate.get":{"unit":"Hz"}}""";
+        const string spec = """
+            {"schema":"hid-report-v1","id":"fixture.mouse","major":1,"definition":{"indexed":{
+              "frame":{"short":{"bytes":[31],"length":8,"input":{"type":"u16be","offset":4}},
+                "long":{"bytes":[32],"length":16,"input":{"type":"u16be","offset":4}},
+                "directAddress":254,"receiverSlots":2,"softwareBits":3,"softwareMax":7,"address":2,"index":1,
+                "transaction":3,"argument":4,"errorIndex":240,"rootIndex":0,"rootFunction":1,"resolvedIndex":5,"version":7},
+              "order":["polling-rate.get"],"polling-rate.get":[{"feature":"AB12","function":2,"argument":7,
+                "type":"tick","version":1,"rates":{"offset":6,"mask":15,"values":[{"code":9,"value":750}]}}]}},
+             "parameters":{"reportId":31,"deviceIndex":2,"softwareId":1,"operations":{"polling-rate.get":{
+                "request":{"feature":"AB12","function":2,"argument":7},"response":{"type":"tick","offset":6}}}}}
+            """;
+        var device = Read(Manifest, caps, spec, zip =>
+        {
+            using var file = zip.CreateEntry("fixtures/read.json").Open();
+            file.Write("""
+                {"steps":[{"request":"1F000209AB120000","response":"1F000209001B0001"},
+                          {"request":"1F1B021207000000","response":"1F1B021200000900"}],"expect":{"hz":750}}
+                """u8);
+        });
+        Check(device.Fixtures[0].State!.PollingRate == 750, "independent indexed rate");
+        Reject(() => Read(Manifest, caps, spec.Replace("\"softwareId\":1", "\"softwareId\":7")), "transaction-overflow");
     }
 
     private static void VerifyInlineSnapshot()

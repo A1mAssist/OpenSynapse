@@ -58,7 +58,7 @@ internal static class LogitechHidPlusProtocolQa
         var wired = await qa.ImportAsync(Wired);
         Check(wired.Fixtures is [{ State.CurrentDpi: (1600, 1600) }, { Id: "set-dpi", State: null },
             { Id: "set-rate", State: null }], "L2 embedded vectors");
-        var cable = (LogitechHidPlusProtocol)wired.OfflineProtocol!;
+        var cable = (DeclarativeHidProtocol)wired.OfflineProtocol!;
         await qa.ShowAsync(wired, Cable(), Wired, m => m.SummaryText == "当前 DPI · 1600 × 1600" &&
             m.DpiStagesVisibility == Visibility.Collapsed && !m.IsBatteryAvailable && m.PollingRateText == "1000 Hz");
         // Moving the feature table on the next pass must not reuse C099 indices or the default DPI.
@@ -95,7 +95,7 @@ internal static class LogitechHidPlusProtocolQa
         var small = await qa.ImportAsync("logitech-g305");
         await qa.ShowAsync(small, G305(), "logitech-g305", m => m.Editor.State.CurrentDpi == (3200, 3200) &&
             m.BatteryPercent is null && m.BatteryText == "满电" && m.PollingRateText == "1000 Hz");
-        var g305 = (LogitechHidPlusProtocol)small.OfflineProtocol!;
+        var g305 = (DeclarativeHidProtocol)small.OfflineProtocol!;
         foreach (var (raw, level) in new (byte, PackChargeLevel)[]
         {
             (10, PackChargeLevel.Critical), (11, PackChargeLevel.Low), (29, PackChargeLevel.Low),
@@ -146,7 +146,7 @@ internal static class LogitechHidPlusProtocolQa
         var extended = await qa.ImportAsync("logitech-g-extended");
         await qa.ShowAsync(extended, Extended(), "logitech-g-extended", m => m.Editor.State is
             { CurrentDpi: (1600, 1600), PollingRate: 1000, BatteryPercent: 69, Charging: false });
-        var xy = (LogitechHidPlusProtocol)extended.OfflineProtocol!;
+        var xy = (DeclarativeHidProtocol)extended.OfflineProtocol!;
         Check(xy.Replay(Alter(Extended(), 1, 10, 0x72)).CurrentDpi == (1600, 1650), "x2202 Y offset");
         Check(xy.EncodeCurrentDpi(Alter(Extended(), 1, 13, 3), 800, 1200).SequenceEqual(Frame("1101076A00032004B003")),
             "x2202 long DPI command lost lift-off");

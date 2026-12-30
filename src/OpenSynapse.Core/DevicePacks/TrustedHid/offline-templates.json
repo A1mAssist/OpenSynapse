@@ -5,7 +5,7 @@
   "mchose.g3": { "mouse": "linked", "layout": "interrupt" },
   "asus.rog-xy": { "mouse": "paged" },
   "asus.rog-scalar": { "mouse": "paged" },
-  "logitech.hidpp": { "mouse": "indexed" },
+  "logitech.hidpp": { "mouse": "indexed", "source": "logitech-hidpp" },
   "asus.rog-keyboard": { "keyboard": "keyboard", "source": "asus-keyboard" },
   "qmk.via": { "keyboard": "keyboard", "source": "via-keyboard", "versionField": "viaVersion" }
 }

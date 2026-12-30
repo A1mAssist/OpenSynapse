@@ -5,6 +5,7 @@ namespace OpenSynapse.Core.DevicePacks;
 // Pack grammars compile to the same immutable sequence. Only the caller can supply a transport.
 public class DeclarativeHidProtocol : IOfflineMouseProtocol
 {
+    internal (int Offset, Func<byte, bool> Accepts)? Address { get; init; }
     internal HidReportSequence Read { get; init; } = null!;
     internal Func<string, string>? ResponseError { get; init; }
     internal Func<PackJson, HidReportEncoding>? KeyboardWrite { get; init; }
@@ -57,6 +58,15 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol
 
     internal HidReportState Execute(Func<byte[], byte[]> exchange) => Read.Run(exchange, responseError: ResponseError);
     public PackMouseState Replay(Func<byte[], byte[]> exchange) => Execute(exchange).Mouse;
+
+    public PackMouseState ReplayAt(byte address, Func<byte[], byte[]> reply)
+    {
+        if (Address is not { } slot || !slot.Accepts(address)) throw new ArgumentOutOfRangeException(nameof(address));
+        return Read.Run(reply, responseError: ResponseError, address: (slot.Offset, address)).Mouse;
+    }
+
+    public byte[] EncodeCurrentDpi(Func<byte[], byte[]> reply, int x, int y) => EncodeDpi(reply, x, y).Single();
+    public byte[] EncodePolling(Func<byte[], byte[]> reply, int hz) => EncodeRate(reply, hz).Single();
 
     /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>
     public void ReplayDpiWrite(Func<byte[], byte[]> exchange, int x, int y) =>

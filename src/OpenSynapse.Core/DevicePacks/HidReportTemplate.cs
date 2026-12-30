@@ -22,7 +22,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
             {
                 var definition = spec["definition"];
                 if (keyboard) definition.Object("keyboard");
-                else definition.Object("snapshot");
+                else definition.Object("snapshot", "indexed");
                 if (definition.Element.EnumerateObject().Count() != 1) throw definition.Error("one-layout-required");
                 var kind = definition.Element.EnumerateObject().Single().Name;
                 return new(kind, definition[kind], parameters);
@@ -58,7 +58,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
             "power" => ReceiverPowerProtocol.Parse(Parameters, Layout!, caps),
             "linked" => MchoseMouseProtocol.Parse(Parameters, declarations, Layout!),
             "paged" => AsusRogProtocol.Parse(Parameters, Layout!, declarations),
-            "indexed" => LogitechHidPlusProtocol.Parse(Parameters, declarations),
+            "indexed" => HidIndexedOperations.Compile(Data, Parameters, declarations),
             "legacy-battery" => OfflineBatteryProtocol.Parse(Parameters, declarations),
             _ => throw Parameters.Error("unsupported-template"),
         };
