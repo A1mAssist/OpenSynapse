@@ -113,7 +113,21 @@ public static class DevicePackArchive
             throw manifest["match"].Error("duplicate-or-mixed-transport");
         if (offline is { } declared && declared.Element.ValueKind == System.Text.Json.JsonValueKind.Object && declared.Has("schema"))
         {
-            var reader = DeclarativeHidProtocol.Parse(declared, protocolId, major, capabilities);
+            declared.Object("schema", "id", "major", "operations")["schema"].Require("hid-report-v1");
+            declared["id"].Require(protocolId);
+            declared["major"].Integer(major, major);
+            if (major != 1) throw declared["major"].Error("unsupported-version");
+            if (!keyboard && capabilities.Element.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                capabilities.Has(CapabilityIds.CurrentDpiGet))
+            {
+                capabilities.Object(CapabilityIds.CurrentDpiGet);
+                var dpiCaps = ParseCapabilities(capabilities, false, false);
+                var dpi = HidScalarRead.Parse(declared["operations"].Object(CapabilityIds.CurrentDpiGet)[CapabilityIds.CurrentDpiGet],
+                    dpiCaps.CurrentDpi!);
+                return new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
+                    Array.AsReadOnly(matches), dpiCaps, dpi);
+            }
+            var reader = DeclarativeHidProtocol.Parse(declared, capabilities);
             var pack = new DevicePack(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
                 Array.AsReadOnly(matches), new(PackBatteryUnit.Percent, null, PackStageSwitch.None, false, []), keyboard ? null : reader);
             return keyboard ? pack with { Keyboard = reader } : pack;

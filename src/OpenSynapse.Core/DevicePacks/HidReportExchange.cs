@@ -2,15 +2,22 @@ namespace OpenSynapse.Core.DevicePacks;
 
 // The caller owns transport and permission. A report definition only encodes and validates bytes.
 internal sealed class HidReportExchange(
-    byte[] request, int length, IReadOnlyDictionary<int, byte> equals, byte? sum8, int? paddedLength = null)
+    byte[] request, int length, IReadOnlyDictionary<int, byte> equals, byte? sum8, int? paddedLength = null,
+    (int Target, int Source)[]? copy = null, (int Target, int Source)[]? echo = null)
 {
     internal byte[] EncodeRequest() => [.. request];
     internal byte ResponseReportId => equals[0];
 
-    internal byte[] Run(Func<byte[], byte[]> exchange)
+    internal byte[] Run(Func<byte[], byte[]> exchange, ReadOnlySpan<byte> previous = default)
     {
-        var response = exchange(EncodeRequest());
+        var frame = EncodeRequest();
+        if (copy is not null)
+            foreach (var (target, source) in copy) frame[target] = previous[source];
+        var response = exchange(echo is null ? frame : [.. frame]);
         Validate(response);
+        if (echo is not null)
+            foreach (var (target, source) in echo)
+                if (response[target] != frame[source]) throw new InvalidDataException($"response.echo[{target}]");
         return response;
     }
 
@@ -27,9 +34,12 @@ internal sealed class HidReportExchange(
         }
     }
 
-    internal static HidReportExchange Parse(PackJson request, PackJson response, HashSet<int> occupied, bool trustedFeature = false)
+    internal static HidReportExchange Parse(PackJson request, PackJson response, HashSet<int> occupied,
+        bool trustedFeature = false, int? previousLength = null)
     {
-        var bytes = request.Object("bytes")["bytes"].Array(1, 64).Select(value => value.Byte()).ToArray();
+        if (previousLength.HasValue) request.Object("bytes", "copy");
+        else request.Object("bytes");
+        var bytes = request["bytes"].Array(1, 64).Select(value => value.Byte()).ToArray();
         var length = response["length"].Integer(1, trustedFeature ? 1024 : 64);
         var equals = new Dictionary<int, byte>();
         foreach (var check in response["equals"].Array(1, length))
@@ -49,6 +59,18 @@ internal sealed class HidReportExchange(
         }
         int? padded = trustedFeature && response.Has("paddedLength")
             ? response["paddedLength"].Integer(length + 1, 1024) : null;
-        return new(bytes, length, equals, sum8, padded);
+        var copy = previousLength is { } previous && request.Has("copy")
+            ? Bindings(request["copy"], bytes.Length, previous, []) : null;
+        var echo = response.Has("echo") ? Bindings(response["echo"], length, bytes.Length, occupied) : null;
+        return new(bytes, length, equals, sum8, padded, copy, echo);
     }
+
+    private static (int Target, int Source)[] Bindings(PackJson json, int length, int sourceLength, HashSet<int> occupied) =>
+        json.Array(1, length - 1).Select(binding =>
+        {
+            binding.Object("offset", "fromOffset");
+            var offset = binding["offset"].Integer(1, length - 1);
+            if (!occupied.Add(offset)) throw binding["offset"].Error("overlap");
+            return (offset, binding["fromOffset"].Integer(0, sourceLength - 1));
+        }).ToArray();
 }

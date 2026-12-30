@@ -5,12 +5,8 @@ namespace OpenSynapse.Core.DevicePacks;
 internal sealed class DeclarativeHidProtocol(HidReportExchange battery, int percent, int charging)
     : IOfflineMouseProtocol, IOfflineKeyboardProtocol
 {
-    internal static DeclarativeHidProtocol Parse(PackJson definition, string id, int major, PackJson caps)
+    internal static DeclarativeHidProtocol Parse(PackJson definition, PackJson caps)
     {
-        definition.Object("schema", "id", "major", "operations")["schema"].Require("hid-report-v1");
-        definition["id"].Require(id);
-        definition["major"].Integer(1, 1);
-        if (major != 1) throw definition["major"].Error("manifest-version-mismatch");
         caps.Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet].Object("unit")["unit"].Require("percent");
         var operation = definition["operations"].Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet]
             .Object("request", "response");

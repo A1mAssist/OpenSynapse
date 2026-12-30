@@ -46,6 +46,15 @@ internal static class LogitechHidPlusProtocolQa
 
     internal static async Task RunAsync(OfflineMouseQa qa)
     {
+        const string declarative = "logitech-g502-hid-report";
+        DevicePackImportQa.RejectProtocol(declarative, "\"fromOffset\": 4", "\"fromOffset\": 20", "integer-range");
+        DevicePackImportQa.RejectProtocol(declarative, "\"offset\": 2, \"fromOffset\": 4", "\"offset\": 0, \"fromOffset\": 4", "integer-range");
+        var sample = await qa.ImportAsync(declarative);
+        Check(sample.Fixtures.Single(f => f.Id == "resolved-again").State?.CurrentDpi == (7000, 7000), "data-driven changing indices");
+        await qa.ShowAsync(sample, Frames(("10FF0008220100", "11FF0008120002"), ("10FF1229000000", "11FF12290006400320")),
+            declarative, m => m.SummaryText == "当前 DPI · 1600 × 1600" &&
+            m.DpiStagesVisibility == Visibility.Collapsed && !m.IsBatteryAvailable);
+
         var wired = await qa.ImportAsync(Wired);
         Check(wired.Fixtures is [{ State.CurrentDpi: (1600, 1600) }, { Id: "set-dpi", State: null },
             { Id: "set-rate", State: null }], "L2 embedded vectors");
