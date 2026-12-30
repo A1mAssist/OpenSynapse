@@ -9,11 +9,10 @@ internal static partial class RazerHidMouseProtocol
 {
     internal static class PollingData
     {
-        private static readonly PackJson Data = TrustedHidData.Load("razer-polling").Object("legacy", "viper184", "high", "links");
-        internal static readonly HidByteLookup Legacy = HidByteLookup.Parse(Data["legacy"], 1, 1, 8000);
-        internal static readonly HidByteLookup Viper184 = HidByteLookup.Parse(Data["viper184"], 1, 1, 1000);
-        internal static readonly HidByteLookup High = HidByteLookup.Parse(Data["high"], 2, 1, 8000);
-        private static readonly PackJson Links = Data["links"].Object("highRateOverrides", "acceleratedReceivers",
+        internal static readonly HidFeatureOperations.Rate Standard = Feature.Polling("single"), Extended = Feature.Polling("profile");
+        internal static HidByteLookup High => Extended.Lookup;
+        internal static HidFeatureOperations.Rate Select(bool highRate) => highRate ? Extended : Standard;
+        private static readonly PackJson Links = TrustedHidData.Load("razer-polling").Object("links")["links"].Object("highRateOverrides", "acceleratedReceivers",
             "compatibleChildren", "standardCeiling", "acceleratedRates", "highRateProfile", "highRateTransaction", "highRateSize");
         internal static readonly FrozenSet<ushort> HighRateOverrides = Products("highRateOverrides"),
             AcceleratedReceivers = Products("acceleratedReceivers"), CompatibleChildren = Products("compatibleChildren");
@@ -26,25 +25,13 @@ internal static partial class RazerHidMouseProtocol
         private static FrozenSet<ushort> Products(string name) => Links[name].Array(1, 256).Select(id => id.HexId()).ToFrozenSet();
     }
 
-    internal static int ParseViper184PollingRate(byte code) => PollingData.Viper184.Read([code]) ??
+    internal static int ParseViper184PollingRate(byte code) => PollingData.Standard.Lookup.Read([code]) ??
         throw new InvalidDataException($"Unknown polling-rate code 0x{code:X2}.");
 
-    internal static byte EncodeViper184PollingRate(int hertz) => PollingData.Viper184.Encode(hertz);
+    internal static byte EncodeViper184PollingRate(int hertz) => PollingData.Standard.Lookup.Encode(hertz);
 
-    internal static int ParsePollingRate(ReadOnlySpan<byte> response, bool highRate)
-    {
-        // High-speed firmware can declare one byte and still return the rate in the second.
-        var arguments = highRate ? RazerHidStandardProtocol.RawArguments(response) : RazerHidStandardProtocol.Arguments(response, 1);
-        var lookup = highRate ? PollingData.High : PollingData.Legacy;
-        return lookup.Read(arguments) ?? throw new InvalidDataException(
-            $"Unknown {(highRate ? "high " : "")}polling-rate code 0x{lookup.Code(arguments):X2}.");
-    }
-
-    private static byte EncodePollingRate(int hertz, bool highRate = false)
-    {
-        try { return (highRate ? PollingData.High : PollingData.Legacy).Encode(hertz); }
-        catch (ArgumentOutOfRangeException) { throw new ArgumentOutOfRangeException(nameof(hertz)); }
-    }
+    internal static int ParsePollingRate(ReadOnlySpan<byte> response, bool highRate) =>
+        PollingData.Select(highRate).Read(Feature.Frame, response);
 
     /// <summary>
     /// The command family the catalog prefers before the device has answered either
@@ -52,27 +39,23 @@ internal static partial class RazerHidMouseProtocol
     /// sequence starts on the wrong family.
     /// </summary>
     internal static bool PrefersHighRate(RazerHidDeviceDefinition device) =>
-        device.Transactions.ContainsKey("razer_chroma_misc_get_polling_rate2") ||
-        device.CommandSequences.ContainsKey("razer_chroma_misc_set_polling_rate2");
+        device.Transactions.ContainsKey(PollingData.Extended.Get.Name) ||
+        device.CommandSequences.ContainsKey(PollingData.Extended.Set.Name);
 
     internal static RazerHidRequest GetPollingRate(
         RazerHidDeviceDefinition device,
         byte profileId = 0x00,
         bool? useHighRate = null)
     {
-        var highRate = useHighRate ?? PrefersHighRate(device);
-        if (highRate)
-        {
-            // The middleware bundle pins profile 1 as the first builder argument for the
-            // hyper-polling siblings (for example 1532:00C2). The same prefix is applied
-            // to the dongle halves that inherit the family, so this matches what Synapse
-            // sends; the active-profile read cannot override a declared fixed argument.
-            var profile = device.GetFixedArgumentOrNull("razer_chroma_misc_get_polling_rate2", 0);
-            var arguments = profile is byte value ? new[] { value } : new[] { profileId };
-            return CreateMisc(device, "get_polling_rate2", arguments, size: FrameSize.Catalog);
-        }
-        return CreateMisc(device, "get_polling_rate", []);
+        var rate = PollingData.Select(useHighRate ?? PrefersHighRate(device));
+        var get = rate.Get;
+        var fixedProfile = rate.ProfileOffset is int offset ? device.GetFixedArgumentOrNull(get.Name, offset) : null;
+        var size = rate.ProfileOffset.HasValue ? device.GetCommandSize(get.Name, get.Size) : get.Size;
+        return EncodeRate(get, device.GetRequiredTransaction(get.Name), size, rate.Payload(fixedProfile ?? profileId));
     }
+
+    private static RazerHidRequest EncodeRate(HidFeatureOperations.Binding binding, byte tx, byte size, byte[] payload) =>
+        new(binding.Name, Feature.Frame.Encode(tx, Misc[binding.Key] with { Size = size }, payload));
 
     internal static IReadOnlyList<RazerHidRequest> SetPollingRate(
         RazerHidDeviceDefinition device,
@@ -85,28 +68,23 @@ internal static partial class RazerHidMouseProtocol
         // encoder is used. Sharing a high-speed encoding does not authorize its top rate.
         if (!device.PollingRates.Contains(hertz) &&
             (device.Category == DeviceCategory.Mouse ||
-             device.PollingRates.Count > 0 && !(highRate && hertz > 1_000)))
+             device.PollingRates.Count > 0 && !(highRate && hertz > PollingData.StandardCeiling)))
         {
             throw new ArgumentOutOfRangeException(nameof(hertz), "Polling rate is not declared for this device.");
         }
-        if (highRate && device.GetFixedArgumentOrNull("razer_chroma_misc_set_polling_rate2", 0) is byte profile)
+        var rate = PollingData.Select(highRate);
+        var set = rate.Set;
+        byte code;
+        try { code = rate.Lookup.Encode(hertz); }
+        catch (ArgumentOutOfRangeException) { throw new ArgumentOutOfRangeException(nameof(hertz)); }
+        if (rate.ProfileOffset is int offset)
         {
-            return [CreateMisc(device, "set_polling_rate2", [profile, EncodePollingRate(hertz, highRate)], size: FrameSize.Catalog)];
+            if (device.GetFixedArgumentOrNull(set.Name, offset) is byte profile)
+                return [EncodeRate(set, device.GetRequiredTransaction(set.Name), device.GetCommandSize(set.Name, set.Size),
+                    rate.Payload(profile, code))];
+            if (device.CommandSequences.TryGetValue(set.Name, out var sequence))
+                return sequence.Select(step => EncodeRate(set, step.TransactionId, set.Size, rate.Payload(step.FixedArgument0, code))).ToArray();
         }
-        if (highRate && device.CommandSequences.TryGetValue("razer_chroma_misc_set_polling_rate2", out var sequence))
-        {
-            var rateCode = EncodePollingRate(hertz, highRate);
-            return sequence.Select(step => new RazerHidRequest(
-                "razer_chroma_misc_set_polling_rate2",
-                RazerFeatureReport.CreateRequest(step.TransactionId, Misc["set_polling_rate2"],
-                    [step.FixedArgument0, rateCode]))).ToArray();
-        }
-        if (highRate)
-        {
-            return [CreateMisc(device, "set_polling_rate2",
-                [profileId, EncodePollingRate(hertz, highRate)])];
-        }
-        return [CreateMisc(device, "set_polling_rate",
-            [EncodePollingRate(hertz)])];
+        return [Request(device, set, rate.Payload(profileId, code))];
     }
 }

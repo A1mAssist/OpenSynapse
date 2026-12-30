@@ -1,7 +1,8 @@
 namespace OpenSynapse.Core.DevicePacks;
 
 // Encoded frames are returned to the offline fixture, not sent to the exchange callback.
-internal sealed class HidReportEncoding(HidReportSequence? prepare, HidReportRequest[] frames, IReadOnlyDictionary<int, byte>? codes)
+internal sealed class HidReportEncoding(HidReportSequence? prepare, HidReportRequest[] frames, IReadOnlyDictionary<int, byte>? codes,
+    Func<byte, byte[]>? rateFrame = null)
 {
     internal static HidReportEncoding Parse(PackJson operation, IReadOnlyList<int>? rates)
     {
@@ -38,6 +39,9 @@ internal sealed class HidReportEncoding(HidReportSequence? prepare, HidReportReq
         return frames.Select(frame => frame.Encode(reply, input, second)).ToArray();
     }
 
-    internal byte[][] EncodeRate(Func<byte[], byte[]> exchange, int hz) =>
-        codes!.TryGetValue(hz, out var code) ? Encode(exchange, code) : throw new ArgumentOutOfRangeException(nameof(hz));
+    internal byte[][] EncodeRate(Func<byte[], byte[]> exchange, int hz)
+    {
+        if (!codes!.TryGetValue(hz, out var code)) throw new ArgumentOutOfRangeException(nameof(hz));
+        return rateFrame is null ? Encode(exchange, code) : [rateFrame(code)];
+    }
 }

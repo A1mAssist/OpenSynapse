@@ -55,19 +55,12 @@ internal static partial class RazerHidMouseProtocol
     internal static HidDpiValueLayout DpiLayout => Feature.Dpi!;
     internal static HidIndexedDpiTable StageLayout => Feature.Stages!;
 
-    internal enum FrameSize { Command, Catalog }
-
     internal static RazerHidRequest CreateMisc(RazerHidDeviceDefinition device, string operation,
-        ReadOnlySpan<byte> payload, HidFeatureCommand? variant = null, FrameSize size = FrameSize.Command)
+        ReadOnlySpan<byte> payload, HidFeatureCommand? variant = null)
     {
         var builder = Feature.Prefix + operation;
         var command = variant ?? Misc[operation];
-        var declared = size switch
-        {
-            FrameSize.Catalog => device.GetCommandSize(builder, command.Size),
-            _ => command.Size,
-        };
-        return RazerHidStandardProtocol.Create(device, builder, declared, command.Class, command.Id, payload);
+        return RazerHidStandardProtocol.Create(device, builder, command.Size, command.Class, command.Id, payload);
     }
 
     private static RazerHidRequest Request(RazerHidDeviceDefinition device, HidFeatureOperations.Binding binding,

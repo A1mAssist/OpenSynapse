@@ -104,19 +104,19 @@ public sealed partial class RazerHidDeviceCatalog
     {
         var transactions = new Dictionary<string, byte>(device.Transactions, StringComparer.Ordinal)
         {
-            ["razer_chroma_misc_get_polling_rate2"] = Polling.Transaction,
-            ["razer_chroma_misc_set_polling_rate2"] = Polling.Transaction,
+            [Polling.Extended.Get.Name] = Polling.Transaction,
+            [Polling.Extended.Set.Name] = Polling.Transaction,
         };
         var prefixes = new Dictionary<string, IReadOnlyList<ReadOnlyMemory<byte>>>(
             device.BuilderArgumentPrefixes, StringComparer.Ordinal)
         {
-            ["razer_chroma_misc_get_polling_rate2"] = [new ReadOnlyMemory<byte>([Polling.Profile])],
-            ["razer_chroma_misc_set_polling_rate2"] = [new ReadOnlyMemory<byte>([Polling.Profile])],
+            [Polling.Extended.Get.Name] = [new ReadOnlyMemory<byte>([Polling.Profile])],
+            [Polling.Extended.Set.Name] = [new ReadOnlyMemory<byte>([Polling.Profile])],
         };
         var commandSizes = new Dictionary<string, byte>(device.CommandSizes, StringComparer.Ordinal)
         {
-            ["razer_chroma_misc_get_polling_rate2"] = Polling.Size,
-            ["razer_chroma_misc_set_polling_rate2"] = Polling.Size,
+            [Polling.Extended.Get.Name] = Polling.Size,
+            [Polling.Extended.Set.Name] = Polling.Size,
         };
 
         return new RazerHidDeviceDefinition(

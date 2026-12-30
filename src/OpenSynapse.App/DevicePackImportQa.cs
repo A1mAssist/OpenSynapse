@@ -61,6 +61,7 @@ internal static class DevicePackImportQa
         VerifyReportTemplates();
         VerifyFeatureFrames();
         VerifySharedFeatureCatalog();
+        VerifyProfileRates();
         VerifyInlineSnapshot();
         VerifyIndexedRate();
         VerifySharedPage();
@@ -169,6 +170,34 @@ internal static class DevicePackImportQa
         Check(state.CurrentDpi == (1600, 800) && state.Stages is { ActiveStage: 2 } rows &&
             codec.EncodeStage(rows, 2, _ => throw new InvalidOperationException()).Single().SequenceEqual(table), "indexed table lost metadata");
         Reject(() => codec.ReplayDpiWrite(_ => { var busy = (byte[])ack.Clone(); busy[1] = 1; return busy; }, 1600, 800), "equals");
+    }
+
+    private static void VerifyProfileRates()
+    {
+        const string caps = """
+            {"polling-rate.get":{"unit":"Hz"},"polling-rate.set":{"values":[1000,4000],"verify":"readback"}}
+            """;
+        const string spec = """
+            {"schema":"hid-report-v1","id":"fixture.mouse","major":1,"template":"feature.xy",
+             "parameters":{"transaction":0,"profile":1,"polling":"profile"}}
+            """;
+        var device = RazerMousePollingPolicy.ForConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00DF)!, 0x00B3);
+        var get = RazerHidMouseProtocol.GetPollingRate(device).Report;
+        var set = RazerHidMouseProtocol.SetPollingRate(device, 4000).Single().Report;
+        var codec = (DeclarativeHidProtocol)Read(Manifest, caps, spec).OfflineProtocol!;
+        var read = codec.Replay(frame =>
+        {
+            Check(frame.SequenceEqual(get), "shared rate query");
+            frame[1] = 2;
+            frame[6] = 1;
+            frame[10] = 2;
+            frame[89] = RazerFeatureReport.CalculateCrc(frame);
+            return frame;
+        });
+        Check(read.PollingRate == 4000 && codec.EncodeRate(_ => throw new InvalidOperationException(), 4000)
+            .Single().SequenceEqual(set), "shared profile-specific rate");
+        Reject(() => Read(Manifest, caps.Replace("4000", "750"), spec), "unsupported-rate");
+        Reject(() => Read(Manifest, caps, spec.Replace("\"polling\":\"profile\"", "\"polling\":\"single\"")), "polling-mismatch");
     }
 
     private static void VerifySharedPage()

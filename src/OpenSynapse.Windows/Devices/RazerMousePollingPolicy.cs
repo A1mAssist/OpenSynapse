@@ -28,9 +28,9 @@ internal static class RazerMousePollingPolicy
             // Keep an explicitly declared model limit. A successful 00:C0 read only
             // identifies the encoding; it cannot turn a 4 kHz ladder into an 8 kHz one.
             if (!rates.Any(rate => rate > Polling.StandardCeiling)) rates = Polling.AcceleratedRates;
-            if (!definition.Transactions.ContainsKey("razer_chroma_misc_get_polling_rate2") ||
-                (!definition.Transactions.ContainsKey("razer_chroma_misc_set_polling_rate2") &&
-                 !definition.CommandSequences.ContainsKey("razer_chroma_misc_set_polling_rate2")))
+            if (!definition.Transactions.ContainsKey(Polling.Extended.Get.Name) ||
+                (!definition.Transactions.ContainsKey(Polling.Extended.Set.Name) &&
+                 !definition.CommandSequences.ContainsKey(Polling.Extended.Set.Name)))
                 definition = RazerHidDeviceCatalog.WithHighRatePolling(definition);
         }
         else

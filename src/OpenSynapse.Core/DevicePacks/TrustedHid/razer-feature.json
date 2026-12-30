@@ -16,7 +16,13 @@
   },
   "prefix": "razer_chroma_misc_",
   "storage": 1, "completedStatus": 2,
-  "order": ["power", "dpi", "stages"],
+  "order": ["power", "dpi", "stages", "polling"],
+  "polling": [
+    { "name": "single", "read": "get_polling_rate", "write": "set_polling_rate",
+      "rates": { "offset": 0, "mask": 255, "values": [{"code":1,"value":1000}, {"code":2,"value":500}, {"code":3,"value":333}, {"code":4,"value":250}, {"code":5,"value":200}, {"code":8,"value":125}, {"code":10,"value":100}] } },
+    { "name": "profile", "read": "get_polling_rate2", "write": "set_polling_rate2", "profileOffset": 0, "fullPayload": true,
+      "rates": { "offset": 1, "mask": 255, "values": [{"code":1,"value":8000}, {"code":2,"value":4000}, {"code":4,"value":2000}, {"code":8,"value":1000}, {"code":16,"value":500}, {"code":32,"value":250}, {"code":64,"value":125}] } }
+  ],
   "power": {
     "level": "get_battery_level", "levelOffset": 1, "maximum": 255,
     "charging": "get_charging_status", "chargingOffset": 1

@@ -10,6 +10,25 @@ internal sealed class HidFeatureOperations
             Commands.Request(transaction, Key, payload, size, reportId);
     }
 
+    internal sealed record Rate(Binding Get, Binding Set, HidByteLookup Lookup, int Offset, int? ProfileOffset, bool FullPayload)
+    {
+        internal byte[] Payload(byte profile, byte? code = null)
+        {
+            var bytes = new byte[Math.Max(ProfileOffset ?? -1, code.HasValue ? Offset : -1) + 1];
+            if (ProfileOffset is int index) bytes[index] = profile;
+            if (code is byte value) bytes[Offset] = value;
+            return bytes;
+        }
+
+        internal int Read(HidFeatureFrame frame, ReadOnlySpan<byte> response)
+        {
+            var fields = frame.ReadPayload(response, FullPayload ? 0 : Offset + 1, FullPayload);
+            return Lookup.Read(fields) ?? throw new InvalidDataException($"Unknown polling-rate code 0x{Lookup.Code(fields):X2}.");
+        }
+    }
+
+    private readonly Dictionary<string, Rate> _rates = new(StringComparer.Ordinal);
+    internal Rate Polling(string name) => _rates[name];
     internal HidFeatureFrame Frame { get; }
     internal HidCommandSet Commands { get; }
     internal string Prefix { get; }
@@ -30,7 +49,7 @@ internal sealed class HidFeatureOperations
 
     internal HidFeatureOperations(PackJson data)
     {
-        data.Object("frame", "commands", "prefix", "storage", "completedStatus", "power", "dpi", "stages", "order");
+        data.Object("frame", "commands", "prefix", "storage", "completedStatus", "power", "dpi", "stages", "polling", "order");
         Frame = new(data["frame"]);
         Commands = new(data["commands"], Frame);
         Prefix = data.Has("prefix") ? data["prefix"].Text() : "";
@@ -62,8 +81,25 @@ internal sealed class HidFeatureOperations
             Stages = new(stages["rows"], GetStages.Size);
             if (stages.Has("write")) SetStages = Bind(stages["write"], Stages.Size(Stages.MaxCount));
         }
-        _order = data["order"].Array(1, 3).Select(op => op.Identifier()).ToArray();
-        if (_order.Distinct().Count() != _order.Length || _order.Any(k => k is not ("power" or "dpi" or "stages") || !data.Has(k)))
+        if (data.Has("polling"))
+        {
+            foreach (var entry in data["polling"].Array(1, 16))
+            {
+                entry.Object("name", "read", "write", "rates", "profileOffset", "fullPayload");
+                var get = Bind(entry["read"]);
+                var set = entry.Has("write") ? Bind(entry["write"]) : default;
+                var limit = set == default ? get.Size : Math.Min(get.Size, set.Size);
+                int? profile = entry.Has("profileOffset") ? entry["profileOffset"].Integer(0, limit - 1) : null;
+                var lookup = HidByteLookup.Parse(entry["rates"], limit, 1, 8000);
+                var offset = entry["rates"]["offset"].Byte();
+                if (profile == offset) throw entry.Error("overlap");
+                if (lookup.Entries.Select(e => e.Value).Distinct().Count() != lookup.Entries.Length ||
+                    !_rates.TryAdd(entry["name"].Identifier(), new(get, set, lookup, offset, profile,
+                        entry.Has("fullPayload") && entry["fullPayload"].Boolean()))) throw entry.Error("duplicate");
+            }
+        }
+        _order = data["order"].Array(1, 4).Select(op => op.Identifier()).ToArray();
+        if (_order.Distinct().Count() != _order.Length || _order.Any(k => k is not ("power" or "dpi" or "stages" or "polling") || !data.Has(k)))
             throw data["order"].Error("duplicate-or-unknown");
 
         Binding Bind(PackJson key, int minimum = 1)
@@ -90,7 +126,7 @@ internal sealed class HidFeatureOperations
 
     internal DeclarativeHidProtocol Compile(PackJson parameters, PackCapabilities caps)
     {
-        parameters.Object("transaction", "storage", "reportId", "scaled", "product");
+        parameters.Object("transaction", "storage", "reportId", "scaled", "product", "polling", "profile");
         var tx = parameters["transaction"].Byte();
         var storage = parameters.Has("storage") ? parameters["storage"].Byte() : Storage;
         var id = parameters.Has("reportId") ? parameters["reportId"].Byte() : (byte)0;
@@ -99,7 +135,12 @@ internal sealed class HidFeatureOperations
         var readDpi = scaled ? GetScaledDpi : GetDpi;
         var writeDpi = scaled ? SetScaledDpi : SetDpi;
         var range = caps.Stages;
-        if (caps.PollingRate || caps.BatteryUnit == PackBatteryUnit.Level || caps.Battery && !_order.Contains("power") ||
+        Rate? rate = null;
+        if (caps.PollingRate != parameters.Has("polling") || (caps.PollingRate &&
+            (!_order.Contains("polling") || !_rates.TryGetValue(parameters["polling"].Identifier(), out rate))) ||
+            (parameters.Has("profile") && rate?.ProfileOffset is null)) throw parameters.Error("polling-mismatch");
+        var profile = parameters.Has("profile") ? parameters["profile"].Byte() : (byte)0;
+        if (caps.BatteryUnit == PackBatteryUnit.Level || caps.Battery && !_order.Contains("power") ||
             caps.CurrentDpi is not null && (!_order.Contains("dpi") || readDpi == default) ||
             scaled && (caps.CurrentDpi is null || caps.CurrentDpi.MaxDpi > Dpi!.ByteScale) ||
             caps.EncodeCurrentDpi && writeDpi == default || range is not null && (!_order.Contains("stages") || range.MaxCount > Stages!.MaxCount) ||
@@ -107,8 +148,21 @@ internal sealed class HidFeatureOperations
 
         var reads = new List<HidReportSequence>();
         HidDpiOperation? dpi = null;
+        HidReportEncoding? polling = null;
         foreach (var name in _order)
         {
+            if (name == "polling" && rate is not null)
+            {
+                reads.Add(Exchange(rate.Get.Encode(tx, rate.Payload(profile), reportId: id)).OnResult((s, f) =>
+                    s.Mouse = s.Mouse with { PollingRate = rate.Read(Frame, f) }));
+                if (caps.PollingRates.Count > 0)
+                {
+                    if (rate.Set == default || caps.PollingRates.Except(rate.Lookup.Entries.Select(e => e.Value)).Any())
+                        throw parameters["polling"].Error("unsupported-rate");
+                    polling = new(null, [], caps.PollingRates.ToDictionary(hz => hz, rate.Lookup.Encode),
+                        code => rate.Set.Encode(tx, rate.Payload(profile, code), reportId: id));
+                }
+            }
             if (name == "power" && caps.Battery)
             {
                 reads.Add(Exchange(Battery.Encode(tx, reportId: id)).OnResult((s, f) => s.Mouse = s.Mouse with { BatteryPercent = ReadBattery(f) }));
@@ -139,7 +193,7 @@ internal sealed class HidFeatureOperations
         return new(HidReportSequence.Join([.. reads]))
         {
             Dpi = dpi, DpiRange = caps.CurrentDpi, DpiEncoding = caps.EncodeCurrentDpi ? (_, x, y) => [EncodeDpi(x, y)] : null,
-            StageRange = range, TableEncoding = caps.WriteTable ? EncodeTable : null,
+            PollingEncoding = polling, StageRange = range, TableEncoding = caps.WriteTable ? EncodeTable : null,
         };
 
         byte[] EncodeDpi(int x, int y) => writeDpi.Encode(tx, Dpi!.WriteWords(storage, x, y, scaled), reportId: id);
