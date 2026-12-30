@@ -62,7 +62,7 @@ internal sealed class HidDenseDpiTable(HidReportSequence reports, PackDpiRange r
         return new(reports, range, profile, rows, colors, verify, rate);
     }
 
-    internal (PackStageTable Table, int? PollingRate) Read(Func<byte[], byte[]> exchange)
+    internal HidReportSequence Compile()
     {
         (int Slot, int Active, int Count) Status(byte[] frame)
         {
@@ -74,13 +74,10 @@ internal sealed class HidDenseDpiTable(HidReportSequence reports, PackDpiRange r
             return (slot, active, count);
         }
 
-        (int Slot, int Active, int Count) status = default;
-        PackStageTable? table = null;
-        ImmutableArray<(byte R, byte G, byte B)> indicators = [];
-        int? polling = null;
-        reports.Run(exchange, capture: (step, frame) =>
+        return reports.OnPage((state, step, frame) =>
         {
-            if (step == profile.Step) status = Status(frame);
+            if (step == profile.Step) state.Profile = Status(frame);
+            var status = state.Profile;
             if (step == rows.Page.Step)
             {
                 var stages = ImmutableArray.CreateBuilder<PackDpiStage>(status.Count);
@@ -91,16 +88,20 @@ internal sealed class HidDenseDpiTable(HidReportSequence reports, PackDpiRange r
                     var x = Dpi(offset);
                     stages.Add(new(stage, x, rows.Axes == 2 ? Dpi(offset + 2) : x));
                 }
-                table = new((byte)status.Active, stages.MoveToImmutable());
+                var table = new PackStageTable((byte)status.Active, stages.MoveToImmutable());
                 if (!table.Fits(range)) throw new InvalidDataException("response.dpi");
+                state.Mouse = state.Mouse with { Stages = table };
             }
             if (colors is { } color && step == color.Step)
-                indicators = [.. Enumerable.Range(0, status.Count).Select(i => color.Offset + 3 * i)
+                state.Colors = [.. Enumerable.Range(0, status.Count).Select(i => color.Offset + 3 * i)
                     .Select(i => (frame[i], frame[i + 1], frame[i + 2]))];
             if (rate is { } field && step == field.Step)
-                polling = field.Lookup.Read(frame) ?? throw new InvalidDataException("response.hz");
-            if (step == verifyStep && status != Status(frame)) throw new InvalidDataException("response.profile-changed");
+                state.Mouse = state.Mouse with { PollingRate = field.Lookup.Read(frame) ?? throw new InvalidDataException("response.hz") };
+            if (step == verifyStep)
+            {
+                if (status != Status(frame)) throw new InvalidDataException("response.profile-changed");
+                state.Mouse = state.Mouse with { Stages = state.Mouse.Stages! with { Colors = state.Colors } };
+            }
         });
-        return (table! with { Colors = indicators }, polling);
     }
 }

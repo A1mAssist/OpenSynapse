@@ -2,18 +2,21 @@ using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Core.DevicePacks;
 
-public sealed class DeclarativeHidProtocol
-    : IOfflineMouseProtocol, IOfflineKeyboardProtocol
+// Pack grammars compile to the same immutable sequence. Only the caller can supply a transport.
+public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardProtocol
 {
-    private readonly OfflineBatteryProtocol? _battery;
-    private readonly HidScalarDpi? _dpi;
-    private readonly PollingField? _polling;
-    private readonly HidDenseDpiTable? _stages;
-    private readonly HidReportEncoding? _stageEncoding, _pollingEncoding;
+    internal HidReportSequence Read { get; init; } = null!;
+    internal Func<string, string>? ResponseError { get; init; }
+    internal Func<PackJson, HidReportEncoding>? KeyboardWrite { get; init; }
+    internal HidReportEncoding? StageEncoding { get; init; }
+    internal HidReportEncoding? PollingEncoding { get; init; }
+    internal HidDenseDpiTable? Stages { get; init; }
+    internal PackDpiRange? StageRange { get; init; }
+    private HidScalarDpi? Dpi { get; init; }
+    internal bool CanReplayDpiWrite => Dpi?.CanWrite == true;
 
-    private DeclarativeHidProtocol(OfflineBatteryProtocol? battery, HidScalarDpi? dpi, PollingField? polling, HidDenseDpiTable? stages,
-        HidReportEncoding? stageEncoding, HidReportEncoding? pollingEncoding) =>
-        (_battery, _dpi, _polling, _stages, _stageEncoding, _pollingEncoding) = (battery, dpi, polling, stages, stageEncoding, pollingEncoding);
+    private protected DeclarativeHidProtocol() { }
+    internal DeclarativeHidProtocol(HidReportSequence read) => Read = read;
 
     internal static DeclarativeHidProtocol Parse(PackJson operations, PackCapabilities caps)
     {
@@ -29,38 +32,34 @@ public sealed class DeclarativeHidProtocol
             operations.Has(CapabilityIds.PollingRateGet) != (caps.PollingRate && !sharedPolling))
             throw operations.Error("capability-mismatch");
         var battery = caps.Battery ? OfflineBatteryProtocol.ParseOperation(operations[CapabilityIds.BatteryGet]) : null;
-        return new(battery, caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null,
-            caps.PollingRate && !sharedPolling ? PollingField.Parse(operations[CapabilityIds.PollingRateGet]) : null,
-            caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null,
-            caps.CanSwitchStage ? HidReportEncoding.Parse(operations[CapabilityIds.DpiStagesSet], null) : null,
-            caps.PollingRates.Count > 0 ? HidReportEncoding.Parse(operations[CapabilityIds.PollingRateSet], caps.PollingRates) : null);
-    }
-
-    private sealed record PollingField(HidReportSequence Reports, HidByteLookup Field)
-    {
-        internal static PollingField Parse(PackJson operation)
+        var dpi = caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null;
+        var stages = caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null;
+        var polling = caps.PollingRate && !sharedPolling ? Polling(operations[CapabilityIds.PollingRateGet]) : null;
+        return new(HidReportSequence.Join(battery?.Read, dpi?.Read, stages?.Compile(), polling))
         {
-            var reports = HidReportSequence.Parse(operation.Object("steps", "result")["steps"], false, out var length, out var occupied);
-            return new(reports, HidByteLookup.Parse(operation["result"], length, 1, 8000, occupied));
-        }
-
-        internal int Read(Func<byte[], byte[]> exchange) =>
-            Field.Read(Reports.Run(exchange)) ?? throw new InvalidDataException("response.hz");
+            Dpi = dpi, Stages = stages, StageRange = caps.Stages,
+            StageEncoding = caps.CanSwitchStage ? HidReportEncoding.Parse(operations[CapabilityIds.DpiStagesSet], null) : null,
+            PollingEncoding = caps.PollingRates.Count > 0 ? HidReportEncoding.Parse(operations[CapabilityIds.PollingRateSet], caps.PollingRates) : null,
+        };
     }
 
-    public PackMouseState Replay(Func<byte[], byte[]> exchange)
+    private static HidReportSequence Polling(PackJson operation)
     {
-        var battery = _battery?.Read(exchange);
-        var dpi = _dpi?.Read(exchange);
-        var stages = _stages?.Read(exchange);
-        return new(battery?.Percent, battery?.Charging, stages?.Table, stages?.PollingRate ?? _polling?.Read(exchange), dpi);
+        var reports = HidReportSequence.Parse(operation.Object("steps", "result")["steps"], false, out var length, out var occupied);
+        var field = HidByteLookup.Parse(operation["result"], length, 1, 8000, occupied);
+        return reports.OnResult((state, frame) => state.Mouse = state.Mouse with
+        {
+            PollingRate = field.Read(frame) ?? throw new InvalidDataException("response.hz"),
+        });
     }
+
+    public PackMouseState Replay(Func<byte[], byte[]> exchange) => Read.Run(exchange, responseError: ResponseError).Mouse;
 
     /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>
     public void ReplayDpiWrite(Func<byte[], byte[]> exchange, int x, int y) =>
-        (_dpi ?? throw new InvalidDataException("current-dpi.set: unsupported-operation")).Write(exchange, x, y);
+        (Dpi ?? throw new InvalidDataException("current-dpi.set: unsupported-operation")).Write(exchange, x, y);
 
-    internal (int X, int Y)? ReplayDpiRead(Func<byte[], byte[]> exchange) => _dpi?.Read(exchange);
+    internal (int X, int Y)? ReplayDpiRead(Func<byte[], byte[]> exchange) => Dpi?.Read.Run(exchange).Mouse.CurrentDpi;
 
     void IOfflineMouseProtocol.VerifyDpiWrite(PackJson dpi, Func<byte[], byte[]> reply)
     {
@@ -71,26 +70,26 @@ public sealed class DeclarativeHidProtocol
         if (ReplayDpiRead(reply) != (x, y)) throw new InvalidDataException("response.dpi-readback");
     }
 
-    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply) =>
-        action.Has("hz") ? EncodePolling(reply, action["hz"].Integer(1, 8000)) :
-        action.Has("stage") ? EncodeStage(reply, action["stage"].Byte()) : throw action.Error("unsupported-operation");
+    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply)
+    {
+        if (action.Has("hz") && PollingEncoding is not null) return EncodePolling(reply, action["hz"].Integer(1, 8000));
+        if (action.Has("stage") && StageEncoding is not null) return EncodeStage(Replay(reply).Stages!, action["stage"].Byte(), reply);
+        throw action.Error("unsupported-operation");
+    }
 
     internal byte[][] EncodePolling(Func<byte[], byte[]> exchange, int hz) =>
-        (_pollingEncoding ?? throw new InvalidDataException("polling-rate.set: unsupported-operation")).EncodeRate(exchange, hz);
+        (PollingEncoding ?? throw new ArgumentOutOfRangeException(nameof(hz))).EncodeRate(exchange, hz);
 
-    internal byte[][] EncodeStage(Func<byte[], byte[]> exchange, byte stage)
+    internal byte[][] EncodeStage(PackStageTable table, byte stage, Func<byte[], byte[]> exchange)
     {
-        var encoder = _stageEncoding ?? throw new InvalidDataException("dpi-stages.set: unsupported-operation");
-        var table = Replay(exchange).Stages!;
-        if (stage < 1 || stage > table.Stages.Length) throw new ArgumentOutOfRangeException(nameof(stage));
-        return encoder.Encode(exchange, _stages!.EncodeStage(stage));
+        if (StageEncoding is null || !table.Fits(StageRange!) || stage < 1 || stage > table.Stages.Length)
+            throw new ArgumentOutOfRangeException(nameof(stage));
+        return StageEncoding.Encode(exchange, Stages!.EncodeStage(stage));
     }
 
-    PackKeyboardState IOfflineKeyboardProtocol.Replay(Func<byte[], byte[]> exchange)
-    {
-        var state = Replay(exchange);
-        return new(Percent: state.BatteryPercent, Charging: state.Charging);
-    }
+    PackKeyboardState IOfflineKeyboardProtocol.Replay(Func<byte[], byte[]> exchange) =>
+        Read.Run(exchange, responseError: ResponseError).Keyboard;
 
-    byte[] IOfflineKeyboardProtocol.Encode(PackJson action, Func<byte[], byte[]> exchange) => throw action.Error("read-only");
+    byte[] IOfflineKeyboardProtocol.Encode(PackJson action, Func<byte[], byte[]> exchange) =>
+        (KeyboardWrite ?? throw action.Error("read-only"))(action).Encode(exchange, 0).Single();
 }

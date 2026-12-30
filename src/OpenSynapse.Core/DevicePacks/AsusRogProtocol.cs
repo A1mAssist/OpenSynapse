@@ -3,18 +3,11 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.Core.DevicePacks;
 
 /// <summary>Compiles legacy ASUS pages into the same report, battery and DPI layouts as hid-report-v1.</summary>
-public sealed class AsusRogProtocol : IOfflineMouseProtocol
+public sealed class AsusRogProtocol : DeclarativeHidProtocol
 {
     private static readonly PackJson Data = TrustedHidData.Load("rog-mouse").Object("layouts", "read", "write",
         "commit", "rates", "rateMasks", "quarterScale", "booster");
     private static readonly int[] RateCodes = Data["rates"].Array(1, 16).Select(v => v.Integer(1, 8000)).ToArray();
-    private readonly PackCapabilities _caps;
-    private readonly (HidReportExchange Report, int Offset, byte Expected)? _booster;
-    private readonly OfflineBatteryProtocol? _power;
-    private readonly HidDenseDpiTable _table;
-    private readonly HidByteLookup _rates;
-    private readonly HidReportRequest? _select;
-    private readonly HidReportRequest _setRate, _commit;
 
     internal static AsusRogProtocol Parse(PackJson json, string id, PackCapabilities caps) => new(json, id, caps);
 
@@ -31,7 +24,7 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
             StageSwitch: PackStageSwitch.DedicatedCommand or PackStageSwitch.None,
             Stages: { MinCount: >= 2, MaxCount: <= 4, IndependentAxes: false } range })
             throw json.Error("rog-capabilities");
-        _caps = caps;
+        StageRange = range;
         var ops = json["operations"].Object(CapabilityIds.BatteryGet, CapabilityIds.DpiStagesGet,
             CapabilityIds.PollingRateGet, CapabilityIds.DpiStagesSet, CapabilityIds.PollingRateSet);
         if (caps.Battery != ops.Has(CapabilityIds.BatteryGet) || caps.CanSwitchStage != ops.Has(CapabilityIds.DpiStagesSet))
@@ -54,6 +47,7 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
             Enumerable.Range(0, header.Length).ToDictionary(i => i, i => header[i]), null, null, null);
         var read = Data["read"].Byte();
         byte[]? batteryHeader = null;
+        OfflineBatteryProtocol? batteryReader = null;
         if (caps.Battery)
         {
             var power = ops[CapabilityIds.BatteryGet].Object("request", "response");
@@ -64,7 +58,7 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
             var percent = Offset(battery[quarters ? "quarters" : "percent"]);
             var charging = Offset(battery["charging"]);
             if (charging == percent) throw battery.Error("overlap");
-            _power = new(Query(batteryHeader), percent, new(charging, 255, 0), 0,
+            batteryReader = new(Query(batteryHeader), percent, new(charging, 255, 0), 0,
                 quarters ? Data["quarterScale"].Integer(1, 100) : 1);
         }
 
@@ -113,11 +107,13 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
         var rates = rate["values"].Array(1, RateCodes.Length).Select(v => v.Integer(125, 8000)).ToArray();
         if (!rates.SequenceEqual(caps.PollingRates) || !rates.SequenceEqual(RateCodes.Intersect(rates)))
             throw rate.Error("polling-values");
-        _rates = new(HidByteField.Parse(rate, length), rates.ToDictionary(hz => Array.IndexOf(RateCodes, hz)));
+        var lookup = new HidByteLookup(HidByteField.Parse(rate, length), rates.ToDictionary(hz => Array.IndexOf(RateCodes, hz)));
         var rateStep = xy ? Page(header) : rowStep;
         pages.Add(pages[fields.Step]);
-        _table = new(new([.. pages.Select(h => new HidReportSequence.Step(Query(h), [], []))]),
-            range, fields, data, rgb, pages.Count - 1, new(rateStep, _rates));
+        Stages = new(new([.. pages.Select(h => new HidReportSequence.Step(Query(h), [], []))]),
+            range, fields, data, rgb, pages.Count - 1, new(rateStep, lookup));
+
+        HidReportSequence? probe = null;
 
         if (json.Has("booster"))
         {
@@ -125,7 +121,12 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
             var expected = booster["bytes"].Array(4, 4).Select(b => b.Byte()).ToArray();
             var request = Header(json["booster"], expected.Length, expected[1]);
             if (!request.SequenceEqual(expected) || !rates.SequenceEqual(RateCodes)) throw json.Error("booster-layout");
-            _booster = (Query(request), Offset(booster["offset"]), booster["value"].Byte());
+            var at = Offset(booster["offset"]);
+            var value = booster["value"].Byte();
+            probe = HidReportSequence.Single(Query(request), (_, frame) =>
+            {
+                if (frame[at] != value) throw new InvalidDataException("rog.booster");
+            });
         }
         byte[] Set(PackJson op, string field)
         {
@@ -133,54 +134,39 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
             return Header(op["request"], 5, Data["write"].Byte());
         }
         var setRate = Set(ops[CapabilityIds.PollingRateSet], "rateIndex");
+        var commit = Frame(Header(json["commit"], 3, Data["commit"].Byte()));
         if (caps.CanSwitchStage)
         {
             var select = Set(ops[CapabilityIds.DpiStagesSet], activeBase == 0 ? "stage0" : "stage1");
             if (select.SequenceEqual(setRate)) throw ops.Error("ambiguous-headers");
-            _select = Frame(select, input: true);
+            StageEncoding = new(null, [Frame(select, input: true), commit], null);
         }
-        _setRate = Frame(setRate, input: true);
-        _commit = Frame(Header(json["commit"], 3, Data["commit"].Byte()));
-    }
-
-    public PackMouseState Replay(Func<byte[], byte[]> reply)
-    {
-        try
+        PollingEncoding = new(null, [Frame(setRate, input: true), commit], rates.ToDictionary(hz => hz, lookup.Encode));
+        Read = HidReportSequence.Join(probe, batteryReader?.Read, Stages.Compile());
+        ResponseError = error =>
         {
-            if (_booster is { } check && check.Report.Run(reply)[check.Offset] != check.Expected)
-                throw new InvalidDataException("rog.booster");
-            var power = _power?.Read(reply);
-            var (table, hz) = _table.Read(reply);
-            return new(power?.Percent, power?.Charging, table, hz);
-        }
-        catch (InvalidDataException error) when (error.Message.StartsWith("response.", StringComparison.Ordinal))
-        {
-            var reason = error.Message[9..];
+            if (!error.StartsWith("response.", StringComparison.Ordinal)) return error;
+            var reason = error[9..];
             if (reason.StartsWith("equals[", StringComparison.Ordinal)) reason = "header";
-            throw new InvalidDataException("rog." + (reason switch
+            return "rog." + (reason switch
             {
                 "percent" or "charging" => "battery", "hz" => "rate", _ => reason,
-            }), error);
-        }
+            });
+        };
     }
 
-    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply)
-    {
-        var (change, commit) = action.Has("hz") ? EncodePolling(action["hz"].Integer(1, 8000)) :
-            action.Has("stage") ? EncodeSelection(Replay(reply).Stages!, action["stage"].Byte()) : throw action.Error("unsupported-operation");
-        return [change, commit];
-    }
-
+    // Compatibility API: both frames are generated by the same offline encoding as fixtures.
     public (byte[] Change, byte[] Commit) EncodeSelection(PackStageTable baseline, byte stage)
     {
-        if (_select is null || !baseline.Fits(_caps.Stages!) || stage < 1 || stage > baseline.Stages.Length)
-            throw new ArgumentOutOfRangeException(nameof(stage));
-        return (_select.Encode(value: _table.EncodeStage(stage)), _commit.Encode());
+        var frames = EncodeStage(baseline, stage, NoQuery);
+        return (frames[0], frames[1]);
     }
 
     public (byte[] Change, byte[] Commit) EncodePolling(int hz)
     {
-        if (!_caps.PollingRates.Contains(hz)) throw new ArgumentOutOfRangeException(nameof(hz));
-        return (_setRate.Encode(value: _rates.Encode(hz)), _commit.Encode());
+        var frames = EncodePolling(NoQuery, hz);
+        return (frames[0], frames[1]);
     }
+
+    private static byte[] NoQuery(byte[] _) => throw new InvalidOperationException("Unexpected preparation query");
 }

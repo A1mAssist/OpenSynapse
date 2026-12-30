@@ -1,12 +1,37 @@
 namespace OpenSynapse.Core.DevicePacks;
 
+// A replay owns its decoded fields and scratch space. Compiled steps contain no session state.
+internal sealed class HidReportState
+{
+    internal PackMouseState Mouse { get; set; } = new();
+    internal PackKeyboardState Keyboard { get; set; } = new();
+    internal (int Slot, int Active, int Count) Profile { get; set; }
+    internal System.Collections.Immutable.ImmutableArray<(byte R, byte G, byte B)> Colors { get; set; } = [];
+    internal byte[] Reply { get; set; } = [];
+}
+
 internal sealed class HidReportSequence(HidReportSequence.Step[] steps)
 {
-    internal sealed record Step(HidReportExchange Report, (int Offset, byte Min, byte Max)[] Guards, HashSet<int> Occupied);
+    internal sealed record Step(HidReportExchange Report, (int Offset, byte Min, byte Max)[] Guards, HashSet<int> Occupied,
+        Action<HidReportState, byte[]>? Decode = null);
 
-    internal int Count => steps.Length;
-    internal int LengthAt(int index) => steps[index].Report.Length;
-    internal HashSet<int> OccupiedAt(int index) => steps[index].Occupied;
+    private readonly Step[] _steps = steps;
+
+    internal static HidReportSequence Single(HidReportExchange report, Action<HidReportState, byte[]>? decode = null) =>
+        new([new(report, [], [], decode)]);
+
+    internal static HidReportSequence Join(params HidReportSequence?[] sections) =>
+        new([.. sections.OfType<HidReportSequence>().SelectMany(s => s._steps)]);
+
+    internal HidReportSequence OnResult(Action<HidReportState, byte[]> decode) =>
+        new([.. _steps[..^1], _steps[^1] with { Decode = _steps[^1].Decode + decode }]);
+
+    internal HidReportSequence OnPage(Action<HidReportState, int, byte[]> decode) => new([.. _steps.Select((step, i) =>
+        step with { Decode = step.Decode + ((state, frame) => decode(state, i, frame)) })]);
+
+    internal int Count => _steps.Length;
+    internal int LengthAt(int index) => _steps[index].Report.Length;
+    internal HashSet<int> OccupiedAt(int index) => _steps[index].Occupied;
 
     internal static HidReportSequence Parse(PackJson definition, bool write, out int finalLength, out HashSet<int> occupied)
     {
@@ -45,17 +70,28 @@ internal sealed class HidReportSequence(HidReportSequence.Step[] steps)
         return new(output);
     }
 
-    internal byte[] Run(Func<byte[], byte[]> exchange, ushort input = 0, Action<int, byte[]>? capture = null)
+    internal HidReportState Run(Func<byte[], byte[]> exchange, ushort input = 0, Func<string, string>? responseError = null)
     {
-        byte[] reply = [];
-        for (var i = 0; i < steps.Length; i++)
+        var state = new HidReportState();
+        foreach (var step in _steps)
         {
-            var step = steps[i];
-            reply = step.Report.Run(exchange, reply, input);
-            foreach (var (index, min, max) in step.Guards)
-                if (reply[index] < min || reply[index] > max) throw new InvalidDataException($"response.guard[{index}]");
-            capture?.Invoke(i, reply);
+            var report = step.Report;
+            var frame = report.Request.Encode(state.Reply, input);
+            // A transport may reuse the request buffer. Retain the original bytes for echo checks only.
+            var reply = exchange(report.EchoesRequest ? [.. frame] : frame);
+            try
+            {
+                report.Check(reply, frame);
+                foreach (var (index, min, max) in step.Guards)
+                    if (reply[index] < min || reply[index] > max) throw new InvalidDataException($"response.guard[{index}]");
+                step.Decode?.Invoke(state, reply);
+                state.Reply = reply;
+            }
+            catch (InvalidDataException error) when (responseError is not null)
+            {
+                throw new InvalidDataException(responseError(error.Message), error);
+            }
         }
-        return reply;
+        return state;
     }
 }

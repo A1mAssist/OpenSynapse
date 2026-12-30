@@ -3,7 +3,7 @@ namespace OpenSynapse.Core.DevicePacks;
 // The caller owns transport and permission. A report definition only encodes and validates bytes.
 internal sealed class HidReportExchange(
     HidReportRequest request, int length, IReadOnlyDictionary<int, byte> equals, byte? sum8, int? paddedLength,
-    (int Target, int Source)[]? echo, bool tailSum = false)
+    (int Target, int Source)[]? echo, bool tailSum = false, string? headerError = null)
 {
     internal byte[] EncodeRequest() => request.Encode();
     internal int Length => length;
@@ -11,14 +11,21 @@ internal sealed class HidReportExchange(
 
     internal bool HasInput => request.HasInput;
 
-    internal byte[] Run(Func<byte[], byte[]> exchange, ReadOnlySpan<byte> previous = default, ushort value = 0)
+    internal HidReportRequest Request => request;
+    internal bool EchoesRequest => echo is not null;
+
+    internal void Check(byte[] response, byte[] frame)
     {
-        var frame = request.Encode(previous, value);
-        var response = exchange(echo is null ? frame : [.. frame]);
-        Validate(response);
-        if (echo is not null && MismatchedEcho(response, frame, echo) is int target)
-            throw new InvalidDataException($"response.echo[{target}]");
-        return response;
+        try
+        {
+            Validate(response);
+            if (echo is not null && MismatchedEcho(response, frame, echo) is int target)
+                throw new InvalidDataException($"response.echo[{target}]");
+        }
+        catch (InvalidDataException error) when (headerError is not null)
+        {
+            throw new InvalidDataException(headerError, error);
+        }
     }
 
     internal void Validate(ReadOnlySpan<byte> response)

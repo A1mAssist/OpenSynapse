@@ -20,12 +20,14 @@ internal sealed class HidScalarDpi(HidReportSequence read, int offset, PackDpiLi
         return new(read, index, limits, write);
     }
 
-    internal (int X, int Y) Read(Func<byte[], byte[]> exchange)
+    internal HidReportSequence Read { get; } = read.OnResult((state, frame) =>
     {
-        var dpi = BinaryPrimitives.ReadUInt16BigEndian(read.Run(exchange).AsSpan(offset));
+        var dpi = BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(offset));
         if (!limits.Accepts(dpi, dpi)) throw new InvalidDataException("response.dpi");
-        return (dpi, dpi);
-    }
+        state.Mouse = state.Mouse with { CurrentDpi = (dpi, dpi) };
+    });
+
+    internal bool CanWrite => write is not null;
 
     internal void Write(Func<byte[], byte[]> exchange, int x, int y)
     {

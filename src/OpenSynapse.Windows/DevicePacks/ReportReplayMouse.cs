@@ -10,7 +10,7 @@ internal sealed class ReportReplayMouse(DeclarativeHidProtocol protocol, Func<by
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")) ||
             pack.Matches is not [{ Transport: "fixture" }] || !pack.Capabilities.EncodeCurrentDpi ||
-            pack.OfflineProtocol is not DeclarativeHidProtocol protocol) throw new InvalidOperationException("report-replay fixture required");
+            pack.OfflineProtocol is not DeclarativeHidProtocol { CanReplayDpiWrite: true } protocol) throw new InvalidOperationException("report-replay fixture required");
         return FixtureMouse.Endpoint(pack.Name, instance) with { Open = () => new ReportReplayMouse(protocol, exchange) };
     }
 

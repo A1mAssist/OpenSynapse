@@ -3,7 +3,7 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.Core.DevicePacks;
 
 /// <summary>In-memory L2 vectors only. The HID host never consumes a package's template.</summary>
-public sealed class OfflineBatteryProtocol : IOfflineMouseProtocol
+public sealed class OfflineBatteryProtocol : DeclarativeHidProtocol
 {
     private readonly HidReportExchange _report;
     private readonly HidByteField _charging;
@@ -11,10 +11,18 @@ public sealed class OfflineBatteryProtocol : IOfflineMouseProtocol
     internal int PercentOffset { get; }
     internal int StatusOffset => _charging.Offset;
 
-    internal OfflineBatteryProtocol(HidReportExchange report, int percent, HidByteField charging, int minimum, int scale) =>
+    internal OfflineBatteryProtocol(HidReportExchange report, int percent, HidByteField charging, int minimum, int scale)
+    {
         (_report, PercentOffset, _charging, _minimum, _scale) = (report, percent, charging, minimum, scale);
+        Read = HidReportSequence.Single(report, (state, frame) =>
+        {
+            var (value, charging) = Fields(frame);
+            state.Mouse = state.Mouse with { BatteryPercent = value, Charging = charging };
+            state.Keyboard = state.Keyboard with { Percent = value, Charging = charging };
+        });
+    }
 
-    internal static OfflineBatteryProtocol Parse(PackJson definition, PackCapabilities capabilities)
+    internal new static OfflineBatteryProtocol Parse(PackJson definition, PackCapabilities capabilities)
     {
         definition.Object("id", "major", "operations");
         if (capabilities.BatteryUnit != PackBatteryUnit.Percent || capabilities.Stages is not null ||
@@ -74,17 +82,14 @@ public sealed class OfflineBatteryProtocol : IOfflineMouseProtocol
 
     public byte[] EncodeRequest() => _report.EncodeRequest();
 
-    internal (int Percent, bool Charging) Read(Func<byte[], byte[]> reply) => DecodeResponse(reply(EncodeRequest()));
-
-    public PackMouseState Replay(Func<byte[], byte[]> reply)
-    {
-        var (percent, charging) = Read(reply);
-        return new(percent, charging);
-    }
-
     public (int Percent, bool Charging) DecodeResponse(ReadOnlySpan<byte> response)
     {
         _report.Validate(response);
+        return Fields(response);
+    }
+
+    private (int Percent, bool Charging) Fields(ReadOnlySpan<byte> response)
+    {
         var percent = response[PercentOffset] * _scale;
         var charging = _charging.Read(response);
         if (percent < _minimum || percent > 100) throw new InvalidDataException("response.percent");

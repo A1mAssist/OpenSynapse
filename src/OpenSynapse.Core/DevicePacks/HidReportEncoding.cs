@@ -34,7 +34,7 @@ internal sealed class HidReportEncoding(HidReportSequence? prepare, HidReportReq
 
     internal byte[][] Encode(Func<byte[], byte[]> exchange, byte input)
     {
-        var reply = prepare?.Run(exchange) ?? [];
+        var reply = prepare?.Run(exchange).Reply ?? [];
         return frames.Select(frame => frame.Encode(reply, input)).ToArray();
     }
 

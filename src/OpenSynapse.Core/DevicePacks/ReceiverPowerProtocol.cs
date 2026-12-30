@@ -3,11 +3,11 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.Core.DevicePacks;
 
 // A shared receiver PID can expose either format. Never select one by VID/PID alone.
-internal sealed class ReceiverPowerProtocol(OfflineBatteryProtocol battery) : IOfflineMouseProtocol, IOfflineKeyboardProtocol
+internal static class ReceiverPowerProtocol
 {
     private static readonly PackJson Profiles = TrustedHidData.Load("receiver-power");
 
-    internal static ReceiverPowerProtocol Parse(PackJson spec, string id, PackJson caps)
+    internal static DeclarativeHidProtocol Parse(PackJson spec, string id, PackJson caps)
     {
         spec.Object("id", "major", "request", "percentOffset", "statusOffset", "checksum");
         caps.Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet].Object("unit")["unit"].Require("percent");
@@ -19,33 +19,11 @@ internal sealed class ReceiverPowerProtocol(OfflineBatteryProtocol battery) : IO
         spec["checksum"].Require(profile["checksum"].Text());
         if (spec["percentOffset"].Byte() != battery.PercentOffset || spec["statusOffset"].Byte() != battery.StatusOffset)
             throw spec.Error("power-layout");
-        return new(battery);
-    }
-
-    public PackMouseState Replay(Func<byte[], byte[]> reply)
-    {
-        // Keep legacy fixture error codes without mapping errors thrown by the exchange itself.
-        var response = reply(battery.EncodeRequest());
-        try
+        return new(battery.Read) { ResponseError = reason => reason switch
         {
-            var (percent, charging) = battery.DecodeResponse(response);
-            return new(percent, charging);
-        }
-        catch (InvalidDataException error)
-        {
-            throw new InvalidDataException(error.Message switch
-            {
-                "response.checksum" => "power.checksum",
-                "response.percent" or "response.charging" => "power.value",
-                _ => "power.header",
-            }, error);
-        }
+            "response.checksum" => "power.checksum",
+            "response.percent" or "response.charging" => "power.value",
+            _ => "power.header",
+        } };
     }
-
-    PackKeyboardState IOfflineKeyboardProtocol.Replay(Func<byte[], byte[]> reply)
-    {
-        var state = Replay(reply);
-        return new(Percent: state.BatteryPercent, Charging: state.Charging);
-    }
-    byte[] IOfflineKeyboardProtocol.Encode(PackJson action, Func<byte[], byte[]> reply) => throw action.Error("read-only");
 }
