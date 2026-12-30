@@ -46,7 +46,7 @@ public sealed class RazerRipsawService : IRazerRipsawService
             var firmware = await OptionalAsync("Firmware", async () =>
             {
                 var bytes = await QueryAsync(RazerRipsawProtocol.CreateReadFirmware(), cancellationToken).ConfigureAwait(false);
-                return string.Join(".", bytes[6..10]);
+                return RazerRipsawProtocol.ReadFirmware(bytes);
             }, errors).ConfigureAwait(false);
             var serial = await OptionalAsync("Serial", async () =>
             {
@@ -57,7 +57,7 @@ public sealed class RazerRipsawService : IRazerRipsawService
             var edition = await OptionalAsync("Edition", async () =>
             {
                 var bytes = await QueryAsync(RazerRipsawProtocol.CreateReadEdition(), cancellationToken).ConfigureAwait(false);
-                return $"{bytes[6]}.{bytes[7]}";
+                return RazerRipsawProtocol.ReadEdition(bytes);
             }, errors).ConfigureAwait(false);
             return new(volumes, muted, hdmi, firmware, serial, edition, errors);
         }
@@ -89,8 +89,8 @@ public sealed class RazerRipsawService : IRazerRipsawService
             var previous = await QueryAsync(RazerRipsawProtocol.CreateReadMute(), cancellationToken).ConfigureAwait(false);
             var request = RazerRipsawProtocol.CreateSetMute(previous, channel, muted);
             await QueryAsync(request, cancellationToken).ConfigureAwait(false);
-            var actual = RazerRipsawProtocol.ReadMutes(await QueryAsync(RazerRipsawProtocol.CreateReadMute(), cancellationToken).ConfigureAwait(false));
-            if (!actual.SequenceEqual(request[7..12].Select(value => value != 0)))
+            var actual = await QueryAsync(RazerRipsawProtocol.CreateReadMute(), cancellationToken).ConfigureAwait(false);
+            if (!RazerRipsawProtocol.MatchesMuteWrite(request, actual))
                 throw new IOException("Ripsaw HD mute readback did not match.");
         }
         finally { _gate.Release(); }

@@ -207,6 +207,7 @@ public sealed partial class DevicesPage
         VerifyAudioFeatureWireData();
         VerifyMxicWireData();
         VerifyKrakenWireData();
+        VerifyVideoWireData();
         VerifyGamepadWireData();
         VerifyPairingWireData();
         VerifyHapticsWireData();

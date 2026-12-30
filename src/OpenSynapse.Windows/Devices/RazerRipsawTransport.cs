@@ -23,7 +23,7 @@ internal sealed class RazerRipsawTransport(string devicePath)
             if (!HidD_GetFeature(handle, response, response.Length))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Ripsaw HD feature read failed.");
             return response;
-        }, TimeSpan.FromSeconds(2), cancellationToken);
+        }, RazerRipsawProtocol.Timeout, cancellationToken);
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
