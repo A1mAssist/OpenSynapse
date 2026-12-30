@@ -3,21 +3,12 @@ namespace OpenSynapse.Core.DevicePacks;
 // The existing hardware admission binds to this embedded data, never to an imported archive.
 internal static class ModelDReports
 {
-    private static readonly PackJson Definition = Load();
+    private static readonly PackJson Definition = TrustedHidData.Load("model-d").Object("firmware", "profile", "config");
     internal static HidReportExchange Firmware { get; } = Report("firmware");
     internal static HidReportExchange Profile { get; } = Report("profile");
     internal static HidReportExchange Config { get; } = Report("config");
     internal static HidByteLookup Polling { get; } = HidByteLookup.Parse(Definition["config"]["polling"], Config.Length, 1, 8000);
     internal static HidSparseDpiTable Stages { get; } = HidSparseDpiTable.Parse(Definition["config"]["stages"], Config.Length);
-
-    private static PackJson Load()
-    {
-        using var resource = typeof(ModelDReports).Assembly
-            .GetManifestResourceStream("OpenSynapse.Core.DevicePacks.TrustedHid.model-d.json")!;
-        var data = new byte[resource.Length];
-        resource.ReadExactly(data);
-        return PackJson.Read("model-d.json", data).Object("firmware", "profile", "config");
-    }
 
     private static HidReportExchange Report(string name)
     {

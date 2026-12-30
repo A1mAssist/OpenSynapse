@@ -1,3 +1,4 @@
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 
@@ -5,6 +6,28 @@ namespace OpenSynapse.Windows.Protocols;
 
 internal static partial class RazerHidMouseProtocol
 {
+    private static class PollingData
+    {
+        private static readonly PackJson Data = TrustedHidData.Load("razer-polling").Object("legacy", "high");
+        internal static readonly HidByteLookup Legacy = HidByteLookup.Parse(Data["legacy"], 1, 1, 8000);
+        internal static readonly HidByteLookup High = HidByteLookup.Parse(Data["high"], 2, 1, 8000);
+    }
+
+    internal static int ParsePollingRate(ReadOnlySpan<byte> response, bool highRate)
+    {
+        // High-speed firmware can declare one byte and still return the rate in the second.
+        var arguments = highRate ? RazerHidStandardProtocol.RawArguments(response) : RazerHidStandardProtocol.Arguments(response, 1);
+        var lookup = highRate ? PollingData.High : PollingData.Legacy;
+        return lookup.Read(arguments) ?? throw new InvalidDataException(
+            $"Unknown {(highRate ? "high " : "")}polling-rate code 0x{lookup.Code(arguments):X2}.");
+    }
+
+    private static byte EncodePollingRate(int hertz, bool highRate = false)
+    {
+        try { return (highRate ? PollingData.High : PollingData.Legacy).Encode(hertz); }
+        catch (ArgumentOutOfRangeException) { throw new ArgumentOutOfRangeException(nameof(hertz)); }
+    }
+
     /// <summary>
     /// The command family the catalog prefers before the device has answered either
     /// family. Get and Set must agree, otherwise a device that only declares the set
@@ -59,11 +82,11 @@ internal static partial class RazerHidMouseProtocol
             return [RazerHidStandardProtocol.Create(device,
                 "razer_chroma_misc_set_polling_rate2",
                 device.GetCommandSize("razer_chroma_misc_set_polling_rate2", 0x02),
-                0x00, 0x40, [profile, EncodeHighPollingRate(hertz)])];
+                0x00, 0x40, [profile, EncodePollingRate(hertz, highRate)])];
         }
         if (highRate && device.CommandSequences.TryGetValue("razer_chroma_misc_set_polling_rate2", out var sequence))
         {
-            var rateCode = EncodeHighPollingRate(hertz);
+            var rateCode = EncodePollingRate(hertz, highRate);
             return sequence.Select(step => new RazerHidRequest(
                 "razer_chroma_misc_set_polling_rate2",
                 RazerFeatureReport.CreateRequest(step.TransactionId, 0x02, 0x00, 0x40,
@@ -73,7 +96,7 @@ internal static partial class RazerHidMouseProtocol
         {
             return [RazerHidStandardProtocol.Create(device,
                 "razer_chroma_misc_set_polling_rate2", 0x02, 0x00, 0x40,
-                [profileId, EncodeHighPollingRate(hertz)])];
+                [profileId, EncodePollingRate(hertz, highRate)])];
         }
         return [RazerHidStandardProtocol.Create(device,
             "razer_chroma_misc_set_polling_rate", 0x01, 0x00, 0x05,

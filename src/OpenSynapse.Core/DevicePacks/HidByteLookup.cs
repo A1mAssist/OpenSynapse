@@ -2,7 +2,15 @@ namespace OpenSynapse.Core.DevicePacks;
 
 internal sealed class HidByteLookup(HidByteField field, IReadOnlyDictionary<int, int> values)
 {
-    internal int? Read(ReadOnlySpan<byte> report) => values.TryGetValue(field.Read(report), out var value) ? value : null;
+    internal int Code(ReadOnlySpan<byte> report) => field.Read(report);
+    internal int? Read(ReadOnlySpan<byte> report) => values.TryGetValue(Code(report), out var value) ? value : null;
+
+    internal byte Encode(int value)
+    {
+        foreach (var (code, entry) in values)
+            if (entry == value) return (byte)(code << field.Shift);
+        throw new ArgumentOutOfRangeException(nameof(value));
+    }
 
     internal static HidByteLookup Parse(PackJson json, int length, int min, int max, HashSet<int>? occupied = null)
     {

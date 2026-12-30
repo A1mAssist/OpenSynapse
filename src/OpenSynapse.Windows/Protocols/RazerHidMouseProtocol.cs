@@ -369,27 +369,8 @@ internal static partial class RazerHidMouseProtocol
             "razer_chroma_misc_set_lk_scroll_wheel_mode", 0x02, 0x15, 0x0B, [profileId, modeMask]);
     }
 
-    private static byte EncodePollingRate(int hertz) => hertz switch
-    {
-        1000 => 0x01,
-        500 => 0x02,
-        333 => 0x03,
-        250 => 0x04,
-        200 => 0x05,
-        125 => 0x08,
-        100 => 0x0A,
-        _ => throw new ArgumentOutOfRangeException(nameof(hertz)),
-    };
-
     private static byte EncodeLegacyDpi(int dpi) =>
         checked((byte)(int)Math.Round(dpi / 6750d * 255d, 2));
-
-    private static byte EncodeHighPollingRate(int hertz) => hertz switch
-    {
-        8000 => 0x01, 4000 => 0x02, 2000 => 0x04, 1000 => 0x08,
-        500 => 0x10, 250 => 0x20, 125 => 0x40,
-        _ => throw new ArgumentOutOfRangeException(nameof(hertz)),
-    };
 
     private static void ValidateDpi(RazerHidDeviceDefinition device, int value, string parameterName)
     {

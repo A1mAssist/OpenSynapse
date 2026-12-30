@@ -191,6 +191,7 @@ public sealed partial class DevicesPage
 
     internal static async Task VerifyDpiRegressionAsync()
     {
+        VerifyPollingWireData();
         foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 })
         {
             await VerifyDpiStageEditsAsync(pid);
@@ -199,6 +200,36 @@ public sealed partial class DevicesPage
         await DpiStagesQaFixture.VerifyStageOnlyReadAsync();
         await DpiStagesQaFixture.VerifyPhysicalDpiAsync();
         await RazerBleDeviceViewModel.VerifyDpiStageEditsAsync();
+    }
+
+    private static void VerifyPollingWireData()
+    {
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var legacy = catalog.Find(0x1532, 0x00A6)!.WithPollingRates([100, 125, 200, 250, 333, 500, 1000]);
+        var high = catalog.Find(0x1532, 0x00C5)!.WithPollingRates([125, 250, 500, 1000, 2000, 4000, 8000]);
+        Verify(legacy, false, [(1, 1000), (2, 500), (3, 333), (4, 250), (5, 200), (8, 125), (10, 100)]);
+        Verify(high, true, [(1, 8000), (2, 4000), (4, 2000), (8, 1000), (16, 500), (32, 250), (64, 125)]);
+
+        static void Verify(RazerHidDeviceDefinition device, bool isHigh, (byte Code, int Hz)[] vectors)
+        {
+            var index = RazerFeatureReport.ArgumentsOffset + (isHigh ? 1 : 0);
+            var response = new byte[RazerFeatureReport.Length];
+            response[1] = 2;
+            response[6] = 1;
+            foreach (var (code, hz) in vectors)
+            {
+                response[index] = code;
+                response[89] = RazerFeatureReport.CalculateCrc(response);
+                Check(RazerHidMouseProtocol.ParsePollingRate(response, isHigh) == hz &&
+                    RazerHidMouseProtocol.SetPollingRate(device, hz, useHighRate: isHigh).All(frame => frame.Report[index] == code),
+                    $"polling wire data {isHigh}/{hz}");
+            }
+            response[index] = 0;
+            response[89] = RazerFeatureReport.CalculateCrc(response);
+            try { RazerHidMouseProtocol.ParsePollingRate(response, isHigh); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("Unknown polling code accepted");
+        }
     }
 
     private static async Task VerifyDpiStageEditsAsync(ushort pid)
