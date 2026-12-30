@@ -1,0 +1,21 @@
+{
+  "layout": {
+    "argumentOffset": 9,
+    "chunkSize": 72,
+    "nameStructureSize": 250,
+    "nameChunkSize": 64,
+    "allocationGranularity": 256
+  },
+  "commands": {
+    "delete": { "class": 6, "id": 3, "size": 2 },
+    "allocate": { "class": 6, "id": 8, "size": 6 },
+    "setMemory": { "class": 6, "id": 9, "size": 80 },
+    "count": { "class": 6, "id": 128, "size": 2 },
+    "dataSize": { "class": 6, "id": 136, "size": 6 },
+    "memory": { "class": 6, "id": 137, "size": 80 },
+    "storageInfo": { "class": 6, "id": 142, "size": 14 },
+    "idList": { "class": 6, "id": 139, "size": 80 },
+    "name": { "class": 6, "id": 140, "size": 80 },
+    "setName": { "class": 6, "id": 12, "size": 80 }
+  }
+}

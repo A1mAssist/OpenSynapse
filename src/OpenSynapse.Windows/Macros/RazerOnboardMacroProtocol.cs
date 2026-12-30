@@ -1,4 +1,5 @@
 using OpenSynapse.Windows.Protocols;
+using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Macros;
 
@@ -51,22 +52,34 @@ public sealed record RazerOnboardMacroMemoryChunk(int Offset, byte[] Data);
 /// </summary>
 public static class RazerOnboardMacroProtocol
 {
-    public static readonly RazerOnboardMacroCommand DeleteMacro = new(0x06, 0x03, 2);
-    public static readonly RazerOnboardMacroCommand AllocateMacroData = new(0x06, 0x08, 6);
-    public static readonly RazerOnboardMacroCommand SetMacroMemory = new(0x06, 0x09, 80);
-    public static readonly RazerOnboardMacroCommand GetMacroCount = new(0x06, 0x80, 2);
-    public static readonly RazerOnboardMacroCommand GetMacroDataSize = new(0x06, 0x88, 6);
-    public static readonly RazerOnboardMacroCommand GetMacroMemory = new(0x06, 0x89, 80);
-    public static readonly RazerOnboardMacroCommand GetMacroStorageInfo = new(0x06, 0x8E, 14);
-    public static readonly RazerOnboardMacroCommand GetMacroIdList = new(0x06, 0x8B, 80);
-    public static readonly RazerOnboardMacroCommand GetMacroName = new(0x06, 0x8C, 80);
-    public static readonly RazerOnboardMacroCommand SetMacroName = new(0x06, 0x0C, 80);
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-onboard-macro").Object("layout", "commands");
+    private static readonly PackJson Layout = Definition["layout"].Object(
+        "argumentOffset", "chunkSize", "nameStructureSize", "nameChunkSize", "allocationGranularity");
+    private static readonly IReadOnlyDictionary<string, HidFeatureCommand> Commands = Definition["commands"].Element
+        .EnumerateObject().ToDictionary(x => x.Name, x => HidFeatureCommand.Parse(Definition["commands"][x.Name]));
 
-    public const int ChunkSize = 72;
-    public const int NameStructureSize = 250;
-    public const int NameChunkSize = 64;
-    public const int AllocationGranularity = 256;
-    private const int ArgumentOffset = RazerFeatureReport.ArgumentsOffset;
+    private static RazerOnboardMacroCommand Command(string name)
+    {
+        var command = Commands[name];
+        return new(command.Class, command.Id, command.Size);
+    }
+
+    public static readonly RazerOnboardMacroCommand DeleteMacro = Command("delete");
+    public static readonly RazerOnboardMacroCommand AllocateMacroData = Command("allocate");
+    public static readonly RazerOnboardMacroCommand SetMacroMemory = Command("setMemory");
+    public static readonly RazerOnboardMacroCommand GetMacroCount = Command("count");
+    public static readonly RazerOnboardMacroCommand GetMacroDataSize = Command("dataSize");
+    public static readonly RazerOnboardMacroCommand GetMacroMemory = Command("memory");
+    public static readonly RazerOnboardMacroCommand GetMacroStorageInfo = Command("storageInfo");
+    public static readonly RazerOnboardMacroCommand GetMacroIdList = Command("idList");
+    public static readonly RazerOnboardMacroCommand GetMacroName = Command("name");
+    public static readonly RazerOnboardMacroCommand SetMacroName = Command("setName");
+
+    public static readonly int ChunkSize = Layout["chunkSize"].Integer(1, 80);
+    public static readonly int NameStructureSize = Layout["nameStructureSize"].Integer(1, 1024);
+    public static readonly int NameChunkSize = Layout["nameChunkSize"].Integer(1, 80);
+    public static readonly int AllocationGranularity = Layout["allocationGranularity"].Integer(1, 4096);
+    private static readonly int ArgumentOffset = Layout["argumentOffset"].Integer(0, RazerFeatureReport.Length - 1);
 
     /// <summary>
     /// Synapse keeps 256 bytes of name/header space per macro and rounds the whole
@@ -86,7 +99,7 @@ public static class RazerOnboardMacroProtocol
             throw new ArgumentOutOfRangeException(nameof(offset));
         }
 
-        if (length is <= 0 or > ChunkSize)
+        if (length <= 0 || length > ChunkSize)
         {
             throw new ArgumentOutOfRangeException(nameof(length));
         }
@@ -108,7 +121,7 @@ public static class RazerOnboardMacroProtocol
         int offset,
         ReadOnlySpan<byte> data)
     {
-        if (data.Length is <= 0 or > ChunkSize)
+        if (data.Length <= 0 || data.Length > ChunkSize)
         {
             throw new ArgumentOutOfRangeException(nameof(data));
         }
@@ -145,7 +158,7 @@ public static class RazerOnboardMacroProtocol
         RequireMacroId(arguments, expectedMacroId);
         var offset = (arguments[2] << 24) | (arguments[3] << 16) | (arguments[4] << 8) | arguments[5];
         var size = arguments[6];
-        if (size is 0 or > ChunkSize || arguments.Length < 7 + size)
+        if (size == 0 || size > ChunkSize || arguments.Length < 7 + size)
         {
             throw new InvalidOperationException(
                 $"Onboard macro chunk declares {size} bytes but the response carries {arguments.Length - 7}.");
@@ -209,7 +222,7 @@ public static class RazerOnboardMacroProtocol
             throw new ArgumentOutOfRangeException(nameof(offset));
         }
 
-        if (data.Length is <= 0 or > NameChunkSize)
+        if (data.Length <= 0 || data.Length > NameChunkSize)
         {
             throw new ArgumentOutOfRangeException(nameof(data));
         }
@@ -232,7 +245,7 @@ public static class RazerOnboardMacroProtocol
         int expectedLength)
     {
         var arguments = Arguments(response, 0);
-        if (expectedLength is <= 0 or > NameChunkSize)
+        if (expectedLength <= 0 || expectedLength > NameChunkSize)
         {
             throw new ArgumentOutOfRangeException(nameof(expectedLength));
         }
