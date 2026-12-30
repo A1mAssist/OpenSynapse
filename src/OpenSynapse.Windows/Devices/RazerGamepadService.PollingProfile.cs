@@ -12,11 +12,8 @@ public sealed record RazerGamepadPollingProfileState(
 
 public sealed partial class RazerGamepadService
 {
-    private static readonly int[] StandardPollingRates = [1_000, 500, 333, 250, 200, 125, 100];
-    private static readonly int[] HighSpeedPollingRates = [8_000, 4_000, 2_000, 1_000, 500, 250, 125];
-
     public static IReadOnlyList<int> PollingRatesFor(ushort productId) =>
-        UsesHighSpeedPolling(productId) ? HighSpeedPollingRates : StandardPollingRates;
+        RazerGamepadProtocol.PollingRates(UsesHighSpeedPolling(productId));
 
     public static bool SupportsProfileSwitch(ushort productId) => RazerProductAliases.Canonical(productId) != 0x1013;
 

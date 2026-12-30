@@ -80,9 +80,9 @@ public sealed partial class RazerGamepadService
     {
         RequireCalibrationSupport();
         ArgumentNullException.ThrowIfNull(desired);
-        if (desired.Values.Count != 16)
+        if (desired.Values.Count != RazerGamepadProtocol.CalibrationValueCount)
         {
-            throw new ArgumentException("Calibration must contain 16 values.", nameof(desired));
+            throw new ArgumentException($"Calibration must contain {RazerGamepadProtocol.CalibrationValueCount} values.", nameof(desired));
         }
 
         var desiredValues = desired.Values.ToArray();
