@@ -191,6 +191,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isWirelessIdle, value)) return;
             OnPropertyChanged(nameof(StatusText));
+            RefreshPresetAccess();
             OnPropertyChanged(nameof(CapabilityText));
         }
     }
@@ -200,7 +201,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     public bool HasCapabilityProbe => _capabilityProbed;
     private AnalogKeyboardLayout? AnalogLayout => RazerKeyboardService.GetTriggerLayout(_connection.DisplayProductId);
     public KeyboardAnalogViewModel? Analog => AnalogLayout is { } layout
-        ? _analog ??= new KeyboardAnalogViewModel(layout, OpenService) : null;
+        ? _analog ??= CreateAnalogEditor(layout) : null;
     public Visibility AnalogVisibility => AnalogLayout is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility DeadZoneVisibility => AnalogLayout?.SupportsBottomDeadZone == true ? Visibility.Visible : Visibility.Collapsed;
     public Visibility KeyEditorVisibility => AnalogLayout is null ? MappingVisibility : Visibility.Visible;
@@ -307,6 +308,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isBusy, value)) return;
             OnPropertyChanged(nameof(CanEdit));
+            RefreshPresetAccess();
             OnPropertyChanged(nameof(CanReadModTap));
             OnPropertyChanged(nameof(CanEditModTap));
             OnPropertyChanged(nameof(CanRecordOnboardMacro));
@@ -353,7 +355,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     }
     public RazerHidMappingViewModel Mapping =>
         _mapping ??= new RazerHidMappingViewModel(
-            new RazerKeyboardMappingTransport(MappingService),
+            new RazerKeyboardMappingTransport(MappingService, HasPresetProfiles ? () => _mappingPresetSlot : null),
             canWrite: true,
             macroServiceFactory: CreateService,
             log: _diagnostic,
@@ -372,7 +374,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             softwareProfiles: () => _getProfile is null
                 ? []
                 : ProfileCatalog.GetNames(_getProfile()),
-            systemMacros: ActiveSystemMacros) { DeviceInstanceId = _connection.PhysicalDeviceKey };
+            systemMacros: ActiveSystemMacros)
+        {
+            DeviceInstanceId = _connection.PhysicalDeviceKey,
+            CanEditActiveOnboardProfile = HasPresetProfiles ? CanEditPresetMapping : null,
+        };
 
     private IReadOnlyList<OpenSynapse.Core.Macros.MacroDefinition> ActiveSystemMacros()
     {
@@ -420,43 +426,6 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         CancelOnboardMacroRecording();
         ReleaseGameModeSuppression();
         DisposeFirmware();
-    }
-
-    private async Task PersistMappingProfileAsync(
-        IReadOnlyList<ButtonMappingProfile> mappings,
-        CancellationToken cancellationToken)
-    {
-        var document = CurrentKeyboardProfile();
-        if (mappings.Count == 0 || document is null || _saveProfile is null ||
-            IsExcludedFrom(document))
-        {
-            return;
-        }
-
-        var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
-        device ??= new DeviceProfileSettings();
-        var previous = device.Keyboard.ButtonMappings;
-        device.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
-            previous, mappings, mappings[0].Mode ?? 0, _connection.ProductId);
-        if (created)
-        {
-            document.Devices[ProfileDeviceKey] = device;
-        }
-        var saved = false;
-        try
-        {
-            saved = await _saveProfile(cancellationToken).ConfigureAwait(true);
-            if (saved) return;
-        }
-        finally
-        {
-            if (!saved)
-            {
-                device.Keyboard.ButtonMappings = previous;
-                if (created) document.Devices.Remove(ProfileDeviceKey);
-            }
-        }
-        throw new IOException("Keyboard mapping could not be saved to the profile.");
     }
 
     public Task LoadAsync(CancellationToken cancellationToken = default) =>
@@ -722,6 +691,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private async Task LoadOptionalStateAsync(CancellationToken cancellationToken)
     {
+        if (_presetProfileIds is { Length: 0 }) _presetProfileIds = null;
         if (Analog is { } analog)
             await analog.LoadAsync(cancellationToken).ConfigureAwait(true);
         if (IsExternalLightingActive?.Invoke() != true)
@@ -757,6 +727,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         try
         {
             await analog.RefreshLiveAsync(triggersVisible, deadZoneVisible, cancellationToken, _diagnostic);
+            await RefreshPresetMappingAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

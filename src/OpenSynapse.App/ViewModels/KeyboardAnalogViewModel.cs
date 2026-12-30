@@ -14,6 +14,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     private const double ToleranceMillimeters = 0.05;
     private readonly Func<RazerKeyboardService> _serviceFactory;
     private readonly AnalogKeyboardLayout _layout;
+    private readonly Func<bool>? _canEditDevice;
     private readonly List<AnalogKeyKeyViewModel> _keys = [];
     private readonly List<AnalogKeyKeyViewModel> _snapTapChoices = [];
     private readonly ObservableCollection<AnalogKeyRowViewModel> _rows = [];
@@ -38,10 +39,12 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     private byte? _profileId;
     private string _statusText = AppStrings.Text("AnalogKeyLayoutPrompt");
 
-    public KeyboardAnalogViewModel(AnalogKeyboardLayout layout, Func<RazerKeyboardService> serviceFactory)
+    public KeyboardAnalogViewModel(AnalogKeyboardLayout layout, Func<RazerKeyboardService> serviceFactory,
+        Func<bool>? canEditDevice = null)
     {
         _serviceFactory = serviceFactory ?? throw new ArgumentNullException(nameof(serviceFactory));
         _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+        _canEditDevice = canEditDevice;
         foreach (var group in _layout.Keys.GroupBy(key => key.Row).OrderBy(group => group.Key))
         {
             var keys = group
@@ -78,24 +81,30 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isBusy, value)) return;
             _liveRevision++;
-            OnPropertyChanged(nameof(CanEdit));
-            NotifySelectionAvailability();
-            OnPropertyChanged(nameof(CanEditContinuous));
-            OnPropertyChanged(nameof(CanEditDeadZone));
-            OnPropertyChanged(nameof(CanApplySnapTap));
-            OnPropertyChanged(nameof(CanAddSnapTapPair));
+            RefreshProfileAccess();
         }
     }
 
-    public bool CanEdit => !IsBusy;
+    internal void RefreshProfileAccess()
+    {
+        OnPropertyChanged(nameof(CanEdit));
+        NotifySelectionAvailability();
+        OnPropertyChanged(nameof(CanEditContinuous));
+        OnPropertyChanged(nameof(CanEditDeadZone));
+        OnPropertyChanged(nameof(CanApplySnapTap));
+        OnPropertyChanged(nameof(CanAddSnapTapPair));
+    }
+
+    public bool CanEdit => !IsBusy && _canEditDevice?.Invoke() != false;
     public bool HasActuation => _profileId.HasValue && _bands.Count == _keys.Count;
     private bool HasRapid => _profileId.HasValue && _rapid.Count == _keys.Count;
-    public bool CanEditActuation => CanEdit && HasActuation && SelectedCount > 0;
-    public bool CanEditRapidTrigger => CanEdit && HasRapid && SelectedCount > 0;
+    private bool CanEditProfile => CanEdit && _profileId is { } slot && !RazerKeyboardService.IsFactoryPreset(ProductId, slot);
+    public bool CanEditActuation => CanEditProfile && HasActuation && SelectedCount > 0;
+    public bool CanEditRapidTrigger => CanEditProfile && HasRapid && SelectedCount > 0;
     public bool CanApplySelection => CanEditActuation || CanEditRapidTrigger;
-    public bool CanEditContinuous => CanEdit && _profileId.HasValue && _appliedContinuous.HasValue;
-    public bool CanEditDeadZone => CanEdit && _profileId.HasValue && BottomDeadZoneIndex >= 0;
-    public bool CanApplySnapTap => CanEdit && _profileId.HasValue && _confirmedSnapTap is not null;
+    public bool CanEditContinuous => CanEditProfile && _appliedContinuous.HasValue;
+    public bool CanEditDeadZone => CanEditProfile && BottomDeadZoneIndex >= 0;
+    public bool CanApplySnapTap => CanEditProfile && _confirmedSnapTap is not null;
     public bool CanAddSnapTapPair => CanApplySnapTap && _snapTapPairs.Count < RazerAnalogKeyProtocol.MaxSnapTapPairs;
     public int SnapTapPairLimit => RazerAnalogKeyProtocol.MaxSnapTapPairs;
     public string SnapTapPairHelp => AppStrings.FormatText("AnalogKeyPairHelp", SnapTapPairLimit);

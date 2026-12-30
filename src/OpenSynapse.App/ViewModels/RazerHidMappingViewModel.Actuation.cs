@@ -157,7 +157,8 @@ public sealed partial class RazerHidMappingViewModel
         double millimeters, CancellationToken cancellationToken = default,
         RazerHidMappingRowViewModel? editor = null, bool allKeys = false)
     {
-        if (IsBusy || IsMappingOperationActive || _readStarting != 0 || !_canWrite || buttons.Count == 0) return false;
+        if (IsBusy || IsMappingOperationActive || _readStarting != 0 || !_canWrite || buttons.Count == 0 ||
+            CanEditActiveOnboardProfile?.Invoke() == false) return false;
         if (editor is not null && (!_loaded || mode != Mode || !editor.CanEditActuation ||
             editor != SelectedRow || !Rows.Contains(editor) || !buttons.Contains(editor.ButtonId))) return false;
         if (_mappingProfileSaver is null)

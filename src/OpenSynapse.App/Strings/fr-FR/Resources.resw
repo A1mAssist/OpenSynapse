@@ -6103,4 +6103,10 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Impossible d’enregistrer le réglage du voyant. Le réglage précédent a été rétabli.</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Bibliothèque</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Basculement automatique</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Dernier profil utilisé</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Réglage d’usine</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>WASD analogique</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Course</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Sensibilité élevée</value></data>
 </root>

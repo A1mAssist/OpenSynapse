@@ -11776,4 +11776,10 @@
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройку индикатора. Восстановлена предыдущая настройка.</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Библиотека</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Автопереключение</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Последний профиль</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Заводской профиль</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Аналоговый WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Гонки</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Высокая чувствительность</value></data>
 </root>

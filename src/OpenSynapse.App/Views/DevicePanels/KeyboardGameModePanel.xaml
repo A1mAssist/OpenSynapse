@@ -1,0 +1,21 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.KeyboardGameModePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App">
+  <Border Style="{StaticResource CardStyle}" Padding="16">
+    <StackPanel x:Name="GameMode" Spacing="8">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock local:Localized.Uid="RazerKeyboardGameModeTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" local:Localized.Uid="CommonEnabled" IsOn="{Binding GameModeEnabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+      </Grid>
+      <StackPanel x:Name="GameModeOptions" Spacing="4" Visibility="{Binding GameModeOptionsVisibility}">
+        <TextBlock local:Localized.Uid="RazerKeyboardGameModeSubDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" />
+        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeToggle" IsOn="True" IsEnabled="False" />
+        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableMenuKey" IsOn="True" IsEnabled="False" />
+        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltTab" IsOn="{Binding GameModeDisableAltTab, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltF4" IsOn="{Binding GameModeDisableAltF4, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+        <TextBlock local:Localized.Uid="RazerKeyboardGameModeMenuFixed" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

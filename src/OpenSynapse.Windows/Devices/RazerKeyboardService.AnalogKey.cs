@@ -74,6 +74,7 @@ public sealed partial class RazerKeyboardService
         var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         var request = RazerAnalogKeyProtocol.CreateSetMultiAnalogKeyRapidTriggerRequest(
             NextTransactionId(), 0x00, profile, settings);
+        EnsureWritableProfile(profile);
         await QueryPreparedAsync(request, "analog rapid trigger 02:1A", cancellationToken)
             .ConfigureAwait(false);
     }
@@ -101,6 +102,7 @@ public sealed partial class RazerKeyboardService
     {
         RequireAnalogSettings();
         var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
+        EnsureWritableProfile(profile);
         var request = RazerAnalogKeyProtocol.CreateSetAnalogKeyContinuousRapidTriggerRequest(
             NextTransactionId(), profile, enabled);
         await QueryPreparedAsync(request, "analog continuous rapid trigger 02:20", cancellationToken)
@@ -131,6 +133,7 @@ public sealed partial class RazerKeyboardService
         if (!RequireAnalogSettings().BottomDeadZonePresets.Contains(value))
             throw new ArgumentOutOfRangeException(nameof(value), "Unknown bottom dead-zone preset for this keyboard.");
         var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
+        EnsureWritableProfile(profile);
         var request = RazerAnalogKeyProtocol.CreateSetAnalogKeyBottomDeadZoneRequest(
             NextTransactionId(), profile, value);
         await QueryPreparedAsync(request, "analog bottom dead-zone 02:28", cancellationToken)
@@ -161,6 +164,7 @@ public sealed partial class RazerKeyboardService
         var layout = RequireSnapTap();
         RazerAnalogKeyProtocol.ValidateSnapTap(layout, enabled, pairs);
         var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
+        EnsureWritableProfile(profile);
         var request = RazerAnalogKeyProtocol.CreateSetAnalogSnapTapRequest(
             NextTransactionId(), profile, enabled, pairs);
         await QueryPreparedAsync(request, "analog Snap Tap 02:27", cancellationToken)

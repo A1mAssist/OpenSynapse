@@ -6554,4 +6554,10 @@
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>無法儲存指示燈設定，已還原原設定。</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>設定檔庫</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切換</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>上次使用的設定檔</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>出廠預設</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 快速觸發</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>類比 WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>競速</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高靈敏度</value></data>
 </root>

@@ -6103,4 +6103,10 @@
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>표시등 설정을 저장하지 못해 이전 설정으로 복원했습니다.</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>프로필 라이브러리</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>자동 전환</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>마지막으로 사용한 프로필</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>공장 기본값</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 래피드 트리거</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>아날로그 WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>레이싱</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>고감도</value></data>
 </root>

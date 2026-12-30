@@ -6124,4 +6124,10 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Die Einstellung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Profilbibliothek</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Automatischer Wechsel</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Zuletzt verwendet</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Werkseinstellung</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analoges WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Rennen</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Hohe Empfindlichkeit</value></data>
 </root>

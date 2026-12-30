@@ -338,7 +338,7 @@ public static class RazerOnboardProfileProtocol
         // rejected the 7-byte reply some firmware sends, because its CRC covers only the
         // bytes it actually filled.
         if (response.Length != RazerFeatureReport.Length ||
-            response[6] > 80 ||
+            response[6] is 0 or > 80 ||
             !RazerFeatureReport.IsAcceptedStatus(response[1]) ||
             response[7] != request[7] ||
             response[8] != request[8])

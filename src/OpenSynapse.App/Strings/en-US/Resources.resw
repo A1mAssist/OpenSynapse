@@ -7089,4 +7089,10 @@
   <data name="UiFontPickerError" xml:space="preserve"><value>Couldn't open the font picker: {0}</value></data>
   <data name="UiFontApplyError" xml:space="preserve"><value>Couldn't apply the UI font: {0}</value></data>
   <data name="UiFontUnavailable" xml:space="preserve"><value>That font is no longer available. Choose another font from the list.</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Last-used profile</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Factory default</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analog WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Racing</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>High sensitivity</value></data>
 </root>

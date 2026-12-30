@@ -1,0 +1,13 @@
+<UserControl x:Class="OpenSynapse.App.Views.DevicePanels.KeyboardPresetPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenSynapse.App"
+    xmlns:controls="using:OpenSynapse.App.Controls">
+  <Border Style="{StaticResource CardStyle}" Padding="16">
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="Label" local:Localized.Uid="RazerHidOnboardProfileTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
+      <controls:SegmentedControl x:Name="Selector" UseDropDownWhenNarrow="True" ItemsSource="{Binding PresetProfileOptions}" SelectedIndex="{Binding PresetProfileIndex}" IsEnabled="{Binding CanSwitchPresetProfile}" />
+      <TextBlock Text="{Binding PresetProfileStatus}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+    </StackPanel>
+  </Border>
+</UserControl>

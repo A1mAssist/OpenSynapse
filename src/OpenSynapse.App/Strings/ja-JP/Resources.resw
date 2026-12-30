@@ -6124,4 +6124,10 @@
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>インジケーターの設定を保存できなかったため、元の設定に戻しました。</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>プロファイル一覧</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切り替え</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>前回使用したプロファイル</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>工場出荷時の設定</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS ラピッドトリガー</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>アナログ WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>レース</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高感度</value></data>
 </root>

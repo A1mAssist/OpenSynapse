@@ -38,6 +38,7 @@ public sealed partial class RazerKeyboardService
             throw new NotSupportedException("This key does not have an editable analog actuation point.");
         RazerAnalogActuationCatalog.Validate(_productId, value);
         var profile = await AnalogProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
+        EnsureWritableProfile(profile);
         async Task<RazerAnalogActuation> ReadAsync(CancellationToken ct)
         {
             var response = await QueryPreparedAsync(RazerAnalogKeyProtocol.CreateGetMultiAnalogKeyActuationPointRequest(
