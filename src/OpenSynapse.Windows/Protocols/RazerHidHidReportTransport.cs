@@ -219,13 +219,13 @@ internal sealed class RazerHidHidReportTransport
                 }
 
                 var buffer = new byte[bytes.Length];
-                for (var attempt = 0; attempt < 5; attempt++)
+                for (var attempt = 0; attempt < RazerCamyT1Protocol.Attempts; attempt++)
                 {
-                    Thread.Sleep(30);
+                    Thread.Sleep(RazerCamyT1Protocol.PollDelay);
                     token.ThrowIfCancellationRequested();
                     buffer[0] = RazerCamyT1Protocol.ReportId;
                     if (!NativeMethods.HidD_GetInputReport(handle, buffer, buffer.Length) ||
-                        buffer[2] != expectedCommand)
+                        buffer[RazerCamyT1Protocol.CommandOffset] != expectedCommand)
                     {
                         continue;
                     }

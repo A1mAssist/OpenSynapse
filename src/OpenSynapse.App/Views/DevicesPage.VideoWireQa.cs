@@ -1,6 +1,7 @@
 #if DEBUG
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
+using Camy = OpenSynapse.Windows.Protocols.RazerCamyT1Protocol;
 using Kate = OpenSynapse.Windows.Protocols.RazerRipsawProtocol;
 using Channel = OpenSynapse.Windows.Protocols.RazerRipsawChannel;
 
@@ -10,6 +11,22 @@ public sealed partial class DevicesPage
 {
     private static void VerifyVideoWireData()
     {
+        Check(Camy.Attempts == 5 && Camy.PollDelay.TotalMilliseconds == 30 && Camy.Timeout.TotalMilliseconds == 600 &&
+            Camy.CommandOffset == 2 && Camy.ReportId == 0xF0, "CamyT1 input selector and timing");
+        var commands = new[] { Camy.MicVolume, Camy.MicMute, Camy.MicHighPassFilter, Camy.MicLimiter };
+        for (var i = 0; i < commands.Length; i++)
+        {
+            var command = commands[i];
+            Check(command == i + 1 && Camy.CreateReadRequest(command).AsSpan().SequenceEqual<byte>(
+                [0xF0, 0x10, command, 0, 0, 0, 0, (byte)(255 - i)]), "CamyT1 read checksum");
+        }
+        Check(Convert.ToHexString(Camy.CreateWriteRequest(Camy.MicVolume, 100)) == "F0000164000000AB" &&
+            Convert.ToHexString(Camy.CreateWriteRequest(Camy.MicLimiter, 12)) == "F000040C00000000" &&
+            Camy.ParseValue([0xF0, 0xFF, 0xA5, 37, 1, 2, 3, 4, 5], 0xA5) == 37, "CamyT1 write and permissive reply");
+        Reject<InvalidDataException>(() => Camy.ParseValue([0xF0, 0, 1, 3, 4, 5, 6], 1));
+        Reject<InvalidDataException>(() => Camy.ParseValue([0xFF, 0, 1, 3, 4, 5, 6, 7], 1));
+        Reject<InvalidDataException>(() => Camy.ParseValue([0xF0, 0, 1, 3, 4, 5, 6, 7], 2));
+
         Check(Convert.ToHexString(Kate.CreateInit()) == "5A49544520546563682E20496E632E0000" && Kate.Timeout.TotalSeconds == 2,
             "Ripsaw raw feature init");
         var reads = new[] { Kate.CreateReadMute(), Kate.CreateReadVolume(), Kate.CreateReadHdmiStatus(), Kate.CreateReadFirmware(),
