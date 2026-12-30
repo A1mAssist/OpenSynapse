@@ -1,3 +1,7 @@
+using OpenSynapse.Core.Devices;
+using static OpenSynapse.Windows.Protocols.ViperProduct184Protocol;
+using static OpenSynapse.Windows.Protocols.RazerHidMappingProtocol;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public enum ViperObmMappingMode : byte
@@ -44,13 +48,15 @@ public sealed record ViperObmAssignment(
 /// </summary>
 public static class ViperObmProtocol
 {
-    public static byte[] CreateGetMaximumProfilesRequest() => Create(0x01, 0x05, 0x8A);
+    private static readonly byte AssignmentLength = checked((byte)(1 + Assignment.Stride));
 
-    public static byte[] CreateGetProfileCountRequest() => Create(0x01, 0x05, 0x80);
+    public static byte[] CreateGetMaximumProfilesRequest() => Command(CapabilityIds.ObmMaximumProfilesGet).CreateRequest();
 
-    public static byte[] CreateGetProfileIdsRequest() => Create(0x50, 0x05, 0x81);
+    public static byte[] CreateGetProfileCountRequest() => Command(CapabilityIds.ObmProfileCountGet).CreateRequest();
 
-    public static byte[] CreateGetButtonIdsRequest() => Create(0x50, 0x02, 0x84);
+    public static byte[] CreateGetProfileIdsRequest() => Command(CapabilityIds.ObmProfileIdsGet).CreateRequest();
+
+    public static byte[] CreateGetButtonIdsRequest() => Command(CapabilityIds.ObmButtonIdsGet).CreateRequest();
 
     public static byte[] CreateGetAssignmentRequest(
         byte profileId,
@@ -64,7 +70,10 @@ public static class ViperObmProtocol
             throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
-        return Create(0x0A, 0x02, 0x8C, profileId, buttonId, (byte)mode);
+        var arguments = new byte[AssignmentLength];
+        arguments[0] = profileId;
+        Assignment.WriteSelector(arguments.AsSpan(1), buttonId, (byte)mode);
+        return Command(CapabilityIds.ObmAssignmentGet).CreateRequest(arguments, AssignmentLength);
     }
 
     public static byte[] CreateSetAssignmentRequest(ViperObmAssignment assignment)
@@ -83,18 +92,11 @@ public static class ViperObmProtocol
         }
         ValidateProduct184Function(assignment.Function, assignment.FunctionData);
 
-        var arguments = new byte[10];
+        var arguments = new byte[AssignmentLength];
         arguments[0] = assignment.ProfileId;
-        arguments[1] = assignment.ButtonId;
-        arguments[2] = (byte)assignment.Mode;
-        arguments[3] = (byte)assignment.Function;
-        arguments[4] = checked((byte)assignment.FunctionData.Count);
-        for (var index = 0; index < assignment.FunctionData.Count; index++)
-        {
-            arguments[index + 5] = assignment.FunctionData[index];
-        }
-
-        return Create(0x0A, 0x02, 0x0C, arguments);
+        Assignment.Write(arguments.AsSpan(1), assignment.ButtonId, (byte)assignment.Mode, (byte)assignment.Function,
+            checked((byte)assignment.FunctionData.Count), assignment.FunctionData.ToArray());
+        return Command(CapabilityIds.ObmAssignmentSet).CreateRequest(arguments, AssignmentLength);
     }
 
     public static byte ParseMaximumProfiles(ReadOnlySpan<byte> response) =>
@@ -146,11 +148,11 @@ public static class ViperObmProtocol
         byte buttonId,
         ViperObmMappingMode mode)
     {
-        ValidateResponse(response, request, 10);
-        if (response[6] != 0x0A)
+        ValidateResponse(response, request, AssignmentLength);
+        if (response[6] != AssignmentLength)
         {
             throw new InvalidOperationException(
-                $"Viper OBM mapping response length is not the Product 184 fixed length 0x0A: 0x{response[6]:X2}.");
+                $"Viper OBM mapping response length is not the Product 184 fixed length 0x{AssignmentLength:X2}: 0x{response[6]:X2}.");
         }
         var offset = RazerFeatureReport.ArgumentsOffset;
         if (response[offset] != profileId)
@@ -161,14 +163,10 @@ public static class ViperObmProtocol
         // Product 184 returns 1 in the mode byte even for a Normal request.
         // Synapse assigns both button and layer by request context instead of their echoes.
 
-        var function = (ViperObmFunctionId)response[offset + 3];
-        // Synapse keeps the raw id and never rejects a binding type it does not know;
-        // one unknown row (Perfect180 is not in our table) must not hide the rest.
-        var dataSize = response[offset + 4] > 5 ? (byte)5 : response[offset + 4];
-        var functionData = response.Slice(offset + 5, dataSize).ToArray();
-        // The five-byte data slot is a fixed buffer; 00B8 leaves firmware data after
-        // the declared payload, so only the declared bytes belong to the assignment.
-
+        var slot = response.Slice(offset + 1, Assignment.Stride);
+        var function = (ViperObmFunctionId)slot[Assignment.Action];
+        // Preserve unknown functions, but never read beyond the fixed data slot.
+        var functionData = Assignment.ReadData(slot, Math.Min(slot[Assignment.Size], Assignment.MaxData));
         return new ViperObmAssignment(
             profileId,
             buttonId,
@@ -176,14 +174,6 @@ public static class ViperObmProtocol
             function,
             functionData);
     }
-
-    private static byte[] Create(byte dataSize, byte commandClass, byte commandId, params byte[] arguments) =>
-        RazerFeatureReport.CreateRequest(
-            ViperProduct184Protocol.TransactionId,
-            dataSize,
-            commandClass,
-            commandId,
-            arguments);
 
     private static byte ParseNonZeroByte(
         ReadOnlySpan<byte> response,

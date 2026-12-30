@@ -15,18 +15,10 @@ public enum ViperBatteryChemistry : byte
 public static class ViperBatteryChemistryProtocol
 {
     public static byte[] CreateGetRequest() =>
-        RazerFeatureReport.CreateRequest(0x1F, 0x01, 0x07, 0x94, []);
+        RazerHidMouseProtocol.Misc.Request(ViperProduct184Protocol.TransactionId, "get_battery_discharge_curve");
 
-    public static byte[] CreateSetRequest(ViperBatteryChemistry chemistry)
-    {
-        if (!Enum.IsDefined(chemistry))
-        {
-            throw new ArgumentOutOfRangeException(nameof(chemistry));
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            0x1F, 0x01, 0x07, 0x14, new[] { (byte)chemistry });
-    }
+    public static byte[] CreateSetRequest(ViperBatteryChemistry chemistry) =>
+        ViperProduct184Protocol.CreateSetBatteryChemistryRequest(chemistry);
 
     public static ViperBatteryChemistry ParseGetResponse(ReadOnlySpan<byte> response)
     {

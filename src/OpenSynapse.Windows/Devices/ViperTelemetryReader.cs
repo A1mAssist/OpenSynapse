@@ -45,9 +45,19 @@ internal sealed partial class ViperTelemetryReader
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request);
 
-    private const byte ViperProduct184ProfileId = 1;
-    private static readonly byte[] ViperProduct184ButtonIds = [1, 2, 3, 4, 5, 9, 10, 96];
-    private static readonly byte[] ViperProduct184MouseButtonCodes = [1, 2, 3, 4, 5, 9, 10];
+    private static readonly byte ViperProduct184ProfileId = (byte)ViperProduct184Protocol.Model["profile"].Integer(1, 255);
+    private static readonly byte[] ViperProduct184ButtonIds = ButtonIds("buttons", 8);
+    private static readonly byte[] ViperProduct184MouseButtonCodes = ButtonIds("buttonCodes", 7);
+
+    private static byte[] ButtonIds(string key, int count)
+    {
+        var field = ViperProduct184Protocol.Model[key];
+        var ids = field.Array(count, count).Select(value => (byte)value.Integer(1, 255)).ToArray();
+        if (!ids.SequenceEqual(ids.Distinct().Order()) ||
+            key == "buttonCodes" && ids.Except(ViperProduct184ButtonIds).Any()) throw field.Error("invalid button IDs");
+        return ids;
+    }
+
     private readonly SemaphoreSlim _viperButtonMappingTransactionGate = new(1, 1);
     private string? _validatedViperButtonMappingsPath;
 

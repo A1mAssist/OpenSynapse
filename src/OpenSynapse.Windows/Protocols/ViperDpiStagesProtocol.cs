@@ -11,8 +11,6 @@ public sealed record ViperDpiStagesState(
 /// </summary>
 public static class ViperDpiStagesProtocol
 {
-    private const byte VariableStorage = 0x01;
-
     public static ViperDpiStagesState Parse(ReadOnlySpan<byte> response) =>
         Parse(response, ViperProduct184Protocol.CreateGetDpiStagesRequest());
 
@@ -33,13 +31,13 @@ public static class ViperDpiStagesProtocol
         try
         {
             var (storage, active, rows) = RazerHidMouseProtocol.StageLayout.Read(response[RazerFeatureReport.ArgumentsOffset..]);
-            if (storage != VariableStorage)
+            if (storage != ViperProduct184Protocol.StageStorage)
                 throw new InvalidOperationException($"Viper DPI stages returned an incorrect storage ID: 0x{storage:X2}.");
             var stages = new ViperDpiStage[rows.Length];
             for (int i = 0; i < rows.Length; i++)
             {
                 var row = rows[i];
-                if (!IsValidDpi(row.X) || !IsValidDpi(row.Y))
+                if (!ViperProduct184Protocol.IsValidDpi(row.X) || !ViperProduct184Protocol.IsValidDpi(row.Y))
                     throw new InvalidOperationException(
                         $"Viper DPI stage {row.Number} is outside 100..30000 with a step of 50: {row.X} x {row.Y}.");
                 stages[i] = new(row.Number, row.X, row.Y);
@@ -52,6 +50,4 @@ public static class ViperDpiStagesProtocol
     public static string Format(ViperDpiStagesState state) =>
         $"Active {state.ActiveStage}/{state.Stages.Count}: " +
         string.Join(", ", state.Stages.Select(stage => $"{stage.Number}={stage.X}x{stage.Y}"));
-
-    private static bool IsValidDpi(int value) => value is >= 100 and <= 30000 && value % 50 == 0;
 }
