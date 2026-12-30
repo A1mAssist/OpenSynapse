@@ -16,7 +16,7 @@ public static class RazerKeyboardProtocol
 
     internal static readonly PackJson Data = TrustedHidData.Load("razer-keyboard").Object("dualLink", "polling", "profileRates",
         "commands", "layout", "gameLed", "keyswitch", "mute");
-    private static readonly HidCommandSet Commands = new(Data["commands"]);
+    private static readonly HidCommandSet Commands = new(Data["commands"], RazerFeatureReport.Frame);
     private static readonly HashSet<ushort> DualLink = Data["dualLink"].Array(1, 256).Select(id => id.HexId()).ToHashSet();
     private static readonly PackJson Layout = Data["layout"].Object("state", "selection", "shortcut", "led", "power");
     private static readonly HidFieldLayout State = new(Layout["state"], 1, 1, 1), Selection = new(Layout["selection"], 1, 1, 1),

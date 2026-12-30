@@ -1,6 +1,6 @@
 namespace OpenSynapse.Core.DevicePacks;
 
-// Fixed envelope for trusted host routes. It neither chooses a route nor owns the HID handle.
+// Data fixes the wire layout; the caller owns routing and the HID handle.
 internal sealed class HidFeatureFrame
 {
     private readonly int _length, _payload, _size, _checksumOffset, _statusOffset;
@@ -9,46 +9,58 @@ internal sealed class HidFeatureFrame
     private readonly int[] _requestFields, _requestZeros;
     private readonly (int, int)[] _commandEcho, _remainingEcho;
 
+    internal int Length => _length;
+    internal int Capacity => _checksumOffset - _payload;
+    internal int PayloadOffset => _payload;
+    internal int SizeOffset => _size;
+    internal int ClassOffset => _requestFields[2];
+    internal int IdOffset => _requestFields[3];
     internal int TransactionOffset => _requestFields[0];
     internal int StatusOffset => _statusOffset;
     internal int ChecksumOffset => _checksumOffset;
-    internal byte WildcardTransaction { get; }
+    internal byte? WildcardTransaction { get; }
 
-    internal HidFeatureFrame(PackJson json, int expectedLength, int expectedPayload, int expectedSize)
+    internal HidFeatureFrame(PackJson json)
     {
         json.Object("length", "payloadOffset", "payloadSizeOffset", "checksumOffset", "checksum",
             "checksumWithTransaction", "requestFields", "commandEcho", "remainingPacketsEcho", "requestZeros",
             "statusOffset", "successStatuses", "wildcardTransaction");
-        WildcardTransaction = json["wildcardTransaction"].Byte();
-        _length = json["length"].Integer(expectedLength, expectedLength);
-        _payload = json["payloadOffset"].Integer(expectedPayload, expectedPayload);
-        _size = json["payloadSizeOffset"].Integer(expectedSize, expectedSize);
+        WildcardTransaction = json.Has("wildcardTransaction") ? json["wildcardTransaction"].Byte() : null;
+        _length = json["length"].Integer(8, 1024);
+        _payload = json["payloadOffset"].Integer(6, _length - 2);
+        _size = json["payloadSizeOffset"].Integer(1, _payload - 1);
         _checksumOffset = json["checksumOffset"].Integer(_payload + 1, _length - 1);
         _statusOffset = json["statusOffset"].Integer(1, _payload - 1);
         _successStatuses = json["successStatuses"].Array(1, 256).Select(status => status.Byte()).ToArray();
         _checksum = HidReportChecksum.ParseXor(json["checksum"], _checksumOffset);
         _checksumWithTransaction = HidReportChecksum.ParseXor(json["checksumWithTransaction"], _checksumOffset);
         _requestFields = Offsets(json["requestFields"], 4, _payload - 1);
+        if (_requestFields[1] != _size || _requestFields.Contains(_statusOffset))
+            throw json["requestFields"].Error("invalid-header");
         _requestZeros = Offsets(json["requestZeros"], null, _length - 1);
         if (_requestFields.Intersect(_requestZeros).Any() ||
             _requestZeros.Any(offset => offset >= _payload && offset <= _checksumOffset))
             throw json["requestZeros"].Error("overlap");
         _commandEcho = Echo("commandEcho");
-        _remainingEcho = Echo("remainingPacketsEcho");
+        _remainingEcho = json.Has("remainingPacketsEcho") ? Echo("remainingPacketsEcho") : [];
+        if (!_commandEcho.Contains((ClassOffset, ClassOffset)) || !_commandEcho.Contains((IdOffset, IdOffset)))
+            throw json["commandEcho"].Error("command-required");
 
         (int, int)[] Echo(string name) => Offsets(json[name], null, _payload - 1)
             .Select(offset => (offset, offset)).ToArray();
     }
 
-    internal byte[] Encode(ReadOnlySpan<byte> fields, int declaredSize, ReadOnlySpan<byte> payload, bool allowOverrun)
+    internal byte[] Encode(byte transaction, HidFeatureCommand command, ReadOnlySpan<byte> payload = default, bool allowOverrun = false, byte reportId = 0)
     {
-        var capacity = _checksumOffset - _payload;
-        if (fields.Length != _requestFields.Length || (uint)declaredSize > capacity ||
-            payload.Length > capacity || (!allowOverrun && payload.Length > declaredSize))
-            throw new ArgumentOutOfRangeException(nameof(declaredSize));
+        if (command.Size > Capacity || payload.Length > Capacity || (!allowOverrun && payload.Length > command.Size))
+            throw new ArgumentOutOfRangeException(nameof(command));
 
         var report = new byte[_length];
-        for (var i = 0; i < fields.Length; i++) report[_requestFields[i]] = fields[i];
+        report[0] = reportId;
+        report[TransactionOffset] = transaction;
+        report[_size] = command.Size;
+        report[ClassOffset] = command.Class;
+        report[IdOffset] = command.Id;
         payload.CopyTo(report.AsSpan(_payload));
         report[_checksumOffset] = Checksum(report);
         return report;

@@ -21,7 +21,7 @@ internal static class RazerProtocol25FeatureProtocol
     private static readonly PackJson Noa = Definition["noa"].Object("radiusDb", "maximum");
     private static readonly int RadiusDb = Noa["radiusDb"].Integer(1, 127), Maximum = Noa["maximum"].Integer(1, 255);
     internal static readonly PackJson Carol = Definition["carol"];
-    private static readonly HidCommandSet Commands = new(Definition["commands"]);
+    private static readonly HidCommandSet Commands = new(Definition["commands"], RazerFeatureReport.Frame);
     private static readonly PackJson Status = Definition["status"].Object("offset", "success", "readAgain", "sendAgain", "unsupported");
     private static readonly int StatusOffset = Status["offset"].Integer(1, RazerFeatureReport.ArgumentsOffset - 1);
     private static readonly Dictionary<byte, FeatureReplyDisposition> Statuses = LoadStatuses();

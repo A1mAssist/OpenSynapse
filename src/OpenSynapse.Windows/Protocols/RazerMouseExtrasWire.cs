@@ -7,10 +7,10 @@ internal static class RazerMouseExtrasWire
 {
     internal static readonly PackJson Definition = TrustedHidData.Load("razer-mouse-extras").Object(
         "profiles", "sensitivity", "scroll", "hapticore", "profileName", "curve", "wheel", "layouts", "chargeFlag");
-    internal static readonly HidCommandSet Profiles = new(Definition["profiles"]);
-    internal static readonly HidCommandSet Sensitivity = new(Definition["sensitivity"]);
-    internal static readonly HidCommandSet Scroll = new(Definition["scroll"]);
-    internal static readonly HidCommandSet Hapticore = new(Definition["hapticore"]);
+    internal static readonly HidCommandSet Profiles = new(Definition["profiles"], RazerFeatureReport.Frame);
+    internal static readonly HidCommandSet Sensitivity = new(Definition["sensitivity"], RazerFeatureReport.Frame);
+    internal static readonly HidCommandSet Scroll = new(Definition["scroll"], RazerFeatureReport.Frame);
+    internal static readonly HidCommandSet Hapticore = new(Definition["hapticore"], RazerFeatureReport.Frame);
 
     private static readonly PackJson Layouts = Definition["layouts"].Object("single", "pair", "color", "name", "curve",
         "tick", "generator", "table", "point", "limits", "stages", "metadata", "idleBE", "dimBE", "gpu", "debounce", "tap",

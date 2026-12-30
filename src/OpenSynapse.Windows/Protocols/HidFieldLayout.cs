@@ -2,24 +2,6 @@ using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
-internal sealed class HidCommandSet
-{
-    private readonly Dictionary<string, HidFeatureCommand> _commands;
-
-    internal HidCommandSet(PackJson section) => _commands = section.Element.EnumerateObject()
-        .ToDictionary(item => item.Name, item => HidFeatureCommand.Parse(section[item.Name]));
-
-    internal HidFeatureCommand this[string name] => _commands[name];
-
-    internal byte[] Request(byte transaction, string name, ReadOnlySpan<byte> payload = default, int? declaredSize = null)
-    {
-        var command = _commands[name];
-        if (declaredSize > command.Size) throw new ArgumentOutOfRangeException(nameof(declaredSize));
-        return RazerFeatureReport.CreateRequest(transaction, checked((byte)(declaredSize ?? command.Size)),
-            command.Class, command.Id, payload);
-    }
-}
-
 /// <summary>Offsets are in semantic field order. Field widths come from the typed codec.</summary>
 internal sealed class HidFieldLayout
 {

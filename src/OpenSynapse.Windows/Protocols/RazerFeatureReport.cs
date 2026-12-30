@@ -10,8 +10,14 @@ public static class RazerFeatureReport
     public const int CommandClassOffset = 7;
     public const int CommandIdOffset = 8;
     internal const int RazerHidLogicalLength = Length - 1;
-    internal static readonly HidFeatureFrame Frame = new(
-        TrustedHidData.Load("razer-feature"), Length, ArgumentsOffset, DataSizeOffset);
+    internal static readonly HidFeatureFrame Frame = new(TrustedHidData.Load("razer-feature"));
+
+    static RazerFeatureReport()
+    {
+        if (Frame.Length != Length || Frame.PayloadOffset != ArgumentsOffset || Frame.SizeOffset != DataSizeOffset ||
+            Frame.ClassOffset != CommandClassOffset || Frame.IdOffset != CommandIdOffset)
+            throw new InvalidDataException("The selected layout does not match the host report contract.");
+    }
 
     internal static byte[] CreateRequest(byte transactionId, HidFeatureCommand command, ReadOnlySpan<byte> arguments = default) =>
         CreateRequest(transactionId, command.Size, command.Class, command.Id, arguments);
@@ -121,7 +127,7 @@ public static class RazerFeatureReport
     {
         try
         {
-            return Frame.Encode([transactionId, dataSize, commandClass, commandId], dataSize,
+            return Frame.Encode(transactionId, new(dataSize, commandClass, commandId),
                 arguments, allowArgumentsBeyondDeclaredSize);
         }
         catch (ArgumentOutOfRangeException) { throw new ArgumentOutOfRangeException(nameof(dataSize)); }
