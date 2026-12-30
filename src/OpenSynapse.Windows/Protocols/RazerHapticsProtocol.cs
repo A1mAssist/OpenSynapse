@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>Haptics control state from the class 0x04 control command.</summary>
@@ -20,24 +23,21 @@ public readonly record struct RazerHapticsControlState(bool Enabled, ushort Stre
 /// </summary>
 public static class RazerHapticsProtocol
 {
-    public const byte CommandClass = 0x04;
-    public const byte SetCommandId = 0x02;
-    public const byte GetCommandId = SetCommandId | 0x80;
-    public const int PayloadSize = 3;
+    internal static readonly PackJson Definition = TrustedHidData.Load("razer-haptics").Object(
+        "avnera", "interhaptics", "sensa", "billie");
+    private static readonly PackJson Spec = Definition["avnera"].Object("get", "set", "enable", "strengthLE");
+    private static readonly HidFeatureCommand Get = HidFeatureCommand.Parse(Spec["get"]);
+    private static readonly HidFeatureCommand Set = HidFeatureCommand.Parse(Spec["set"]);
+    private static readonly int Enable = Spec["enable"].Integer(0, Set.Size - 3);
+    private static readonly int Strength = Spec["strengthLE"].Integer(Enable + 1, Set.Size - 2);
+    public static byte CommandClass => Set.Class;
+    public static byte SetCommandId => Set.Id;
+    public static byte GetCommandId => Get.Id;
+    public static int PayloadSize => Set.Size;
     public const int MaxStrength = ushort.MaxValue;
 
-    /// <summary>
-    /// The JS get tuple carries no payload; the trailing zero belongs to the
-    /// 64-byte transport header. The 91-byte envelope therefore declares zero
-    /// data bytes and leaves the argument area empty.
-    /// </summary>
     public static byte[] CreateGetHapticsControlRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            0,
-            CommandClass,
-            GetCommandId,
-            ReadOnlySpan<byte>.Empty);
+        RazerFeatureReport.CreateRequest(transactionId, Get.Size, Get.Class, Get.Id, []);
 
     public static byte[] CreateSetHapticsControlRequest(
         byte transactionId,
@@ -52,39 +52,22 @@ public static class RazerHapticsProtocol
                 $"Haptics strength is a raw 16-bit value from 0 to {MaxStrength}.");
         }
 
-        Span<byte> arguments = stackalloc byte[PayloadSize];
-        arguments[0] = enabled ? (byte)0x01 : (byte)0x00;
-        arguments[1] = (byte)strength;
-        arguments[2] = (byte)(strength >> 8);
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            PayloadSize,
-            CommandClass,
-            SetCommandId,
-            arguments);
+        var arguments = new byte[Set.Size];
+        arguments[Enable] = enabled ? (byte)1 : (byte)0;
+        BinaryPrimitives.WriteUInt16LittleEndian(arguments.AsSpan(Strength), (ushort)strength);
+        return RazerFeatureReport.CreateRequest(transactionId, Set.Size, Set.Class, Set.Id, arguments);
     }
 
-    /// <summary>
-    /// Parses the get echo: enabled at argument 0, raw strength low byte at
-    /// argument 1 and high byte at argument 2. The JS response declares four
-    /// bytes, so three arguments are the minimum this parser requires.
-    /// </summary>
     public static RazerHapticsControlState ParseHapticsControl(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+        ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
         if (!RazerFeatureReport.Matches(request, response) ||
             !RazerFeatureReport.IsAcceptedStatus(response[1]) ||
-            response[6] < PayloadSize ||
-            response[6] > 80)
-        {
-            throw new InvalidOperationException(
-                "Razer haptics control returned an invalid or unsuccessful feature report.");
-        }
+            response[RazerFeatureReport.DataSizeOffset] < PayloadSize ||
+            response[RazerFeatureReport.DataSizeOffset] > RazerFeatureReport.Length - RazerFeatureReport.ArgumentsOffset - 2)
+            throw new InvalidOperationException("Razer haptics control returned an invalid or unsuccessful feature report.");
 
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        return new RazerHapticsControlState(
-            arguments[0] != 0,
-            (ushort)(arguments[1] | (arguments[2] << 8)));
+        return new(arguments[Enable] != 0, BinaryPrimitives.ReadUInt16LittleEndian(arguments[Strength..]));
     }
 }

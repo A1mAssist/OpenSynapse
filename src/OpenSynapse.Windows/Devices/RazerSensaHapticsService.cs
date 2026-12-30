@@ -93,9 +93,7 @@ public sealed class RazerSensaHapticsService : IAsyncDisposable
         var transaction = NextTransaction();
         await QueryAsync(
             RazerSensaHapticsProtocol.CreateSetMode(transaction, mode),
-            data => RazerSensaHapticsProtocol.IsModeResponse(
-                        data, transaction, RazerSensaHapticsProtocol.SetModeCommand) &&
-                    data[5] == mode,
+            data => RazerSensaHapticsProtocol.MatchesSetMode(data, transaction, mode),
             "set mode",
             cancellationToken).ConfigureAwait(false);
     }
@@ -119,9 +117,7 @@ public sealed class RazerSensaHapticsService : IAsyncDisposable
         await QueryAsync(
             RazerSensaHapticsProtocol.CreateSetGain(transaction, mode, bodyPart, gain),
             data => RazerSensaHapticsProtocol.IsGainResponse(data, transaction) &&
-                    data[5] == mode &&
-                    (ushort)(data[6] | (data[7] << 8)) == bodyPart &&
-                    (ushort)(data[8] | (data[9] << 8)) == gain,
+                    RazerSensaHapticsProtocol.ReadGain(data) == (mode, bodyPart, gain),
             "set gain",
             cancellationToken).ConfigureAwait(false);
     }
@@ -154,11 +150,7 @@ public sealed class RazerSensaHapticsService : IAsyncDisposable
         return response;
     }
 
-    private byte NextTransaction()
-    {
-        _transaction = _transaction >= 255 ? (byte)1 : (byte)(_transaction + 1);
-        return _transaction;
-    }
+    private byte NextTransaction() => _transaction = RazerSensaHapticsProtocol.NextTransaction(_transaction);
 
     public ValueTask DisposeAsync()
     {
