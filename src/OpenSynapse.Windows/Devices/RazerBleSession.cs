@@ -93,13 +93,13 @@ public sealed class RazerBleSession : IDisposable
                     continue;
                 }
 
-                if (response.TransactionId != frame[0])
+                if (response.TransactionId != (_layla ? frame[0] : RazerBleProtocol30.Transaction(frame)))
                 {
                     lastError = "response transaction mismatch";
                     continue;
                 }
 
-                if (response.Status is RazerBleProtocol30.StatusBusy or RazerBleProtocol30.StatusFailure)
+                if (response.Status == RazerBleProtocol30.StatusBusy || response.Status == RazerBleProtocol30.StatusFailure)
                 {
                     lastError = $"status {response.Status}";
                     _diagnostic?.Invoke($"ble {description}: status {response.Status}, retrying");
@@ -109,7 +109,7 @@ public sealed class RazerBleSession : IDisposable
                 // Protocol 30 can reserve bytes 4..6 instead of echoing a command. Only the
                 // matching in-flight request identifies it; never replace an explicit echo.
                 if (!_layla && RazerBleProtocol30.HasReservedCommand(reply))
-                    return response with { CommandClass = frame[4], CommandId = frame[5] };
+                    return RazerBleProtocol30.WithRequestCommand(response, frame);
                 return response;
             }
 

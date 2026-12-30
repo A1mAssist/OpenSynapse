@@ -11,10 +11,10 @@ public sealed record RazerBleResponse(
     IReadOnlyList<byte> Payload,
     int HeaderLength)
 {
-    public bool IsSuccess => Status == 0x02;
+    public bool IsSuccess => Status == RazerBleProtocol30.StatusSuccessful;
 
     /// <summary>Not Supported / Not Supported in current device mode: the caller should hide the feature.</summary>
-    public bool IsUnsupported => Status is 0x05 or 0x09;
+    public bool IsUnsupported => RazerBleProtocol30.IsUnsupportedStatus(Status);
 }
 
 public sealed record RazerBleFirmware(byte Major, byte Minor, byte Internal, byte Reserved)
@@ -76,33 +76,30 @@ public sealed record RazerBleProfileState(IReadOnlyList<byte> Ids, byte? ActiveI
 /// </summary>
 public static partial class RazerBleProtocol30
 {
-    public static readonly Guid ServiceUuid = new("52401523-f97c-7f90-0e7f-6c6f4e36db1c");
-    public static readonly Guid WriteCharacteristicUuid = new("52401524-f97c-7f90-0e7f-6c6f4e36db1c");
-    public static readonly Guid NotifyCharacteristicUuid = new("52401525-f97c-7f90-0e7f-6c6f4e36db1c");
+    public static readonly Guid ServiceUuid = Wire.Uuid("service");
+    public static readonly Guid WriteCharacteristicUuid = Wire.Uuid("write");
+    public static readonly Guid NotifyCharacteristicUuid = Wire.Uuid("notify");
 
-    public const int RequestHeaderLength = 8;
-    public const int ResponseHeaderLength = 20;
+    public static readonly int RequestHeaderLength = Wire.RequestHeader;
+    public static readonly int ResponseHeaderLength = Wire.ResponseHeader;
     /// <summary>Razer sends protocol 30 payloads in 20-byte BLE writes.</summary>
-    public const int PayloadChunkLength = 20;
-    public const byte MaximumTransactionId = 31;
-    public const byte StatusSuccessful = 0x02;
-    public const byte StatusBusy = 0x01;
-    public const byte StatusFailure = 0x03;
+    public static readonly int PayloadChunkLength = Wire.Frame["payloadChunkLength"].Integer(1, 255);
+    public static readonly byte MaximumTransactionId = Wire.Frame["maxTransaction"].Byte();
+    public static readonly byte StatusSuccessful = Wire.Status["success"].Byte();
+    public static readonly byte StatusBusy = Wire.Status["busy"].Byte();
+    public static readonly byte StatusFailure = Wire.Status["failure"].Byte();
 
     // The middleware sends the payload length in 24 bits; >=255 needs an explicit packet size.
-    public const int MaximumPayloadLength = 254;
+    public static readonly int MaximumPayloadLength = Wire.Frame["maxPayload"].Integer(1, 0xFFFFFF);
+    private static readonly int FallbackPollingRate = Wire.Polling["fallback"].Integer(1, 8000);
 
     /// <summary>Polling codes seen in <c>DO.RATE_*</c>; unknown codes fall back to 100 Hz.</summary>
-    public static readonly IReadOnlyList<(byte Code, int Hertz)> PollingRates =
-    [
-        (0x01, 1_000),
-        (0x02, 500),
-        (0x03, 333),
-        (0x04, 250),
-        (0x05, 200),
-        (0x08, 125),
-        (0x0A, 100),
-    ];
+    public static readonly IReadOnlyList<(byte Code, int Hertz)> PollingRates = Array.AsReadOnly(
+        Wire.Polling["rates"].Array(1, 255).Select(item =>
+        {
+            var pair = item.Array(2, 2);
+            return (pair[0].Byte(), pair[1].Integer(1, 8000));
+        }).ToArray());
 
     public static byte[] CreateFrame(
         byte transactionId,
@@ -114,37 +111,46 @@ public static partial class RazerBleProtocol30
     {
         if (transactionId > MaximumTransactionId)
         {
-            throw new ArgumentOutOfRangeException(nameof(transactionId), "Protocol 30 transaction ids are 0..31.");
+            throw new ArgumentOutOfRangeException(nameof(transactionId), $"Protocol 30 transaction ids are 0..{MaximumTransactionId}.");
         }
         if (payload.Length > MaximumPayloadLength)
         {
-            throw new ArgumentOutOfRangeException(nameof(payload), "Protocol 30 payloads above 254 bytes need an explicit packet size.");
+            throw new ArgumentOutOfRangeException(nameof(payload), $"Protocol 30 payloads above {MaximumPayloadLength} bytes need an explicit packet size.");
         }
 
         var frame = new byte[RequestHeaderLength + payload.Length];
-        frame[0] = transactionId;
-        frame[1] = (byte)(payload.Length & 0xFF);
-        frame[2] = (byte)((payload.Length >> 8) & 0xFF);
-        frame[3] = (byte)((payload.Length >> 16) & 0xFF);
-        frame[4] = commandClass;
-        frame[5] = commandId;
-        frame[6] = param6;
-        frame[7] = param7;
+        frame[Wire.Transaction] = transactionId;
+        frame[Wire.Size] = (byte)payload.Length;
+        frame[Wire.Size + 1] = (byte)(payload.Length >> 8);
+        frame[Wire.Size + 2] = (byte)(payload.Length >> 16);
+        frame[Wire.Class] = commandClass;
+        frame[Wire.Command] = commandId;
+        frame[Wire.Param6] = param6;
+        frame[Wire.Param7] = param7;
         payload.CopyTo(frame.AsSpan(RequestHeaderLength));
         return frame;
     }
 
-    internal static bool HasReservedCommand(ReadOnlySpan<byte> response) => response[4..7] is [0, 0, 0];
+    internal static bool HasReservedCommand(ReadOnlySpan<byte> response) =>
+        response[Wire.Class] == Wire.ReservedCommand[0] && response[Wire.Command] == Wire.ReservedCommand[1] &&
+        response[Wire.Param6] == Wire.ReservedCommand[2];
+
+    internal static bool IsUnsupportedStatus(byte status) => Wire.UnsupportedStatuses.Contains(status);
+
+    internal static byte Transaction(ReadOnlySpan<byte> frame) => frame[Wire.Transaction];
+
+    internal static RazerBleResponse WithRequestCommand(RazerBleResponse response, ReadOnlySpan<byte> request) =>
+        response with { CommandClass = request[Wire.Class], CommandId = request[Wire.Command] };
 
     internal static int PayloadLength(ReadOnlySpan<byte> response) =>
-        response[1] | (response[2] << 8) | (response[3] << 16);
+        response[Wire.Size] | (response[Wire.Size + 1] << 8) | (response[Wire.Size + 2] << 16);
 
     public static RazerBleResponse ParseResponse(ReadOnlySpan<byte> response)
     {
         if (response.Length < RequestHeaderLength)
         {
             throw new InvalidOperationException(
-                $"Protocol 30 reply is {response.Length} bytes, shorter than the 8-byte header.");
+                $"Protocol 30 reply is {response.Length} bytes, shorter than the {RequestHeaderLength}-byte header.");
         }
 
         var declared = PayloadLength(response);
@@ -158,7 +164,7 @@ public static partial class RazerBleProtocol30
         {
             headerLength = RequestHeaderLength;
         }
-        else if (response.Length >= ResponseHeaderLength && declared == 0)
+        else if (Wire.AllowZeroLengthStandardReply && response.Length >= ResponseHeaderLength && declared == 0)
         {
             headerLength = ResponseHeaderLength;
         }
@@ -170,10 +176,10 @@ public static partial class RazerBleProtocol30
         }
 
         return new RazerBleResponse(
-            response[0],
-            response[4],
-            response[5],
-            response[7],
+            Transaction(response),
+            response[Wire.Class],
+            response[Wire.Command],
+            response[Wire.StatusOffset],
             response[headerLength..].ToArray(),
             headerLength);
     }
@@ -189,116 +195,117 @@ public static partial class RazerBleProtocol30
     }
 
     public static byte[] CreateGetDeviceMode(byte transactionId) =>
-        CreateFrame(transactionId, 0x01, 0x82);
+        CreateCommand(transactionId, nameof(CreateGetDeviceMode));
 
     public static byte[] CreateSetDeviceMode(byte transactionId, byte mode, byte parameter) =>
-        CreateFrame(transactionId, 0x01, 0x02, payload: [mode, parameter]);
+        CreateCommand(transactionId, nameof(CreateSetDeviceMode), payload: Wire.Mode.Encode(("mode", mode), ("parameter", parameter)));
 
     public static byte[] CreateGetSerialNumber(byte transactionId) =>
-        CreateFrame(transactionId, 0x01, 0x83);
+        CreateCommand(transactionId, nameof(CreateGetSerialNumber));
 
-    public static byte[] CreateGetEdition(byte transactionId) => CreateFrame(transactionId, 0x01, 0x86);
+    public static byte[] CreateGetEdition(byte transactionId) => CreateCommand(transactionId, nameof(CreateGetEdition));
 
     public static byte ReadEdition(RazerBleResponse response)
     {
         // Protocol 30 returns layout, edition and firmware ID, in that order.
-        if (!response.IsSuccess || response.CommandClass != 0x01 || response.CommandId != 0x86 ||
-            response.Payload.Count < 3)
+        if (!response.IsSuccess || !IsCommand(response, nameof(CreateGetEdition)) ||
+            response.Payload.Count < Wire.Edition.Length)
             throw new InvalidOperationException("Invalid BLE edition information.");
-        return response.Payload[1];
+        return response.Payload[Wire.Edition["edition"]];
     }
 
     public static byte[] CreateGetPollingRate(byte transactionId) =>
-        CreateFrame(transactionId, 0x01, 0x84);
+        CreateCommand(transactionId, nameof(CreateGetPollingRate));
 
     public static byte[] CreateSetPollingRate(byte transactionId, int hertz) =>
-        CreateFrame(transactionId, 0x01, 0x04, payload: [PollingCode(hertz)]);
+        CreateCommand(transactionId, nameof(CreateSetPollingRate), payload: [PollingCode(hertz)]);
 
     /// <summary>The base class reports firmware through class 0x00 command 0x81.</summary>
     public static byte[] CreateGetFirmware(byte transactionId) =>
-        CreateFrame(transactionId, 0x00, 0x81);
+        CreateCommand(transactionId, nameof(CreateGetFirmware));
 
     public static byte[] CreateGetBatteryLevel(byte transactionId, byte batteryId = 0) =>
-        CreateFrame(transactionId, 0x05, 0x81, param7: batteryId);
+        CreateCommand(transactionId, nameof(CreateGetBatteryLevel), param7: batteryId);
 
     public static byte[] CreateGetChargingStatus(byte transactionId, byte batteryId = 0) =>
-        CreateFrame(transactionId, 0x05, 0x85, param7: batteryId);
+        CreateCommand(transactionId, nameof(CreateGetChargingStatus), param7: batteryId);
 
 
     public static byte[] CreateGetScrollFreeNotchedMode(byte transactionId, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x85, param6: classId);
+        CreateCommand(transactionId, nameof(CreateGetScrollFreeNotchedMode), param6: classId);
 
     public static byte[] CreateSetScrollFreeNotchedMode(byte transactionId, byte mode, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x05, param6: classId, payload: [mode]);
+        CreateCommand(transactionId, nameof(CreateSetScrollFreeNotchedMode), param6: classId, payload: [mode]);
 
     // The middleware task runner calls 0x87/0x07 "Smart Reel"; its command description is Auto Switch.
     public static byte[] CreateGetScrollSmartReel(byte transactionId, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x87, param6: classId);
+        CreateCommand(transactionId, nameof(CreateGetScrollSmartReel), param6: classId);
 
     public static byte[] CreateSetScrollSmartReel(byte transactionId, bool enabled, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x07, param6: classId, payload: [enabled ? (byte)1 : (byte)0]);
+        CreateCommand(transactionId, nameof(CreateSetScrollSmartReel), param6: classId, payload: [enabled ? (byte)1 : (byte)0]);
 
     public static byte[] CreateGetScrollSmartReelThreshold(byte transactionId, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x8A, param6: classId);
+        CreateCommand(transactionId, nameof(CreateGetScrollSmartReelThreshold), param6: classId);
 
     public static byte[] CreateSetScrollSmartReelThreshold(byte transactionId, byte threshold, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x0A, param6: classId, payload: [threshold]);
+        CreateCommand(transactionId, nameof(CreateSetScrollSmartReelThreshold), param6: classId, payload: [threshold]);
 
     public static byte[] CreateGetScrollAcceleration(byte transactionId, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x86, param6: classId);
+        CreateCommand(transactionId, nameof(CreateGetScrollAcceleration), param6: classId);
 
     public static byte[] CreateSetScrollAcceleration(byte transactionId, bool enabled, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x06, param6: classId, payload: [enabled ? (byte)1 : (byte)0]);
+        CreateCommand(transactionId, nameof(CreateSetScrollAcceleration), param6: classId, payload: [enabled ? (byte)1 : (byte)0]);
 
     public static byte[] CreateGetBatteryCriticalLevel(byte transactionId, byte batteryId = 0) =>
-        CreateFrame(transactionId, 0x05, 0x82, param7: batteryId);
+        CreateCommand(transactionId, nameof(CreateGetBatteryCriticalLevel), param7: batteryId);
 
     public static int ReadBatteryCriticalPercent(RazerBleResponse response) =>
-        (int)Math.Floor(First(response) / 255.0 * 100);
+        ReadBatteryPercent(response);
 
     public static byte[] CreateSetBatteryCriticalLevel(
         byte transactionId,
         int percent,
         byte batteryId = 0)
     {
-        var raw = (byte)Math.Ceiling(Math.Clamp(percent, 0, 100) / 100d * 255);
-        return CreateFrame(transactionId, 0x05, 0x02, param7: batteryId, payload: [raw]);
+        var raw = (byte)Math.Ceiling(Math.Clamp(percent, 0, 100) / 100d * Wire.PercentScale);
+        return CreateCommand(transactionId, nameof(CreateSetBatteryCriticalLevel), param7: batteryId, payload: [raw]);
     }
 
     public static byte[] CreateGetAutoSleep(byte transactionId, byte profileId = 0, byte batteryId = 0) =>
-        CreateFrame(transactionId, 0x05, 0x87, param6: profileId, param7: batteryId);
+        CreateCommand(transactionId, nameof(CreateGetAutoSleep), param6: profileId, param7: batteryId);
 
     public static byte[] CreateSetAutoSleep(
         byte transactionId,
         bool enabled,
         byte profileId = 0,
         byte batteryId = 0) =>
-        CreateFrame(transactionId, 0x05, 0x07, param6: profileId, param7: batteryId,
+        CreateCommand(transactionId, nameof(CreateSetAutoSleep), param6: profileId, param7: batteryId,
             payload: [enabled ? (byte)1 : (byte)0]);
 
     public static byte[] CreateGetSleepTime(byte transactionId, byte profileId = 0, byte batteryId = 0) =>
-        CreateFrame(transactionId, 0x05, 0x84, param6: profileId, param7: batteryId);
+        CreateCommand(transactionId, nameof(CreateGetSleepTime), param6: profileId, param7: batteryId);
 
     public static int ReadSleepMinutes(RazerBleResponse response) =>
-        ReadUInt16(response, 0);
+        ReadUInt16(response, Wire.SleepTime["minutes"]);
 
     public static byte[] CreateSetSleepTime(byte transactionId, int minutes)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(minutes, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(minutes, ushort.MaxValue);
-        var payload = new byte[2];
-        BinaryPrimitives.WriteUInt16LittleEndian(payload, (ushort)minutes);
-        return CreateFrame(transactionId, 0x05, 0x04, payload: payload);
+        var payload = new byte[Wire.SleepTime.Length];
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(Wire.SleepTime["minutes"]), (ushort)minutes);
+        return CreateCommand(transactionId, nameof(CreateSetSleepTime), payload: payload);
     }
 
     public static byte[] CreateGetTimeToDim(byte transactionId, byte profileId = 0, byte batteryId = 0) =>
-        CreateFrame(transactionId, 0x05, 0x8A, param6: profileId, param7: batteryId);
+        CreateCommand(transactionId, nameof(CreateGetTimeToDim), param6: profileId, param7: batteryId);
 
     public static RazerBleTimeToDimState ReadTimeToDim(RazerBleResponse response) =>
-        response.Payload.Count >= 4
-            ? new(response.Payload[0] != 0, ReadUInt16(response, 1), response.Payload[3])
+        response.Payload.Count >= Wire.TimeToDim.Length
+            ? new(response.Payload[Wire.TimeToDim["enabled"]] != 0, ReadUInt16(response, Wire.TimeToDim["seconds"]),
+                response.Payload[Wire.TimeToDim["percentage"]])
             : throw new InvalidOperationException(
-                $"Protocol 30 time-to-dim reply carried {response.Payload.Count} bytes, expected 4.");
+                $"Protocol 30 time-to-dim reply carried {response.Payload.Count} bytes, expected {Wire.TimeToDim.Length}.");
 
     public static int ReadTimeToDimSeconds(RazerBleResponse response) => ReadTimeToDim(response).Seconds;
 
@@ -306,38 +313,38 @@ public static partial class RazerBleProtocol30
         byte profileId = 0, byte batteryId = 0)
     {
         if (state.Seconds is < 0 or > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(state));
-        var payload = new byte[] { state.Enabled ? (byte)1 : (byte)0, 0, 0, state.Percentage };
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(1), (ushort)state.Seconds);
-        return CreateFrame(transactionId, 0x05, 0x0A, param6: profileId, param7: batteryId, payload);
+        var payload = Wire.TimeToDim.Encode(("enabled", state.Enabled ? (byte)1 : (byte)0), ("percentage", state.Percentage));
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(Wire.TimeToDim["seconds"]), (ushort)state.Seconds);
+        return CreateCommand(transactionId, nameof(CreateSetTimeToDim), param6: profileId, param7: batteryId, payload);
     }
 
     public static bool ReadBoolean(RazerBleResponse response) => First(response) != 0;
 
     public static byte[] CreateGetProfileIds(byte transactionId) =>
-        CreateFrame(transactionId, 0x03, 0x80);
+        CreateCommand(transactionId, nameof(CreateGetProfileIds));
 
     public static IReadOnlyList<byte> ReadProfileIds(RazerBleResponse response) =>
         response.Payload.Where(id => id != 0).Distinct().ToArray();
 
     public static byte[] CreateGetActiveProfileId(byte transactionId) =>
-        CreateFrame(transactionId, 0x03, 0x82);
+        CreateCommand(transactionId, nameof(CreateGetActiveProfileId));
 
     public static byte ReadActiveProfileId(RazerBleResponse response) => First(response);
 
     public static byte[] CreateSetActiveProfileId(byte transactionId, byte profileId) =>
-        CreateFrame(transactionId, 0x03, 0x02, payload: [profileId]);
+        CreateCommand(transactionId, nameof(CreateSetActiveProfileId), payload: [profileId]);
 
     public static byte[] CreateGetRegionIds(byte transactionId) =>
-        CreateFrame(transactionId, 0x10, 0x80, param7: 0x01);
+        CreateCommand(transactionId, nameof(CreateGetRegionIds));
 
     public static IReadOnlyList<byte> ReadRegionIds(RazerBleResponse response) =>
-        response.Payload.Select(value => (byte)(value & 0x3F)).ToArray();
+        response.Payload.Select(value => (byte)(value & Wire.RegionMask)).ToArray();
 
     public static byte[] CreateGetBrightness(byte transactionId, byte profileId, byte regionId) =>
-        CreateFrame(transactionId, 0x10, 0x85, param6: profileId, param7: regionId);
+        CreateCommand(transactionId, nameof(CreateGetBrightness), param6: profileId, param7: regionId);
 
     public static int ReadBrightnessPercent(RazerBleResponse response) =>
-        (int)Math.Ceiling(First(response) / 255d * 100);
+        (int)Math.Ceiling(First(response) / (double)Wire.PercentScale * 100);
 
     public static byte[] CreateSetBrightness(
         byte transactionId,
@@ -345,30 +352,26 @@ public static partial class RazerBleProtocol30
         byte regionId,
         int percent)
     {
-        var raw = (byte)Math.Floor(Math.Clamp(percent, 0, 100) / 100d * 255);
-        return CreateFrame(transactionId, 0x10, 0x05, param6: profileId, param7: regionId, payload: [raw]);
+        var raw = (byte)Math.Floor(Math.Clamp(percent, 0, 100) / 100d * Wire.PercentScale);
+        return CreateCommand(transactionId, nameof(CreateSetBrightness), param6: profileId, param7: regionId, payload: [raw]);
     }
 
     public static byte[] CreateGetEffect(byte transactionId, byte profileId, byte regionId) =>
-        CreateFrame(transactionId, 0x10, 0x83, param6: profileId, param7: regionId);
+        CreateCommand(transactionId, nameof(CreateGetEffect), param6: profileId, param7: regionId);
 
     public static RazerBleLightingState ReadEffect(RazerBleResponse response, byte regionId)
     {
-        if (response.Payload.Count < 4)
+        var layout = Wire.Effect;
+        if (response.Payload.Count < layout.Length)
         {
             throw new InvalidOperationException(
-                $"Protocol 30 Chroma reply carried {response.Payload.Count} bytes, expected at least 4.");
+                $"Protocol 30 Chroma reply carried {response.Payload.Count} bytes, expected at least {layout.Length}.");
         }
 
         var payload = response.Payload;
-        var colorCount = Math.Min(payload[3], (payload.Count - 4) / 3);
-        var colors = new byte[colorCount * 3];
-        for (var index = 0; index < colors.Length; index++)
-        {
-            colors[index] = payload[4 + index];
-        }
-
-        return new RazerBleLightingState(regionId, 0, payload[0], payload[1], payload[2], colors);
+        var colorCount = Math.Min(payload[layout["count"]], (payload.Count - layout.Length) / Wire.ColorWidth);
+        var colors = payload.Skip(layout.Length).Take(colorCount * Wire.ColorWidth).ToArray();
+        return new RazerBleLightingState(regionId, 0, payload[layout["effect"]], payload[layout["direction"]], payload[layout["rate"]], colors);
     }
 
     public static byte[] CreateSetEffect(
@@ -380,53 +383,55 @@ public static partial class RazerBleProtocol30
         byte rate,
         ReadOnlySpan<byte> colors)
     {
-        if (colors.Length % 3 != 0 || colors.Length > 6)
+        if (colors.Length % Wire.ColorWidth != 0 || colors.Length > Wire.ColorWidth * Wire.MaxColors)
         {
             throw new ArgumentOutOfRangeException(nameof(colors), "Chroma colors must be 0-2 RGB triples.");
         }
 
-        var payload = new byte[4 + colors.Length];
-        payload[0] = (byte)effect;
-        payload[1] = flags;
-        payload[2] = rate;
-        payload[3] = (byte)(colors.Length / 3);
-        colors.CopyTo(payload.AsSpan(4));
-        return CreateFrame(transactionId, 0x10, 0x03, param6: profileId, param7: regionId, payload: payload);
+        var layout = Wire.Effect;
+        var payload = new byte[layout.Length + colors.Length];
+        payload[layout["effect"]] = (byte)effect;
+        payload[layout["direction"]] = flags;
+        payload[layout["rate"]] = rate;
+        payload[layout["count"]] = (byte)(colors.Length / Wire.ColorWidth);
+        colors.CopyTo(payload.AsSpan(layout.Length));
+        return CreateCommand(transactionId, nameof(CreateSetEffect), param6: profileId, param7: regionId, payload: payload);
     }
 
     public static byte[] CreateGetButtonList(byte transactionId, byte classId = 0) =>
-        CreateFrame(transactionId, 0x08, 0x80, param7: classId);
+        CreateCommand(transactionId, nameof(CreateGetButtonList), param7: classId);
 
     public static IReadOnlyList<byte> ReadButtonList(RazerBleResponse response) =>
         response.Payload.ToArray();
 
     public static byte[] CreateGetButtonAssignment(byte transactionId, byte classId, byte buttonId) =>
-        CreateFrame(transactionId, 0x08, 0x84, param6: classId, param7: buttonId);
+        CreateCommand(transactionId, nameof(CreateGetButtonAssignment), param6: classId, param7: buttonId);
 
     public static RazerBleButtonAssignment ReadButtonAssignment(RazerBleResponse response, byte mode)
     {
-        if (mode > 1) throw new ArgumentOutOfRangeException(nameof(mode));
-        if (!response.IsSuccess || response.CommandClass != 0x08 || response.CommandId != 0x84)
+        if (mode > Wire.MaxMouseMode) throw new ArgumentOutOfRangeException(nameof(mode));
+        if (!response.IsSuccess || !IsCommand(response, nameof(CreateGetButtonAssignment)))
             throw new InvalidOperationException("The BLE reply does not match the mouse mapping command.");
+        var layout = Wire.ButtonRead;
         var data = response.Payload;
-        if (data.Count < 5 + mode)
+        if (data.Count < layout.Length + mode)
         {
             throw new InvalidOperationException(
-                $"Protocol 30 mapping reply carried {data.Count} bytes, expected at least {5 + mode}.");
+                $"Protocol 30 mapping reply carried {data.Count} bytes, expected at least {layout.Length + mode}.");
         }
 
-        var functionId = data[2 + mode];
-        var size = data[4 + mode];
-        var start = 6 + mode;
-        if (size > 5 || size > 0 && data.Count <= start + (size - 1) * 2)
+        var functionId = data[layout["function"] + mode];
+        var size = data[layout["size"] + mode];
+        var start = Wire.MouseReadData + mode;
+        if (size > Wire.MaxMouseData || size > 0 && data.Count <= start + (size - 1) * Wire.MouseReadStride)
             throw new InvalidOperationException("The BLE mouse mapping has truncated or oversized function data.");
         var values = new byte[size];
         for (var index = 0; index < size; index++)
         {
-            values[index] = data[start + index * 2];
+            values[index] = data[start + index * Wire.MouseReadStride];
         }
 
-        return new RazerBleButtonAssignment(data[0], mode, functionId, values);
+        return new RazerBleButtonAssignment(data[layout["button"]], mode, functionId, values);
     }
 
     public static byte[] CreateSetButtonAssignment(
@@ -437,20 +442,21 @@ public static partial class RazerBleProtocol30
         byte functionId,
         ReadOnlySpan<byte> data)
     {
-        if (mode > 1) throw new ArgumentOutOfRangeException(nameof(mode));
-        if (data.Length > 5)
+        if (mode > Wire.MaxMouseMode) throw new ArgumentOutOfRangeException(nameof(mode));
+        if (data.Length > Wire.MaxMouseData)
         {
-            throw new ArgumentOutOfRangeException(nameof(data), "Protocol 30 button assignments carry at most 5 data bytes.");
+            throw new ArgumentOutOfRangeException(nameof(data), $"Protocol 30 button assignments carry at most {Wire.MaxMouseData} data bytes.");
         }
 
-        var payload = new byte[5 + data.Length];
-        payload[0] = classId;
-        payload[1] = buttonId;
-        payload[2] = mode;
-        payload[3] = functionId;
-        payload[4] = (byte)data.Length;
-        data.CopyTo(payload.AsSpan(5));
-        return CreateFrame(transactionId, 0x08, 0x04, param6: classId, param7: buttonId, payload: payload);
+        var layout = Wire.ButtonWrite;
+        var payload = new byte[layout.Length + data.Length];
+        payload[layout["class"]] = classId;
+        payload[layout["button"]] = buttonId;
+        payload[layout["mode"]] = mode;
+        payload[layout["function"]] = functionId;
+        payload[layout["size"]] = (byte)data.Length;
+        data.CopyTo(payload.AsSpan(layout.Length));
+        return CreateCommand(transactionId, nameof(CreateSetButtonAssignment), param6: classId, param7: buttonId, payload: payload);
     }
 
     public static byte PollingCode(int hertz) =>
@@ -461,30 +467,32 @@ public static partial class RazerBleProtocol30
     public static int ReadPollingRate(RazerBleResponse response) =>
         PollingRates.FirstOrDefault(item => item.Code == First(response)).Hertz is var hertz && hertz != 0
             ? hertz
-            : 100;
+            : FallbackPollingRate;
 
     public static int ReadBatteryPercent(RazerBleResponse response) =>
-        (int)Math.Floor(First(response) / 255.0 * 100);
+        (int)Math.Floor(First(response) / (double)Wire.PercentScale * 100);
 
     public static byte ReadChargingStatus(RazerBleResponse response) => First(response);
 
     public static (byte Mode, byte Parameter) ReadDeviceMode(RazerBleResponse response) =>
-        (response.Payload[0], response.Payload[1]);
+        (response.Payload[Wire.Mode["mode"]], response.Payload[Wire.Mode["parameter"]]);
 
     public static RazerBleFirmware ReadFirmware(RazerBleResponse response)
     {
-        if (response.Payload.Count < 4)
+        var layout = Wire.Firmware;
+        if (response.Payload.Count < layout.Length)
         {
             throw new InvalidOperationException(
-                $"Protocol 30 firmware reply carried {response.Payload.Count} bytes, expected 4.");
+                $"Protocol 30 firmware reply carried {response.Payload.Count} bytes, expected {layout.Length}.");
         }
 
-        return new(response.Payload[0], response.Payload[1], response.Payload[2], response.Payload[3]);
+        return new(response.Payload[layout["major"]], response.Payload[layout["minor"]],
+            response.Payload[layout["internal"]], response.Payload[layout["reserved"]]);
     }
 
 
     public static string ReadSerialNumber(RazerBleResponse response) =>
-        new(response.Payload.Where(value => value is >= 32 and < 127).Select(value => (char)value).ToArray());
+        new(response.Payload.Where(value => value >= Wire.SerialMin && value <= Wire.SerialMax).Select(value => (char)value).ToArray());
 
     private static byte? PollingCodeOrNull(int hertz)
     {

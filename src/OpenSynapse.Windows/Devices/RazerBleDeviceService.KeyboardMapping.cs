@@ -43,7 +43,7 @@ public sealed partial class RazerBleDeviceService
             var response = await _session.SendAsync(
                 transaction => RazerBleProtocol30.CreateSetKeyAssignment(transaction, profileId, keyId, mode, function, values),
                 "set key assignment", cancellationToken).ConfigureAwait(false);
-            RazerBleProtocol30.RequireKeyMappingReply(response, 0x01);
+            RazerBleProtocol30.RequireSetKeyAssignmentReply(response);
             var actual = await GetKeyAssignmentAsync(profileId, keyId, mode, cancellationToken).ConfigureAwait(false);
             if (actual.FunctionId != function || !actual.Data.SequenceEqual(values))
                 throw new InvalidOperationException("The BLE keyboard kept a different key assignment.");

@@ -7,14 +7,15 @@ internal sealed class RazerBleResponseBuffer(byte[] request)
     private readonly List<byte> _bytes = [];
     private int _headerLength;
 
-    private bool Matches(ReadOnlySpan<byte> bytes) => bytes.Length >= RequestHeaderLength && bytes[0] == request[0];
+    private bool Matches(ReadOnlySpan<byte> bytes) => bytes.Length >= RequestHeaderLength && Transaction(bytes) == Transaction(request);
 
     private static bool HasHeaderPadding(ReadOnlySpan<byte> bytes) =>
         !bytes[RequestHeaderLength..Math.Min(bytes.Length, ResponseHeaderLength)].ContainsAnyExcept((byte)0);
 
     internal byte[]? Append(byte[] fragment)
     {
-        if (_bytes.Count >= RequestHeaderLength && _bytes[0] != request[0] && Matches(fragment))
+        if (_bytes.Count >= RequestHeaderLength && Transaction(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_bytes)) != Transaction(request)
+            && Matches(fragment))
             _bytes.Clear();
         if (_bytes.Count == 0 && Matches(fragment) && HasReservedCommand(fragment))
         {
