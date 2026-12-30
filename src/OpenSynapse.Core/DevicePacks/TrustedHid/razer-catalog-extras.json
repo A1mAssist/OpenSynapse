@@ -1,0 +1,128 @@
+{
+  "capabilitySets": {
+    "soundbar-lighting": [
+      "get_firmware",
+      "get_serial",
+      "get_brightness",
+      "set_brightness",
+      "set_key_row",
+      "set_none_effect",
+      "set_static_effect",
+      "set_spectrum_effect",
+      "set_wave_effect",
+      "set_breath_dual_effect"
+    ],
+    "viper-184": [
+      "get_firmware",
+      "get_battery",
+      "get_poll_rate",
+      "set_poll_rate",
+      "get_dpi_xy",
+      "set_dpi_xy",
+      "get_dpi_stages",
+      "set_dpi_stages",
+      "get_idle_time",
+      "set_idle_time",
+      "get_low_battery_threshold",
+      "set_low_battery_threshold",
+      "set_battery_discharge_curve"
+    ]
+  },
+  "devices": [
+    {
+      "productId": "054A",
+      "displayName": "Razer Leviathan V2 X",
+      "category": "accessory",
+      "capabilitySet": "soundbar-lighting",
+      "matrixDimensions": [1, 14],
+      "waitMicroseconds": 5000,
+      "transactions": {
+        "razer_chroma_standard_get_firmware_version": "00",
+        "razer_chroma_standard_get_serial": "00",
+        "razer_standard_get_edition_info": "00",
+        "razer_chroma_extended_matrix_get_region_ids": "00",
+        "razer_chroma_extended_matrix_get_brightness": "00",
+        "razer_chroma_extended_matrix_brightness": "00",
+        "razer_chroma_extended_matrix_effect_none": "00",
+        "razer_chroma_extended_matrix_effect_static": "00",
+        "razer_chroma_extended_matrix_effect_spectrum": "00",
+        "razer_chroma_extended_matrix_effect_wave": "00",
+        "razer_chroma_extended_matrix_effect_breathing_dual": "00",
+        "razer_chroma_extended_matrix_set_custom_frame": "00"
+      },
+      "builderArgumentPrefixes": {
+        "razer_chroma_extended_matrix_get_brightness": ["0000"],
+        "razer_chroma_extended_matrix_brightness": ["0000"],
+        "razer_chroma_extended_matrix_effect_none": ["0000"],
+        "razer_chroma_extended_matrix_effect_static": ["0000"],
+        "razer_chroma_extended_matrix_effect_spectrum": ["0000"],
+        "razer_chroma_extended_matrix_effect_wave": ["0000"],
+        "razer_chroma_extended_matrix_effect_breathing_dual": ["0000"]
+      },
+      "defaultStorage": "00",
+      "commandSequences": {},
+      "ambiguousTransactions": []
+    },
+    {
+      "productId": "00B8",
+      "displayName": "Razer Viper V3 HyperSpeed",
+      "category": "mouse",
+      "capabilitySet": "viper-184",
+      "maximumDpi": 30000,
+      "pollRates": [125, 500, 1000],
+      "waitMicroseconds": 60000,
+      "transactions": {
+        "razer_chroma_standard_get_firmware_version": "1F",
+        "razer_chroma_misc_get_battery_level": "1F",
+        "razer_chroma_misc_get_polling_rate": "1F",
+        "razer_chroma_misc_set_polling_rate": "1F",
+        "razer_chroma_misc_get_dpi_xy": "1F",
+        "razer_chroma_misc_set_dpi_xy": "1F",
+        "razer_chroma_misc_get_dpi_stages": "1F",
+        "razer_chroma_misc_set_dpi_stages": "1F",
+        "razer_chroma_misc_get_idle_time": "1F",
+        "razer_chroma_misc_set_idle_time": "1F",
+        "razer_chroma_misc_get_low_battery_threshold": "1F",
+        "razer_chroma_misc_set_low_battery_threshold": "1F",
+        "razer_chroma_misc_set_battery_discharge_curve": "1F"
+      },
+      "builderArgumentPrefixes": {
+        "razer_chroma_misc_get_dpi_stages": ["01"],
+        "razer_chroma_misc_set_dpi_stages": ["01"]
+      },
+      "defaultStorage": "00",
+      "commandSequences": {},
+      "ambiguousTransactions": []
+    }
+  ],
+  "probes": [
+    {
+      "pid": "005F",
+      "sibling": "004F"
+    },
+    {
+      "pid": "004D",
+      "sibling": "004F"
+    }
+  ],
+  "aliases": [
+    {
+      "pid": "00DE",
+      "sibling": "00C0",
+      "name": "Razer Viper V3 Pro SE (Wired)"
+    },
+    {
+      "pid": "00DF",
+      "sibling": "00C1",
+      "name": "Razer Viper V3 Pro SE (Wireless)",
+      "legacyPolling": {
+        "transaction": 31,
+        "rates": [125, 500, 1000]
+      }
+    }
+  ],
+  "onboardMapping": [
+    "00AA",
+    "00AB"
+  ]
+}

@@ -29,6 +29,17 @@ public sealed partial class DevicesPage
             RazerMouseFeatureCatalog.DeclaresNoScrollControls(0x00EA) && RazerMouseFeatureCatalog.HasSharedLighting(0x00EA) &&
             RazerMouseFeatureCatalog.SupportsSmartDimming(0x00EA) && RazerMouseFeatureCatalog.UsesLiveOnlySmartDimming(0x00EA),
             "receiver inherits only the declared scroll and dimming model");
+        var soundbar = Product(0x054A);
+        var mouse = Product(0x00B8);
+        Check(soundbar.MatrixDimensions == new RazerHidMatrixDimensions(1, 14) && soundbar.DeviceWait.TotalMilliseconds == 5 &&
+            soundbar.Transactions.Count == 12 && soundbar.Transactions.Values.All(t => t == 0) &&
+            soundbar.BuilderArgumentPrefixes.Count == 7 && soundbar.HasSourceCapability("set_breath_dual_effect"),
+            "Leviathan V2 X lighting catalog and transaction placeholders");
+        Check(mouse.MaximumDpi == 30000 && mouse.DeviceWait.TotalMilliseconds == 60 && mouse.Transactions.Count == 13 &&
+            mouse.Transactions.Values.All(t => t == 0x1F) && mouse.GetRequiredFixedArgument("razer_chroma_misc_set_dpi_stages", 0) == 1 &&
+            Product(0x00DE).MaximumDpi == Product(0x00C0).MaximumDpi && Product(0x00DF).PollingRates.Max() == 1000 &&
+            RazerHidDeviceCatalog.HasOnboardMapping(0x00AA) && RazerHidDeviceCatalog.HasOnboardMapping(0x00AB),
+            "Viper profile, SE aliases and shared mapping hints");
         var cobra = Product(0x00A2);
         Check(RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(cobra.ProductId) && !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(0x00A3) &&
             cobra.PollingRates.Count == 0 && cobra.Transactions.Keys.All(k => !k.Contains("_set_", StringComparison.Ordinal)) &&
