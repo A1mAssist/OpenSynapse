@@ -54,7 +54,7 @@ internal sealed class RazerMakoXPowerService
 
     private async Task SendAsync(byte[] report, string label, CancellationToken cancellationToken)
     {
-        await using var transport = new RazerValkyrieT3Transport(_devicePath, RazerValkyrieT3Protocol.JolietMask);
+        await using var transport = RazerMxicHeadsetService.OpenFeature(Wire.Route, _devicePath);
         _diagnostic?.Invoke(
             $"mako-x power {label}: {Wire.Describe(report)}");
         await transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
@@ -65,7 +65,7 @@ internal sealed class RazerMakoXPowerService
         string label,
         CancellationToken cancellationToken)
     {
-        await using var transport = new RazerValkyrieT3Transport(_devicePath, RazerValkyrieT3Protocol.JolietMask);
+        await using var transport = RazerMxicHeadsetService.OpenFeature(Wire.Route, _devicePath);
         _diagnostic?.Invoke(
             $"mako-x power {label}: {Wire.Describe(query.Report)}");
         return await transport.QueryAsync(query.Report, query.Header, cancellationToken).ConfigureAwait(false) ??

@@ -5,13 +5,13 @@
     { "ids": ["0583"], "dialect": "legacy", "sidetone": true, "battery": true },
     { "ids": ["0584"], "dialect": "legacy", "wirelessStatus": true, "sidetone": true, "battery": true },
     { "ids": ["0539", "053A", "053B", "053C"], "dialect": "mabel", "sidetone": true, "battery": true },
-    { "ids": ["059F"], "dialect": "class18", "feature": true },
-    { "ids": ["057C", "057D", "05B6", "0A54", "0A5B", "1021", "1022"], "dialect": "valkyrie-t3", "sidetone": true },
-    { "ids": ["05B3"], "dialect": "valkyrie-t3", "sidetone": true, "battery": true },
-    { "ids": ["05AB"], "dialect": "joliet" },
-    { "ids": ["05AD"], "dialect": "joliet", "combinedEqWrite": true },
+    { "ids": ["059F"], "dialect": "class18", "feature": "wide" },
+    { "ids": ["057C", "057D", "05B6", "0A54", "0A5B", "1021", "1022"], "dialect": "valkyrie-t3", "feature": "compact", "sidetone": true },
+    { "ids": ["05B3"], "dialect": "valkyrie-t3", "feature": "compact", "sidetone": true, "battery": true },
+    { "ids": ["05AB"], "dialect": "joliet", "feature": "joliet" },
+    { "ids": ["05AD"], "dialect": "joliet", "feature": "joliet", "combinedEqWrite": true },
     { "ids": ["0592", "0593"], "dialect": "protocol40", "airoha": true, "battery": true },
-    { "ids": ["05B9"], "dialect": "protocol40", "feature": true, "battery": true, "eq": true, "dnd": true, "mic": true, "sidetone": true },
+    { "ids": ["05B9"], "dialect": "protocol40", "feature": "wide", "battery": true, "eq": true, "dnd": true, "mic": true, "sidetone": true },
     { "ids": ["0A61"], "dialect": "protocol40", "battery": true, "eq": true, "dnd": true, "touch": true },
     { "ids": ["0A64", "0A68", "0A6C", "0A81"], "dialect": "protocol40", "battery": true, "eq": true, "dnd": true }
   ],
@@ -67,11 +67,37 @@
     "mic-live": [0, 2], "sidetone": [0, 3], "battery": [2],
     "joliet-read": [1, 0], "joliet-eq": [1, 1], "joliet-preset": [1, 1, 0]
   },
+  "featureRoutes": {
+    "wide": { "profile": "wide" },
+    "compact": { "profile": "compact", "bank": 0 },
+    "joliet": { "profile": "compact", "bank": 96, "unacknowledgedWrites": [[15, 3]] }
+  },
   "t3": {
-    "frame": { "payloadOffset": 9, "sizeOffset": 6, "echo": [0, 2, 7, 8], "variableSizeReportIds": [7] },
-    "variant": { "length": 64, "reportId": 7, "checksum": { "start": 3 } },
-    "success": 2, "retry": [0, 1, 4], "statusOffset": 1,
-    "transactionOffset": 2, "transactionMax": 31, "jolietMask": 96, "getterMask": 128,
-    "sizes": { "battery": 1, "dnd": 2, "joliet-bands": 12, "set-joliet-bands": 14 }
+    "frame": {
+      "length": 64, "reportId": 7, "statusOffset": 1, "successStatus": 2,
+      "transactionOffset": 2, "counterMask": 31, "commandClassOffset": 7, "commandIdOffset": 8,
+      "getterMask": 128, "echo": [0, 2, 7, 8], "payloadOffset": 9, "sizeType": "u8", "packetSizeOffset": 6,
+      "checksumOffset": 62, "checksum": { "algorithm": "xor8", "start": 3 }, "verifyReply": false,
+      "padded": false, "retryStatuses": [0, 1, 4], "retryMalformed": false
+    },
+    "session": {
+      "initialTransaction": 1, "polling": "valkyrieT3", "acknowledgeWrites": true,
+      "requiredReply": true, "sharedDeadline": false
+    },
+    "commands": {
+      "battery": { "size": 1, "class": 7, "id": 128 },
+      "dnd": { "size": 2, "class": 24, "id": 133 },
+      "set-dnd": { "size": 2, "class": 24, "id": 5 },
+      "eq-preset": { "size": 2, "class": 24, "id": 128 },
+      "set-eq-preset": { "size": 4, "class": 24, "id": 0 },
+      "eq-bands": { "size": 2, "class": 24, "id": 129 },
+      "set-eq-bands": { "size": 12, "class": 24, "id": 1 },
+      "joliet-bands": { "size": 12, "class": 24, "id": 129 },
+      "set-joliet-bands": { "size": 14, "class": 24, "id": 1 },
+      "mic-state": { "size": 3, "class": 24, "id": 132 },
+      "set-mic-state": { "size": 3, "class": 24, "id": 4 },
+      "bass": { "size": 2, "class": 8, "id": 135 },
+      "set-bass": { "size": 2, "class": 8, "id": 7 }
+    }
   }
 }

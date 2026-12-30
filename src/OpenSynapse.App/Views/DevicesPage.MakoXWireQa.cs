@@ -78,7 +78,7 @@ public sealed partial class DevicesPage
         Reject<InvalidDataException>(() => Power.ParseState([1], [0]));
 
         var io = new MakoXQaIo();
-        var transport = new RazerValkyrieT3Transport(io, RazerValkyrieT3Protocol.JolietMask);
+        var transport = new HidFeatureSession(Wire.Route, io);
         byte[] Reply(Wire.Query query, byte[] payload)
         {
             io.Payload = payload;
@@ -92,22 +92,33 @@ public sealed partial class DevicesPage
             Check(Power.ParseState(Reply(sleep, [0, 1]), Reply(time, [3, 132])) == new RazerMakoXPowerState(true, 15),
                 "Jolie power getter headers and big-endian seconds");
             Reject<InvalidDataException>(() => Reply(effect, [1, 0, 0, 0, 0, 0]));
-            transport.SendOnlyAsync(frame, CancellationToken.None).GetAwaiter().GetResult();
+            transport.SendAsync(frame, CancellationToken.None).GetAwaiter().GetResult();
             Check(io.Request[2] == 0x66 && io.Reads == 5, "frame advances transaction without ACK");
+            io.Status = [0, 1, 4, 2];
+            transport.SendAsync(Power.CreateAutoSleep(true), default).GetAwaiter().GetResult();
+            Check(io is { Sends: 7, Reads: 9 }, "setter retries only the reads until an ACK arrives");
+            io.Status = [5];
+            Reject<InvalidOperationException>(() => transport.SendAsync(Wire.SetBrightness(7), default).GetAwaiter().GetResult());
+            Check(io is { Sends: 8, Reads: 10 }, "terminal status is not retried");
+            io.Status = new byte[10];
+            Reject<InvalidOperationException>(() => Reply(effect, []));
+            Check(io is { Sends: 9, Reads: 20 }, "required ACK exhausts ten polls without resending");
         }
         finally { transport.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
 
-    private sealed class MakoXQaIo : IRazerValkyrieT3FeatureIo
+    private sealed class MakoXQaIo : IHidFeatureChannel
     {
         internal byte[] Request = [], Payload = [];
-        internal int Reads;
-        public void Send(byte[] report) => Request = report;
+        internal byte[] Status = [];
+        internal int Sends, Reads;
+        public void Send(byte[] report) { Sends++; Request = report; }
         public byte[] Read()
         {
             Reads++;
             var reply = Request.ToArray();
-            reply[1] = 2;
+            reply[1] = Status.Length == 0 ? (byte)2 : Status[0];
+            if (Status.Length != 0) Status = Status[1..];
             reply[6] = (byte)Payload.Length;
             Payload.CopyTo(reply, 9);
             return reply;

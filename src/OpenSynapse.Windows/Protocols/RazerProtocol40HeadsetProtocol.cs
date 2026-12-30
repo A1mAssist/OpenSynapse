@@ -13,12 +13,10 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class RazerProtocol40HeadsetProtocol
 {
-    private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol40").Object(
-        "frame", "audioTransaction", "lightingTransaction", "commands", "responseFields", "selectors", "chroma");
-    internal static readonly HidSizedFrame Frame = new(Definition["frame"]);
-    private static readonly byte AudioTransaction = Definition["audioTransaction"].Byte();
+    private static readonly PackJson Definition = RazerMxicWire.WideDefinition;
+    private static HidSizedProfile Channel => RazerMxicWire.Wide;
+    private static HidSizedFrame Frame => Channel.Frame;
     private static readonly byte LightingTransaction = Definition["lightingTransaction"].Byte();
-    private static readonly HidCommandSet Commands = new(Definition["commands"]);
     private static readonly Dictionary<string, (int Offset, int Length)> ResponseFields = Definition["responseFields"].Element
         .EnumerateObject().ToDictionary(entry => entry.Name, entry =>
         {
@@ -58,7 +56,8 @@ public static class RazerProtocol40HeadsetProtocol
     // feature report; its FF13 collection is 62 bytes, so Mxic64's output path
     // cannot address it.
     // BillieT3H also uses report-2 feature I/O for its class-18 controls.
-    public static bool UsesFeatureReportChannel(ushort productId) => RazerMxicWire.For(productId).Feature;
+    public static bool UsesFeatureReportChannel(ushort productId) =>
+        RazerMxicWire.For(productId).Feature?.Profile == Channel;
 
     // rzDevice40Headset.connectDevice writes [0,0,135] once to wake the HID channel.
     public static byte[] CreateConnect() => CreateRequest("connect");
@@ -109,7 +108,7 @@ public static class RazerProtocol40HeadsetProtocol
     // rzDevice40.connectDevice wakes the channel with [0,0,135] before any
     // class-specific command. Chroma uses the Mouse transaction, not 0x60.
     public static byte[] CreateChromaConnect() =>
-        Frame.Encode(LightingTransaction, Commands["connect"], [], mirrorLength: false);
+        Channel.Create("connect", transaction: LightingTransaction);
 
     // The Chroma engine ignores the 0x18 audio class. The bundle's
     // _createDataSend writes both the data size (3..4) and the packet size
@@ -127,18 +126,18 @@ public static class RazerProtocol40HeadsetProtocol
         if (rgb.Length > ColorCapacity) throw new ArgumentOutOfRangeException(nameof(rgb));
         var packet = RazerMatrixWire.Extended.Encode("regional-effect", new(Storage: LiveProfile, Zone: AllRegions,
             Effect: effect, Mode: Flags, Speed: rate, Count: (byte)(rgb.Length / 3)), rgb);
-        return Frame.Encode(LightingTransaction, packet.Command, packet.Payload, mirrorLength: true);
+        return Frame.Encode(LightingTransaction, packet.Command, packet.Payload);
     }
 
     public static byte[] CreateSetChromaBrightness(byte percent)
     {
         var packet = RazerMatrixWire.Control("set-brightness", new(Storage: LiveProfile, Zone: AllRegions,
             Brightness: (byte)Math.Clamp(percent * 255 / 100, 0, 255)));
-        return Frame.Encode(LightingTransaction, packet.Command, packet.Payload, mirrorLength: false);
+        return Frame.Encode(LightingTransaction, packet.Command, packet.Payload);
     }
 
     internal static byte[] CreateRequest(string operation, ReadOnlySpan<byte> data = default) =>
-        Frame.Encode(AudioTransaction, Commands[operation], data, mirrorLength: false);
+        Channel.Create(operation, data);
 
     public static bool TryReadValue(
         ReadOnlySpan<byte> response,

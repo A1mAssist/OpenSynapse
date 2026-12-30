@@ -6,14 +6,16 @@ internal sealed class HidCommandSet
     private readonly HidFeatureFrame? _frame;
 
     internal HidCommandSet(PackJson section, HidFeatureFrame? frame = null)
+        : this(section, frame?.Capacity ?? 80) => _frame = frame;
+
+    internal HidCommandSet(PackJson section, int capacity)
     {
-        _frame = frame;
         if (section.Element.ValueKind != System.Text.Json.JsonValueKind.Object) throw section.Error("object-required");
         foreach (var item in section.Element.EnumerateObject())
         {
             if (item.Name.Length is < 1 or > 96 || _commands.Count >= 256 ||
                 !item.Name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.')) throw section.Error("invalid-command");
-            _commands.Add(item.Name, HidFeatureCommand.Parse(section[item.Name], frame?.Capacity ?? 80));
+            _commands.Add(item.Name, HidFeatureCommand.Parse(section[item.Name], capacity));
         }
     }
 

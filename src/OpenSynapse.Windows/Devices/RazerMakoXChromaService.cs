@@ -28,7 +28,7 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
     private readonly string _devicePath;
     private readonly Action<string>? _diagnostic;
     private readonly bool _keepOpen;
-    private RazerValkyrieT3Transport? _transport;
+    private HidFeatureSession? _transport;
 
     internal RazerMakoXChromaService(
         string devicePath,
@@ -132,7 +132,7 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
         // A 25 fps effect pump would otherwise write one log line per frame, and
         // a missed ACK must not stop the pump, so frames are fire-and-forget.
         return SendAsync(
-            Wire.SetFrame(colors), "set frame", cancellationToken, log: false, waitForAck: false);
+            Wire.SetFrame(colors), "set frame", cancellationToken, log: false);
     }
 
     internal static byte[] CreateEffectPayload(RazerChromaEffect effect, IReadOnlyList<byte> colors, byte flags, byte rate) =>
@@ -143,40 +143,32 @@ internal sealed class RazerMakoXChromaService : IRazerHeadsetLightingService, IH
     internal static RazerChromaEffect? FromFirmwareEffectId(byte effect) => Wire.FromFirmwareEffectId(effect);
     internal static byte[] CreateFramePayload(IReadOnlyList<byte> colors) => Wire.Frame(colors).Payload;
 
-    private RazerValkyrieT3Transport GetTransport() =>
+    private HidFeatureSession GetTransport() =>
         _keepOpen
-            ? _transport ??= new RazerValkyrieT3Transport(_devicePath, RazerValkyrieT3Protocol.JolietMask)
-            : new RazerValkyrieT3Transport(_devicePath, RazerValkyrieT3Protocol.JolietMask);
+            ? _transport ??= RazerMxicHeadsetService.OpenFeature(Wire.Route, _devicePath)
+            : RazerMxicHeadsetService.OpenFeature(Wire.Route, _devicePath);
 
     private async Task SendAsync(
         byte[] report,
         string label,
         CancellationToken cancellationToken,
-        bool log = true,
-        bool waitForAck = true)
+        bool log = true)
     {
         var transport = GetTransport();
         try
         {
             if (log)
             {
-                var size = report[RazerFeatureReport.DataSizeOffset];
-                var payloadLength = Math.Min(size, (byte)12);
+                var size = Wire.Envelope.Size(report);
+                var payloadLength = Math.Min(size, 12);
                 var payload = payloadLength > 0
-                    ? $" payload={Convert.ToHexString(report, RazerFeatureReport.ArgumentsOffset, payloadLength)}"
+                    ? $" payload={Convert.ToHexString(report, Wire.Envelope.PayloadOffset, payloadLength)}"
                     : string.Empty;
                 _diagnostic?.Invoke(
                     $"mako-x lighting {label}: {Wire.Describe(report)} size=0x{size:X2}{payload}");
             }
 
-            if (waitForAck)
-            {
-                await transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await transport.SendOnlyAsync(report, cancellationToken).ConfigureAwait(false);
-            }
+            await transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
         }
         catch
         {

@@ -10,8 +10,17 @@ internal static class RazerMxicWire
 {
     internal static readonly PackJson Data = TrustedHidData.Load("razer-mxic").Object(
         "length", "requestCode", "replyCode", "sidetoneMax", "commands", "mxic", "valkyrie", "prefixes", "t3",
-        "products", "valkyrieSidetoneAnc");
-    internal readonly record struct Product(MxicDialect Dialect, bool Mxic, bool Feature, bool Battery, bool WirelessStatus,
+        "products", "valkyrieSidetoneAnc", "featureRoutes");
+    internal static readonly PackJson WideDefinition = TrustedHidData.Load("razer-protocol40").Object(
+        "channel", "lightingTransaction", "responseFields", "selectors", "chroma");
+    internal static readonly HidSizedProfile Wide = new(WideDefinition["channel"]), Compact = new(Data["t3"]);
+    private static readonly Dictionary<string, HidSizedProfile> Profiles = new() { ["wide"] = Wide, ["compact"] = Compact };
+    private static readonly Dictionary<string, HidFeatureRoute> Features = Data["featureRoutes"].Element.EnumerateObject()
+        .ToDictionary(row => row.Name, row => new HidFeatureRoute(Data["featureRoutes"][row.Name], Profiles));
+    internal static HidFeatureRoute Feature(PackJson name) =>
+        Features.GetValueOrDefault(name.Identifier()) ?? throw name.Error("unknown-feature-route");
+
+    internal readonly record struct Product(MxicDialect Dialect, bool Mxic, HidFeatureRoute? Feature, bool Battery, bool WirelessStatus,
         bool Sidetone, bool Eq, bool Dnd, bool Mic, bool Touch, bool SystemMute, bool EqGroup, bool CombinedEqWrite);
     private static readonly Dictionary<ushort, Product> Products = TrustedHidData.Products(Data["products"], ParseProduct);
     internal static Product For(ushort id) => Products.GetValueOrDefault(id);
@@ -27,12 +36,16 @@ internal static class RazerMxicWire
             "valkyrie-t3" => MxicDialect.ValkyrieT3, "joliet" => MxicDialect.Joliet, "protocol40" => MxicDialect.Protocol40,
             _ => throw row["dialect"].Error("unknown audio dialect"),
         };
-        if (Has("feature") && dialect is not (MxicDialect.Protocol40 or MxicDialect.Class18) ||
+        var feature = row.Has("feature") ? Feature(row["feature"]) : null;
+        if (feature is not null && dialect is MxicDialect.Legacy or MxicDialect.MabelT1 ||
+            dialect is MxicDialect.ValkyrieT3 or MxicDialect.Joliet && feature?.Profile != Compact ||
+            dialect == MxicDialect.Class18 && feature?.Profile != Wide ||
+            dialect == MxicDialect.Protocol40 && feature is not null && feature.Profile != Wide ||
             (Has("airoha") || Has("eq") || Has("dnd") || Has("mic") || Has("touch")) && dialect != MxicDialect.Protocol40 ||
             (Has("systemMute") || Has("eqGroup") || Has("wirelessStatus")) && dialect != MxicDialect.Legacy ||
             Has("combinedEqWrite") && dialect != MxicDialect.Joliet)
             throw row.Error("incompatible audio route");
-        return new(dialect, Mxic: !Has("airoha"), Feature: Has("feature"), Battery: Has("battery"),
+        return new(dialect, Mxic: !Has("airoha"), Feature: feature, Battery: Has("battery"),
             WirelessStatus: Has("wirelessStatus"), Sidetone: Has("sidetone"), Eq: Has("eq"), Dnd: Has("dnd"),
             Mic: Has("mic"), Touch: Has("touch"), SystemMute: Has("systemMute"), EqGroup: Has("eqGroup"),
             CombinedEqWrite: Has("combinedEqWrite"));

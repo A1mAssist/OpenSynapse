@@ -4,23 +4,11 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
-internal interface IRazerMxicHeadsetTransport : IAsyncDisposable
-{
-    Task SendAsync(byte[] report, CancellationToken cancellationToken);
-
-    Task<byte[]?> QueryAsync(
-        byte[] report,
-        byte[] expectedHeader,
-        CancellationToken cancellationToken);
-
-    Task<byte?> SendAndReadStatusAsync(byte[] report, CancellationToken cancellationToken);
-}
-
 /// <summary>
 /// HID handles are not seekable. Never use RandomAccess with an offset on these handles;
 /// use the shared OVERLAPPED channel for both interrupt reads and writes.
 /// </summary>
-internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
+internal sealed class RazerMxicHeadsetTransport : IHidReportTransport
 {
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ControlReportTimeout = TimeSpan.FromMilliseconds(250);

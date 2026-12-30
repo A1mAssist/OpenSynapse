@@ -1,4 +1,5 @@
 {
+  "feature": "joliet",
   "strip": { "ledCount": 10, "storage": 0, "zone": 0, "row": 0, "start": 0 },
   "brightness": { "offset": 0, "maximum": 255 },
   "effects": {

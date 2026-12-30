@@ -109,14 +109,14 @@ public static class RazerMxicHeadsetProtocol
     // rzDevice40 constants: He=[2,24,128] Be=[4,24,0] [12,24,129] Ve=[12,24,1]
     // Ye=[2,24,132] Xe=[3,24,4]. TD={Speaker:1,Mic:2}. The Class18 devices read
     // and write the live profile 0; Joliet overrides that with profile 1 below.
-    public static byte ValkyrieReportId => RazerValkyrieT3Protocol.ReportId;
+    public static byte ValkyrieReportId => Wire.Compact.Frame.ReportId;
     public static readonly byte[] EqPresetHeaderClass18 = Wire.Prefix("eq");
     public static readonly byte[] EqBandsHeaderClass18 = Wire.Prefix("eq");
     // BillieT3H reads and writes the microphone through profile 1.
     public static readonly byte[] MicMuteHeaderClass18 = Wire.Prefix("mic-control");
-    public static readonly byte[] AudioDndRequestValkyrie = RazerValkyrieT3Protocol.Tuple("dnd");
+    public static readonly byte[] AudioDndRequestValkyrie = Wire.Compact.Tuple("dnd");
     public static readonly byte[] AudioDndHeaderClass18 = Wire.Prefix("live");
-    public static readonly byte[] SetAudioDndCommandValkyrie = RazerValkyrieT3Protocol.Tuple("set-dnd");
+    public static readonly byte[] SetAudioDndCommandValkyrie = Wire.Compact.Tuple("set-dnd");
 
     public static byte[] CreateGetEqPresetClass18() =>
         RazerProtocol40HeadsetProtocol.CreateRequest("eq-preset", Wire.Prefix("eq"));
@@ -141,7 +141,7 @@ public static class RazerMxicHeadsetProtocol
 
     public static byte[] CreateGetAudioDnd(ushort productId) =>
         UsesValkyrieT3Commands(productId)
-            ? RazerValkyrieT3Protocol.Create("dnd", Wire.Prefix("live"))
+            ? Wire.Compact.Create("dnd", Wire.Prefix("live"))
             : UsesClass18Commands(productId)
                 ? RazerProtocol40HeadsetProtocol.CreateRequest("dnd", Wire.Prefix("live"))
                 : CreateRequest(
@@ -152,7 +152,7 @@ public static class RazerMxicHeadsetProtocol
     {
         var state = enabled ? (byte)1 : (byte)0;
         return UsesValkyrieT3Commands(productId)
-            ? RazerValkyrieT3Protocol.Create("set-dnd", [.. Wire.Prefix("live"), state])
+            ? Wire.Compact.Create("set-dnd", [.. Wire.Prefix("live"), state])
             : UsesClass18Commands(productId)
                 ? RazerProtocol40HeadsetProtocol.CreateRequest("set-dnd", [.. Wire.Prefix("live"), state])
                 : CreateRequest(
@@ -163,7 +163,7 @@ public static class RazerMxicHeadsetProtocol
 
     public static byte[] CreateGetSidetone(ushort productId) =>
         UsesValkyrieT3Commands(productId)
-            ? RazerValkyrieT3Protocol.Create("mic-state", Wire.Prefix("sidetone"))
+            ? Wire.Compact.Create("mic-state", Wire.Prefix("sidetone"))
             : CreateRequest(
                 GetSidetone,
                 reportId: UsesMabelT1(productId) ? MabelT1ReportId : ReportId);
@@ -172,7 +172,7 @@ public static class RazerMxicHeadsetProtocol
     {
         var state = enabled ? (byte)1 : (byte)0;
         return UsesValkyrieT3Commands(productId)
-            ? RazerValkyrieT3Protocol.Create("set-mic-state", [.. Wire.Prefix("sidetone"), state])
+            ? Wire.Compact.Create("set-mic-state", [.. Wire.Prefix("sidetone"), state])
             : CreateRequest(
                 SetSidetoneCommand,
                 [state],
@@ -207,18 +207,18 @@ public static class RazerMxicHeadsetProtocol
     public static readonly byte[] SidetoneHeaderValkyrie = Wire.Prefix("sidetone");
 
     public static byte[] CreateGetEqPresetValkyrie() =>
-        RazerValkyrieT3Protocol.Create("eq-preset", Wire.Prefix("eq"));
+        Wire.Compact.Create("eq-preset", Wire.Prefix("eq"));
 
     public static byte[] CreateSetEqPresetValkyrie(byte preset) =>
-        RazerValkyrieT3Protocol.Create("set-eq-preset", [.. Wire.Prefix("preset"), preset]);
+        Wire.Compact.Create("set-eq-preset", [.. Wire.Prefix("preset"), preset]);
 
     public static byte[] CreateGetEqBandsValkyrie() =>
-        RazerValkyrieT3Protocol.Create("eq-bands", Wire.Prefix("eq"));
+        Wire.Compact.Create("eq-bands", Wire.Prefix("eq"));
 
     public static byte[] CreateSetEqBandsValkyrie(ReadOnlySpan<byte> bands)
     {
         RequireBands(bands);
-        return RazerValkyrieT3Protocol.Create("set-eq-bands", [.. Wire.Prefix("eq"), .. bands]);
+        return Wire.Compact.Create("set-eq-bands", [.. Wire.Prefix("eq"), .. bands]);
     }
 
     // Joliet reads EQ with [profile, 0] and receives [profile, speaker]. Its
@@ -228,27 +228,27 @@ public static class RazerMxicHeadsetProtocol
     public static readonly byte[] EqBandsHeaderJoliet = Wire.Prefix("joliet-eq");
 
     public static byte[] CreateGetEqPresetJoliet() =>
-        RazerValkyrieT3Protocol.Create("eq-preset", Wire.Prefix("joliet-read"));
+        Wire.Compact.Create("eq-preset", Wire.Prefix("joliet-read"));
 
     public static byte[] CreateSetEqPresetJoliet(byte preset) =>
-        RazerValkyrieT3Protocol.Create("set-eq-preset", [.. Wire.Prefix("joliet-preset"), preset]);
+        Wire.Compact.Create("set-eq-preset", [.. Wire.Prefix("joliet-preset"), preset]);
 
     public static byte[] CreateGetEqBandsJoliet() =>
-        RazerValkyrieT3Protocol.Create("joliet-bands", Wire.Prefix("joliet-read"));
+        Wire.Compact.Create("joliet-bands", Wire.Prefix("joliet-read"));
 
     public static byte[] CreateSetEqBandsJoliet(byte preset, ReadOnlySpan<byte> bands)
     {
         RequireBands(bands);
-        return RazerValkyrieT3Protocol.Create("set-joliet-bands", [.. Wire.Prefix("joliet-preset"), preset, .. bands]);
+        return Wire.Compact.Create("set-joliet-bands", [.. Wire.Prefix("joliet-preset"), preset, .. bands]);
     }
 
     public static byte[] CreateGetBassJoliet() =>
-        RazerValkyrieT3Protocol.Create("bass", Wire.Prefix("live"));
+        Wire.Compact.Create("bass", Wire.Prefix("live"));
 
     public static byte[] CreateSetBassJoliet(byte level)
     {
         if (level > 100) throw new ArgumentOutOfRangeException(nameof(level));
-        return RazerValkyrieT3Protocol.Create("set-bass", [.. Wire.Prefix("live"), level]);
+        return Wire.Compact.Create("set-bass", [.. Wire.Prefix("live"), level]);
     }
 
     public static byte ReadBass(ReadOnlySpan<byte> value)

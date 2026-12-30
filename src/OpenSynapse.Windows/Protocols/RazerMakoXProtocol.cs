@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using OpenSynapse.Core.DevicePacks;
 using Matrix = OpenSynapse.Windows.Protocols.RazerMatrixWire;
 using Chroma = OpenSynapse.Windows.Protocols.RazerChromaWire;
-using T3 = OpenSynapse.Windows.Protocols.RazerValkyrieT3Protocol;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -11,7 +10,9 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerMakoXProtocol
 {
     private static readonly PackJson Data = TrustedHidData.Load("razer-mako-x")
-        .Object("strip", "effects", "brightness", "autoSleep", "sleepTime");
+        .Object("feature", "strip", "effects", "brightness", "autoSleep", "sleepTime");
+    internal static readonly HidFeatureRoute Route = RazerMxicWire.Feature(Data["feature"]);
+    internal static HidSizedFrame Envelope => Route.Profile.Frame;
     private static readonly PackJson Strip = Data["strip"].Object("ledCount", "storage", "zone", "row", "start");
     // The software renderer uses this constant in an optional argument. Do not admit a different physical strip.
     internal const int StripLength = 10;
@@ -20,7 +21,7 @@ internal static class RazerMakoXProtocol
         Row: Strip["row"].Byte(), Start: Strip["start"].Byte());
     private static readonly byte[] Address = Chroma.Address.Encode(Region.Storage, Region.Zone);
     private static readonly PackJson Brightness = Data["brightness"].Object("offset", "maximum");
-    private static readonly int Level = Brightness["offset"].Integer(0, T3.ReportLength - RazerFeatureReport.ArgumentsOffset - Address.Length - 3),
+    private static readonly int Level = Brightness["offset"].Integer(0, Envelope.Capacity - Address.Length - 1),
         Maximum = Brightness["maximum"].Integer(1, byte.MaxValue);
 
     // 05AD blanks the strip for unsupported IDs. Both the public and explicit-flags paths must
@@ -50,7 +51,7 @@ internal static class RazerMakoXProtocol
 
     internal readonly record struct Query(byte[] Report, byte[] Header);
     private static byte[] Create(HidFeatureCommand command, ReadOnlySpan<byte> payload) =>
-        T3.Create(command.Class, command.Id, payload);
+        Route.Profile.Create(command.Class, command.Id, payload);
 
     internal static Query GetBrightness()
     {
@@ -168,5 +169,5 @@ internal static class RazerMakoXProtocol
     }
 
     internal static string Describe(byte[] report) =>
-        $"class=0x{report[RazerFeatureReport.CommandClassOffset]:X2} id=0x{report[RazerFeatureReport.CommandIdOffset]:X2}";
+        $"class=0x{report[Envelope.CommandClassOffset]:X2} id=0x{report[Envelope.CommandIdOffset]:X2}";
 }
