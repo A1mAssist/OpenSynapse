@@ -432,6 +432,11 @@ public sealed partial class MainWindow
 #if DEBUG
         width = QaWindowDimension("OPENSSYNAPSE_QA_WINDOW_WIDTH", width, scale, minimumWidth, maxWidth);
         height = QaWindowDimension("OPENSSYNAPSE_QA_WINDOW_HEIGHT", height, scale, minimumHeight, maxHeight);
+        if (App.StartupQaMode == "visible")
+        {
+            AppWindow.MoveAndResize(new(-20000, -20000, width, height));
+            return;
+        }
 #endif
         var bounds = new RectInt32(
             workArea.X + Math.Max(0, (workArea.Width - width) / 2),

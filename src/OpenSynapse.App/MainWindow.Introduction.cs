@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         AppDataPaths.Combine("introduction-v1.done");
     private bool _introductionTransitioning;
     private bool _introductionPendingAfterLaunch;
-    private bool _startupPromptPending = true;
+    private bool _startupPromptPending;
     private int _introductionStep = -1;
     private FrameworkElement? _introductionTarget;
     private IReadOnlyList<IntroductionStep>? _introductionSteps;
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        _viewModel.Refresh.RequestDeviceRefresh();
+        if (!_viewModel.StartupScanPending) _viewModel.Refresh.RequestDeviceRefresh();
         var deadline = Environment.TickCount64 + 2500;
         while (_viewModel.ConnectedDevices.Count == 0 &&
                Environment.TickCount64 < deadline &&

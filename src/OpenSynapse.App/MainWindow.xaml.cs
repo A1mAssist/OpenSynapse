@@ -25,7 +25,6 @@ public sealed partial class MainWindow : Window
     private const int MinimumWindowWidth = 700;
     private const int MinimumWindowHeight = 480;
     private const int ShowWindowRestore = 9;
-    private const int MinimumLaunchDurationMilliseconds = 650;
     private readonly MainViewModel _viewModel;
     private readonly AppBehaviorSettings _behaviorSettings;
     private readonly CancellationTokenSource _lifetime = new();
@@ -162,7 +161,11 @@ public sealed partial class MainWindow : Window
             displayPowerDiagnostic,
             () => _behaviorSettings.TurnOffPeripheralLightingOnShutdown,
             () => _behaviorSettings.TurnOffPeripheralLightingOnDisplayOff);
-        _displayPowerNotification.Initialize();
+#if DEBUG
+        // The startup fixture owns its simulated display even on a locked build machine.
+        if (App.StartupQaMode is not null) _displayPowerNotification = null;
+#endif
+        _displayPowerNotification?.Initialize();
         InitializeBladePowerModes();
         InitializeGpuRecovery();
         _settingsPage?.UpdateChromaRestStatusTimer(IsMainWindowVisible);
@@ -283,7 +286,7 @@ public sealed partial class MainWindow : Window
             if (!IsMainWindowVisible) return;
             // The devices page owns the optional accessory cards; other pages stay
             // on the cached rows until their own navigation requests a refresh.
-            if (_currentPage == "devices")
+            if (_currentPage == "devices" && !_viewModel.StartupScanPending)
             {
                 _viewModel.Refresh.RequestDeviceRefresh("window-restored");
             }
@@ -443,50 +446,24 @@ public sealed partial class MainWindow : Window
         }
         UpdatePerformanceSamplingState();
         ResizeForCurrentDisplay();
-        var launchStarted = Stopwatch.GetTimestamp();
         LaunchStatusText.Text = AppStrings.Text("Text_528DF7D8");
         SetLaunchProgress(1, 10);
-        var initializationTask = InitializeRuntimeAsync();
+        await InitializeRuntimeAsync();
+        if (_silentLaunch || _lifetime.IsCancellationRequested) return;
 
-        var remaining = TimeSpan.FromMilliseconds(MinimumLaunchDurationMilliseconds) -
-            Stopwatch.GetElapsedTime(launchStarted);
-        var minimumDurationTask = remaining > TimeSpan.Zero
-            ? Task.Delay(remaining, _lifetime.Token)
-            : Task.CompletedTask;
-        try
-        {
-            await Task.WhenAll(initializationTask, minimumDurationTask);
-        }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
-        {
-            return;
-        }
-
-        if (_silentLaunch)
-        {
-            return;
-        }
         SetLaunchProgress(3, 100);
-        if (HasSeenIntroduction || OverviewLoadFailed)
-        {
-            LaunchStatusText.Text = AppStrings.Text("Text_470691B2");
-            HideLaunchOverlay();
-        }
-        else
-        {
-            _introductionPendingAfterLaunch = true;
-            HideLaunchOverlay();
-        }
-
-        _ = initializationTask;
+        LaunchStatusText.Text = AppStrings.Text("Text_470691B2");
+        _introductionPendingAfterLaunch = !HasSeenIntroduction && !OverviewLoadFailed;
+        HideLaunchOverlay();
     }
 
     private async Task InitializeRuntimeAsync()
     {
-        // Yield before hardware work so activation returns to the UI dispatcher.
+        var token = _lifetime.Token;
         await Task.Yield();
         try
         {
+            token.ThrowIfCancellationRequested();
             _diagnosticLog.TryWrite("launch", "Initializing profiles and device discovery.");
             // Start the cheap system sampler before profile and device work so CPU,
             // memory and storage have a first frame while the launch overlay is up.
@@ -494,45 +471,14 @@ public sealed partial class MainWindow : Window
             if (LiteModePolicy.ShouldStartPerformanceSampling(_viewModel.IsLiteMode))
             {
                 _ = ObserveBackgroundLoopAsync(
-                    () => _viewModel.Telemetry.RunPerformanceLoopAsync(_lifetime.Token),
+                    () => _viewModel.Telemetry.RunPerformanceLoopAsync(token),
                     AppStrings.Text("Text_79DA5816"));
             }
-            await _viewModel.InitializeProfileAsync(_lifetime.Token);
             SetLaunchProgress(2, 45);
-            LaunchStatusText.Text = AppStrings.Text("LaunchScanningDevices");
-            var scanned = await RefreshDevicesBeforeLaunchAsync();
-            SetLaunchProgress(3, scanned ? 85 : 70);
-            if (!scanned)
-            {
-                WindowsHidDiscovery.InvalidateInterfaceCache();
-                _viewModel.RazerHid.InvalidateUnresolvedEndpointCache();
-                _viewModel.RazerHid.InvalidateKeyboardMappingReplay();
-                _viewModel.Refresh.RequestDeviceRefresh("startup-incomplete");
-            }
-            // The devices page may stay unloaded for the whole tray session; prime the
-            // battery fields here so cards already have values when the window opens.
-            PrimeDeviceBatteries();
-            UpdatePerformanceSamplingState();
-            _ = ObserveBackgroundLoopAsync(
-                () => _viewModel.Refresh.RunDeviceWatchLoopAsync(_lifetime.Token),
-                AppStrings.Text("Text_C2463C0F"));
-            _ = ObserveBackgroundLoopAsync(
-                () => _viewModel.Refresh.RunBladeTouchpadWatchLoopAsync(_lifetime.Token),
-                AppStrings.Text("Text_19D052FF"));
-            _viewModel.FullscreenPolling.Start(_lifetime.Token);
-            LaunchStatusText.Text = AppStrings.Text("Text_470691B2");
-            SetLaunchProgress(3, 95);
-            _diagnosticLog.TryWrite("launch", "Device scan finished; checking for updates and restoring lighting.");
-            if (!OverviewLoadFailed)
-            {
-                try { SettingsPage.StartStartupUpdateCheck(); }
-                catch (Exception error) when (error is COMException or InvalidCastException or Microsoft.UI.Xaml.Markup.XamlParseException)
-                {
-                    _startupPromptPending = false;
-                    _diagnosticLog.TryWrite("launch", $"Startup update UI unavailable: {error}");
-                }
-            }
-            _ = RestoreAppliedStudioLightingAsync();
+            await _viewModel.InitializeProfileAsync(token);
+            token.ThrowIfCancellationRequested();
+            _ = ObserveBackgroundLoopAsync(() => InitializeDevicesAsync(token), AppStrings.Text("Text_C2463C0F"));
+            _diagnosticLog.TryWrite("launch", "Shell ready; device discovery continues in the background.");
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {

@@ -486,7 +486,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
     }
 
-    public bool CanRefresh => true;
+    public bool CanRefresh => !StartupScanPending;
 
     internal IReadOnlyList<DeviceDescriptor> CurrentDeviceDescriptors => _deviceDescriptors;
 
@@ -677,13 +677,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
     }
 
-    public string EmptyStateText => ConnectedDevices.Count == 0
-        ? AppStrings.Text("Text_76BEF6E0")
-        : string.Empty;
+    internal bool StartupScanPending
+    {
+        get;
+        set { if (SetField(ref field, value, nameof(EmptyStateText))) OnPropertyChanged(nameof(CanRefresh)); }
+    }
 
-    public Visibility EmptyStateVisibility => ConnectedDevices.Count == 0
-        ? Visibility.Visible
-        : Visibility.Collapsed;
+    public string EmptyStateText => ConnectedDevices.Count != 0 ? string.Empty
+        : AppStrings.Text(StartupScanPending ? "LaunchScanningDevices" : "Text_76BEF6E0");
+
+    public Visibility EmptyStateVisibility => ConnectedDevices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public string ActivePowerSourceText => AppStrings.FormatText(
         "ActivePowerSource",
