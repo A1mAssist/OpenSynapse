@@ -7,7 +7,7 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class BladeWire
 {
     private static readonly PackJson Data = TrustedHidData.Load("razer-blade").Object(
-        "transactions", "sessionReportId", "matrix", "commands", "adapterWatts", "powerBits", "selectors", "display");
+        "transactions", "sessionReportId", "matrix", "keyInput", "commands", "adapterWatts", "powerBits", "selectors", "display");
     private static readonly PackJson Transactions = Data["transactions"].Object("default", "policy", "logo", "lighting");
     private static readonly PackJson Extra = Data["commands"].Object("layout", "powerSupply", "panelUi", "audioMute");
     internal static readonly byte Transaction = Transactions["default"].Byte(), Policy = Transactions["policy"].Byte(),
@@ -26,6 +26,49 @@ internal static class BladeWire
 
     internal static HidFeatureCommand Command(string capability) => RazerDeviceRegistry.Command("blade-710", capability);
     internal static HidFeatureCommand Chroma(string capability) => RazerDeviceRegistry.Command("blade-671", capability);
+
+    internal static class KeyInput
+    {
+        private static readonly PackJson Layout = Data["keyInput"].Object("manifest", "reportId", "keysOffset", "padding", "positions");
+        private static readonly byte Id = Layout["reportId"].Byte(), Padding = Layout["padding"].Byte();
+        private static readonly int Offset = Layout["keysOffset"].Integer(1, 255);
+
+        // Preserve the public report ID contract and the single, built-in source of raw events.
+        static KeyInput()
+        {
+            if (Id != BladeRazerKeyReportDecoder.ReportId) throw Layout.Error("unexpected-key-report");
+        }
+
+        internal static string DeviceFragment()
+        {
+            var id = Layout["manifest"].Identifier();
+            var source = RazerDeviceRegistry.BuiltIn.Manifests.Single(device => device.Id == id);
+            return $"VID_{source.VendorId:X4}&PID_{source.ProductIds.Single():X4}";
+        }
+
+        internal static IReadOnlyDictionary<byte, (int Row, int Column)> Positions(int rows, int columns)
+        {
+            var positions = new Dictionary<byte, (int, int)>();
+            foreach (var key in Layout["positions"].Array(1, 255))
+            {
+                key.Object("key", "row", "column");
+                var code = key["key"].Byte();
+                if (code == Padding || !positions.TryAdd(code, (key["row"].Integer(0, rows - 1), key["column"].Integer(0, columns - 1))))
+                    throw key.Error("invalid-or-duplicate-key");
+            }
+            return positions;
+        }
+
+        // Lighting treats an ID-only report as all keys released. Mapping ignores missing payloads.
+        internal static HashSet<byte>? Read(ReadOnlySpan<byte> report, bool acceptEmpty)
+        {
+            if (report.Length < Offset || report[0] != Id || !acceptEmpty && report.Length == Offset) return null;
+            var keys = new HashSet<byte>();
+            foreach (var key in report[Offset..])
+                if (key != Padding) keys.Add(key);
+            return keys;
+        }
+    }
 
     internal static class Matrix
     {

@@ -2,6 +2,16 @@
   "transactions": { "default": 31, "policy": 0, "logo": 255, "lighting": 3 },
   "sessionReportId": 2,
   "matrix": { "waitMs": 1, "replayDelayMs": 25 },
+  "keyInput": {
+    "manifest": "blade-710", "reportId": 4, "keysOffset": 1, "padding": 0,
+    "positions": [
+      { "key": 10, "row": 1, "column": 15 },
+      { "key": 11, "row": 2, "column": 15 },
+      { "key": 3, "row": 3, "column": 15 },
+      { "key": 211, "row": 4, "column": 15 },
+      { "key": 212, "row": 5, "column": 15 }
+    ]
+  },
   "commands": {
     "layout": { "size": 1, "class": 2, "id": 164 },
     "powerSupply": { "size": 1, "class": 0, "id": 183 },

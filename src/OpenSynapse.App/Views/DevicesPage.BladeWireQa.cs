@@ -1,6 +1,7 @@
 #if DEBUG
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Displays;
+using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.Views;
@@ -9,6 +10,7 @@ public sealed partial class DevicesPage
 {
     private static void VerifyBladeWireData()
     {
+        VerifyBladeLightingInput();
         Frame(BladeAdapterPowerProtocol.CreateGetRequest(), 0, "02078C");
         Check(BladeAdapterPowerProtocol.GetWatts(15) == 310 && BladeAdapterPowerProtocol.GetWatts(16) is null &&
             BladeAdapterPowerProtocol.GetWatts(17) == 280 && BladeAdapterPowerProtocol.GetWatts(20) is null, "adapter gaps");
@@ -58,6 +60,33 @@ public sealed partial class DevicesPage
             for (int i = 3; i < 89; i++) expected[89] ^= expected[i];
             Check(report.SequenceEqual(expected), "Blade command " + hex);
         }
+    }
+
+    private static void VerifyBladeLightingInput()
+    {
+        Check(WindowsKeyboardLightingAdapter.IsBladeKeyboardDevice("HID#vid_1532&pid_02c6&mi_01") &&
+            !WindowsKeyboardLightingAdapter.IsBladeKeyboardDevice("HID#vid_1532&pid_02c5") &&
+            !WindowsKeyboardLightingAdapter.IsBladeKeyboardDevice("HID#vid_0001&pid_02c6"), "Blade raw input source");
+        var keyboard = new WindowsKeyboardLightingAdapter();
+        var translated = new List<QuickLightingKeyEvent>();
+        var at = TimeSpan.FromSeconds(1);
+        keyboard.TranslateRazerKeyReport([4, 212, 0, 10, 212, 3, 11, 211, 9], at, translated);
+        keyboard.TranslateRazerKeyReport([3, 0], at, translated);
+        keyboard.TranslateRazerKeyReport([4, 10], at, translated);
+        keyboard.TranslateRazerKeyReport([4], at, translated);
+        keyboard.TranslateRazerKeyReport([4, 10], at, translated);
+        Check(translated.Select(key => key.Row).SequenceEqual(new[] { 5, 1, 3, 2, 4, 1 }) &&
+            translated.All(key => key.Column == 15 && key.At == at), "Blade lighting press order, hold and release");
+        keyboard.ObserveMappingInput(new(BladeMappingInputKind.RazerKey, 211, true));
+        keyboard.ObserveMappingInput(new(BladeMappingInputKind.RazerKey, 211, false));
+        translated.Clear();
+        keyboard.DrainTo(translated);
+        Check(translated is [{ Row: 4, Column: 15 }], "Blade mapped input shares the report positions");
+        keyboard.DisposeAsync().GetAwaiter().GetResult();
+
+        var mapping = new BladeRazerKeyReportDecoder();
+        Check(mapping.Process([4, 10, 10]) is [{ Code: 10, IsDown: true }] && mapping.Process([4]).Count == 0 &&
+            mapping.Process([4, 0]) is [{ Code: 10, IsDown: false }], "Blade mapping ignores an empty payload");
     }
 }
 #endif

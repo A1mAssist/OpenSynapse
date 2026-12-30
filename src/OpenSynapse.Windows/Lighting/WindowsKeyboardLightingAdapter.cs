@@ -22,15 +22,9 @@ internal sealed class WindowsKeyboardLightingAdapter : ILightingInputAdapter
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(20);
     private static readonly IReadOnlyDictionary<(uint ScanCode, bool Extended), (int Row, int Column)> ScanCodeMap =
         CreateScanCodeMap();
-    private static readonly IReadOnlyDictionary<byte, (int Row, int Column)> RazerKeyMap =
-        new Dictionary<byte, (int Row, int Column)>
-        {
-            [0x0A] = (1, 15),
-            [0x0B] = (2, 15),
-            [0x03] = (3, 15),
-            [0xD3] = (4, 15),
-            [0xD4] = (5, 15),
-        };
+    private static readonly string DeviceFragment = BladeWire.KeyInput.DeviceFragment();
+    private static readonly IReadOnlyDictionary<byte, (int Row, int Column)> ReportKeyMap =
+        BladeWire.KeyInput.Positions(BladeLightingLayout.LogicalRows, BladeLightingLayout.LogicalColumns);
 
     private readonly Channel<QuickLightingKeyEvent> _events = Channel.CreateBounded<QuickLightingKeyEvent>(
         new BoundedChannelOptions(64)
@@ -40,7 +34,7 @@ internal sealed class WindowsKeyboardLightingAdapter : ILightingInputAdapter
             FullMode = BoundedChannelFullMode.DropOldest,
         });
     private readonly Dictionary<(uint ScanCode, bool Extended), TimeSpan> _lastByKey = [];
-    private readonly HashSet<byte> _pressedRazerKeys = [];
+    private HashSet<byte> _pressedKeys = [];
     private readonly Action<RawKeyboardObservation>? _observer;
     private readonly Action<RawHidObservation>? _hidObserver;
     private readonly Stopwatch _clock = new();
@@ -130,28 +124,22 @@ internal sealed class WindowsKeyboardLightingAdapter : ILightingInputAdapter
         ICollection<QuickLightingKeyEvent> destination)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        if (report.Length == 0 || report[0] != 0x04)
-        {
-            return;
-        }
+        TranslateKeys(report, at, destination);
+    }
 
-        var current = new HashSet<byte>();
-        foreach (var key in report[1..])
-        {
-            if (key != 0)
-            {
-                current.Add(key);
-            }
-        }
+    private void TranslateKeys(ReadOnlySpan<byte> report, TimeSpan at, ICollection<QuickLightingKeyEvent>? destination = null)
+    {
+        if (BladeWire.KeyInput.Read(report, acceptEmpty: true) is not { } current) return;
         foreach (var key in current)
         {
-            if (!_pressedRazerKeys.Contains(key) && RazerKeyMap.TryGetValue(key, out var position))
+            if (!_pressedKeys.Contains(key) && ReportKeyMap.TryGetValue(key, out var position))
             {
-                destination.Add(new QuickLightingKeyEvent(position.Row, position.Column, at));
+                var keyEvent = new QuickLightingKeyEvent(position.Row, position.Column, at);
+                if (destination is null) _events.Writer.TryWrite(keyEvent);
+                else destination.Add(keyEvent);
             }
         }
-        _pressedRazerKeys.Clear();
-        _pressedRazerKeys.UnionWith(current);
+        _pressedKeys = current;
     }
 
     internal void ObserveMappingInput(BladeMappingInputEvent input)
@@ -165,7 +153,7 @@ internal sealed class WindowsKeyboardLightingAdapter : ILightingInputAdapter
         var found = false;
         if (input.Kind == BladeMappingInputKind.RazerKey && (uint)input.Code <= byte.MaxValue)
         {
-            found = RazerKeyMap.TryGetValue((byte)input.Code, out position);
+            found = ReportKeyMap.TryGetValue((byte)input.Code, out position);
         }
         else if (input.Kind == BladeMappingInputKind.Keyboard && input.Code >= 0)
         {
@@ -182,7 +170,7 @@ internal sealed class WindowsKeyboardLightingAdapter : ILightingInputAdapter
     }
 
     internal static bool IsBladeKeyboardDevice(string deviceName) =>
-        deviceName.Contains("VID_1532&PID_02C6", StringComparison.OrdinalIgnoreCase);
+        deviceName.Contains(DeviceFragment, StringComparison.OrdinalIgnoreCase);
 
     private void ProcessFrame(RawInputFrame frame)
     {
@@ -199,16 +187,7 @@ internal sealed class WindowsKeyboardLightingAdapter : ILightingInputAdapter
             }
 
             _hidObserver?.Invoke(new RawHidObservation(frame.DevicePath, report));
-            if (report.Length > 0 && report[0] == 0x04)
-            {
-                var keyEvents = new List<QuickLightingKeyEvent>(1);
-                TranslateRazerKeyReport(report, _clock.Elapsed, keyEvents);
-                foreach (var keyEvent in keyEvents)
-                {
-                    _events.Writer.TryWrite(keyEvent);
-                }
-            }
-
+            TranslateKeys(report, _clock.Elapsed);
             return;
         }
 
