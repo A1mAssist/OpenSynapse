@@ -1,18 +1,29 @@
 using System.Collections.Frozen;
+using OpenSynapse.Core.DevicePacks;
 using Polling = OpenSynapse.Windows.Protocols.RazerHidMouseProtocol.PollingData;
 
 namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceCatalog
 {
+    private static readonly PackJson Middleware = TrustedHidData.Load("razer-middleware-mice").Object("writeEvidence", "mice");
+    private static readonly FrozenDictionary<ushort, PackJson> MiddlewareMice = Middleware["mice"].Array(1, 256)
+        .ToDictionary(row => row.Object("pid", "name", "sibling", "maxDpi", "rates", "writes", "singleAxis",
+            "hideLighting", "batteryCurve")["pid"].HexId()).ToFrozenDictionary();
+
+    // No evidence (e.g. 00A2, whose source names 00A3) means no write ladder or probed write capability.
+    internal static bool IsMiddlewareMouseReadOnly(ushort productId) =>
+        MiddlewareMice.TryGetValue(productId, out var entry) && !entry.Has("writes");
+
     private static RazerHidDeviceDefinition CreateMiddlewareMouseDefinition(
-        RazerHidDeviceDefinition sibling,
-        ushort productId,
-        string displayName,
-        int maximumDpi,
-        int[] pollingRates)
+        RazerHidDeviceDefinition sibling, ushort productId, PackJson entry)
     {
-        var allowedWrites = GetMiddlewareMouseWriteEvidence(productId);
+        var allowedWrites = entry.Has("writes")
+            ? Middleware["writeEvidence"][entry["writes"].Identifier()].Array(1, 32).Select(group => group.Text()).ToArray()
+            : Array.Empty<string>();
+        var pollingRates = entry["rates"].Array(0, 16).Select(rate => rate.Integer(1, 8000)).ToArray();
+        // The inherited 35K matrix reports returned busy on V4 hardware.
+        var hideLighting = entry.Has("hideLighting") && entry["hideLighting"].Boolean();
         // Razer's profile runner reads and verifies DPI through the stage table. Newer
         // middleware firmware rejects the legacy current-DPI GET (07:85) that the older
         // sibling declares, so do not inherit that read when a stage table is available.
@@ -36,23 +47,13 @@ public sealed partial class RazerHidDeviceCatalog
         var commandSizes = sibling.CommandSizes.Where(item =>
                 transactions.ContainsKey(item.Key) || commandSequences.ContainsKey(item.Key))
             .ToFrozenDictionary(StringComparer.Ordinal);
-        return Copy(sourceCapabilities, transactions, prefixes, commandSequences, commandSizes,
-            supportsIndependentDpi: productId != 0x00E0 && productId != 0x0063 && productId != 0x0074 && productId != 0x00A2);
+        return new RazerHidDeviceDefinition(productId, entry["name"].Text(), sibling.Category, sourceCapabilities,
+            entry["maxDpi"].Integer(1, ushort.MaxValue), Array.AsReadOnly(allowedWrites.Length == 0 ? [] : pollingRates),
+            hideLighting ? null : sibling.MatrixDimensions, sibling.DeviceWait, transactions, prefixes,
+            sibling.DefaultStorage, sibling.DefaultLedZone, commandSequences, commandSizes,
+            supportsIndependentDpi: !entry.Has("singleAxis") || !entry["singleAxis"].Boolean());
 
-        RazerHidDeviceDefinition Copy(
-            IReadOnlySet<string> capabilities,
-            IReadOnlyDictionary<string, byte> copiedTransactions,
-            IReadOnlyDictionary<string, IReadOnlyList<ReadOnlyMemory<byte>>> copiedPrefixes,
-            IReadOnlyDictionary<string, IReadOnlyList<RazerHidCommandStep>> copiedSequences,
-            IReadOnlyDictionary<string, byte> copiedSizes,
-            bool supportsIndependentDpi) => new(
-                productId, displayName, sibling.Category, capabilities, maximumDpi,
-                Array.AsReadOnly(IsMiddlewareMouseReadOnly(productId) ? Array.Empty<int>() : pollingRates),
-                SuppressesUnverifiedMouseLighting(productId) ? null : sibling.MatrixDimensions, sibling.DeviceWait,
-                copiedTransactions, copiedPrefixes, sibling.DefaultStorage, sibling.DefaultLedZone,
-                copiedSequences, copiedSizes, supportsIndependentDpi);
-
-        bool ExcludeLighting(string name) => (productId == 0x00E0 || SuppressesUnverifiedMouseLighting(productId)) &&
+        bool ExcludeLighting(string name) => hideLighting &&
             (name.Contains("brightness", StringComparison.Ordinal) || name.Contains("effect", StringComparison.Ordinal) ||
              name.Contains("led", StringComparison.Ordinal) || name.Contains("matrix", StringComparison.Ordinal) ||
              name == "set_key_row");
@@ -63,33 +64,6 @@ public sealed partial class RazerHidDeviceCatalog
         static bool IsCurrentDpiReadBuilder(string name) =>
             name is "razer_chroma_misc_get_dpi_xy" or "razer_chroma_misc_get_dpi_xy_byte";
     }
-
-    private static FrozenSet<string> GetMiddlewareMouseWriteEvidence(ushort productId) => (productId switch
-    {
-        0x0063 or 0x0074 => new[] { "dpi", "poll" },
-        0x0069 or 0x0075 or 0x0093 or 0x00E7 or 0x00E8 =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
-        0x00E0 => ["dpi", "dpi_stages", "poll", "idle", "low_battery", "battery_curve"],
-        0x00DD or 0x00E5 or 0x00E6 or 0x00EF or 0x00F0 or 0xB005 or 0xB007 =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
-        0x00E2 or 0x00E3 =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery",
-             "scroll_mode", "scroll_acceleration", "scroll_smart_reel"],
-        0x00EA or 0x00EB => ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
-        // This directory's main declares productId:163 (00A3), not target 00A2.
-        0x00A2 => [],
-        0xB00A or 0xB00B =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery",
-             "scroll_mode", "scroll_acceleration", "scroll_smart_reel", "brightness", "effect", "custom_frame"],
-        _ => [],
-    }).ToFrozenSet(StringComparer.Ordinal);
-
-    internal static bool IsMiddlewareMouseReadOnly(ushort productId) => productId == 0x00A2;
-
-    // The inherited 35K matrix frames returned busy on this family; keep the lighting
-    // gate independent of the USB protocol-25 battery command selection.
-    private static bool SuppressesUnverifiedMouseLighting(ushort productId) =>
-        productId is 0x00E2 or 0x00E3 or 0x00EA or 0x00EB;
 
     private static bool IsWriteCapability(string capability) =>
         capability.StartsWith("set_", StringComparison.Ordinal) || capability is "add_macro" or "delete_macro";

@@ -29,6 +29,15 @@ public sealed partial class DevicesPage
             RazerMouseFeatureCatalog.DeclaresNoScrollControls(0x00EA) && RazerMouseFeatureCatalog.HasSharedLighting(0x00EA) &&
             RazerMouseFeatureCatalog.SupportsSmartDimming(0x00EA) && RazerMouseFeatureCatalog.UsesLiveOnlySmartDimming(0x00EA),
             "receiver inherits only the declared scroll and dimming model");
+        var cobra = Product(0x00A2);
+        Check(RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(cobra.ProductId) && !RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(0x00A3) &&
+            cobra.PollingRates.Count == 0 && cobra.Transactions.Keys.All(k => !k.Contains("_set_", StringComparison.Ordinal)) &&
+            cobra.SourceCapabilities.All(k => !k.StartsWith("set_", StringComparison.Ordinal)), "Cobra does not inherit sibling writes");
+        Check(!Product(0x00E0).SupportsIndependentDpi && Product(0x00E0).HasSourceCapability("set_battery_discharge_curve") &&
+            Product(0x00E0).Transactions.ContainsKey("razer_chroma_misc_get_battery_discharge_curve") &&
+            Product(0x00E2).HasSourceCapability("set_scroll_mode") && !Product(0x00EB).HasSourceCapability("set_scroll_mode") &&
+            Product(0x00E2).MatrixDimensions is null && Product(0xB00B).HasSourceCapability("set_key_row") &&
+            Product(0xB00A).MatrixDimensions == new RazerHidMatrixDimensions(1, 13), "middleware curve, wheel and lighting evidence");
         var registry = RazerDeviceRegistry.BuiltIn;
         foreach (var (name, allowed, required) in new[]
         {

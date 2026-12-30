@@ -485,56 +485,17 @@ public sealed partial class RazerHidDeviceCatalog
 
         void AddMiddlewareMice()
         {
-            (ushort Sibling, ushort Product, string Name, int MaxDpi, int[] Rates)[] entries =
-            [
-                (0x006A, 0x0063, "Razer Jugan", 7200, []),
-                (0x0073, 0x0069, "Razer Mamba Hyperflux", 16000, [125, 500, 1000]),
-                (0x006B, 0x0074, "Razer Abyssus Lite", 6400, [125, 500, 1000]),
-                (0x005A, 0x0075, "Razer Turret Mouse Xbox One Edition", 16000, [125, 500, 1000]),
-                (0x0053, 0x0093, "Razer Naga Classic Edition", 16000, [125, 500, 1000]),
-                (0x00BF, 0x00DD, "Razer Boomslang 20th Anniversary Edition", 45000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00DB, 0x00E0, "Razer Orochi V2", 18000, [125, 500, 1000]),
-                (0x00CD, 0x00E2, "Razer Basilisk V4 Pro (Wired)", 50000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00CD, 0x00E3, "Razer Basilisk V4 Pro (Wireless)", 50000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00C1, 0x00E5, "Razer Viper V4 Pro (Wired)", 50000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00C1, 0x00E6, "Razer Viper V4 Pro (Wireless)", 50000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00A8, 0x00E7, "Razer Naga V3 Pro (Wired)", 30000, [125, 500, 1000]),
-                (0x00A8, 0x00E8, "Razer Naga V3 Pro (Wireless)", 30000, [125, 500, 1000]),
-                (0x00CD, 0x00EA, "Razer Basilisk V4 HyperSpeed (Wireless)", 33000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00CD, 0x00EB, "Razer Basilisk V4 HyperSpeed (Wired)", 33000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00BF, 0x00EF, "Razer DeathAdder V4 Pro Carbon Fiber Edition (Wired)", 50000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00BF, 0x00F0, "Razer DeathAdder V4 Pro Carbon Fiber Edition (Wireless)", 50000, [125, 500, 1000, 2000, 4000, 8000]),
-                (0x00A3, 0x00A2, "Razer Cobra", 8500, [125, 500, 1000]),
-                // Viper V4 HyperSpeed's bundle declares productId == dongleId 45061 and a BLE
-                // identity 45062, so one USB entry covers both the cable and the receiver.
-                (0x00C1, 0xB005, "Razer Viper V4 HyperSpeed", 33000, [125, 500, 1000, 2000, 4000, 8000]),
-                // DeathAdder V4 HyperSpeed declares 45063 for both cable and receiver, BLE 45064.
-                (0x00BF, 0xB007, "Razer DeathAdder V4 HyperSpeed", 33000, [125, 500, 1000, 2000, 4000, 8000]),
-                // The Xbox 25th Anniversary edition is the 35K identity 45066 with the
-                // receiver on 45067; its DeviceInfo declares 4 OBM slots and scroll lighting.
-                (0x00CC, 0xB00A, "Razer Basilisk V3 Pro 35K - Xbox 25 Anniversary Edition (Wired)", 35000, [125, 500, 1000]),
-                (0x00CD, 0xB00B, "Razer Basilisk V3 Pro 35K - Xbox 25 Anniversary Edition (Wireless)", 35000, [125, 500, 1000]),
-            ];
-
-            foreach (var entry in entries)
+            foreach (var (product, entry) in MiddlewareMice)
             {
-                if (!devices.TryGetValue(entry.Sibling, out var sibling) ||
-                    devices.ContainsKey(entry.Product))
-                {
+                if (devices.ContainsKey(product) || !devices.TryGetValue(entry["sibling"].HexId(), out var sibling))
                     continue;
-                }
 
-                // 00E0 carries the Orochi V2 battery-curve pair in its middleware group, but the
-                // 00DB definition used for the rest of the protocol does not. Merge the capability
-                // declaration and the two reports from the 0094 Orochi V2 entry before the whitelist.
-                if (entry.Product == 0x00E0 && devices.TryGetValue(0x0094, out var orochiV2))
-                {
-                    sibling = MergeBatteryCurve(sibling, orochiV2);
-                }
+                // The Orochi V2 curve pair comes from a separate sibling, still subject to the same write filter.
+                if (entry.Has("batteryCurve") && devices.TryGetValue(entry["batteryCurve"].HexId(), out var source))
+                    sibling = MergeBatteryCurve(sibling, source);
 
-                devices.Add(entry.Product, CreateMiddlewareMouseDefinition(
-                    sibling, entry.Product, entry.Name, entry.MaxDpi, entry.Rates));
-                MappingProductIds.Add(entry.Product);
+                devices.Add(product, CreateMiddlewareMouseDefinition(sibling, product, entry));
+                MappingProductIds.Add(product);
             }
 
             RazerHidDeviceDefinition MergeBatteryCurve(
