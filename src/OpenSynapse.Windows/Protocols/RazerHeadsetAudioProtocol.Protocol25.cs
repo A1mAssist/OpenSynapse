@@ -1,3 +1,7 @@
+using System.Text;
+using Wire = OpenSynapse.Windows.Protocols.RazerHeadsetAudioWire;
+using Io = OpenSynapse.Windows.Protocols.RazerHeadsetAudioWire.Io;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public enum RazerAudioOutputSource : byte
@@ -23,24 +27,22 @@ public static partial class RazerHeadsetAudioProtocol
         Create(transactionId, "edition");
 
     public static byte[] GetSpatialMode(byte transactionId) =>
-        Create(transactionId, "spatial-mode", ReadProfile);
+        Wire.ScalarRequest(transactionId, "spatial-mode", ReadProfile);
 
     public static byte[] SetSpatialMode(byte transactionId, byte mode)
     {
         if (mode > 3) throw new ArgumentOutOfRangeException(nameof(mode));
-        return Create(transactionId, "set-spatial-mode", WriteProfile, mode);
+        return Wire.ScalarRequest(transactionId, "set-spatial-mode", WriteProfile, mode);
     }
 
     public static byte ReadSpatialMode(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response);
-        Require(data, 2);
-        return data[1] <= 3 ? data[1]
-            : throw new InvalidDataException($"Invalid Leviathan spatial mode: {data[1]}.");
+        var value = ReadValue(response);
+        return value <= 3 ? value : throw new InvalidDataException($"Invalid Leviathan spatial mode: {value}.");
     }
 
     public static byte[] GetAudioOutputSource(byte transactionId) =>
-        Create(transactionId, "audio-output-source", AudioOutputSourceProfile);
+        Wire.ScalarRequest(transactionId, "audio-output-source", AudioOutputSourceProfile);
 
     public static byte[] SetAudioOutputSource(
         byte transactionId,
@@ -53,22 +55,18 @@ public static partial class RazerHeadsetAudioProtocol
                 "Leviathan audio output source accepts 0 (soundbar) or 1 (headset).");
         }
 
-        return Create(transactionId, "set-audio-output-source", profile, source);
+        return Wire.ScalarRequest(transactionId, "set-audio-output-source", profile, source);
     }
 
     public static byte ReadAudioOutputSource(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response);
-        Require(data, 2);
-        if (data[0] != AudioOutputSourceProfile)
-        {
+        var data = Available(response, Wire.Value + 1);
+        if (data[Wire.Profile] != AudioOutputSourceProfile)
             throw new InvalidDataException(
-                $"Leviathan audio output source returned profile {data[0]}, expected {AudioOutputSourceProfile}.");
-        }
+                $"Leviathan audio output source returned profile {data[Wire.Profile]}, expected {AudioOutputSourceProfile}.");
 
-        return data[1] <= 1
-            ? data[1]
-            : throw new InvalidDataException($"Invalid Leviathan audio output source: {data[1]}.");
+        return data[Wire.Value] <= 1 ? data[Wire.Value]
+            : throw new InvalidDataException($"Invalid Leviathan audio output source: {data[Wire.Value]}.");
     }
 
     public static byte[] GetAudioIoStatus(byte transactionId) =>
@@ -76,30 +74,25 @@ public static partial class RazerHeadsetAudioProtocol
 
     public static RazerAudioIoStatus ReadAudioIoStatus(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response);
-        if (data.Length == 5)
-        {
-            return new RazerAudioIoStatus(
-                data[0] != 0,
-                data[1] != 0,
-                data[2] != 0,
-                data[3] != 0,
-                data[4] != 0);
-        }
-
-        if (data.Length >= 3)
-        {
-            return new RazerAudioIoStatus(
-                data[0] != 0,
-                data[1] != 0,
-                data[2] != 0,
-                null,
-                null);
-        }
-
-        throw new InvalidDataException(
-            $"Leviathan audio I/O status has {data.Length} bytes; at least 3 are required.");
+        var data = Available(response, Io.Compact);
+        var full = data.Length == Io.Full;
+        return new(data[Io.Headphone] != 0, data[Io.Usb] != 0, data[Io.Aux] != 0,
+            full ? data[Io.Spdif] != 0 : null, full ? data[Io.Bluetooth] != 0 : null);
     }
 
-    internal static ReadOnlySpan<byte> GetArguments(ReadOnlySpan<byte> response) => Arguments(response);
+    internal static byte NextTransaction(byte current) => current == Wire.TransactionMax ? (byte)0 : (byte)(current + 1);
+
+    // Unlike the length-prefixed feature-91 serial, compact reports carry a printable run.
+    internal static string ReadProtocol25SerialNumber(ReadOnlySpan<byte> response)
+    {
+        var text = new StringBuilder();
+        foreach (var value in GetArguments(response))
+        {
+            if (value is >= 0x20 and < 0x7F) text.Append((char)value);
+            else if (text.Length > 0) break;
+        }
+        return text.ToString();
+    }
+
+    internal static byte ReadProtocol25Edition(ReadOnlySpan<byte> response) => Available(response, Wire.Edition + 1)[Wire.Edition];
 }

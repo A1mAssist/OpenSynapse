@@ -201,6 +201,7 @@ public sealed partial class DevicesPage
         await VerifyOnboardMacroWireDataAsync();
         VerifyBle30WireData();
         VerifyAudioBleWireData();
+        VerifyHeadsetWireData();
         VerifyGamepadWireData();
         VerifyPairingWireData();
         VerifyHapticsWireData();

@@ -1,4 +1,3 @@
-using System.Text;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -20,13 +19,13 @@ public sealed partial class RazerHeadsetAudioService
         var serial = await ProbeProtocol25Async(
             "serial number",
             txn => RazerHeadsetAudioProtocol.GetSerialNumber(txn),
-            ReadProtocol25SerialNumber,
+            RazerHeadsetAudioProtocol.ReadProtocol25SerialNumber,
             errors,
             cancellationToken).ConfigureAwait(false);
         var edition = await ProbeProtocol25Async(
             "edition",
             txn => RazerHeadsetAudioProtocol.GetEdition(txn),
-            ReadProtocol25Edition,
+            RazerHeadsetAudioProtocol.ReadProtocol25Edition,
             errors,
             cancellationToken,
             optional: true).ConfigureAwait(false);
@@ -167,7 +166,7 @@ public sealed partial class RazerHeadsetAudioService
     private byte NextProtocol25TransactionId()
     {
         var current = _protocol25TransactionId;
-        _protocol25TransactionId = current == 31 ? (byte)0 : (byte)(current + 1);
+        _protocol25TransactionId = RazerHeadsetAudioProtocol.NextTransaction(current);
         return current;
     }
 
@@ -178,36 +177,6 @@ public sealed partial class RazerHeadsetAudioService
             throw new NotSupportedException(
                 $"Razer product 0x{_productId:X4} has no protocol-25 {feature} control.");
         }
-    }
-
-    private static string ReadProtocol25SerialNumber(ReadOnlySpan<byte> response)
-    {
-        var data = RazerHeadsetAudioProtocol.GetArguments(response);
-        var text = new StringBuilder();
-        foreach (var value in data)
-        {
-            if (value is >= 0x20 and < 0x7F)
-            {
-                text.Append((char)value);
-            }
-            else if (text.Length > 0)
-            {
-                break;
-            }
-        }
-
-        return text.ToString();
-    }
-
-    private static byte ReadProtocol25Edition(ReadOnlySpan<byte> response)
-    {
-        var data = RazerHeadsetAudioProtocol.GetArguments(response);
-        if (data.Length < 2)
-        {
-            throw new InvalidDataException("Protocol-25 audio edition response is short.");
-        }
-
-        return data[1];
     }
 
     private Task SetProtocol25EqPresetAsync(byte preset, CancellationToken cancellationToken)
