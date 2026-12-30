@@ -445,9 +445,8 @@ public sealed partial class RazerHidMappingViewModel
                 }
             }
             if (error is not null) throw new InvalidOperationException(error);
-            _log?.Invoke(
-                $"software trigger cleared macro={clear.MacroId} " +
-                $"code=0x{trigger.Input.RazerKeyCode:X2} button={clear.SoftwareBinding?.ButtonId}");
+            _log?.Invoke($"software trigger cleared macro={clear.MacroId} pid=0x{_productId:X4} " +
+                $"input={trigger.Input.Kind} code=0x{trigger.Input.RazerKeyCode:X2} button={clear.SoftwareBinding?.ButtonId} layer={Mode}");
         }
     }
 
@@ -504,6 +503,9 @@ public sealed partial class RazerHidMappingViewModel
             : null;
         var error = await _softwareTriggerBinder!(macroId, input, mode, playback, repeat,
             hyperShiftLayer, binding, cancellationToken).ConfigureAwait(true);
+        if (input is { Kind: MacroInputKind.MouseWheel, WheelHorizontal: true })
+            _log?.Invoke($"tilt binding pid=0x{_productId:X4} button=0x{binding?.ButtonId:X2} layer={Mode} " +
+                $"macro={macroId} mode={mode} saved={error is null}");
         if (error is null) _softwareWrites.Add((macroId, input.Clone(), hyperShiftLayer, previous));
         return error;
     }

@@ -51,17 +51,25 @@ public sealed partial class RazerHidMappingViewModel
         OnPropertyChanged(nameof(CanRestoreDefaults));
     }
 
+    private bool NeedsSoftwarePreflight(MacroInput input) =>
+        UsesHostKeyboard || UsesLegacyMouseSoftwareMapping || input.Kind == MacroInputKind.NagaSideButton ||
+        HasDedicatedMacroKeys && input.Kind == MacroInputKind.RazerKey ||
+        RazerMouseHostMappingSession.RequiresTiltHost(_productId, input);
+
     private async Task EnsureSoftwareMappingReadyAsync(MacroInput input, CancellationToken cancellationToken)
     {
-        // Check the actual keyboard before turning off its native assignment for a software macro.
-        if (HasDedicatedMacroKeys && input.Kind == MacroInputKind.RazerKey)
+        if (!NeedsSoftwarePreflight(input)) return;
+        // Do not replace a working firmware assignment before checking its input channel.
+        if (RazerMouseHostMappingSession.RequiresTiltHost(_productId, input) ||
+            HasDedicatedMacroKeys && input.Kind == MacroInputKind.RazerKey)
         {
+            if (input.Kind == MacroInputKind.MouseWheel && _mappingCompletedAsync is null)
+                throw new InvalidOperationException(AppStrings.Text("RazerMappingSoftwareRuntimeUnavailable"));
             if (_softwareMappingPreflightAsync is null)
                 throw new InvalidOperationException(AppStrings.Text("RazerMappingMacroSoftwareUnavailable"));
             await _softwareMappingPreflightAsync(cancellationToken).ConfigureAwait(true);
             return;
         }
-        if (!UsesHostKeyboard && input.Kind != MacroInputKind.NagaSideButton && !UsesLegacyMouseSoftwareMapping) return;
         await RefreshSoftwareMappingAvailabilityAsync(cancellationToken).ConfigureAwait(true);
         if (_softwareMappingAvailabilityError.Length > 0)
             throw new InvalidOperationException(_softwareMappingAvailabilityError);

@@ -359,6 +359,9 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             _options.Trigger(buttonId),
             layer,
             assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
+        // Keep matching the saved wheel direction, but pair a physical tilt with its own release.
+        if (!isPulse && press.Trigger is { Kind: MacroInputKind.MouseWheel, WheelHorizontal: true })
+            press.Trigger.MouseButton = buttonId;
         _pressed.Add(buttonId, press);
         if (RazerKeypadInputCatalog.IsKeymapSwitchFunction(assignment.FunctionId))
         {

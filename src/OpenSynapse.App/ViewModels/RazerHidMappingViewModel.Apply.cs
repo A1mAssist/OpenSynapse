@@ -113,9 +113,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                      IsBuiltInAction(row) && !UsesFirmwareShortcut(row) ||
                      PreviewHostRemap(row).Outcome == HostRemapOutcome.HostInject))
                 .Select(row => ResolveSoftwareTrigger(row.ButtonId))
-                .FirstOrDefault(input => input is not null &&
-                    (UsesHostKeyboard || UsesLegacyMouseSoftwareMapping || input.Kind == MacroInputKind.NagaSideButton ||
-                     HasDedicatedMacroKeys && input.Kind == MacroInputKind.RazerKey)) : null;
+                .FirstOrDefault(input => input is not null && NeedsSoftwarePreflight(input)) : null;
             if (deviceScopedInput is not null)
                 await EnsureSoftwareMappingReadyAsync(deviceScopedInput, cancellationToken).ConfigureAwait(true);
 

@@ -224,6 +224,8 @@ internal sealed partial class MacroRuntime
             if (!macro.Enabled || !CanRunMacro(macro)) continue;
             foreach (var trigger in macro.AllTriggers)
             {
+                if (DeviceBinding(macro, trigger) is { } owner &&
+                    Devices.RazerMouseHostMappingSession.RequiresTiltHost(owner.ProductId, trigger.Input)) continue;
                 // Even an unmodified private trigger must distinguish Ctrl+button from button.
                 demand |= MacroLowLevelHooks.Keyboard | HooksForInput(trigger.Input);
             }
@@ -238,7 +240,7 @@ internal sealed partial class MacroRuntime
     {
         MacroInputKind.Keyboard => MacroLowLevelHooks.Keyboard,
         MacroInputKind.MouseButton when mouseButton is >= 1 and <= 5 => MacroLowLevelHooks.Mouse,
-        MacroInputKind.MouseWheel => MacroLowLevelHooks.Mouse,
+        MacroInputKind.MouseWheel when mouseButton is not (0x34 or 0x35) => MacroLowLevelHooks.Mouse,
         _ => MacroLowLevelHooks.None,
     };
 

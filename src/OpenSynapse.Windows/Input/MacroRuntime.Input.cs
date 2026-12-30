@@ -62,9 +62,8 @@ internal sealed partial class MacroRuntime
             throw new ArgumentException("A device mapping input requires a valid button and device instance.", nameof(input));
         }
 
-        // The device runtime sends down/up for each wheel pulse; only down plays it.
-        // Ordinary wheel hooks use up-only events and still enter HandleInput directly.
-        if (input.Kind == MacroInputKind.MouseWheel && !isDown) return false;
+        // Only the filter's physical tilt switches have a real up edge.
+        if (IsWheelPulse(input) && !isDown) return false;
 
         var value = new MacroInputEvent(input, isDown, Environment.TickCount64) { HyperShiftLayer = hyperShiftLayer };
         if (IsAnalogKey(input))
@@ -77,6 +76,9 @@ internal sealed partial class MacroRuntime
         }
         return HandleInput(value);
     }
+
+    private static bool IsWheelPulse(MacroInput input) => input.Kind == MacroInputKind.MouseWheel &&
+        input is not { WheelHorizontal: true, MouseButton: 0x34 or 0x35 };
 
     private bool HandleInput(MacroInputEvent value)
     {
@@ -101,7 +103,7 @@ internal sealed partial class MacroRuntime
         // Raw Input and the filter see the same side key; only its owning instance is deduplicated.
         if (value.HyperShiftLayer is null && value.Input.Kind == MacroInputKind.NagaSideButton &&
             IsMouseHostInputOwned?.Invoke(value.Input) == true) return false;
-        var isWheelInput = value.Input.Kind == MacroInputKind.MouseWheel;
+        var wheelPulse = IsWheelPulse(value.Input);
         if (value.IsCancellation)
         {
             lock (_gate) _pendingProfileKeys.Remove(KeyOf(value.Input));
@@ -290,7 +292,8 @@ internal sealed partial class MacroRuntime
                     return false;
                 }
 
-                recording.TryAdd(value.Input, value.IsDown, value.TimestampMilliseconds);
+                if (value.IsDown || wheelPulse || value.Input.Kind != MacroInputKind.MouseWheel)
+                    recording.TryAdd(StepInput(value.Input), value.IsDown, value.TimestampMilliseconds);
                 return false;
             }
 
@@ -303,8 +306,7 @@ internal sealed partial class MacroRuntime
                     return false;
                 }
 
-                var isWheel = value.Input.Kind == MacroInputKind.MouseWheel;
-                if ((!value.IsDown && !isWheel) ||
+                if ((!value.IsDown && !wheelPulse) ||
                     !value.Input.IsValid(allowPrimaryMouseButton: true, allowWheel: true))
                 {
                     return false;
@@ -312,11 +314,11 @@ internal sealed partial class MacroRuntime
 
                 _stepCapture = null;
                 refreshHooks = true;
-                if (!isWheel)
+                if (!wheelPulse)
                 {
                     _suppressedCapture = value.Input.Clone();
                 }
-                stepCapture.TrySetResult(value.Input.Clone());
+                stepCapture.TrySetResult(StepInput(value.Input).Clone());
                 return true;
             }
 
@@ -382,7 +384,7 @@ internal sealed partial class MacroRuntime
             // Recover a missing release under the same lock as the new trigger match.
             if (TryConsumeSuppressedInputLocked(key, value, ref refreshHooks, matchingTrigger: true)) return true;
 
-            if (!value.IsDown && !isWheelInput)
+            if (!value.IsDown && !wheelPulse)
             {
                 if (_pendingProfileKeys.Remove(key, out var layer))
                 {
@@ -406,12 +408,12 @@ internal sealed partial class MacroRuntime
                 playModifiers = trigger.Modifiers;
                 if (ProfileSwitchActionCatalog.TryParse(macro.Id, out var profileRequest))
                 {
-                    if (!isWheelInput)
+                    if (!wheelPulse)
                         _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, macro.Id);
                     profileSwitch = QueueProfileSwitchLocked(profileRequest, CancellationToken.None);
                     goto InputHandled;
                 }
-                if (!isWheelInput)
+                if (!wheelPulse)
                 {
                     _suppressedInputs[key] = new SuppressedInput(
                         trigger.Mode, macro.Id, DownTick: Environment.TickCount64);
@@ -421,10 +423,10 @@ internal sealed partial class MacroRuntime
                 {
                     case MacroTriggerMode.Hold:
                     case MacroTriggerMode.HoldRepeat:
-                        if (isWheelInput)
+                        if (wheelPulse)
                         {
                             playMacro = macro;
-                            playTrigger = AsWheelPress(trigger);
+                            playTrigger = AsWheelPress(macro, trigger);
                         }
                         else if (!_isPlaying ||
                             !StringComparer.Ordinal.Equals(_activePlaybackMacroId, macro.Id))
@@ -472,7 +474,7 @@ internal sealed partial class MacroRuntime
                 }
 
                 if (playMacro is not null &&
-                    !isWheelInput &&
+                    !wheelPulse &&
                     (trigger.Mode is MacroTriggerMode.Hold or MacroTriggerMode.HoldRepeat ||
                      trigger.Mode == MacroTriggerMode.Press &&
                      macro.EffectivePlaybackMode(trigger) == MacroPlaybackMode.Once))
@@ -653,10 +655,12 @@ internal sealed partial class MacroRuntime
     {
         if (value.HyperShiftLayer is not null && IsAnalogKey(value.Input))
             return Devices.RazerAnalogHostRuntime.MatchesBinding(macro, trigger, value.Input);
-        if (value.HyperShiftLayer is null || !trigger.HyperShiftLayer ||
-            value.Input.Kind is not (MacroInputKind.MouseButton or MacroInputKind.MouseWheel)) return true;
+        if (value.Input.Kind is not (MacroInputKind.MouseButton or MacroInputKind.MouseWheel)) return true;
         var binding = DeviceBinding(macro, trigger);
         if (binding is null) return true;
+        if (value.HyperShiftLayer is null)
+            return !Devices.RazerMouseHostMappingSession.RequiresTiltHost(binding.ProductId, trigger.Input);
+        if (!trigger.HyperShiftLayer && !value.Input.WheelHorizontal) return true;
         return value.Input.DeviceId is > 0 and <= ushort.MaxValue &&
             RazerProductAliases.Canonical(binding.ProductId) ==
                 RazerProductAliases.Canonical((ushort)value.Input.DeviceId) &&
@@ -667,7 +671,7 @@ internal sealed partial class MacroRuntime
     private static InputKey KeyOf(MacroInput input) =>
         input.Kind switch
         {
-            MacroInputKind.MouseButton => new InputKey(input.Kind, input.MouseButton, false,
+            MacroInputKind.MouseButton or MacroInputKind.MouseWheel => new InputKey(input.Kind, input.MouseButton, false,
                 input.DeviceId is > 0 and <= ushort.MaxValue
                     ? RazerProductAliases.Canonical((ushort)input.DeviceId) : input.DeviceId,
                 input.InstanceId?.Trim().ToUpperInvariant()),
@@ -700,10 +704,17 @@ internal sealed partial class MacroRuntime
         CancellationTokenSource? HoldCancellation = null,
         long DownTick = 0);
 
-    private static MacroTrigger AsWheelPress(MacroTrigger trigger)
+    // A recorded step is one scroll, not a device-specific switch down/up pair.
+    private static MacroInput StepInput(MacroInput input) => input.Kind == MacroInputKind.MouseWheel && !IsWheelPulse(input)
+        ? new() { Kind = MacroInputKind.MouseWheel, WheelHorizontal = true, WheelDelta = input.WheelDelta } : input;
+
+    private static MacroTrigger AsWheelPress(MacroDefinition macro, MacroTrigger trigger)
     {
         var press = trigger.Clone();
         press.Mode = MacroTriggerMode.Press;
+        // A compatibility pulse cannot stop a hold-repeat loop on release.
+        if (macro.EffectivePlaybackMode(press) == MacroPlaybackMode.RepeatUntilStopped)
+            press.PlaybackMode = MacroPlaybackMode.Once;
         return press;
     }
 }

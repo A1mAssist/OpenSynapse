@@ -1,9 +1,11 @@
 #if DEBUG
 using System.Collections.Concurrent;
+using System.Reflection;
 using System.Threading.Channels;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
+using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Input;
 using OpenSynapse.Windows.Protocols;
@@ -23,7 +25,7 @@ public partial class App
             try
             {
                 await VerifyMouseHostMappingInputsAsync();
-                await File.WriteAllTextAsync(output, "PASS fixed/multi-slot reads; Viper firmware DPI/power; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
+                await File.WriteAllTextAsync(output, "PASS Basilisk Ultimate 0086/0088 tilt macros; fixed/multi-slot reads; Viper firmware DPI/power; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
             }
             catch (Exception exception) { await File.WriteAllTextAsync(output, "FAIL " + exception); }
             finally { Exit(); }
@@ -55,6 +57,7 @@ public partial class App
             RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!, $"qa-{pid:X4}", $"mouse-{pid:X4}",
             RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.OnboardProfileRead },
             new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        foreach (ushort pid in new ushort[] { 0x0086, 0x0088 }) await VerifyBasiliskTiltAsync(Mouse(pid));
         foreach (var pid in new ushort[] { 0x00B4, 0x00C8, 0x00E5, 0x00E6 })
         {
             var mouse = Mouse(pid);
@@ -187,6 +190,137 @@ public partial class App
             throw new InvalidOperationException("Takeover accepted a stopped private input channel.");
         }
         catch (IOException exception) when (exception.Message == "The mouse private-key input reader has stopped.") { }
+    }
+
+    private static async Task VerifyBasiliskTiltAsync(RazerHidDeviceConnection mouse)
+    {
+        var pid = mouse.Definition.ProductId;
+        void Check(bool ok, string error)
+        {
+            if (!ok) throw new InvalidOperationException($"{pid:X4}: {error}");
+        }
+        Check(RazerMousePrivateKeyRuntime.NeedsRetry([pid], new Dictionary<ushort, bool>()),
+            "Mouse excluded from driver-mode synchronization.");
+        byte[] buttons = [1, 2, 3, 4, 5, 11, 12, 0x34, 0x35, 15, 14, 9, 10];
+        var transport = new MappingReviewQaTransport(buttons);
+        foreach (var id in buttons)
+        {
+            var native = RazerMappingDefaults.Get(pid, false, id, 0)!;
+            await transport.SetAssignmentAsync(id, 0, native.FunctionId, native.Data);
+        }
+        transport.WrittenButtons.Clear();
+        var fixture = new MacroExecutionQaFixture();
+        await fixture.OpenAsync();
+        var workspace = fixture.Workspace;
+        try
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var runtime = (MacroRuntime)typeof(MacroWorkspace).GetField("_macroRuntime", flags)!.GetValue(workspace)!;
+            typeof(MacroRuntime).GetField("_installInputHooks", flags)!.SetValue(runtime, false);
+            fixture.Profile.Macros.Add(new() { Name = "Right", Steps = [new() { Kind = MacroStepKind.Delay, DelayMilliseconds = 10 }] });
+            workspace.RefreshMacroState();
+            var ready = false;
+            var mapping = new RazerHidMappingViewModel(transport, true, productId: pid,
+                localMacros: () => fixture.Profile.Macros,
+                softwareTriggerResolver: id => RazerMouseMacroTriggerResolver.Resolve(pid, id, false),
+                softwareTriggerBinder: workspace.TryApplyMacroBindingAsync,
+                softwareTriggerClearer: workspace.TryClearMacroTriggerAsync,
+                softwareMappingPreflightAsync: _ => ready ? Task.CompletedTask : throw new IOException("No tilt endpoint"),
+                mappingCompletedAsync: _ => Task.CompletedTask) { DeviceInstanceId = mouse.InstanceId };
+            await mapping.ReadAsync();
+            foreach (var row in mapping.Rows.Where(row => row.ButtonId is 0x34 or 0x35))
+            {
+                row.GroupIndex = (int)RazerHidMappingGroup.Macro;
+                row.MacroTargetIndex = (int)MacroExecutionTarget.Software;
+                row.OptionIndex = row.ButtonId - 0x34;
+            }
+            await mapping.ApplyAsync();
+            Check(mapping.HasError && transport.Writes == 0 && fixture.Saves == 0, "Missing filter modified a binding.");
+            ready = true;
+            await mapping.ApplyAsync();
+            Check(!mapping.HasError && transport.Writes == 2,
+                $"Tilt save failed: {mapping.ErrorText} {mapping.StatusText} writes={string.Join(',', transport.WrittenButtons)}");
+            var saved = await fixture.Store.LoadAsync();
+            var macros = saved.Profiles[saved.ActiveProfileName].Macros;
+            Check(macros.Count == 2 && !mapping.CanApply, "Tilt edits did not commit cleanly.");
+            foreach (var macro in macros)
+                Check(macro.Trigger is { } trigger && RazerHidWorkspace.RequiresMouseHostMapping(macro, trigger, mouse),
+                    "Reloaded base-layer tilt did not request its device channel.");
+            var rows = new List<ButtonMappingProfile>();
+            foreach (var id in buttons)
+            {
+                var row = await transport.GetAssignmentAsync(id, 0);
+                var native = RazerMappingDefaults.Get(pid, false, id, 0)!;
+                Check(id is 0x34 or 0x35 ? row.FunctionId == RazerHidMappingFunctions.ButtonCode &&
+                    row.Data.SequenceEqual(new byte[] { id == 0x34 ? (byte)0x68 : (byte)0x69 }) :
+                    row.FunctionId == native.FunctionId && row.Data.SequenceEqual(native.Data), $"Unexpected output for {id:X2}.");
+                rows.Add(new() { ButtonId = id, Mode = 0, FunctionId = row.FunctionId, FunctionData = row.Data.ToList() });
+            }
+            var assignments = RazerMouseHostMappingSession.PrepareAssignments(pid, rows);
+            var hooks = RazerMouseHostMappingSession.MouseHooksFor(pid, assignments);
+            Check(hooks[^2] == RazerFilterInputProtocol.MouseTiltLeftHook && hooks[^1] == RazerFilterInputProtocol.MouseTiltRightHook,
+                "Missing physical tilt switch hooks.");
+            runtime.UpdateMacros(macros);
+            var started = Channel.CreateUnbounded<string>();
+            runtime.PlaybackStarted += (macro, _, _) => started.Writer.TryWrite(macro.Id);
+            var handle = typeof(MacroRuntime).GetMethod("HandleInput", flags)!.CreateDelegate<Func<MacroInputEvent, bool>>(runtime);
+            var wheel = RazerMouseMacroTriggerResolver.Resolve(pid, 0x34, false)!;
+            Check(!handle(new(wheel, false, 1)), "A global horizontal scroll claimed a device tilt.");
+            wheel.DeviceId = pid;
+            wheel.InstanceId = "another-mouse";
+            Check(!runtime.HandleDeviceInput(wheel, true, false), "Another mouse fired the binding.");
+            await using var host = RazerKeypadMappingRuntime.CreateForMouse(mouse.InstanceId, pid, assignments,
+                new KeypadQaSink(), tryHandleInput: runtime.HandleDeviceInput);
+            void Edge(byte edge)
+            {
+                var frame = new byte[RazerFilterInputProtocol.InputFrameLength];
+                frame[8] = frame[16] = 2;
+                frame[26] = edge;
+                Check(RazerFilterInputProtocol.TryParseInputFrame(frame, out var input), "Tilt frame rejected.");
+                RazerMouseHostMappingSession.Dispatch(host, input, null);
+            }
+            async Task ExpectAsync(int index)
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                Check(await started.Reader.ReadAsync(timeout.Token) == macros[index].Id, "Wrong tilt direction.");
+                while (runtime.IsPlaying) await Task.Delay(1, timeout.Token);
+            }
+            await host.ProcessButtonAsync(9, true);
+            await host.ProcessButtonAsync(10, true);
+            Edge(1);
+            await ExpectAsync(0);
+            Edge(1);
+            await host.ProcessButtonAsync(0x34, true);
+            Edge(2);
+            Edge(4);
+            Edge(8);
+            await ExpectAsync(1);
+            macros[0].Trigger!.Mode = MacroTriggerMode.HoldRepeat;
+            macros[0].Trigger!.PlaybackMode = MacroPlaybackMode.RepeatUntilStopped;
+            Edge(1);
+            Check(await started.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)) == macros[0].Id,
+                "Repeat failed to start.");
+            Edge(2);
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            while (runtime.IsPlaying) await Task.Delay(1, stop.Token);
+            await host.ProcessButtonAsync(0x34, true);
+            await ExpectAsync(0);
+            Check(!started.Reader.TryPeek(out _), "A pulse or release replayed a tilt.");
+            runtime.StartRecording(new() { RecordOwnWindow = true });
+            Edge(4);
+            Edge(8);
+            Check(runtime.StopRecording() is [{ Input: { WheelHorizontal: true, WheelDelta: 120, MouseButton: 0 } }],
+                "Physical tilt must record as one plain horizontal scroll.");
+            await mapping.ReadAsync();
+            var right = mapping.Rows.Single(row => row.ButtonId == 0x35);
+            right.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+            right.OptionIndex = 0;
+            await mapping.ApplyAsync();
+            Check(!mapping.HasError && transport.Writes == 3 && transport.WrittenButtons[^1].ButtonId == 0x35 &&
+                fixture.Profile.Macros.SelectMany(m => m.AllTriggers).Single().Input.WheelDelta == -120,
+                "Reassigning the right tilt changed another key or lost the left macro.");
+        }
+        finally { workspace.Dispose(); }
     }
 
     private sealed class MouseModeQaTransport : IRazerFeatureTransport

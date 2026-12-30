@@ -10,21 +10,27 @@ namespace OpenSynapse.Windows.Devices;
 /// <summary>Device-scoped mouse mappings installed before entering driver mode.</summary>
 internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
 {
-    private const ushort NagaV2HyperSpeedReceiver = 0x00B4;
+    // The 0086 bundle maps RepeatScrollLeft/Right switches to *vertical* scroll by default.
+    // A tilt-only macro needs the device channel even without a private key or HyperShift.
+    internal static bool IsBasiliskUltimate(ushort productId) => RazerProductAliases.Canonical(productId) == 0x0086;
+    internal static bool RequiresTiltHost(ushort productId, MacroInput input) =>
+        input is { Kind: MacroInputKind.MouseWheel, WheelHorizontal: true } && IsBasiliskUltimate(productId);
+
+    private static bool HasTiltSwitches(ushort productId) => productId == 0x00B4 || IsBasiliskUltimate(productId);
     private static readonly uint[] DefaultMouseHooks =
         [0x0003, 0x000C, 0x0030, 0x00C0, 0x0300, 0x00780400, 0xFF880400];
     private static readonly uint[] HorizontalWheelMouseHooks =
         [.. DefaultMouseHooks, 0x00780800, 0xFF880800];
     // RzCommon searches in reverse order. Register the switch pairs last so
     // the high word of a signed wheel delta cannot match a tilt edge first.
-    private static readonly uint[] NagaTiltMouseHooks =
+    private static readonly uint[] TiltMouseHooks =
         [.. HorizontalWheelMouseHooks, RazerFilterInputProtocol.MouseTiltLeftHook, RazerFilterInputProtocol.MouseTiltRightHook];
 
     internal static uint[] MouseHooksFor(ushort productId,
         IReadOnlyDictionary<(byte Button, byte Mode), RazerHidButtonAssignment> assignments)
     {
         if (!assignments.Keys.Any(key => key.Button is 0x34 or 0x35)) return DefaultMouseHooks;
-        return productId == NagaV2HyperSpeedReceiver ? NagaTiltMouseHooks : HorizontalWheelMouseHooks;
+        return HasTiltSwitches(productId) ? TiltMouseHooks : HorizontalWheelMouseHooks;
     }
 
     private readonly RazerFilterInputHost _host;
@@ -225,9 +231,10 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
                 tryHandleInput: onInput,
                 heldOutputsChanged: keys => recovery.UpdateSyntheticKeys(keys.Select(RazerKeypadMappingSession.ToRecoveryKey).ToArray()),
                 nativeAction: nativeAction);
+            var tiltSwitches = HasTiltSwitches(productId);
             host = new RazerFilterInputHost(endpoint, keyboardHooks, input =>
             {
-                if (productId != NagaV2HyperSpeedReceiver && input.Kind == BladeMappingInputKind.MouseWheel && input.Extended)
+                if (!tiltSwitches && input.Kind == BladeMappingInputKind.MouseWheel && input.Extended)
                 {
                     if (session?.TryDispatchHorizontal(input.Code, "filter") == true) return;
                 }
@@ -237,9 +244,8 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
             session = new RazerMouseHostMappingSession(featurePath, productId, profileMappings, assignments, host, runtime, sink, recovery, privateInputCompletion, log);
             if (!session.IsRunning) throw new IOException("Mouse input channel stopped during startup.");
-            // The receiver supplies both input forms directly. A global hook
-            // would also consume another mouse's horizontal scroll.
-            if (productId != NagaV2HyperSpeedReceiver) session.StartHorizontalWheelFallback();
+            // A global fallback would also consume another mouse's horizontal scroll.
+            if (!tiltSwitches) session.StartHorizontalWheelFallback();
             _ = session.SuperviseAsync();
             log?.Invoke(
                 $"1532:{productId:X4} mouse host mapping ready for {instanceId}; " +
@@ -276,7 +282,7 @@ internal sealed class RazerMouseHostMappingSession : IAsyncDisposable
         BladeMappingInputKind.Keyboard when input.Code is >= 0 and <= ushort.MaxValue &&
             RazerNagaSideButtonResolver.TryResolveKeyboardInput(productId, (ushort)input.Code, input.Extended, out var side) => side,
         BladeMappingInputKind.MouseButton when input.Code is >= 1 and <= 5 => (byte)input.Code,
-        BladeMappingInputKind.MouseTilt when productId == NagaV2HyperSpeedReceiver && input.Code is -1 or 1 =>
+        BladeMappingInputKind.MouseTilt when HasTiltSwitches(productId) && input.Code is -1 or 1 =>
             input.Code > 0 ? (byte)0x35 : (byte)0x34,
         BladeMappingInputKind.MouseWheel when input.Extended => input.Code > 0 ? (byte)0x35 : (byte)0x34,
         BladeMappingInputKind.MouseWheel when input.Code > 0 => 0x09,
