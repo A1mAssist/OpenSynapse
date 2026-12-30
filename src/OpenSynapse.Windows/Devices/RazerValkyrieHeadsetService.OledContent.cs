@@ -211,7 +211,7 @@ public sealed partial class RazerValkyrieHeadsetService : IRazerOledContentServi
         CancellationToken cancellationToken)
     {
         var report = RazerBillieOledFlashProtocol.WrapReport(packet);
-        var command = packet[0];
+        var command = OledFlashWire.Command(packet);
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -21,7 +21,7 @@ internal sealed class RazerOledFlashTransport : IRazerOledFlashTransport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         _gate = RazerFeatureTransport.EndpointGate($"OLED flash:{devicePath}");
-        _reader = new HeadsetHidReader(devicePath, 64);
+        _reader = new HeadsetHidReader(devicePath, OledFlashWire.ResponseLength);
         _diagnostic = diagnostic;
         _diagnostic?.Invoke(
             $"OLED flash HID opened: path={RazerFeatureTransport.DescribeDevicePath(devicePath)}");
@@ -57,7 +57,7 @@ internal sealed class RazerOledFlashTransport : IRazerOledFlashTransport
                 {
                     while (_reader.Reports.TryRead(out var data))
                     {
-                        if (data.Length >= 64 && isMatch(data))
+                        if (data.Length >= OledFlashWire.ResponseLength && isMatch(data))
                             return data;
                     }
                 }

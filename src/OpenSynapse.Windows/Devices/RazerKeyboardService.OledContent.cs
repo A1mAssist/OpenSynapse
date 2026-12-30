@@ -263,17 +263,15 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
         int maxAttempts,
         CancellationToken cancellationToken)
     {
-        var output = new byte[RazerBlackWidowOledFlashProtocol.OutputReportLength];
-        output[0] = RazerBlackWidowOledFlashProtocol.ReportId;
-        packet.CopyTo(output.AsSpan(1));
+        var wire = RazerBlackWidowOledFlashProtocol.Wire;
+        var output = wire.WrapReport(packet);
+        var command = OledFlashWire.Command(packet);
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var response = await transport.ExchangeAsync(
                 output,
-                candidate => candidate.Length >= 2 &&
-                    candidate[0] == packet[0] &&
-                    candidate.Length == RazerBlackWidowOledFlashProtocol.ResponseLength,
+                candidate => wire.TryParseResponse(candidate, command, out _),
                 cancellationToken).ConfigureAwait(false);
             if (response is null)
             {
@@ -283,10 +281,10 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
                     continue;
                 }
                 throw new IOException(
-                    $"02B3 OLED flash command 0x{packet[0]:X2} timed out after {maxAttempts} attempt(s).");
+                    $"02B3 OLED flash command 0x{command:X2} timed out after {maxAttempts} attempt(s).");
             }
 
-            var status = RazerBlackWidowOledFlashProtocol.ParseResponse(response, packet[0]);
+            var status = RazerBlackWidowOledFlashProtocol.ParseResponse(response, command);
             switch (status)
             {
                 case RazerOledFlashStatus.Success:
@@ -297,13 +295,13 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
                     break;
                 case RazerOledFlashStatus.Unsupported:
                     throw new NotSupportedException(
-                        $"02B3 OLED flash command 0x{packet[0]:X2} is not supported by this firmware.");
+                        $"02B3 OLED flash command 0x{command:X2} is not supported by this firmware.");
                 default:
                     throw new IOException(
-                        $"02B3 OLED flash command 0x{packet[0]:X2} failed with status 0x{(byte)status:X2}.");
+                        $"02B3 OLED flash command 0x{command:X2} failed with status 0x{(byte)status:X2}.");
             }
         }
-        throw new IOException($"02B3 OLED flash command 0x{packet[0]:X2} did not succeed.");
+        throw new IOException($"02B3 OLED flash command 0x{command:X2} did not succeed.");
     }
 
     private async Task<RazerOledStoredImageInfo> ReadOledImageInfoCoreAsync(

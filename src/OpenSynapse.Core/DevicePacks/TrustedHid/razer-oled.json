@@ -1,0 +1,71 @@
+{
+  "class": 23,
+  "commands": {
+    "GetBrightness": { "id": 131, "size": 1 },
+    "SetBrightness": { "id": 3, "size": 1 },
+    "GetTimeToHome": { "id": 132, "size": 1 },
+    "SetTimeToHome": { "id": 4, "size": 1 },
+    "GetLanguage": { "id": 133, "size": 1 },
+    "SetLanguage": { "id": 5, "size": 1 },
+    "GetTimeToDim": { "id": 134, "size": 1 },
+    "SetTimeToDim": { "id": 6, "size": 1 },
+    "GetHomeScreenActiveItem": { "id": 141, "size": 2 },
+    "SetHomeScreenActiveItem": { "id": 13, "size": 2, "fields": [0, 0] },
+    "GetScreensaver": { "id": 150, "size": 2 },
+    "SetScreensaver": { "id": 22, "size": 2, "fields": [0, 1] },
+    "GetHomeScreenImageState": { "id": 149, "size": 10 },
+    "SetHomeScreenImageState": { "id": 21, "size": 10 },
+    "GetHomeScreenAnimationState": { "id": 148, "size": 6 },
+    "SetHomeScreenAnimationState": { "id": 20, "size": 6 },
+    "GetHomeScreenParameter": { "id": 130, "size": 7, "systemSize": 19 },
+    "SetHomeScreenParameter": { "id": 2, "size": 7, "systemSize": 19 },
+    "UpdateSystemInformation": { "id": 9, "size": 40 },
+    "SetAudioMeter": { "id": 10, "size": 33 },
+    "GetLowBatteryWarningPercentage": { "id": 146, "size": 1 },
+    "SetLowBatteryWarningPercentage": { "id": 18, "size": 1 },
+    "SetUpdateVolume": { "id": 11, "size": 2, "fields": [0, 1] },
+    "GetChromaBrightnessStatus": { "id": 152, "size": 3 },
+    "SetChromaBrightnessStatus": { "id": 24, "size": 3, "fields": [0, 1, 2] },
+    "GetCommandDialActiveMode": { "id": 128, "size": 4 },
+    "SetCommandDialActiveMode": { "id": 0, "size": 4, "fields": [0, 1, 2, 3] },
+    "GetCommandDialModeState": { "id": 129, "size": 11 },
+    "SetCommandDialModeState": { "id": 1, "size": 11 },
+    "GetImageGuid": { "id": 143, "size": 22, "fields": [0, 1] },
+    "GetImageChecksum": { "id": 144, "size": 7, "fields": [0, 1] },
+    "GetAnimationFps": { "id": 145, "size": 2 }
+  },
+  "replies": {
+    "activeItem": 1, "screensaver": [0, 1], "chroma": [0, 1, 2], "dial": [0, 1, 2, 3],
+    "dialProfile": 0, "dialFlags": 1, "imageType": 0, "imageIndex": 1, "guid": 2,
+    "valid": 2, "checksumBE": 3, "fpsIndex": 0, "fps": 1
+  },
+  "billie": {
+    "length": 64, "reportId": 2, "transaction": 96, "statusOffset": 1, "transactionOffset": 2,
+    "lengthOffset": 6, "classOffset": 7, "commandOffset": 8, "payloadOffset": 9,
+    "requestTrailer": 1, "dialStateCount": 9
+  },
+  "layla": {
+    "GetBrightness": 131, "SetBrightness": 3, "GetTimeToHome": 132, "SetTimeToHome": 4,
+    "GetTimeToDim": 133, "SetTimeToDim": 5, "GetHomeScreenItem": 136, "SetHomeScreenItem": 8,
+    "GetLanguage": 137, "SetLanguage": 9, "GetLowPowerMode": 138,
+    "GetRollerDirection": 140, "SetRollerDirection": 12, "GetLowBatteryPercent": 141,
+    "SetLowBatteryPercent": 13, "GetScreensaver": 143, "SetScreensaver": 15
+  },
+  "image": {
+    "rawHeader": { "framesLE": 0, "widthLE": 4, "heightLE": 8 },
+    "animationType": 2, "imageType": 9, "animationSlotOffset": 2,
+    "animationSlots": 6, "imageSlots": 10, "guidLength": 20
+  },
+  "flash": {
+    "packetLength": 64, "responseLength": 64, "commandOffset": 0,
+    "data": { "length": 1, "indexBE": 2, "payload": 4 },
+    "header": { "slot": 2, "frames": 3, "packetsBE": 4, "widthBE": 4, "heightBE": 6 },
+    "animation": { "header": 4, "data": 5, "length": 512, "frames": 0, "intervalBE": 2, "guid": 4 },
+    "image": { "header": 18, "data": 19, "length": 64, "widthBE": 0, "heightBE": 2, "guid": 4, "checksumBE": 60 },
+    "status": { "busy": 1, "success": 2, "failed": 3, "unsupported": 5 },
+    "keyboard": { "reportId": 0, "chunk": 60, "animationChecksumBE": 24,
+      "responseCommand": 0, "responseStatus": 1, "requireReportId": false, "allowPadding": false },
+    "billie": { "reportId": 10, "chunk": 59, "animationChecksumBE": 508,
+      "responseCommand": 1, "responseStatus": 2, "requireReportId": true, "allowPadding": true }
+  }
+}

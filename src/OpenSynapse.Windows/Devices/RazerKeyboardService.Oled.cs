@@ -362,7 +362,7 @@ public sealed partial class RazerKeyboardService
                 RazerOledProtocol.CreateSetSystemInformationRequest(
                     NextTransactionId(), target),
                 "set system information", cancellationToken).ConfigureAwait(false);
-            var readback = response.AsSpan(RazerFeatureReport.ArgumentsOffset, response[6]);
+            var readback = response.AsSpan(RazerFeatureReport.ArgumentsOffset, response[RazerFeatureReport.DataSizeOffset]);
             RazerOledProfileCodec.ValidateSystemInformationReadback(readback, target);
             _lastOledSystemInformation = target;
         }
@@ -428,7 +428,7 @@ public sealed partial class RazerKeyboardService
         var previous = await ReadOledBytesAsync(
             getRequest, parse, $"read {label}", cancellationToken).ConfigureAwait(false);
         if (previous.AsSpan().SequenceEqual(value)) return;
-        var setCommand = setRequest(NextTransactionId())[8];
+        var setCommand = setRequest(NextTransactionId())[RazerFeatureReport.CommandIdOffset];
         try
         {
             await QueryOledAsync(
@@ -468,26 +468,26 @@ public sealed partial class RazerKeyboardService
 
     private async Task RestoreByCommandAsync(byte setCommand, byte[] previous, string label)
     {
-        var builder = setCommand switch
+        var builder = RazerOledWire.Name(setCommand) switch
         {
-            (byte)0x03 => (Func<byte, byte[]>)(transaction =>
+            "SetBrightness" => (Func<byte, byte[]>)(transaction =>
                 RazerOledProtocol.CreateSetBrightnessRequest(transaction, previous[0])),
-            (byte)0x05 => transaction =>
+            "SetLanguage" => transaction =>
                 RazerOledProtocol.CreateSetLanguageRequest(transaction, previous[0]),
-            (byte)0x04 => transaction =>
+            "SetTimeToHome" => transaction =>
                 RazerOledProtocol.CreateSetTimeToHomeRequest(transaction, previous[0]),
-            (byte)0x06 => transaction =>
+            "SetTimeToDim" => transaction =>
                 RazerOledProtocol.CreateSetTimeToDimRequest(transaction, previous[0]),
-            (byte)0x12 => transaction =>
+            "SetLowBatteryWarningPercentage" => transaction =>
                 RazerOledProtocol.CreateSetLowBatteryWarningPercentageRequest(
                     transaction, previous[0]),
-            (byte)0x0D => transaction =>
+            "SetHomeScreenActiveItem" => transaction =>
                 RazerOledProtocol.CreateSetHomeScreenActiveItemRequest(
                     transaction, previous[0]),
-            (byte)0x14 => transaction =>
+            "SetHomeScreenAnimationState" => transaction =>
                 RazerOledProtocol.CreateSetHomeScreenAnimationStateRequest(
                     transaction, previous),
-            (byte)0x15 => transaction =>
+            "SetHomeScreenImageState" => transaction =>
                 RazerOledProtocol.CreateSetHomeScreenImageStateRequest(
                     transaction, previous),
             _ => throw new InvalidOperationException($"No restore builder for command 0x{setCommand:X2}."),
@@ -552,13 +552,10 @@ public sealed partial class RazerKeyboardService
     {
         var response = await QueryPreparedAsync(request, label, cancellationToken)
             .ConfigureAwait(false);
-        if (response is null || response.Length != RazerFeatureReport.Length ||
-            !RazerFeatureReport.IsAcceptedStatus(response[1]) ||
-            response[7] != RazerOledProtocol.CommandClass ||
-            response[8] != request[8])
+        if (response is null || !RazerOledWire.Matches(request, response))
         {
             throw new InvalidDataException(
-                $"Keyboard OLED {label} response did not match command 0x{request[8]:X2}.");
+                $"Keyboard OLED {label} response did not match command 0x{request[RazerFeatureReport.CommandIdOffset]:X2}.");
         }
         return response;
     }
@@ -569,9 +566,7 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken)
     {
         var response = await QueryOledAsync(request, label, cancellationToken).ConfigureAwait(false);
-        return response[6] == 0
-            ? []
-            : response.AsSpan(RazerFeatureReport.ArgumentsOffset, response[6]).ToArray();
+        return response.AsSpan(RazerFeatureReport.ArgumentsOffset, response[RazerFeatureReport.DataSizeOffset]).ToArray();
     }
 
     private async Task<byte[]> ReadCompleteHomeScreenParameterAsync(
@@ -589,7 +584,7 @@ public sealed partial class RazerKeyboardService
             throw new InvalidDataException(
                 $"OLED returned home-screen type {data[0]}, requested {homeScreenType}.");
         var expected = RazerOledProfileCodec.ExpectedHomeScreenParameterLength(homeScreenType);
-        var minimumResponse = homeScreenType == RazerOledProfileCodec.SystemInfo ? 19 : 7;
+        var minimumResponse = RazerOledWire.HomeSize(homeScreenType);
         if (data.Length < minimumResponse)
             throw new InvalidDataException(
                 $"OLED home screen type {homeScreenType} requires a {minimumResponse}-byte " +

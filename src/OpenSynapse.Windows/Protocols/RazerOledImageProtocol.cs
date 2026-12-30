@@ -35,6 +35,12 @@ public static class RazerOledImageProtocol
     public const int AnimationSlotCount = 6;
     public const int AnimationHardwareSlotOffset = 2;
 
+    private static readonly OpenSynapse.Core.DevicePacks.PackJson Header = RazerOledWire.Image["rawHeader"]
+        .Object("framesLE", "widthLE", "heightLE");
+    private static readonly int FramesOffset = Header["framesLE"].Integer(0, RawHeaderLength - 4),
+        WidthOffset = Header["widthLE"].Integer(0, RawHeaderLength - 4),
+        HeightOffset = Header["heightLE"].Integer(0, RawHeaderLength - 4);
+
     public static byte[] BuildRawImageData(ReadOnlySpan<byte> luminance)
     {
         if (luminance.Length != PixelCount)
@@ -146,9 +152,9 @@ public static class RazerOledImageProtocol
             throw new InvalidDataException("OLED image data is shorter than its 12-byte header.");
         }
 
-        var frames = BinaryPrimitives.ReadUInt32LittleEndian(raw);
-        var width = BinaryPrimitives.ReadUInt32LittleEndian(raw[4..]);
-        var height = BinaryPrimitives.ReadUInt32LittleEndian(raw[8..]);
+        var frames = BinaryPrimitives.ReadUInt32LittleEndian(raw[FramesOffset..]);
+        var width = BinaryPrimitives.ReadUInt32LittleEndian(raw[WidthOffset..]);
+        var height = BinaryPrimitives.ReadUInt32LittleEndian(raw[HeightOffset..]);
         if (width != Width || height != Height)
         {
             throw new InvalidDataException(
@@ -199,7 +205,7 @@ public static class RazerOledImageProtocol
 
     public static void ValidateGuid(ReadOnlySpan<byte> guid, string parameterName = "guid")
     {
-        if (guid.Length != GuidLength)
+        if (guid.Length != RazerOledWire.GuidLength)
         {
             throw new ArgumentException(
                 $"OLED image GUID requires {GuidLength} bytes; got {guid.Length}.",
@@ -207,13 +213,14 @@ public static class RazerOledImageProtocol
         }
     }
 
-    public static byte[] CreateGuid() => System.Security.Cryptography.RandomNumberGenerator.GetBytes(GuidLength);
+    public static byte[] CreateGuid() => System.Security.Cryptography.RandomNumberGenerator.GetBytes(RazerOledWire.GuidLength);
 
     public static void ValidateSlot(RazerOledImageKind kind, int hardwareSlot)
     {
         if (kind == RazerOledImageKind.Animation)
         {
-            if (hardwareSlot is < AnimationHardwareSlotOffset or > 7)
+            if (hardwareSlot < RazerOledWire.AnimationOffset ||
+                hardwareSlot >= RazerOledWire.AnimationOffset + RazerOledWire.AnimationSlots)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(hardwareSlot),
@@ -223,7 +230,7 @@ public static class RazerOledImageProtocol
             return;
         }
 
-        if (hardwareSlot is < 0 or >= ImageSlotCount)
+        if (hardwareSlot < 0 || hardwareSlot >= RazerOledWire.ImageSlots)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(hardwareSlot),
@@ -236,13 +243,13 @@ public static class RazerOledImageProtocol
     {
         if (kind == RazerOledImageKind.Animation)
         {
-            if (userSlot is < 0 or >= AnimationSlotCount)
+            if (userSlot < 0 || userSlot >= RazerOledWire.AnimationSlots)
                 throw new ArgumentOutOfRangeException(nameof(userSlot), userSlot,
                     "OLED animation slots are 0..5.");
-            return userSlot + AnimationHardwareSlotOffset;
+            return userSlot + RazerOledWire.AnimationOffset;
         }
 
-        if (userSlot is < 0 or >= ImageSlotCount)
+        if (userSlot < 0 || userSlot >= RazerOledWire.ImageSlots)
             throw new ArgumentOutOfRangeException(nameof(userSlot), userSlot,
                 "OLED image slots are 0..9.");
         return userSlot;
@@ -250,15 +257,15 @@ public static class RazerOledImageProtocol
 
     public static byte ToImageType(RazerOledImageKind kind) => kind switch
     {
-        RazerOledImageKind.HomeImage => RazerOledProtocol.ImageTypeImage,
-        RazerOledImageKind.Animation => RazerOledProtocol.ImageTypeAnimation,
+        RazerOledImageKind.HomeImage => RazerOledWire.ImageType,
+        RazerOledImageKind.Animation => RazerOledWire.AnimationType,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
     private static void WriteHeader(Span<byte> raw, int frames, int width, int height)
     {
-        BinaryPrimitives.WriteUInt32LittleEndian(raw, checked((uint)frames));
-        BinaryPrimitives.WriteUInt32LittleEndian(raw[4..], checked((uint)width));
-        BinaryPrimitives.WriteUInt32LittleEndian(raw[8..], checked((uint)height));
+        BinaryPrimitives.WriteUInt32LittleEndian(raw[FramesOffset..], checked((uint)frames));
+        BinaryPrimitives.WriteUInt32LittleEndian(raw[WidthOffset..], checked((uint)width));
+        BinaryPrimitives.WriteUInt32LittleEndian(raw[HeightOffset..], checked((uint)height));
     }
 }

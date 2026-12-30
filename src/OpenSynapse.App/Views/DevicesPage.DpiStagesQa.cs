@@ -203,6 +203,7 @@ public sealed partial class DevicesPage
         VerifyGamepadWireData();
         VerifyPairingWireData();
         VerifyHapticsWireData();
+        VerifyOledWireData();
         VerifyP2WireData();
         VerifyArgbWireData();
         VerifyMatrixWireData();
