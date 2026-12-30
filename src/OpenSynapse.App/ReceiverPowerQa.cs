@@ -13,6 +13,9 @@ internal static class ReceiverPowerQa
         DevicePackImportQa.RejectProtocol("compx-atk", "\"value\": 85", "\"value\": 256", "integer-range");
         DevicePackImportQa.RejectProtocol("compx-atk", "\"checksum\":", "\"script\":", "unknown-field");
         DevicePackImportQa.RejectProtocol("mchose-keys", "\"statusOffset\": 6", "\"statusOffset\": 5", "power-layout");
+        DevicePackImportQa.RejectProtocol("vgn-keys", "\"offset\": 5", "\"offset\": 19", "overlap");
+        DevicePackImportQa.RejectProtocol("vgn-keys", "\"mask\": 240", "\"mask\": 160", "contiguous-bits-required");
+        DevicePackImportQa.RejectProtocol("vgn-keys", "\"min\": 1", "\"min\": 2", "integer-range");
         foreach (var sample in new[] { "compx-atk", "compx-atk-x", "compx-atk-a", "compx-atk-u", "compx-vxe",
             "compx-vgn", "compx-esports", "compx-keys", "mchose-keys", "vgn-keys" })
         {

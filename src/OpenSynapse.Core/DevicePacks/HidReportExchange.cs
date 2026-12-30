@@ -3,7 +3,7 @@ namespace OpenSynapse.Core.DevicePacks;
 // The caller owns transport and permission. A report definition only encodes and validates bytes.
 internal sealed class HidReportExchange(
     HidReportRequest request, int length, IReadOnlyDictionary<int, byte> equals, byte? sum8, int? paddedLength,
-    (int Target, int Source)[]? echo)
+    (int Target, int Source)[]? echo, bool tailSum = false)
 {
     internal byte[] EncodeRequest() => request.Encode();
     internal int Length => length;
@@ -26,7 +26,8 @@ internal sealed class HidReportExchange(
         if (response.Length != length && response.Length != paddedLength) throw new InvalidDataException("response.length");
         foreach (var (offset, value) in equals)
             if (response[offset] != value) throw new InvalidDataException($"response.equals[{offset}]");
-        if (sum8 is { } expected && new HidReportChecksum(false, 0).Calculate(response) != expected)
+        if (tailSum ? new HidReportChecksum(false, 0).Calculate(response[..^1]) != response[^1] :
+            sum8 is { } expected && new HidReportChecksum(false, 0).Calculate(response) != expected)
             throw new InvalidDataException("response.checksum");
     }
 
@@ -54,15 +55,25 @@ internal sealed class HidReportExchange(
         }
         if (!equals.ContainsKey(0)) throw response["equals"].Error("report-id-required");
         byte? sum8 = null;
+        var tailSum = false;
         if (response.Has("checksum"))
         {
             var checksum = response["checksum"].Object("type", "value");
-            checksum["type"].Require("sum8");
-            sum8 = checksum["value"].Byte();
+            if (checksum["type"].Text() == "sum8-tail")
+            {
+                checksum.Object("type");
+                if (!occupied.Add(length - 1)) throw checksum.Error("overlap");
+                tailSum = true;
+            }
+            else
+            {
+                checksum["type"].Require("sum8");
+                sum8 = checksum["value"].Byte();
+            }
         }
         int? padded = trustedFeature && response.Has("paddedLength")
             ? response["paddedLength"].Integer(length + 1, 1024) : null;
         var echo = response.Has("echo") ? HidReportRequest.Bindings(response["echo"], length, template.Length, occupied) : null;
-        return new(template, length, equals, sum8, padded, echo);
+        return new(template, length, equals, sum8, padded, echo, tailSum);
     }
 }

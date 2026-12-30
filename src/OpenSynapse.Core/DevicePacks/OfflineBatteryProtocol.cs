@@ -5,18 +5,14 @@ namespace OpenSynapse.Core.DevicePacks;
 /// <summary>In-memory L2 vectors only. The HID host never consumes a package's template.</summary>
 public sealed class OfflineBatteryProtocol : IOfflineMouseProtocol
 {
-    private readonly byte[] _request;
-    private readonly IReadOnlyDictionary<int, byte> _constants;
-    private readonly int _percent;
-    private readonly int _charging;
+    private readonly HidReportExchange _report;
+    private readonly HidByteField _charging;
+    private readonly int _minimum, _scale;
+    internal int PercentOffset { get; }
+    internal int StatusOffset => _charging.Offset;
 
-    private OfflineBatteryProtocol(byte[] request, IReadOnlyDictionary<int, byte> constants, int percent, int charging)
-    {
-        _request = request;
-        _constants = constants;
-        _percent = percent;
-        _charging = charging;
-    }
+    internal OfflineBatteryProtocol(HidReportExchange report, int percent, HidByteField charging, int minimum, int scale) =>
+        (_report, PercentOffset, _charging, _minimum, _scale) = (report, percent, charging, minimum, scale);
 
     internal static OfflineBatteryProtocol Parse(PackJson definition, string id, int major, PackCapabilities capabilities)
     {
@@ -26,67 +22,75 @@ public sealed class OfflineBatteryProtocol : IOfflineMouseProtocol
         if (capabilities.BatteryUnit != PackBatteryUnit.Percent || capabilities.Stages is not null ||
             capabilities.CurrentDpi is not null || capabilities.PollingRate)
             throw definition.Error("battery-only");
-        var operation = definition["operations"].Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet]
-            .Object("request", "response");
-        var request = operation["request"].Object("bytes")["bytes"].Array(2, 64).Select(value => value.Byte()).ToArray();
-        var response = operation["response"].Object("length", "equals", "fields");
-        var length = response["length"].Integer(4, 64);
-        var constants = new Dictionary<int, byte>();
-        foreach (var check in response["equals"].Array(length - 2, length - 2))
+        var operation = definition["operations"].Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet];
+        return ParseOperation(operation, legacy: true);
+    }
+
+    internal static OfflineBatteryProtocol ParseOperation(PackJson operation, bool legacy = false)
+    {
+        operation.Object("request", "response");
+        var response = operation["response"].Object("length", "equals", "checksum", "fields");
+        if (legacy)
         {
-            check.Object("offset", "value");
-            if (!constants.TryAdd(check["offset"].Integer(0, length - 1), check["value"].Byte()))
-                throw check["offset"].Error("duplicate");
+            operation["request"].Object("bytes")["bytes"].Array(2, 64);
+            var size = response.Object("length", "equals", "fields")["length"].Integer(4, 64);
+            response["equals"].Array(size - 2, size - 2);
         }
-        if (!constants.ContainsKey(0) || !constants.ContainsKey(1)) throw response.Error("report-id-and-command-required");
-        int? percent = null, charging = null;
+        var occupied = new HashSet<int>();
+        var report = HidReportExchange.Parse(operation["request"], response, occupied);
+        if (legacy && !occupied.Contains(1)) throw response.Error("report-id-and-command-required");
+        int? percent = null;
+        HidByteField? charging = null;
+        int minimum = 0, scale = 1;
         foreach (var field in response["fields"].Array(2, 2))
         {
-            field.Object("name", "offset", "type", "min", "max", "values");
-            field["type"].Require("u8");
-            var offset = field["offset"].Integer(0, length - 1);
-            if (constants.ContainsKey(offset) || percent == offset || charging == offset)
-                throw field["offset"].Error("overlap");
+            field.Object("name", "offset", "type", "min", "max", "values", "mask", "scale")["type"].Require("u8");
+            var offset = field["offset"].Integer(0, report.Length - 1);
+            if (!occupied.Add(offset)) throw field["offset"].Error("overlap");
             switch (field["name"].Text())
             {
                 case "percent" when percent is null:
-                    field.Object("name", "offset", "type", "min", "max");
-                    field["min"].Integer(0, 0);
+                    field.Object("name", "offset", "type", "min", "max", "scale");
+                    minimum = field["min"].Integer(0, legacy ? 0 : 1);
                     field["max"].Integer(100, 100);
+                    if (field.Has("scale"))
+                    {
+                        if (legacy) throw field.Error("unknown-field");
+                        scale = field["scale"].Integer(1, 100);
+                    }
                     percent = offset;
                     break;
                 case "charging" when charging is null:
-                    field.Object("name", "offset", "type", "values");
+                    field.Object("name", "offset", "type", "values", "mask");
                     var values = field["values"].Array(2, 2);
                     values[0].Integer(0, 0);
                     values[1].Integer(1, 1);
-                    charging = offset;
+                    if (legacy && field.Has("mask")) throw field.Error("unknown-field");
+                    charging = field.Has("mask") ? HidByteField.Parse(field, report.Length) : new(offset, byte.MaxValue, 0);
                     break;
-                default:
-                    throw field["name"].Error("unknown-or-duplicate");
+                default: throw field["name"].Error("unknown-or-duplicate");
             }
         }
-        return new(request, constants, percent!.Value, charging!.Value);
+        return new(report, percent!.Value, charging!.Value, minimum, scale);
     }
 
-    public byte[] EncodeRequest() => [.. _request];
+    public byte[] EncodeRequest() => _report.EncodeRequest();
+
+    internal (int Percent, bool Charging) Read(Func<byte[], byte[]> reply) => DecodeResponse(reply(EncodeRequest()));
 
     public PackMouseState Replay(Func<byte[], byte[]> reply)
     {
-        var (percent, charging) = DecodeResponse(reply(EncodeRequest()));
+        var (percent, charging) = Read(reply);
         return new(percent, charging);
     }
 
     public (int Percent, bool Charging) DecodeResponse(ReadOnlySpan<byte> response)
     {
-        // Every byte is either a constant or one of the two non-overlapping u8 fields.
-        if (response.Length != _constants.Count + 2) throw new InvalidDataException("response.length");
-        foreach (var (index, value) in _constants)
-        {
-            if (response[index] != value) throw new InvalidDataException($"response.equals[{index}]");
-        }
-        if (response[_percent] > 100) throw new InvalidDataException("response.percent");
-        if (response[_charging] > 1) throw new InvalidDataException("response.charging");
-        return (response[_percent], response[_charging] == 1);
+        _report.Validate(response);
+        var percent = response[PercentOffset] * _scale;
+        var charging = _charging.Read(response);
+        if (percent < _minimum || percent > 100) throw new InvalidDataException("response.percent");
+        if (charging > 1) throw new InvalidDataException("response.charging");
+        return (percent, charging == 1);
     }
 }

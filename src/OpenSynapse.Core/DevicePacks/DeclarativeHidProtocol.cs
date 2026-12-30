@@ -5,13 +5,13 @@ namespace OpenSynapse.Core.DevicePacks;
 public sealed class DeclarativeHidProtocol
     : IOfflineMouseProtocol, IOfflineKeyboardProtocol
 {
-    private readonly BatteryFields? _battery;
+    private readonly OfflineBatteryProtocol? _battery;
     private readonly HidScalarDpi? _dpi;
     private readonly PollingField? _polling;
     private readonly HidDenseDpiTable? _stages;
     private readonly HidReportEncoding? _stageEncoding, _pollingEncoding;
 
-    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi, PollingField? polling, HidDenseDpiTable? stages,
+    private DeclarativeHidProtocol(OfflineBatteryProtocol? battery, HidScalarDpi? dpi, PollingField? polling, HidDenseDpiTable? stages,
         HidReportEncoding? stageEncoding, HidReportEncoding? pollingEncoding) =>
         (_battery, _dpi, _polling, _stages, _stageEncoding, _pollingEncoding) = (battery, dpi, polling, stages, stageEncoding, pollingEncoding);
 
@@ -28,7 +28,7 @@ public sealed class DeclarativeHidProtocol
             operations.Has(CapabilityIds.PollingRateSet) != (caps.PollingRates.Count > 0) ||
             operations.Has(CapabilityIds.PollingRateGet) != (caps.PollingRate && !sharedPolling))
             throw operations.Error("capability-mismatch");
-        var battery = caps.Battery ? ParseBattery(operations[CapabilityIds.BatteryGet]) : null;
+        var battery = caps.Battery ? OfflineBatteryProtocol.ParseOperation(operations[CapabilityIds.BatteryGet]) : null;
         return new(battery, caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null,
             caps.PollingRate && !sharedPolling ? PollingField.Parse(operations[CapabilityIds.PollingRateGet]) : null,
             caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null,
@@ -46,52 +46,6 @@ public sealed class DeclarativeHidProtocol
 
         internal int Read(Func<byte[], byte[]> exchange) =>
             Field.Read(Reports.Run(exchange)) ?? throw new InvalidDataException("response.hz");
-    }
-
-    private sealed record BatteryFields(HidReportExchange Report, int Percent, int Charging)
-    {
-        internal (int Percent, bool Charging) Read(Func<byte[], byte[]> exchange)
-        {
-            var data = Report.Run(exchange);
-            if (data[Percent] > 100) throw new InvalidDataException("response.percent");
-            if (data[Charging] > 1) throw new InvalidDataException("response.charging");
-            return (data[Percent], data[Charging] == 1);
-        }
-    }
-
-    private static BatteryFields ParseBattery(PackJson operation)
-    {
-        operation.Object("request", "response");
-        var response = operation["response"].Object("length", "equals", "checksum", "fields");
-        var occupied = new HashSet<int>();
-        var report = HidReportExchange.Parse(operation["request"], response, occupied);
-        var length = report.Length;
-        int? percent = null, charging = null;
-        foreach (var field in response["fields"].Array(2, 2))
-        {
-            field.Object("name", "offset", "type", "min", "max", "values")["type"].Require("u8");
-            var offset = field["offset"].Integer(0, length - 1);
-            if (!occupied.Add(offset)) throw field["offset"].Error("overlap");
-            switch (field["name"].Text())
-            {
-                case "percent" when percent is null:
-                    field.Object("name", "offset", "type", "min", "max");
-                    field["min"].Integer(0, 0);
-                    field["max"].Integer(100, 100);
-                    percent = offset;
-                    break;
-                case "charging" when charging is null:
-                    field.Object("name", "offset", "type", "values");
-                    var values = field["values"].Array(2, 2);
-                    values[0].Integer(0, 0);
-                    values[1].Integer(1, 1);
-                    charging = offset;
-                    break;
-                default:
-                    throw field["name"].Error("unknown-or-duplicate");
-            }
-        }
-        return new(report, percent!.Value, charging!.Value);
     }
 
     public PackMouseState Replay(Func<byte[], byte[]> exchange)
