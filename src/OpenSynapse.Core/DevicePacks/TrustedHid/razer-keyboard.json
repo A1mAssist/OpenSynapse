@@ -1,6 +1,7 @@
 {
   "dualLink": ["02C9", "02D2", "02C2", "02F5", "0271", "0290", "0296", "02BA", "02D5"],
   "polling": {
+    "transaction": 31, "profileGet": "keyboard_get_profile_polling_rate", "profileSet": "keyboard_set_profile_polling_rate",
     "profile1k": ["02B3"],
     "high1k": ["02CC", "02D4", "02D7", "02C4", "02C2", "02F5", "0293"],
     "high4k": ["02B4", "02C9", "02D2", "02D5"],

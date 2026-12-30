@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -19,16 +20,16 @@ public sealed partial class RazerHidDeviceCatalog
                 capabilities.UnionWith(["get_poll_rate", "set_poll_rate", "get_supported_poll_rates"]);
                 // Existing high-bank dongle transactions remain intact. These additions
                 // admit 0293 / 02EB from their own middleware polling declarations.
-                transactions.TryAdd(polling.ReadBuilder, 0x1F);
-                transactions.TryAdd(polling.WriteBuilder, 0x1F);
+                transactions.TryAdd(polling.ReadBuilder, RazerKeyboardPollingCapabilities.DefaultTransaction);
+                transactions.TryAdd(polling.WriteBuilder, RazerKeyboardPollingCapabilities.DefaultTransaction);
             }
             else
             {
                 capabilities.ExceptWith(["get_poll_rate", "set_poll_rate", "get_supported_poll_rates"]);
-                transactions.Remove("razer_chroma_misc_get_polling_rate");
-                transactions.Remove("razer_chroma_misc_set_polling_rate");
-                transactions.Remove("razer_chroma_misc_get_polling_rate2");
-                transactions.Remove("razer_chroma_misc_set_polling_rate2");
+                transactions.Remove(RazerHidMouseProtocol.PollingData.Standard.Get.Name);
+                transactions.Remove(RazerHidMouseProtocol.PollingData.Standard.Set.Name);
+                transactions.Remove(RazerHidMouseProtocol.PollingData.Extended.Get.Name);
+                transactions.Remove(RazerHidMouseProtocol.PollingData.Extended.Set.Name);
             }
             devices[productId] = definition
                 .WithPollingRates(Array.AsReadOnly(polling.Rates.Reverse().ToArray()))

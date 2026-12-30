@@ -24,6 +24,10 @@ public sealed class RazerKeyboardPollingCapabilities
 
     private static readonly RazerKeyboardPollingCapabilities Unsupported =
         new(RazerKeyboardPollingProtocol.None);
+    private static readonly OpenSynapse.Core.DevicePacks.PackJson Links = RazerKeyboardProtocol.Data["polling"].Object(
+        "transaction", "profileGet", "profileSet", "profile1k", "high1k", "high4k", "high8k");
+    internal static readonly byte DefaultTransaction = Links["transaction"].Byte();
+    private static readonly string ProfileGet = Links["profileGet"].Text(), ProfileSet = Links["profileSet"].Text();
     private static readonly IReadOnlyDictionary<ushort, RazerKeyboardPollingCapabilities> Products = LoadProducts();
 
     // Use physical link IDs, not aliases: a wired sibling does not admit the BLE link.
@@ -31,7 +35,6 @@ public sealed class RazerKeyboardPollingCapabilities
 
     private static Dictionary<ushort, RazerKeyboardPollingCapabilities> LoadProducts()
     {
-        var links = RazerKeyboardProtocol.Data["polling"].Object("profile1k", "high1k", "high4k", "high8k");
         var result = new Dictionary<ushort, RazerKeyboardPollingCapabilities>();
         Add("profile1k", RazerKeyboardPollingProtocol.Profile, RazerKeyboardProtocol.ProfileRates.Entries.Select(p => p.Value));
         foreach (var limit in new[] { 1, 4, 8 })
@@ -42,15 +45,15 @@ public sealed class RazerKeyboardPollingCapabilities
         void Add(string group, RazerKeyboardPollingProtocol protocol, IEnumerable<int> rates)
         {
             var capability = new RazerKeyboardPollingCapabilities(protocol, rates.ToArray());
-            foreach (var id in links[group].Array(1, 256))
+            foreach (var id in Links[group].Array(1, 256))
                 if (!result.TryAdd(id.HexId(), capability)) throw id.Error("duplicate polling link");
         }
     }
 
     internal string ReadBuilder => Protocol == RazerKeyboardPollingProtocol.Profile
-        ? "keyboard_get_profile_polling_rate" : "razer_chroma_misc_get_polling_rate2";
+        ? ProfileGet : RazerHidMouseProtocol.PollingData.Extended.Get.Name;
     internal string WriteBuilder => Protocol == RazerKeyboardPollingProtocol.Profile
-        ? "keyboard_set_profile_polling_rate" : "razer_chroma_misc_set_polling_rate2";
+        ? ProfileSet : RazerHidMouseProtocol.PollingData.Extended.Set.Name;
 
     internal byte[] CreateReadRequest(byte transactionId, byte profileId) => Protocol switch
     {
