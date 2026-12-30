@@ -197,7 +197,7 @@ public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
             return null;
         }
 
-        return link.Value == 1;
+        return link.Value == RazerAvnera65Wire.Connected;
     }
 
     /// <summary>Reads only the battery level for the tray poll.</summary>
@@ -313,7 +313,7 @@ public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
             var response = await _transport.QueryAsync(query, header, cancellationToken).ConfigureAwait(false);
             var verified = response is not null && matches(response);
             _diagnostic?.Invoke($"avnera lighting pid={_productId:X4} {setting} attempt={attempt} " +
-                $"readback={(response is null ? "none" : Convert.ToHexString(response.AsSpan(9, header[4] - 2)))} verified={verified}");
+                $"readback={(response is null ? "none" : Convert.ToHexString(RazerAvnera65Wire.Payload(response, header)))} verified={verified}");
             if (verified) return;
         }
         throw new IOException($"Nari lighting {setting} could not be verified.");
@@ -395,7 +395,7 @@ public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
         }
 
         _diagnostic?.Invoke(
-            $"avnera {label}: request=0x{Convert.ToHexString(requests[^1].AsSpan(3, 5))}");
+            $"avnera {label}: request=0x{Convert.ToHexString(requests[^1].AsSpan(RazerAvnera65Wire.Start, 5))}");
         for (var index = 0; index < requests.Count - 1; index++)
         {
             await _transport.SendAsync(requests[index], cancellationToken).ConfigureAwait(false);

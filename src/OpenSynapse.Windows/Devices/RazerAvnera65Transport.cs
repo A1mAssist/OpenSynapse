@@ -27,9 +27,9 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
     // The bundle retries the whole transaction maxRetryOut=5 times and polls
     // maxRetryIn=5 times per send at 20 ms. The wireless dongle drops the first
     // forwarded request often enough that a single send reads as "unsupported".
-    private const int ResponseAttempts = 5;
-    private const int ResponseReads = 5;
-    private static readonly TimeSpan PollDelay = TimeSpan.FromMilliseconds(20);
+    private static readonly int ResponseAttempts = RazerAvnera65Wire.Attempts;
+    private static readonly int ResponseReads = RazerAvnera65Wire.Reads;
+    private static readonly TimeSpan PollDelay = RazerAvnera65Wire.Delay;
     private readonly IRazerAvnera65Io _io;
     private readonly SemaphoreSlim _gate;
     private readonly string? _path;
@@ -197,8 +197,7 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
     // to the output collection, not processing of these feature commands.
     internal static bool UsesLightingFeature(ushort productId, int featureLength, ReadOnlySpan<byte> request) =>
         productId == 0x051A && featureLength == RazerAvnera65Protocol.WriteLength &&
-        request.Length == RazerAvnera65Protocol.WriteLength && request[5] == 0x12 &&
-        request[8] is 0x70 or 0x71 or 0x72;
+        RazerAvnera65Wire.IsLighting(request);
 
     private sealed class NativeFeatureIo : IRazerAvnera65Io
     {

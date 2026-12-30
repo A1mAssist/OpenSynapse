@@ -1,6 +1,7 @@
 #if DEBUG
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
+using Avnera = OpenSynapse.Windows.Protocols.RazerAvnera65Protocol;
 using Kraken37 = OpenSynapse.Windows.Protocols.RazerHidKrakenProtocol;
 using Kraken40 = OpenSynapse.Windows.Protocols.RazerKraken40LightingProtocol;
 using KrakenBase = OpenSynapse.Windows.Protocols.RazerKrakenBaseProtocol;
@@ -88,11 +89,61 @@ public sealed partial class DevicesPage
         Check(!KrakenV4.IsCommandResponse(connect, answer[..63]) && RazerKrakenWire.V4.IsDongle(0x0574) && !RazerKrakenWire.V4.IsDongle(0x056B),
             "Kraken V4 length and direction");
 
+        CheckAvnera(Avnera.CreateSerialRequests(), "FF0400F10C003BB5007F0000A0B01000", "FF0400F10284", "FD0400F10581A0B010");
+        CheckAvnera(Avnera.CreateEditionRequests(), "FF0400F10C003BB5107F0000A0B00100", "FF0400F10284", "FD0400F10581A0B001");
+        CheckAvnera(Avnera.CreateDockSerialRequests(), "FF0400000C002EC4007F000060C01000", "FF0400000284", "FD040000058160C010");
+        CheckAvnera(Avnera.CreateDockEditionRequests(), "FF0400000C002EC4107F000060C00100", "FF0400000284", "FD040000058160C001");
+        CheckAvnera([Avnera.CreateFirmwareRequest(), Avnera.CreateDockFirmwareRequest(), Avnera.CreateLinkStatusRequest(),
+            Avnera.CreateBatteryRequest(), Avnera.CreateSidetoneRequest(), Avnera.CreateSilenceDetectionRequest(), Avnera.CreateHapticsRequest(),
+            Avnera.CreateChromaEffectRequest(), Avnera.CreateChromaBrightnessRequest()], "FD0407F10502050000", "FD0407000502050000",
+            "FD0400000581AAC601", "FD0412F10205", "FD0400F1058160B401", "FD0412F10241", "FD0402F1032000", "FD0412F10270", "FD0412F10271");
+        CheckAvnera([Avnera.CreateSetSidetoneRequest(100), Avnera.CreateSetSidetoneRequest(100, 0x0528), Avnera.CreateSetSilenceDetectionRequest(true, 0x1234),
+            Avnera.CreateSetHapticsRequest(true, 65535), Avnera.CreateSetChromaEffectRequest(RazerChromaEffect.Static, 1, 2, 3),
+            Avnera.CreateSetChromaEffectRequest(RazerChromaEffect.CustomFrame, 1, 2, 3), Avnera.CreateSetChromaBrightnessRequest(50),
+            Avnera.CreateSetChromaFrameRequest(1, 2, 3)], "FF040EF105010400EC", "FF040EF105010400EE", "FF0412F10541013412",
+            "FF0402F10620016400", "FF0412F1067001010203", "FF0412F1067008000000", "FF0412F103717F", "FF0412F10572010203");
+        Check(Avnera.ReadFirmware(Reply("FE07041F1402312E322E332E34")) == new Version(1,2,3,4) &&
+            Avnera.ReadFirmware(Reply("FE07041F140231323334"), 0x051C) == new Version(1,2,3,4) &&
+            Avnera.ReadDockFirmware(Reply("FE07040F1402342E332E322E31")) == new Version(4,3,2,1), "Avnera version formats");
+        Check(Avnera.ReadSerialNumber(Reply("FE00041F1481A0B0004142FF43")) == "ABC" &&
+            Avnera.ReadDockSerialNumber(Reply("FE00040F148160C0004142FF43")) == "ABC" &&
+            Avnera.ReadEdition(Reply("FE00041F0581A0B009")) == 9 && Avnera.ReadDockEdition(Reply("FE00040F058160C007")) == 7 &&
+            Avnera.ReadLinkStatus(Reply("FE00040F0581AAC601")) == 1, "Avnera dock/headset identity and link");
+        var battery = Reply("FE12041F0805000008000057");
+        Check(Avnera.ReadBattery(battery) == (87,true) && Avnera.ReadBattery(Pad("FF0A00FE12041F0805050000000032", 64)) == (50,true) &&
+            Avnera.ReadSidetone(Reply("FE00041F058160B4D6")) == 50 && Avnera.ReadSidetone(Reply("FE00041F058160B4D7"),0x0528) == 50 &&
+            Avnera.ReadSilenceDetection(Reply("FE12041F0541013412")) == (true, 0x1234) &&
+            Avnera.ReadHaptics(Reply("FE02041F062001FFFF")) == new RazerHapticsControlState(true, 100), "Avnera charge, gain and LE word fields");
+        Check(Avnera.ReadChromaEffect(Reply("FE12041F067001010203")) == (RazerChromaEffect.Static, 1,2,3) &&
+            Avnera.ReadChromaBrightness(Reply("FE12041F03717F")) == 50, "Avnera color and brightness readback");
+        foreach (var command in new[] { Avnera.CreateChromaBrightnessRequest(), Avnera.CreateSetChromaEffectRequest(RazerChromaEffect.Static,1,2,3),
+            Avnera.CreateSetChromaFrameRequest(1,2,3) })
+            Check(RazerAvnera65Transport.UsesLightingFeature(0x051A,64,command) && !RazerAvnera65Transport.UsesLightingFeature(0x051A,65,command) &&
+                !RazerAvnera65Transport.UsesLightingFeature(0x0528,64,command), "Avnera lighting feature route");
+        Check(!RazerAvnera65Transport.UsesLightingFeature(0x051A,64,Avnera.CreateBatteryRequest()), "Avnera battery remains output");
+        Reject<ArgumentOutOfRangeException>(() => Avnera.CreateSetSidetoneRequest(101));
+        Reject<InvalidDataException>(() => Avnera.ReadFirmware(Reply("FE07041F1402313233FF"), 0x051A));
+        Reject<InvalidDataException>(() => Avnera.ReadDockEdition(Reply("FE00041F0581A0B009")));
+        Reject<InvalidDataException>(() => Avnera.ReadBattery(Reply("FE12041F0805000008000065")));
+        Reject<InvalidDataException>(() => Avnera.ReadBattery(battery[..14]));
+        foreach (var offset in new[] { 0,1,3,4,5,6,7,8 })
+        {
+            battery[offset] ^= 1;
+            Check(!Avnera.Matches(battery, Avnera.BatteryHeader), $"Avnera header {offset}");
+            battery[offset] ^= 1;
+        }
+
         static void Check37(IReadOnlyList<byte[]> frames, params string[] hex)
         {
             Check(frames.Count == hex.Length, "Kraken sequence count");
             for (var i = 0; i < hex.Length; i++) Check(frames[i].SequenceEqual(Pad(hex[i], 37)), $"Kraken request {hex[i]}");
         }
+        static void CheckAvnera(IReadOnlyList<byte[]> frames, params string[] hex)
+        {
+            Check(frames.Count == hex.Length, "Avnera sequence count");
+            for (var i = 0; i < hex.Length; i++) Check(frames[i].SequenceEqual(Pad("FF0A00" + hex[i], 64)), $"Avnera request {hex[i]}");
+        }
+        static byte[] Reply(string hex) => Pad("FF0F00" + hex, 65);
         static byte[] Pad(string hex, int length)
         {
             var frame = new byte[length];
