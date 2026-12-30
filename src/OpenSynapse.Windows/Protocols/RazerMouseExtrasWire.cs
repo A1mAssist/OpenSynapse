@@ -6,7 +6,7 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerMouseExtrasWire
 {
     internal static readonly PackJson Definition = TrustedHidData.Load("razer-mouse-extras").Object(
-        "profiles", "sensitivity", "scroll", "hapticore", "profileName", "curve", "wheel", "layouts", "chargeFlag");
+        "alternateProfiles", "singleSlot", "profiles", "sensitivity", "scroll", "hapticore", "profileName", "curve", "wheel", "layouts", "chargeFlag");
     internal static readonly HidCommandSet Profiles = new(Definition["profiles"], RazerFeatureReport.Frame);
     internal static readonly HidCommandSet Sensitivity = new(Definition["sensitivity"], RazerFeatureReport.Frame);
     internal static readonly HidCommandSet Scroll = new(Definition["scroll"], RazerFeatureReport.Frame);

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -5,31 +6,11 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
-    /// <summary>
-    /// The DeathAdder V4 Pro family (00BE/00BF) keeps its onboard profile commands in
-    /// class 0x03. Every other device uses class 0x05, so a class 0x05 write to a
-    /// DeathAdder V4 Pro comes back as "the device rejected the query (0x03)".
-    /// </summary>
-    private static readonly IReadOnlySet<ushort> AltProfileClassProducts =
-        new HashSet<ushort> { 0x00BE, 0x00BF };
-
-    /// <summary>
-    /// These mice report the shared five-profile firmware limit (or reject the active
-    /// slot query) but Razer's own device definitions give them a single onboard slot.
-    /// Creating id 2 is silently ignored, so mappings and DPI stages always target profile 1.
-    /// </summary>
-    private static readonly IReadOnlySet<ushort> SingleOnboardProfileProducts = new HashSet<ushort>
-    {
-        0x0061, 0x0062, 0x0065, 0x0076, 0x0077, 0x0078, 0x0080, 0x0082, 0x0083, 0x008A,
-        0x008C, 0x0094, 0x0095, 0x0096, 0x0098, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F,
-        0x00A1, 0x00A3,
-        0x00A5, 0x00A6, 0x00B4, 0x00B5, 0x00B6, 0x00B7, 0x00B8, 0x00B9,
-        0x00BA, 0x00BE, 0x00BF, 0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4,
-        0x00C5, 0x00C7, 0x00C8, 0x00D0, 0x00D1,
-        0x00D3, 0x00D4, 0x00D5, 0x00DD, 0x00DE, 0x00DF, 0x00E0,
-        0x00E1, 0x00E5, 0x00E6, 0x00EF, 0x00F0, 0xB005, 0xB006, 0xB007,
-        0xB008,
-    };
+    // Physical links, not aliases: some advertise five slots but silently ignore creation of slot 2.
+    private static readonly FrozenSet<ushort> AltProfileClassProducts = ProfileProducts("alternateProfiles");
+    private static readonly FrozenSet<ushort> SingleOnboardProfileProducts = ProfileProducts("singleSlot");
+    private static FrozenSet<ushort> ProfileProducts(string key) => RazerMouseExtrasWire.Definition[key].Array(0, 256)
+        .Select(id => id.HexId()).ToFrozenSet();
 
     public static bool ConfirmsProfileSwitch(ushort productId) =>
         UsesOnboardProfilePointer(productId);
@@ -218,7 +199,7 @@ public sealed partial class RazerHidDeviceService
             !device.HasSourceCapability("keypad_set_profile_led_red") ||
             !device.HasSourceCapability("keypad_set_profile_led_green") ||
             !device.HasSourceCapability("keypad_set_profile_led_blue") ||
-            !device.Transactions.ContainsKey("razer_chroma_standard_set_led_state"))
+            !device.Transactions.ContainsKey(RazerChromaWire.Lighting.Led("set-led-state")))
         {
             return;
         }
