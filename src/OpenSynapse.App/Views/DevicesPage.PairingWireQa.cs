@@ -1,4 +1,5 @@
 #if DEBUG
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 using Radio = OpenSynapse.Windows.Protocols.RazerPairingProtocol;
 
@@ -26,6 +27,16 @@ public sealed partial class DevicesPage
         Check(result.Count == 2 && result[0] == new RazerWirelessDeviceConnectionStatus(Radio.WirelessLinkConnected, 0xABCD) &&
               result[1] == new RazerWirelessDeviceConnectionStatus(0, 0x0123), "receiver entries");
         Check(Radio.ParseMultipleDeviceWirelessConnectionStatusV2(Frame("0100BF00", 6, 2), links).Count == 0, "empty receiver");
+        var receiver = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00B3)!;
+        const string prefix = "razer_chroma_misc_set_hyperpolling_wireless_dongle_";
+        receiver = receiver.WithCapabilitiesAndTransactions(receiver.SourceCapabilities, new Dictionary<string, byte>
+        {
+            [prefix + "pair_step1"] = 3, [prefix + "pair_step2"] = 4, [prefix + "unpair"] = 5,
+        });
+        var (start, finish) = RazerHidDeviceService.HyperPollingPair(receiver, 0x00B8);
+        Check(start.Report.SequenceEqual(Frame("01004601", 3)) && finish.Report.SequenceEqual(Frame("0300410100B8", 4)) &&
+            RazerHidDeviceService.HyperPollingUnpair(receiver, 0x00B8).Report.SequenceEqual(Frame("02004200B8", 5)),
+            "HyperPolling uses distinct catalog transactions");
         var damaged = Frame("0100BF00", 6, 2);
         damaged[89] ^= 0x01;
         foreach (var invalid in new[] { damaged, Frame("0100BF00", 6, 3), Frame("0400BF0201ABCD", 6, 2),
