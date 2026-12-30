@@ -43,11 +43,13 @@ internal sealed class HidReportExchange(
     internal static HidReportExchange Parse(PackJson request, PackJson response, HashSet<int> occupied,
         bool trustedFeature = false, int? previousLength = null, bool allowInput = false)
     {
-        request.Object("bytes", "copy", "input");
+        request.Object("bytes", "length", "copy", "input");
         if (request.Has("copy") && !previousLength.HasValue) throw request["copy"].Error("previous-response-required");
         if (request.Has("input") && !allowInput) throw request["input"].Error("write-only");
-        var bytes = request["bytes"].Array(1, 64).Select(value => value.Byte()).ToArray();
-        var length = response["length"].Integer(1, trustedFeature ? 1024 : 64);
+        var maxLength = trustedFeature ? 1024 : 65;
+        var bytes = request["bytes"].Array(1, maxLength).Select(value => value.Byte()).ToArray();
+        if (request.Has("length")) Array.Resize(ref bytes, request["length"].Integer(bytes.Length, maxLength));
+        var length = response["length"].Integer(1, maxLength);
         var equals = new Dictionary<int, byte>();
         foreach (var check in response["equals"].Array(1, length))
         {

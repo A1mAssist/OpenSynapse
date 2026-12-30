@@ -8,21 +8,26 @@ public sealed class DeclarativeHidProtocol
     private readonly BatteryFields? _battery;
     private readonly HidScalarDpi? _dpi;
     private readonly PollingField? _polling;
+    private readonly HidDenseDpiTable? _stages;
 
-    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi, PollingField? polling) =>
-        (_battery, _dpi, _polling) = (battery, dpi, polling);
+    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi, PollingField? polling, HidDenseDpiTable? stages) =>
+        (_battery, _dpi, _polling, _stages) = (battery, dpi, polling, stages);
 
     internal static DeclarativeHidProtocol Parse(PackJson operations, PackCapabilities caps)
     {
-        operations.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet, CapabilityIds.PollingRateGet);
+        operations.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet,
+            CapabilityIds.DpiStagesGet, CapabilityIds.PollingRateGet);
+        var sharedPolling = caps.PollingRate && caps.Stages is not null && !operations.Has(CapabilityIds.PollingRateGet);
         if (operations.Has(CapabilityIds.BatteryGet) != caps.Battery ||
             operations.Has(CapabilityIds.CurrentDpiGet) != (caps.CurrentDpi is not null) ||
             operations.Has(CapabilityIds.CurrentDpiSet) != caps.EncodeCurrentDpi ||
-            operations.Has(CapabilityIds.PollingRateGet) != caps.PollingRate)
+            operations.Has(CapabilityIds.DpiStagesGet) != (caps.Stages is not null) ||
+            operations.Has(CapabilityIds.PollingRateGet) != (caps.PollingRate && !sharedPolling))
             throw operations.Error("capability-mismatch");
         var battery = caps.Battery ? ParseBattery(operations[CapabilityIds.BatteryGet]) : null;
         return new(battery, caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null,
-            caps.PollingRate ? PollingField.Parse(operations[CapabilityIds.PollingRateGet]) : null);
+            caps.PollingRate && !sharedPolling ? PollingField.Parse(operations[CapabilityIds.PollingRateGet]) : null,
+            caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null);
     }
 
     private sealed record PollingField(HidReportSequence Reports, HidByteLookup Field)
@@ -54,7 +59,7 @@ public sealed class DeclarativeHidProtocol
         var response = operation["response"].Object("length", "equals", "checksum", "fields");
         var occupied = new HashSet<int>();
         var report = HidReportExchange.Parse(operation["request"], response, occupied);
-        var length = response["length"].Integer(1, 64);
+        var length = report.Length;
         int? percent = null, charging = null;
         foreach (var field in response["fields"].Array(2, 2))
         {
@@ -87,7 +92,8 @@ public sealed class DeclarativeHidProtocol
     {
         var battery = _battery?.Read(exchange);
         var dpi = _dpi?.Read(exchange);
-        return new(battery?.Percent, battery?.Charging, PollingRate: _polling?.Read(exchange), CurrentDpi: dpi);
+        var stages = _stages?.Read(exchange);
+        return new(battery?.Percent, battery?.Charging, stages?.Table, stages?.PollingRate ?? _polling?.Read(exchange), dpi);
     }
 
     /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>

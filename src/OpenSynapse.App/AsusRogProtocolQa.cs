@@ -90,18 +90,35 @@ internal static class AsusRogProtocolQa
         const string report = "asus-harpe-hid-report";
         var declared = await qa.ImportAsync(report);
         if (declared.OfflineProtocol is not DeclarativeHidProtocol hid ||
-            hid.Replay(Reply) is not { BatteryPercent: 47, Charging: true, PollingRate: 1000 })
+            hid.Replay(Reply) is not { BatteryPercent: 47, Charging: true, PollingRate: 1000, Stages: { } declaredTable } ||
+            !table.Matches(declaredTable) || !table.Colors.SequenceEqual(declaredTable.Colors))
             throw new InvalidOperationException("Harpe read replay must use the shared HID engine");
         Reject(() => hid.Replay(request =>
         {
             var data = Reply(request);
-            if (request[2] == 4) data[13] = 0x67;
+            if (request is [0, 18, 4, 0, ..]) data[13] = 0x67;
             return data;
         }), "response.hz");
-        DevicePackImportQa.RejectProtocol(report, "\"offset\": 13", "\"offset\": 3", "overlap");
-        DevicePackImportQa.RejectProtocol(report, "\"code\": 4", "\"code\": 3", "duplicate");
+        foreach (var (step, offset, value, reason) in new[] {
+            (1, 19, (byte)0, "response.profile"), (2, 3, (byte)3, "response.equals[3]"),
+            (2, 7, (byte)15, "response.dpi"), (5, 11, (byte)1, "response.profile-changed"),
+            (5, 12, (byte)4, "response.profile-changed"), (5, 19, (byte)3, "response.profile-changed") })
+        {
+            var index = 0;
+            Reject(() => hid.Replay(request =>
+            {
+                var data = Reply(request);
+                if (index++ == step) data[offset] = value;
+                return data;
+            }), reason);
+        }
+        DevicePackImportQa.RejectProtocol(report, "\"offset\":13", "\"offset\":3", "overlap");
+        DevicePackImportQa.RejectProtocol(report, "\"code\":4", "\"code\":3", "duplicate");
+        DevicePackImportQa.RejectProtocol(report, "\"slotOffset\":11", "\"slotOffset\":12", "overlap");
+        DevicePackImportQa.RejectProtocol(report, "\"verifyStep\": 4", "\"verifyStep\": 1", "integer-range");
         await qa.ShowAsync(declared, Reply, report, m => m.BatteryPercent == 47 && m.ChargingText.Length != 0 &&
-            m.PollingRateText == "1000 Hz");
+            m.DpiStages.Count == 4 && m.DpiStages[2].IsActive &&
+            m.DpiStages[1].StageBrush.Color is { R: 255, G: 0, B: 255 } && m.PollingRateText == "1000 Hz");
 
         foreach (var length in new[] { 64, 65 })
         {

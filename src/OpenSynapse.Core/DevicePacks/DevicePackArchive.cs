@@ -118,7 +118,8 @@ public static class DevicePackArchive
             declared["major"].Integer(major, major);
             if (major != 1) throw declared["major"].Error("unsupported-version");
             if (keyboard) capabilities.Object(CapabilityIds.BatteryGet);
-            else capabilities.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet, CapabilityIds.PollingRateGet);
+            else capabilities.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet,
+                CapabilityIds.DpiStagesGet, CapabilityIds.PollingRateGet);
             var declaredCaps = ParseCapabilities(capabilities, allowOfflineDpiEncoder: true, fixture: false);
             if (declaredCaps.Battery && declaredCaps.BatteryUnit != PackBatteryUnit.Percent)
                 throw capabilities[CapabilityIds.BatteryGet]["unit"].Error("unsupported-value");
