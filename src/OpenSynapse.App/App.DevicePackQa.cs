@@ -50,7 +50,7 @@ public partial class App
                     "22 ASUS scalar packs (2/3/4 stages, quarter units, zero-based selection, shared performance page), " +
                     "9 Logitech HID++ packs (G502 X 1600 DPI, G305 level, G604 mileage, x2202 XY and x8061, dynamic indices, offline encoders, MX long reports), " +
                     "admission, synthetic Model D read-only UI, sessions, device list, WinUI 3-4-6, selection-only 2-3, battery level vs percent, independent DPI, six-row reload, polling, rules, power, manual restore after wake, save-only retry, reinstall, " +
-                    "catalog revocation, authoring and reimport, assets and hotspots, XY focus, compensation, ACK, volatile restore, mixed Studio output; " + display);
+                    "catalog revocation, authoring and reimport, assets and hotspots, XY focus, compensation, ACK, volatile restore, declarative DPI write/readback/reconnect, mixed Studio output; " + display);
             }
             catch (Exception e) { await File.WriteAllTextAsync(result, "FAIL " + e); }
             finally { Exit(); }
@@ -293,6 +293,7 @@ public partial class App
         Check(panel.DataContext is null && page.CurrentDeviceRoute().Length == 0, "Pack editor retained on navigation");
         page.Shutdown();
         await PackDpiTransactionQa.RunAsync(content, Capture);
+        await HidReportDpiQa.RunAsync(content, Capture);
         await PackLightingQa.RunAsync(content, Capture);
         var offline = new OfflineMouseQa(settings, registry, content, Capture);
         await AsusRogProtocolQa.RunAsync(offline);

@@ -25,7 +25,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
     {
         if (!pack.IsOfflineProtocol) throw test.Error("offline-protocol-required");
         var codec = pack.OfflineProtocol;
-        test.Object("steps", "expect", "reject", "encode");
+        test.Object("steps", "expect", "reject", "encode", "writeDpi");
         // ROG rate changes encode directly; selection and HID++ still require their exact reads.
         var steps = test["steps"].Array(test.Has("encode") ? 0 : 1, 16);
         var index = 0;
@@ -38,6 +38,8 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         }
         var id = test.Path[9..^5];
         if (test.Has("reject") == test.Has("expect") || test.Has("reject") && test.Has("encode")) throw test.Error("expected-outcome");
+        if (test.Has("writeDpi") && (test.Has("encode") || !pack.Capabilities.EncodeCurrentDpi || codec is not DeclarativeHidProtocol))
+            throw test["writeDpi"].Error("unsupported-operation");
         PackMouseState? state = null;
         PackKeyboardState? keyboard = null;
         try
@@ -82,6 +84,15 @@ public sealed record PackFixture(string Id, PackMouseState? State)
                 var expected = test["expect"].Array(frames.Length, frames.Length);
                 for (int i = 0; i < frames.Length; i++)
                     if (!Packet(expected[i]).SequenceEqual(frames[i])) throw expected[i].Error("wrong-encoding");
+            }
+            else if (test.Has("writeDpi"))
+            {
+                var xy = test["writeDpi"].Array(2, 2);
+                var x = xy[0].Integer(1, 65535);
+                var y = xy[1].Integer(1, 65535);
+                ((DeclarativeHidProtocol)codec!).ReplayDpiWrite(Reply, x, y);
+                if (codec.Replay(Reply).CurrentDpi != (x, y)) throw new InvalidDataException("response.dpi-readback");
+                if (test.Has("reject") || !test["expect"].Boolean()) throw test.Error("unexpected-success");
             }
             else
             {

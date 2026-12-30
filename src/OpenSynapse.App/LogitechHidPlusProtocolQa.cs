@@ -46,7 +46,7 @@ internal static class LogitechHidPlusProtocolQa
 
     internal static async Task RunAsync(OfflineMouseQa qa)
     {
-        const string declarative = "logitech-g502-hid-report";
+        const string declarative = HidReportDpiQa.Sample;
         DevicePackImportQa.RejectProtocol(declarative, "\"fromOffset\": 4", "\"fromOffset\": 20", "integer-range");
         DevicePackImportQa.RejectProtocol(declarative, "\"offset\": 2, \"fromOffset\": 4", "\"offset\": 0, \"fromOffset\": 4", "integer-range");
         var sample = await qa.ImportAsync(declarative);

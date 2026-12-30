@@ -117,19 +117,14 @@ public static class DevicePackArchive
             declared["id"].Require(protocolId);
             declared["major"].Integer(major, major);
             if (major != 1) throw declared["major"].Error("unsupported-version");
-            if (!keyboard && capabilities.Element.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                capabilities.Has(CapabilityIds.CurrentDpiGet))
-            {
-                capabilities.Object(CapabilityIds.CurrentDpiGet);
-                var dpiCaps = ParseCapabilities(capabilities, false, false);
-                var dpi = HidScalarRead.Parse(declared["operations"].Object(CapabilityIds.CurrentDpiGet)[CapabilityIds.CurrentDpiGet],
-                    dpiCaps.CurrentDpi!);
-                return new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
-                    Array.AsReadOnly(matches), dpiCaps, dpi);
-            }
-            var reader = DeclarativeHidProtocol.Parse(declared, capabilities);
+            if (keyboard) capabilities.Object(CapabilityIds.BatteryGet);
+            else capabilities.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet);
+            var declaredCaps = ParseCapabilities(capabilities, allowOfflineDpiEncoder: true, fixture: false);
+            if (declaredCaps.Battery && declaredCaps.BatteryUnit != PackBatteryUnit.Percent)
+                throw capabilities[CapabilityIds.BatteryGet]["unit"].Error("unsupported-value");
+            var reader = DeclarativeHidProtocol.Parse(declared["operations"], declaredCaps);
             var pack = new DevicePack(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
-                Array.AsReadOnly(matches), new(PackBatteryUnit.Percent, null, PackStageSwitch.None, false, []), keyboard ? null : reader);
+                Array.AsReadOnly(matches), declaredCaps, keyboard ? null : reader);
             return keyboard ? pack with { Keyboard = reader } : pack;
         }
         if (keyboard)

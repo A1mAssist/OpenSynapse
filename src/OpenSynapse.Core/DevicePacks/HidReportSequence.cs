@@ -1,15 +1,12 @@
-using System.Buffers.Binary;
-
 namespace OpenSynapse.Core.DevicePacks;
 
-internal sealed class HidScalarRead(HidScalarRead.Step[] steps, int offset, PackDpiLimits limits) : IOfflineMouseProtocol
+internal sealed class HidReportSequence(HidReportSequence.Step[] steps)
 {
     internal sealed record Step(HidReportExchange Report, (int Offset, byte Min, byte Max)[] Guards);
 
-    internal static HidScalarRead Parse(PackJson operation, PackDpiLimits limits)
+    internal static HidReportSequence Parse(PackJson definition, bool write, out int finalLength, out HashSet<int> occupied)
     {
-        if (limits.IndependentAxes) throw operation.Error("scalar-dpi-required");
-        var steps = operation.Object("steps", "result")["steps"].Array(1, 4);
+        var steps = definition.Array(1, 4);
         int? previousLength = null;
         var taken = new HashSet<int>();
         var output = new Step[steps.Length];
@@ -18,7 +15,9 @@ internal sealed class HidScalarRead(HidScalarRead.Step[] steps, int offset, Pack
             var step = steps[i].Object("request", "response");
             var response = step["response"].Object("length", "equals", "checksum", "echo", "guards");
             taken.Clear();
-            var report = HidReportExchange.Parse(step["request"], response, taken, previousLength: previousLength);
+            var report = HidReportExchange.Parse(step["request"], response, taken, previousLength: previousLength,
+                allowInput: write && i == steps.Length - 1);
+            if (write && i == steps.Length - 1 && !report.HasInput) throw step["request"].Error("input-required");
             var length = response["length"].Integer(1, 64);
             (int Offset, byte Min, byte Max)[] guards = response.Has("guards")
                 ? response["guards"].Array(1, length).Select(guard =>
@@ -32,24 +31,20 @@ internal sealed class HidScalarRead(HidScalarRead.Step[] steps, int offset, Pack
             output[i] = new(report, guards);
             previousLength = length;
         }
-        var result = operation["result"].Object("offset", "type");
-        result["type"].Require("u16be");
-        var index = result["offset"].Integer(0, previousLength!.Value - 2);
-        if (taken.Contains(index) || taken.Contains(index + 1)) throw result["offset"].Error("overlap");
-        return new(output, index, limits);
+        finalLength = previousLength!.Value;
+        occupied = taken;
+        return new(output);
     }
 
-    public PackMouseState Replay(Func<byte[], byte[]> exchange)
+    internal byte[] Run(Func<byte[], byte[]> exchange, ushort input = 0)
     {
         byte[] reply = [];
         foreach (var step in steps)
         {
-            reply = step.Report.Run(exchange, reply);
+            reply = step.Report.Run(exchange, reply, input);
             foreach (var (index, min, max) in step.Guards)
                 if (reply[index] < min || reply[index] > max) throw new InvalidDataException($"response.guard[{index}]");
         }
-        var dpi = BinaryPrimitives.ReadUInt16BigEndian(reply.AsSpan(offset));
-        if (!limits.Accepts(dpi, dpi)) throw new InvalidDataException("response.dpi");
-        return new(CurrentDpi: (dpi, dpi));
+        return reply;
     }
 }

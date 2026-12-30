@@ -30,9 +30,9 @@
     <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding AxisVisibility}">
       <StackPanel Spacing="10" x:Name="Axes">
         <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="10">
-          <NumberBox x:Name="AxisX" IsEnabled="{Binding CanWriteAxes}" Header="DPI X" AutomationProperties.Name="DPI X" Value="{Binding AxisX, Mode=OneWay}" Minimum="{Binding AxisMinimum}"
+          <NumberBox x:Name="AxisX" IsEnabled="{Binding CanWriteAxes}" Header="{Binding AxisXLabel}" AutomationProperties.Name="{Binding AxisXLabel}" Value="{Binding AxisX, Mode=OneWay}" Minimum="{Binding AxisMinimum}"
                      Maximum="{Binding AxisMaximum}" SmallChange="{Binding AxisStep}" SpinButtonPlacementMode="Compact" />
-          <NumberBox x:Name="AxisY" IsEnabled="{Binding CanWriteAxes}" Grid.Column="1" Header="DPI Y" AutomationProperties.Name="DPI Y" Value="{Binding AxisY, Mode=OneWay}" Minimum="{Binding AxisMinimum}"
+          <NumberBox x:Name="AxisY" IsEnabled="{Binding CanWriteAxes}" Visibility="{Binding AxisYVisibility}" Grid.Column="1" Header="DPI Y" AutomationProperties.Name="DPI Y" Value="{Binding AxisY, Mode=OneWay}" Minimum="{Binding AxisMinimum}"
                      Maximum="{Binding AxisMaximum}" SmallChange="{Binding AxisStep}" SpinButtonPlacementMode="Compact" />
           <Button x:Name="ApplyAxes" IsEnabled="{Binding CanWriteAxes}" Grid.Column="2" local:Localized.Uid="RazerHidApplyButton" VerticalAlignment="Bottom"
                   Style="{StaticResource SecondaryButtonStyle}" Click="ApplyAxesClick" />

@@ -28,6 +28,9 @@ internal sealed class PackMouseSession : IDisposable
             Light = new(pack.Lighting!, instance);
 #endif
         var caps = pack.Capabilities;
+#if DEBUG
+        if (ReportReplay) caps = caps with { WriteDpi = caps.CurrentDpi, VolatileDpi = true };
+#endif
         Capabilities = caps with
         {
             StageSwitch = caps.StageSwitch switch
@@ -52,6 +55,7 @@ internal sealed class PackMouseSession : IDisposable
 #if DEBUG
     internal FixtureMouse? Fixture => _reader as FixtureMouse;
     internal SelectorMouse? Selector => _reader as SelectorMouse;
+    internal bool ReportReplay => _reader is ReportReplayMouse;
 #endif
     internal DeviceDescriptor Device => Endpoint.Device;
     internal long Generation { get; }

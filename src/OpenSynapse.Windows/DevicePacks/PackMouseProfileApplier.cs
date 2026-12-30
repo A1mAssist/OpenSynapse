@@ -24,7 +24,7 @@ internal sealed class PackMouseProfileApplier(
     {
 #if DEBUG
         return session.Writable && session.Device is { ProtocolFamily: DeviceProtocolFamilies.DevicePack, Category: DeviceCategory.Mouse } &&
-            FixtureMouse.Supports(session.Pack);
+            (session.ReportReplay || FixtureMouse.Supports(session.Pack));
 #else
         return false;
 #endif

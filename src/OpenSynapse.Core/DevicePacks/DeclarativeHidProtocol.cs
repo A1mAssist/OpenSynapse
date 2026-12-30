@@ -2,14 +2,39 @@ using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Core.DevicePacks;
 
-internal sealed class DeclarativeHidProtocol(HidReportExchange battery, int percent, int charging)
+public sealed class DeclarativeHidProtocol
     : IOfflineMouseProtocol, IOfflineKeyboardProtocol
 {
-    internal static DeclarativeHidProtocol Parse(PackJson definition, PackJson caps)
+    private readonly BatteryFields? _battery;
+    private readonly HidScalarDpi? _dpi;
+
+    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi) => (_battery, _dpi) = (battery, dpi);
+
+    internal static DeclarativeHidProtocol Parse(PackJson operations, PackCapabilities caps)
     {
-        caps.Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet].Object("unit")["unit"].Require("percent");
-        var operation = definition["operations"].Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet]
-            .Object("request", "response");
+        operations.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet);
+        if (operations.Has(CapabilityIds.BatteryGet) != caps.Battery ||
+            operations.Has(CapabilityIds.CurrentDpiGet) != (caps.CurrentDpi is not null) ||
+            operations.Has(CapabilityIds.CurrentDpiSet) != caps.EncodeCurrentDpi)
+            throw operations.Error("capability-mismatch");
+        var battery = caps.Battery ? ParseBattery(operations[CapabilityIds.BatteryGet]) : null;
+        return new(battery, caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null);
+    }
+
+    private sealed record BatteryFields(HidReportExchange Report, int Percent, int Charging)
+    {
+        internal (int Percent, bool Charging) Read(Func<byte[], byte[]> exchange)
+        {
+            var data = Report.Run(exchange);
+            if (data[Percent] > 100) throw new InvalidDataException("response.percent");
+            if (data[Charging] > 1) throw new InvalidDataException("response.charging");
+            return (data[Percent], data[Charging] == 1);
+        }
+    }
+
+    private static BatteryFields ParseBattery(PackJson operation)
+    {
+        operation.Object("request", "response");
         var response = operation["response"].Object("length", "equals", "checksum", "fields");
         var occupied = new HashSet<int>();
         var report = HidReportExchange.Parse(operation["request"], response, occupied);
@@ -44,11 +69,13 @@ internal sealed class DeclarativeHidProtocol(HidReportExchange battery, int perc
 
     public PackMouseState Replay(Func<byte[], byte[]> exchange)
     {
-        var data = battery.Run(exchange);
-        if (data[percent] > 100) throw new InvalidDataException("response.percent");
-        if (data[charging] > 1) throw new InvalidDataException("response.charging");
-        return new(data[percent], data[charging] == 1);
+        var battery = _battery?.Read(exchange);
+        return new(battery?.Percent, battery?.Charging, CurrentDpi: _dpi?.Read(exchange));
     }
+
+    /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>
+    public void ReplayDpiWrite(Func<byte[], byte[]> exchange, int x, int y) =>
+        (_dpi ?? throw new InvalidDataException("current-dpi.set: unsupported-operation")).Write(exchange, x, y);
 
     PackKeyboardState IOfflineKeyboardProtocol.Replay(Func<byte[], byte[]> exchange)
     {

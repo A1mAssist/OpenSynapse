@@ -54,6 +54,8 @@ public sealed class PackMouseViewModel : IDeviceBatteryRow, INotifyPropertyChang
     }
     internal bool IsEditing => _applying || _tableEdit.HasValue || _rateEdit.HasValue || _axisEdit.HasValue;
     public Visibility AxisVisibility => Visible(Capabilities.WriteDpi is not null);
+    public Visibility AxisYVisibility => Visible(Capabilities.WriteDpi?.IndependentAxes == true);
+    public string AxisXLabel => Capabilities.WriteDpi?.IndependentAxes == true ? "DPI X" : "DPI";
     public Visibility RestoreVisibility => Visible(Capabilities.VolatileDpi && Capabilities.WriteDpi is not null);
     public bool CanWriteAxes => Ready && Capabilities.WriteDpi is not null &&
         (Capabilities.CurrentDpi is null || Editor.State.CurrentDpi is not null);
@@ -81,6 +83,7 @@ public sealed class PackMouseViewModel : IDeviceBatteryRow, INotifyPropertyChang
     internal async Task ApplyAxesAsync(double x, double y, bool restore)
     {
         if (!CanWriteAxes || Capabilities.WriteDpi is not { } range) return;
+        if (!range.IndependentAxes) y = x;
         if (!double.IsInteger(x) || !double.IsInteger(y) || !range.Accepts((int)x, (int)y))
         {
             _validation = AppStrings.FormatText("PackDpiRangeError", range.MinDpi, range.MaxDpi, range.StepDpi);
