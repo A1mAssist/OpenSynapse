@@ -63,9 +63,12 @@ internal sealed class HidOutputChannel : IHidOutputChannel
         }
         var success = _method == HidOutputMethod.Control
             ? HidD_SetOutputReport(_handle, report, report.Length)
-            : WriteFile(_handle, report, report.Length, out var written, IntPtr.Zero) && written == report.Length;
+            : TryWriteStream(_handle, report, out var written) && written == report.Length;
         if (!success) throw new Win32Exception(Marshal.GetLastWin32Error(), "HID output report write failed.");
     }
+
+    internal static bool TryWriteStream(SafeFileHandle handle, byte[] report, out int written) =>
+        WriteFile(handle, report, report.Length, out written, IntPtr.Zero);
 
     public int Read(byte[] buffer)
     {

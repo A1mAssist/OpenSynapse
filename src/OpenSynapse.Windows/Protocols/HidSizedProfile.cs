@@ -44,11 +44,16 @@ internal sealed class HidSizedProfile
 }
 
 // A profile can be shared by endpoints with different transaction banks and streaming permissions.
-internal sealed class HidFeatureRoute
+internal sealed class HidFeatureRoute : HidSessionRoute
 {
     private readonly byte? _bank;
     private readonly HashSet<(byte Class, byte Id)> _unacknowledged = [];
     internal HidSizedProfile Profile { get; }
+    internal override int ReadLength => Profile.Frame.Length;
+    internal override byte ReportId => Profile.Frame.ReportId;
+    internal override HidFeaturePolling Polling => Profile.Polling;
+    internal override bool RequiredReply => Profile.RequiredReply;
+    internal override HidDeadline Deadline => Profile.SharedDeadline ? HidDeadline.Reply : HidDeadline.Call;
 
     internal HidFeatureRoute(PackJson data, IReadOnlyDictionary<string, HidSizedProfile> profiles)
     {
@@ -73,8 +78,8 @@ internal sealed class HidFeatureRoute
         }
     }
 
-    internal byte[] Prepare(byte[] report, ref byte counter) => Profile.Frame.NextRequest(report, _bank, ref counter);
-    internal byte[]? Extract(byte[] request, byte[] reply, byte[] selectors) => Profile.Frame.Extract(request, reply, selectors);
-    internal bool CanSkipReply(byte[] request) => !Profile.AcknowledgeWrites ||
+    internal override byte[] Prepare(byte[] report, ref byte counter) => Profile.Frame.NextRequest(report, _bank, ref counter);
+    internal override byte[]? Extract(byte[] request, byte[] reply, byte[] selectors) => Profile.Frame.Extract(request, reply, selectors);
+    internal override bool CanSkipReply(byte[] request) => !Profile.AcknowledgeWrites ||
         _unacknowledged.Contains((request[Profile.Frame.CommandClassOffset], request[Profile.Frame.CommandIdOffset]));
 }

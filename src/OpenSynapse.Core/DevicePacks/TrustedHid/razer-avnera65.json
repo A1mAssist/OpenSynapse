@@ -1,7 +1,9 @@
 {
   "envelope": { "writeLength": 64, "readLength": 65, "reportId": 255, "sync": 10, "responseSync": 15,
     "syncOffset": 1, "command": 3, "replyLength": 4, "class": 2, "id": 5 },
-  "timing": { "attempts": 5, "reads": 5, "pollMs": 20 },
+  "session": { "polling": "header65", "deadline": "exchange", "interruption": "reopen" },
+  "output": { "fallbackOnInvalidParameter": true, "featureProducts": ["051A"], "featureReadLength": 64,
+    "featureCommands": ["ChromaEffect", "ChromaBrightness", "SetChromaFrame"] },
   "commands": {
     "Firmware": [[253,4,7,241,5,2,5,0,0]],
     "Serial": [[255,4,0,241,12,0,59,181,0,127,0,0,160,176,16,0],[255,4,0,241,2,132],[253,4,0,241,5,129,160,176,16]],
@@ -43,5 +45,5 @@
   "battery": { "level": 5, "state": 0, "charging": 5, "power": 2, "chargingMask": 8 },
   "sidetone": { "zero": 192, "range": 44, "range0528": 46 },
   "switchWord": { "enabled": 0, "valueLE": 1, "length": 3 },
-  "chroma": { "length": 4, "effect": 0, "rgb": 1 }
+  "chroma": { "length": 4, "effect": 0, "rgb": 1, "verifyProducts": ["051A"], "attempts": 2, "delayMs": 100 }
 }

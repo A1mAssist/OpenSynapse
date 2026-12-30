@@ -1,4 +1,4 @@
-using OpenSynapse.Core.DevicePacks;
+using System.ComponentModel;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -14,25 +14,25 @@ internal interface IHidReportTransport : IAsyncDisposable
 // Keep the gate from transaction assignment through the final poll. A poll never reissues a write.
 internal sealed class HidFeatureSession : IHidReportTransport
 {
-    private readonly HidFeatureRoute _route;
+    private readonly HidSessionRoute _route;
     private readonly IHidFeatureChannel _io;
     private readonly SemaphoreSlim _gate;
     private readonly string? _path;
     private readonly Func<IDisposable>? _enterOperation;
     private byte _counter;
-    private bool _disposed;
+    private bool _disposed, _featureOnly;
+    private Exception? _interrupted;
     private Task? _pending;
 
-    internal static HidFeatureSession Open(HidFeatureRoute route, string path, Func<IDisposable> enterOperation)
+    internal static HidFeatureSession Open(HidSessionRoute route, string path, Func<IDisposable> enterOperation)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         using var maintenance = enterOperation();
         HidEndpointGate.ThrowIfNativeCallPending(path);
-        var frame = route.Profile.Frame;
-        return new(route, new HidFeatureChannel(path, frame.Length, frame.ReportId), path, enterOperation);
+        return new(route, new HidFeatureChannel(path, route.ReadLength, route.ReportId), path, enterOperation);
     }
 
-    internal HidFeatureSession(HidFeatureRoute route, IHidFeatureChannel io, string? path = null,
+    internal HidFeatureSession(HidSessionRoute route, IHidFeatureChannel io, string? path = null,
         Func<IDisposable>? enterOperation = null)
     {
         if ((path is null) != (enterOperation is null))
@@ -56,15 +56,21 @@ internal sealed class HidFeatureSession : IHidReportTransport
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_pending is not null) throw new IOException("The session cannot be reused after an unfinished HID call.");
+            if (_pending is not null || _interrupted is not null)
+                throw new IOException("Reopen the HID session after an interrupted native call.", _interrupted);
             if (_path is not null) HidEndpointGate.ThrowIfNativeCallPending(_path);
             var lease = _enterOperation?.Invoke();
             try
             {
                 var request = _route.Prepare(report, ref _counter);
-                await RunNativeAsync(() => { _io.Send(request); return true; }, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (selectors is null && _route.CanSkipReply(request)) return null;
+                var writeOnly = selectors is null && _route.CanSkipReply(request);
+                // A setter is sent once even when queries have a whole-exchange retry budget.
+                if (writeOnly || _route.Deadline != HidDeadline.Exchange)
+                {
+                    await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (writeOnly) return null;
+                }
                 return await ReadReplyAsync(request, selectors ?? [], cancellationToken).ConfigureAwait(false);
             }
             finally
@@ -77,37 +83,61 @@ internal sealed class HidFeatureSession : IHidReportTransport
         finally { _gate.Release(); }
     }
 
+    private Task<bool> SendRequestAsync(byte[] request, CancellationToken token) => RunNativeAsync(worker =>
+    {
+        worker.ThrowIfCancellationRequested();
+        if (!_featureOnly && _route.UseStream(request))
+        {
+            try { _io.WriteOutput(request); return true; }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 87 && _route.FallbackOnInvalidParameter)
+            {
+                _featureOnly = true;
+                // A late ERROR_INVALID_PARAMETER must not start another write after cancellation.
+                worker.ThrowIfCancellationRequested();
+            }
+        }
+        _io.Send(request);
+        return true;
+    }, token);
+
     private async Task<byte[]?> ReadReplyAsync(byte[] request, byte[] selectors, CancellationToken cancellationToken)
     {
-        var profile = _route.Profile;
-        using var deadline = profile.SharedDeadline ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
-        deadline?.CancelAfter(profile.Polling.Timeout);
+        using var deadline = _route.Deadline == HidDeadline.Call ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline?.CancelAfter(_route.Polling.Timeout);
         var token = deadline?.Token ?? cancellationToken;
         try
         {
-            var result = await profile.Polling.PollAsync(() => RunNativeAsync(_io.Read, token),
-                reply => _route.Extract(request, reply, selectors), token).ConfigureAwait(false);
-            if (result is null && profile.RequiredReply)
+            var result = await _route.Polling.PollAsync(
+                _route.Deadline == HidDeadline.Exchange ? () => new(SendRequestAsync(request, token)) : null,
+                () => RunNativeAsync(_ => _io.Read(), token), reply => _route.Extract(request, reply, selectors), token)
+                .ConfigureAwait(false);
+            if (result is null && _route.RequiredReply)
                 throw new InvalidOperationException("No matching successful HID acknowledgement.");
             return result;
         }
-        catch (OperationCanceledException) when (!profile.RequiredReply && deadline?.IsCancellationRequested == true &&
+        catch (OperationCanceledException) when (!_route.RequiredReply && deadline?.IsCancellationRequested == true &&
             !cancellationToken.IsCancellationRequested)
         {
             return null;
         }
     }
 
-    private async Task<T> RunNativeAsync<T>(Func<T> call, CancellationToken cancellationToken)
+    private async Task<T> RunNativeAsync<T>(Func<CancellationToken, T> call, CancellationToken cancellationToken)
     {
         try
         {
-            return await CancellableNativeCall.RunAsync(call, _route.Profile.Polling.Timeout, cancellationToken,
+            return await CancellableNativeCall.RunAsync(call, _route.Polling.Timeout, cancellationToken,
                 pending => _pending = pending).ConfigureAwait(false);
         }
         catch (TimeoutException exception)
         {
+            if (_route.Interruption == HidInterruption.Reopen) _interrupted = exception;
             throw new IOException("HID Feature call timed out.", exception);
+        }
+        catch (OperationCanceledException exception) when (_route.Interruption == HidInterruption.Reopen)
+        {
+            _interrupted = exception;
+            throw;
         }
     }
 

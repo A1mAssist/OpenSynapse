@@ -10,10 +10,11 @@ internal readonly record struct HidFeaturePolling(int Sends, int Reads, TimeSpan
 {
     private static readonly PackJson Profiles = TrustedHidData.Load("feature-polling");
 
-    internal ValueTask<byte[]?> PollAsync(Func<Task<byte[]>> read, Func<byte[], byte[]?> extract, CancellationToken token)
+    internal ValueTask<byte[]?> PollAsync(Func<ValueTask<bool>>? send, Func<Task<byte[]>> read,
+        Func<byte[], byte[]?> extract, CancellationToken token)
     {
         var delay = Delay;
-        return new HidReportEngine(1, Reads).ExchangeAsync(null, async () =>
+        return new HidReportEngine(send is null ? 1 : Sends, Reads).ExchangeAsync(send, async () =>
         {
             await Task.Delay(delay, token).ConfigureAwait(false);
             var reply = await read().ConfigureAwait(false);
@@ -33,6 +34,7 @@ internal readonly record struct HidFeaturePolling(int Sends, int Reads, TimeSpan
 internal interface IHidFeatureChannel : IDisposable
 {
     void Send(byte[] report);
+    void WriteOutput(byte[] report) => throw new NotSupportedException("No HID output channel.");
     byte[] Read();
 }
 
@@ -42,6 +44,12 @@ internal sealed class HidFeatureChannel(string path, int length, byte reportId,
 {
     private readonly SafeFileHandle _handle = HidFeatureIo.OpenReadWrite(path, openFailure);
     public void Send(byte[] report) => HidFeatureIo.Write(_handle, report, writeFailure);
+    public void WriteOutput(byte[] report)
+    {
+        if (!HidOutputChannel.TryWriteStream(_handle, report, out var written))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "HID output report write failed.");
+        if (written != report.Length) throw new IOException($"Short HID output write ({written}/{report.Length}).");
+    }
     public byte[] Read() => HidFeatureIo.Read(_handle, length, reportId, readFailure);
     public void Dispose() => _handle.Dispose();
 }

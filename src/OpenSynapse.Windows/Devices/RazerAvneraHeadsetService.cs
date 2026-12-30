@@ -10,7 +10,7 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
 {
-    private readonly IRazerAvnera65Transport _transport;
+    private readonly IHidReportTransport _transport;
     private readonly Action<string>? _diagnostic;
     private readonly bool _linkStatusOptional;
     private readonly ushort _productId;
@@ -20,12 +20,13 @@ public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
         Action<string>? diagnostic = null,
         int readLength = RazerAvnera65Protocol.ReadLength,
         ushort productId = 0)
-        : this(new RazerAvnera65Transport(devicePath, readLength, productId), diagnostic, readLength, productId)
+        : this(HidFeatureSession.Open(RazerAvnera65Wire.Route(productId, readLength), devicePath,
+            () => RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath)), diagnostic, readLength, productId)
     {
     }
 
     internal RazerAvneraHeadsetService(
-        IRazerAvnera65Transport transport,
+        IHidReportTransport transport,
         Action<string>? diagnostic = null,
         int readLength = RazerAvnera65Protocol.ReadLength,
         ushort productId = 0)
@@ -259,12 +260,12 @@ public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
         CancellationToken cancellationToken = default)
     {
         if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled) return;
-        if (_productId == 0x051A && effect is not
+        if (RazerAvnera65Wire.VerifyLighting.Contains(_productId) && effect is not
             (RazerChromaEffect.Off or RazerChromaEffect.Static or RazerChromaEffect.CustomFrame))
             throw new ArgumentOutOfRangeException(nameof(effect), effect, "Nari requires an RGB frame stream for this effect.");
 
         var report = RazerAvnera65Protocol.CreateSetChromaEffectRequest(effect, red, green, blue);
-        if (_productId != 0x051A)
+        if (!RazerAvnera65Wire.VerifyLighting.Contains(_productId))
         {
             await _transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
             return;
@@ -285,7 +286,7 @@ public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
     {
         if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled) return;
         var report = RazerAvnera65Protocol.CreateSetChromaBrightnessRequest(percent);
-        if (_productId != 0x051A)
+        if (!RazerAvnera65Wire.VerifyLighting.Contains(_productId))
         {
             await _transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
             return;
@@ -303,13 +304,13 @@ public sealed class RazerAvneraHeadsetService : IHeadsetFrameOutput
         byte[] report, byte[] query, byte[] header, string setting,
         Func<byte[], bool> matches, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; attempt <= 2; attempt++)
+        for (var attempt = 1; attempt <= RazerAvnera65Wire.VerifyAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
                 throw new InvalidOperationException("Lighting control is disabled.");
             await _transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
-            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(RazerAvnera65Wire.VerifyDelay, cancellationToken).ConfigureAwait(false);
             var response = await _transport.QueryAsync(query, header, cancellationToken).ConfigureAwait(false);
             var verified = response is not null && matches(response);
             _diagnostic?.Invoke($"avnera lighting pid={_productId:X4} {setting} attempt={attempt} " +

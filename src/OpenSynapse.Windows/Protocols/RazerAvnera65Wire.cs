@@ -5,7 +5,7 @@ namespace OpenSynapse.Windows.Protocols;
 
 internal static class RazerAvnera65Wire
 {
-    private static readonly PackJson Data = TrustedHidData.Load("razer-avnera65").Object("envelope", "timing", "commands", "headers",
+    private static readonly PackJson Data = TrustedHidData.Load("razer-avnera65").Object("envelope", "session", "output", "commands", "headers",
         "firmware", "serial", "connected", "battery", "sidetone", "switchWord", "chroma");
     private static readonly PackJson Envelope = Data["envelope"].Object("writeLength", "readLength", "reportId", "sync", "responseSync",
         "syncOffset", "command", "replyLength", "class", "id");
@@ -15,9 +15,7 @@ internal static class RazerAvnera65Wire
     internal static readonly int Start = Envelope["command"].Integer(2, Output - 16), Length = Envelope["replyLength"].Integer(1, Input - Start - 1);
     private static readonly int SyncOffset = Envelope["syncOffset"].Integer(1, Start - 1),
         Class = Envelope["class"].Integer(0, Output - Start - 1), Id = Envelope["id"].Integer(0, Output - Start - 1);
-    private static readonly PackJson Timing = Data["timing"].Object("attempts", "reads", "pollMs");
-    internal static readonly int Attempts = Timing["attempts"].Integer(1, 10), Reads = Timing["reads"].Integer(1, 10);
-    internal static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(Timing["pollMs"].Integer(1, 100));
+    private static readonly HidHeaderMatcher Matcher = new(ReportId, SyncOffset, [Sync, ResponseSync], Start);
 
     private static readonly PackJson Commands = Data["commands"].Object("Firmware", "Serial", "Edition", "DockFirmware", "DockSerial",
         "DockEdition", "LinkStatus", "Battery", "Sidetone", "SetSidetone", "SilenceDetection", "SetSilenceDetection", "Haptics",
@@ -28,8 +26,10 @@ internal static class RazerAvnera65Wire
         "DockEdition", "LinkStatus", "Battery", "Sidetone", "SilenceDetection", "Haptics", "ChromaEffect", "ChromaBrightness");
     private static readonly Dictionary<string, byte[]> Replies = Headers.Element.EnumerateObject().ToDictionary(entry => entry.Name,
         entry => RazerKrakenWire.Bytes(Headers[entry.Name], Length + 1, Input - Start));
-    private static readonly HashSet<(byte, byte)> Lighting = new[] { "ChromaEffect", "ChromaBrightness", "SetChromaFrame" }
-        .Select(name => Steps[name].Single()).Select(command => (command[Class], command[Id])).ToHashSet();
+    private static readonly HidStreamWrites Stream = new(Data["output"], Start + Class, Start + Id,
+        name => Request(name));
+    internal static HidHeaderRoute Route(ushort productId, int readLength) =>
+        new(Data["session"], Output, readLength, Matcher, Stream, productId);
     private static readonly PackJson Firmware = Data["firmware"].Object("tag", "start", "length", "nari");
     internal static readonly byte FirmwareTag = Firmware["tag"].Byte(), Connected = Data["connected"].Byte();
     internal static readonly int VersionStart = Firmware["start"].Integer(1, 16), VersionLength = Firmware["length"].Integer(1, 16);
@@ -47,7 +47,10 @@ internal static class RazerAvnera65Wire
     private static readonly PackJson Switch = Data["switchWord"].Object("enabled", "valueLE", "length");
     internal static readonly int WordLength = Switch["length"].Integer(3, 3), Enabled = Switch["enabled"].Integer(0, WordLength - 1),
         Value = Switch["valueLE"].Integer(0, WordLength - 2);
-    private static readonly PackJson Chroma = Data["chroma"].Object("length", "effect", "rgb");
+    private static readonly PackJson Chroma = Data["chroma"].Object("length", "effect", "rgb", "verifyProducts", "attempts", "delayMs");
+    internal static readonly HashSet<ushort> VerifyLighting = RazerKrakenWire.Products(Chroma["verifyProducts"]);
+    internal static readonly int VerifyAttempts = Chroma["attempts"].Integer(1, 3);
+    internal static readonly TimeSpan VerifyDelay = TimeSpan.FromMilliseconds(Chroma["delayMs"].Integer(1, 1000));
     internal static readonly int ColorLength = Chroma["length"].Integer(4, 4), Effect = Chroma["effect"].Integer(0, ColorLength - 1),
         Rgb = Chroma["rgb"].Integer(0, ColorLength - 3);
 
@@ -67,7 +70,6 @@ internal static class RazerAvnera65Wire
         }
     }
 
-    internal static bool IsLighting(ReadOnlySpan<byte> report) => report.Length == Output && Lighting.Contains((report[Start + Class], report[Start + Id]));
     internal static byte[] Header(string name) => Replies[name];
     internal static byte[] Request(string name, ReadOnlySpan<byte> payload = default) => Encode(Steps[name].Single(), payload);
     internal static byte[][] Sequence(string name) => Steps[name].Select(command => Encode(command, [])).ToArray();
@@ -90,8 +92,7 @@ internal static class RazerAvnera65Wire
     }
 
     internal static bool Matches(ReadOnlySpan<byte> response, ReadOnlySpan<byte> header) =>
-        response.Length >= Start + header.Length && response[0] == ReportId &&
-        (response[SyncOffset] == Sync || response[SyncOffset] == ResponseSync) && response.Slice(Start, header.Length).SequenceEqual(header);
+        Matcher.Matches(response, header);
 
     private static int PayloadLength(ReadOnlySpan<byte> header) => header[Length] - (header.Length - Length);
     internal static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> response, ReadOnlySpan<byte> header)

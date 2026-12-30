@@ -116,11 +116,7 @@ public sealed partial class DevicesPage
             Avnera.ReadHaptics(Reply("FE02041F062001FFFF")) == new RazerHapticsControlState(true, 100), "Avnera charge, gain and LE word fields");
         Check(Avnera.ReadChromaEffect(Reply("FE12041F067001010203")) == (RazerChromaEffect.Static, 1,2,3) &&
             Avnera.ReadChromaBrightness(Reply("FE12041F03717F")) == 50, "Avnera color and brightness readback");
-        foreach (var command in new[] { Avnera.CreateChromaBrightnessRequest(), Avnera.CreateSetChromaEffectRequest(RazerChromaEffect.Static,1,2,3),
-            Avnera.CreateSetChromaFrameRequest(1,2,3) })
-            Check(RazerAvnera65Transport.UsesLightingFeature(0x051A,64,command) && !RazerAvnera65Transport.UsesLightingFeature(0x051A,65,command) &&
-                !RazerAvnera65Transport.UsesLightingFeature(0x0528,64,command), "Avnera lighting feature route");
-        Check(!RazerAvnera65Transport.UsesLightingFeature(0x051A,64,Avnera.CreateBatteryRequest()), "Avnera battery remains output");
+        VerifyHeaderFeatureRoute();
         Reject<ArgumentOutOfRangeException>(() => Avnera.CreateSetSidetoneRequest(101));
         Reject<InvalidDataException>(() => Avnera.ReadFirmware(Reply("FE07041F1402313233FF"), 0x051A));
         Reject<InvalidDataException>(() => Avnera.ReadDockEdition(Reply("FE00041F0581A0B009")));
