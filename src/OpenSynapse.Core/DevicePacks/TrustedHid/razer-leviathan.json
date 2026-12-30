@@ -1,0 +1,8 @@
+{
+  "reportId": 7,
+  "transactionPlaceholder": 0,
+  "lightingRegion": 10,
+  "wave": { "forward": 2, "reverse": 1 },
+  "edition": { "keyboardLayout": 0, "firmwareId": 2 },
+  "effectId": 2
+}

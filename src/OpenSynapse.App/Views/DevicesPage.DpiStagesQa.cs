@@ -202,6 +202,7 @@ public sealed partial class DevicesPage
         VerifyBle30WireData();
         VerifyAudioBleWireData();
         VerifyHeadsetWireData();
+        VerifyLeviathanWireData();
         VerifyGamepadWireData();
         VerifyPairingWireData();
         VerifyHapticsWireData();
