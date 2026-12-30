@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public enum RazerSmartDimmingMode : byte
@@ -19,20 +21,27 @@ public readonly record struct RazerSmartDimmingState(
 /// </summary>
 public static class RazerSmartDimmingProtocol
 {
-    public const byte CommandClass = 0x07;
-    public const byte GetCommandId = 0x93;
-    public const byte SetCommandId = 0x13;
-    public const byte FrameArguments = 3;
+    public static byte CommandClass => Read.Class;
+    public static byte GetCommandId => Read.Id;
+    public static byte SetCommandId => Write.Id;
+    public static byte FrameArguments => Read.Size;
+
+    private static readonly PackJson Layout = RazerAccessoryWire.Data["dimming"].Object("read", "write", "fields", "modes");
+    private static readonly HidFeatureCommand Read = HidFeatureCommand.Parse(Layout["read"]), Write = HidFeatureCommand.Parse(Layout["write"]);
+    private static readonly int[] Fields = RazerAccessoryWire.Fields(Layout["fields"], 3, Read.Size);
+    private static readonly PackJson Codes = Layout["modes"].Object("half", "quarter", "off");
+    private static readonly byte[] Modes = [Codes["half"].Byte(), Codes["quarter"].Byte(), Codes["off"].Byte()];
+
+    static RazerSmartDimmingProtocol()
+    {
+        if (Read.Size != Write.Size || Read.Class != Write.Class || Read.Id == Write.Id || Modes.Distinct().Count() != Modes.Length)
+            throw Layout.Error("invalid-dimming-layout");
+    }
 
     public static byte[] CreateGetRequest(byte transactionId, byte profileId)
     {
         ValidateProfile(profileId);
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            FrameArguments,
-            CommandClass,
-            GetCommandId,
-            [profileId, 0x00, 0x00]);
+        return RazerAccessoryWire.Encode(transactionId, Read, Fields, [profileId]);
     }
 
     public static byte[] CreateSetRequest(
@@ -47,38 +56,27 @@ public static class RazerSmartDimmingProtocol
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown smart dimming mode.");
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            FrameArguments,
-            CommandClass,
-            SetCommandId,
-            [profileId, enabled ? (byte)0x01 : (byte)0x00, (byte)mode]);
+        return RazerAccessoryWire.Encode(transactionId, Write, Fields,
+            [profileId, enabled ? (byte)1 : (byte)0, Modes[(byte)mode]]);
     }
 
     public static RazerSmartDimmingState Parse(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, FrameArguments))
-        {
-            throw new InvalidOperationException(
-                "Smart dimming returned an invalid or out-of-order feature report.");
-        }
+        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, Read.Size))
+            throw new InvalidOperationException("Smart dimming returned an invalid or out-of-order feature report.");
 
-        var data = response.Slice(RazerFeatureReport.ArgumentsOffset, response[RazerFeatureReport.DataSizeOffset]);
-        var expectedProfile = request[RazerFeatureReport.ArgumentsOffset];
-        if (data[0] != expectedProfile)
-        {
-            throw new InvalidDataException(
-                $"Smart dimming answered for profile {data[0]} instead of {expectedProfile}.");
-        }
+        var data = response[RazerFeatureReport.ArgumentsOffset..];
+        var expectedProfile = request[RazerFeatureReport.ArgumentsOffset + Fields[0]];
+        var profile = data[Fields[0]];
+        if (profile != expectedProfile)
+            throw new InvalidDataException($"Smart dimming answered for profile {profile} instead of {expectedProfile}.");
 
-        if (data[2] > (byte)RazerSmartDimmingMode.Off)
-        {
-            throw new InvalidDataException($"Smart dimming returned an unknown mode: 0x{data[2]:X2}.");
-        }
+        var mode = Array.IndexOf(Modes, data[Fields[2]]);
+        if (mode < 0)
+            throw new InvalidDataException($"Smart dimming returned an unknown mode: 0x{data[Fields[2]]:X2}.");
 
-        // 7846 exposes [profileId, status, mode]. The firmware does not return the
-        // enabled bit on reads; callers persist it and verify a write by its mode.
-        return new RazerSmartDimmingState(data[0], data[1], (RazerSmartDimmingMode)data[2]);
+        // Status on read is not the enabled bit; consumers persist it and verify writes by mode.
+        return new(profile, data[Fields[1]], (RazerSmartDimmingMode)mode);
     }
 
     private static void ValidateProfile(byte profileId)

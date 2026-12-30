@@ -215,6 +215,7 @@ public sealed partial class DevicesPage
         VerifyChromaWireData();
         VerifyBladeThermalWireData();
         VerifyThermalAccessoryWireData();
+        VerifyAccessoryWireData();
         VerifyBladeWireData();
         VerifyScalarDpi();
         VerifyIndexedDpi();

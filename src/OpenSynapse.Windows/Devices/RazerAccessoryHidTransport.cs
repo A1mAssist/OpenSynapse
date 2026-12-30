@@ -127,7 +127,7 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
                         continue;
                     }
 
-                    if (!isMatch(response) || response[0] != request[0] || response[2] != request[2]) continue;
+                    if (!isMatch(response)) continue;
                     if (IsSuccessfulResponse(request, response, validateStatus)) return response;
                 }
             }
@@ -138,19 +138,8 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
         catch (OperationCanceledException) { throw; }
     }
 
-    internal static bool IsSuccessfulResponse(byte[] request, byte[] response, bool validateStatus = true)
-    {
-        if (response.Length != request.Length || response[0] != request[0] ||
-            response[2] != request[2] || response[7] != request[7] || response[8] != request[8]) return false;
-        if (!validateStatus) return true;
-        return response[1] switch
-        {
-            2 => true,
-            1 or 4 => false,
-            5 => throw new NotSupportedException("The accessory does not support this command."),
-            _ => throw new InvalidOperationException($"Accessory command failed with status 0x{response[1]:X2}."),
-        };
-    }
+    internal static bool IsSuccessfulResponse(byte[] request, byte[] response, bool validateStatus = true) =>
+        RazerAccessoryProtocol.AcceptsReply(request, response, validateStatus);
 
     private static SafeFileHandle Open(string path)
     {

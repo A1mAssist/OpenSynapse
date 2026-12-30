@@ -8,7 +8,7 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
     private readonly Func<byte[], CancellationToken, Task> _send;
     private readonly RazerAccessoryConnection _connection;
     private readonly Action<string>? _diagnostic;
-    private int _transactionId = 0x1F;
+    private int _transactionId = RazerAccessoryProtocol.TransactionMask;
 
     internal RazerAccessoryCommandClient(
         RazerAccessoryConnection connection,
@@ -62,7 +62,7 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
         ReadOnlySpan<byte> arguments,
         byte? dataSize = null)
     {
-        var transaction = unchecked((byte)(Interlocked.Increment(ref _transactionId) & 0x1F));
+        var transaction = unchecked((byte)(Interlocked.Increment(ref _transactionId) & RazerAccessoryProtocol.TransactionMask));
         return RazerAccessoryProtocol.CreateRequest(
             _connection.ReportLength,
             _connection.ReportId,
@@ -78,7 +78,7 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         _diagnostic?.Invoke(
             $"accessory {_connection.ProductId:X4} raw send " +
-            $"{request[7]:X2}:{request[8]:X2} size={request[6]} report={request.Length}");
+            $"{request[RazerFeatureReport.CommandClassOffset]:X2}:{request[RazerFeatureReport.CommandIdOffset]:X2} size={request[RazerFeatureReport.DataSizeOffset]} report={request.Length}");
         try
         {
             await _send(request, cancellationToken).ConfigureAwait(false);
@@ -86,7 +86,7 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
         catch (Exception exception) when (IsExpected(exception))
         {
             throw new InvalidOperationException(
-                $"Accessory {_connection.ProductId:X4} send {request[7]:X2}:{request[8]:X2} " +
+                $"Accessory {_connection.ProductId:X4} send {request[RazerFeatureReport.CommandClassOffset]:X2}:{request[RazerFeatureReport.CommandIdOffset]:X2} " +
                 $"failed: {exception.Message}",
                 exception);
         }
@@ -102,7 +102,7 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(matcher);
         _diagnostic?.Invoke(
             $"accessory {_connection.ProductId:X4} raw command " +
-            $"{request[7]:X2}:{request[8]:X2} size={request[6]} report={request.Length}");
+            $"{request[RazerFeatureReport.CommandClassOffset]:X2}:{request[RazerFeatureReport.CommandIdOffset]:X2} size={request[RazerFeatureReport.DataSizeOffset]} report={request.Length}");
         try
         {
             return await _exchange(request, matcher, validateStatus, cancellationToken)
@@ -111,7 +111,7 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
         catch (Exception exception) when (IsExpected(exception))
         {
             throw new InvalidOperationException(
-                $"Accessory {_connection.ProductId:X4} command {request[7]:X2}:{request[8]:X2} " +
+                $"Accessory {_connection.ProductId:X4} command {request[RazerFeatureReport.CommandClassOffset]:X2}:{request[RazerFeatureReport.CommandIdOffset]:X2} " +
                 $"failed: {exception.Message}",
                 exception);
         }
@@ -126,7 +126,7 @@ internal sealed class RazerAccessoryCommandClient : IAsyncDisposable
         bool validateStatus,
         CancellationToken cancellationToken)
     {
-        var transaction = unchecked((byte)(Interlocked.Increment(ref _transactionId) & 0x1F));
+        var transaction = unchecked((byte)(Interlocked.Increment(ref _transactionId) & RazerAccessoryProtocol.TransactionMask));
         var request = RazerAccessoryProtocol.CreateRequest(
             _connection.ReportLength,
             _connection.ReportId,

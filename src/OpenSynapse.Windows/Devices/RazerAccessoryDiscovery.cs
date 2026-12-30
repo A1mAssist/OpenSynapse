@@ -30,7 +30,7 @@ internal static class RazerAccessoryDiscovery
             .Where(item => item.ProductId == productId)
             .Where(item => string.IsNullOrWhiteSpace(instanceId) ||
                 StringComparer.OrdinalIgnoreCase.Equals(item.PhysicalDeviceKey, instanceId))
-            .Where(item => item.FeatureReportByteLength is 65 or 91)
+            .Where(item => item.FeatureReportByteLength is RazerAccessoryProtocol.ReportLength65 or RazerAccessoryProtocol.ReportLength91)
             .OrderByDescending(item => item.Access == DeviceAccessState.Available)
             .ThenByDescending(item => item.FeatureReportByteLength == preferredReportLength)
             .ThenBy(item => item.DevicePath, StringComparer.OrdinalIgnoreCase)
@@ -54,6 +54,6 @@ internal static class RazerAccessoryDiscovery
             productId,
             chosen.DevicePath,
             length,
-            length == 65 ? (byte)0x07 : (byte)0x00);
+            length == RazerAccessoryProtocol.ReportLength65 ? RazerAccessoryProtocol.ShortReportId : RazerAccessoryProtocol.LongReportId);
     }
 }

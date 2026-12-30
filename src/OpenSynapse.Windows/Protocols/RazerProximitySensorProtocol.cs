@@ -1,3 +1,6 @@
+using OpenSynapse.Core.DevicePacks;
+using Sensor = OpenSynapse.Windows.Protocols.RazerAccessoryWire.Sensor;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public sealed record RazerProximitySensorConfiguration(
@@ -56,24 +59,6 @@ public static class RazerProximitySensorProtocol
     public const byte UniversalLiftCutOffMode = 0x01;
     public const byte PresetCalibrationHysteresisMode = 0x04;
 
-    private const byte CommandClass = 0x0B;
-    private const byte GetConfigurationCommand = 0x85;
-    private const byte SetConfigurationCommand = 0x05;
-    private const byte SetStateCommand = 0x03;
-    private const byte SetThresholdCommand = 0x02;
-    private const byte GetLiftSettingCommand = 0x8B;
-    private const byte SetLiftSettingCommand = 0x0B;
-    private const byte GetControlCommand = 0x89;
-    private const byte SetControlCommand = 0x09;
-    private const byte GetAngleTuneCommand = 0x94;
-    private const byte SetAngleTuneCommand = 0x14;
-    private const int ConfigurationSize = 10;
-    private const int StateSize = 3;
-    private const int ThresholdSize = 8;
-    private const int LiftSettingSize = 4;
-    private const int ControlSize = 4;
-    private const int AngleTuneSize = 3;
-
     public const byte DefaultAngleTuneProfileId = 0x01;
     /// <summary>
     /// Angle tune is a signed offset wrapped into one byte: raw 0..44 is 0..44 degrees,
@@ -83,206 +68,108 @@ public static class RazerProximitySensorProtocol
     public const int MaximumSensorRotationAngle = 44;
     public const byte NegativeSensorRotationAngleBase = 212;
 
-    public static byte[] CreateGetProximitySensorConfigurationRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId)
-    {
-        Span<byte> arguments = stackalloc byte[ConfigurationSize];
-        arguments[0] = classId;
-        arguments[1] = sensorId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ConfigurationSize,
-            CommandClass,
-            GetConfigurationCommand,
-            arguments);
-    }
+    public static byte[] CreateGetProximitySensorConfigurationRequest(byte transactionId, byte classId, byte sensorId) =>
+        SensorRequest(transactionId, Sensor.Config, classId, sensorId);
 
     public static byte[] CreateSetProximitySensorConfigurationRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId,
-        ReadOnlySpan<byte> parameters)
+        byte transactionId, byte classId, byte sensorId, ReadOnlySpan<byte> parameters)
     {
         if (parameters.Length > MaximumConfigurationBytes)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(parameters),
-                parameters.Length,
+            throw new ArgumentOutOfRangeException(nameof(parameters), parameters.Length,
                 $"Proximity configuration carries at most {MaximumConfigurationBytes} bytes.");
-        }
-
-        // The middleware allocates [10,11,5] and copies from offset 2, leaving eight bytes.
-        Span<byte> arguments = stackalloc byte[ConfigurationSize];
-        arguments[0] = classId;
-        arguments[1] = sensorId;
-        parameters.CopyTo(arguments[2..]);
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ConfigurationSize,
-            CommandClass,
-            SetConfigurationCommand,
-            arguments);
+        return SensorRequest(transactionId, Sensor.SetConfig, classId, sensorId, parameters);
     }
 
-    public static byte[] CreateSetProximitySensorStateRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId,
-        byte state) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            StateSize,
-            CommandClass,
-            SetStateCommand,
-            new byte[] { classId, sensorId, state });
+    public static byte[] CreateSetProximitySensorStateRequest(byte transactionId, byte classId, byte sensorId, byte state) =>
+        SensorRequest(transactionId, Sensor.SetState, classId, sensorId, [state]);
 
     public static byte[] CreateGetProximitySensorStateRequest(byte transactionId, byte classId, byte sensorId) =>
-        SensorRequest(transactionId, 3, 0x83, classId, sensorId, []);
+        SensorRequest(transactionId, Sensor.State, classId, sensorId);
 
     public static byte[] CreateGetProximitySensorThresholdRequest(byte transactionId, byte classId, byte sensorId) =>
-        SensorRequest(transactionId, 8, 0x82, classId, sensorId, []);
+        SensorRequest(transactionId, Sensor.Threshold, classId, sensorId);
 
     public static byte[] CreateGetProximitySensorCalibrationDataRequest(byte transactionId, byte classId, byte sensorId) =>
-        SensorRequest(transactionId, 50, 0x88, classId, sensorId, []);
+        SensorRequest(transactionId, Sensor.Calibration, classId, sensorId);
 
     public static byte[] CreateSetProximitySensorCalibrationDataRequest(
         byte transactionId, byte classId, byte sensorId, ReadOnlySpan<byte> data)
     {
         if (data.Length != PhilipsCalibrationDataBytes)
             throw new ArgumentException("Philips calibration requires twelve big-endian 32-bit fields.", nameof(data));
-        return SensorRequest(transactionId, 50, 0x08, classId, sensorId, data);
+        return SensorRequest(transactionId, Sensor.SetCalibration, classId, sensorId, data);
     }
 
     public static byte[] CreateSetProximitySensorCalibrationRequest(
         byte transactionId, byte classId, byte sensorId, ushort sampleRate, ushort sampleCount, ushort measuredResult) =>
-        SensorRequest(transactionId, 8, 0x01, classId, sensorId,
-            [(byte)(sampleRate >> 8), (byte)sampleRate, (byte)(sampleCount >> 8), (byte)sampleCount,
-                (byte)(measuredResult >> 8), (byte)measuredResult]);
+        WithWords(transactionId, Sensor.Calibrate, classId, sensorId, Sensor.CalibrationFields, sampleRate, sampleCount, measuredResult);
 
     public static byte[] CreateSetProximitySensorLiftToTrackCalibrationDataRequest(
         byte transactionId, byte classId, byte sensorId, ReadOnlySpan<byte> data) =>
-        SensorRequest(transactionId, 18, 0x0C, classId, sensorId, data);
+        SensorRequest(transactionId, Sensor.SetDown, classId, sensorId, data);
 
     public static byte[] CreateSetProximitySensorTrackToLiftCalibrationDataRequest(
         byte transactionId, byte classId, byte sensorId, ReadOnlySpan<byte> data) =>
-        SensorRequest(transactionId, 18, 0x0D, classId, sensorId, data);
+        SensorRequest(transactionId, Sensor.SetUp, classId, sensorId, data);
 
     public static byte[] CreateGetProximitySensorLiftToTrackCalibrationDataRequest(byte transactionId, byte classId, byte sensorId) =>
-        SensorRequest(transactionId, 18, 0x8C, classId, sensorId, []);
+        SensorRequest(transactionId, Sensor.Down, classId, sensorId);
 
     public static byte[] CreateGetProximitySensorTrackToLiftCalibrationDataRequest(byte transactionId, byte classId, byte sensorId) =>
-        SensorRequest(transactionId, 18, 0x8D, classId, sensorId, []);
+        SensorRequest(transactionId, Sensor.Up, classId, sensorId);
 
     public static byte[] ParseTrackingCalibrationData(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
-        Payload(response, request, 18)[2..18].ToArray();
+        Payload(response, request, Sensor.Down.Size)[Sensor.Values..Sensor.Down.Size].ToArray();
 
     public static byte[] ParseCalibrationData(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
-        Payload(response, request, 50)[2..50].ToArray();
+        Payload(response, request, Sensor.Calibration.Size)[Sensor.Values..Sensor.Calibration.Size].ToArray();
 
-    private static byte[] SensorRequest(byte transactionId, byte size, byte command,
-        byte classId, byte sensorId, ReadOnlySpan<byte> data)
+    private static byte[] SensorRequest(byte transactionId, HidFeatureCommand command,
+        byte classId, byte sensorId, ReadOnlySpan<byte> data = default)
     {
-        if (data.Length > size - 2) throw new ArgumentOutOfRangeException(nameof(data));
-        var arguments = new byte[size];
-        arguments[0] = classId;
-        arguments[1] = sensorId;
-        data.CopyTo(arguments.AsSpan(2));
-        return RazerFeatureReport.CreateRequest(transactionId, size, CommandClass, command, arguments);
+        if (data.Length > command.Size - Sensor.Values) throw new ArgumentOutOfRangeException(nameof(data));
+        Span<byte> arguments = stackalloc byte[command.Size];
+        arguments.Clear();
+        arguments[Sensor.Class] = classId;
+        arguments[Sensor.Id] = sensorId;
+        data.CopyTo(arguments[Sensor.Values..]);
+        return RazerFeatureReport.CreateRequest(transactionId, command, arguments);
+    }
+
+    private static byte[] WithWords(byte tx, HidFeatureCommand command, byte classId, byte sensorId,
+        int[] fields, ushort first, ushort second, ushort third)
+    {
+        Span<byte> data = stackalloc byte[command.Size - Sensor.Values];
+        data.Clear();
+        RazerAccessoryProtocol.WriteUInt16BigEndian(data, fields[0] - Sensor.Values, first);
+        RazerAccessoryProtocol.WriteUInt16BigEndian(data, fields[1] - Sensor.Values, second);
+        RazerAccessoryProtocol.WriteUInt16BigEndian(data, fields[2] - Sensor.Values, third);
+        return SensorRequest(tx, command, classId, sensorId, data);
     }
 
     public static byte[] CreateSetProximitySensorThresholdRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId,
-        ushort maxThreshold,
-        ushort minThreshold,
-        ushort overspeedThreshold) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ThresholdSize,
-            CommandClass,
-            SetThresholdCommand,
-            new byte[]
-            {
-                classId,
-                sensorId,
-                (byte)(maxThreshold >> 8),
-                (byte)maxThreshold,
-                (byte)(minThreshold >> 8),
-                (byte)minThreshold,
-                (byte)(overspeedThreshold >> 8),
-                (byte)overspeedThreshold,
-            });
+        byte transactionId, byte classId, byte sensorId, ushort maxThreshold, ushort minThreshold, ushort overspeedThreshold) =>
+        WithWords(transactionId, Sensor.SetThreshold, classId, sensorId, Sensor.ThresholdFields,
+            maxThreshold, minThreshold, overspeedThreshold);
 
     public static byte[] CreateSetProximitySensorLiftSettingRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId,
-        byte liftMode,
-        byte liftHeight) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            LiftSettingSize,
-            CommandClass,
-            SetLiftSettingCommand,
-            new byte[] { classId, sensorId, liftMode, liftHeight });
+        byte transactionId, byte classId, byte sensorId, byte liftMode, byte liftHeight) =>
+        RazerAccessoryWire.Encode(transactionId, Sensor.SetLift, [Sensor.Class, Sensor.Id, .. Sensor.LiftFields],
+            [classId, sensorId, liftMode, liftHeight]);
 
-    public static byte[] CreateGetProximitySensorLiftSettingRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId)
-    {
-        Span<byte> arguments = stackalloc byte[LiftSettingSize];
-        arguments[0] = classId;
-        arguments[1] = sensorId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            LiftSettingSize,
-            CommandClass,
-            GetLiftSettingCommand,
-            arguments);
-    }
+    public static byte[] CreateGetProximitySensorLiftSettingRequest(byte transactionId, byte classId, byte sensorId) =>
+        SensorRequest(transactionId, Sensor.Lift, classId, sensorId);
 
-    public static byte[] CreateGetProximitySensorControlRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId)
-    {
-        Span<byte> arguments = stackalloc byte[ControlSize];
-        arguments[0] = classId;
-        arguments[1] = sensorId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ControlSize,
-            CommandClass,
-            GetControlCommand,
-            arguments);
-    }
+    public static byte[] CreateGetProximitySensorControlRequest(byte transactionId, byte classId, byte sensorId) =>
+        SensorRequest(transactionId, Sensor.Control, classId, sensorId);
 
     public static byte[] CreateSetProximitySensorControlRequest(
-        byte transactionId,
-        byte classId,
-        byte sensorId,
-        byte type,
-        byte stage) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            ControlSize,
-            CommandClass,
-            SetControlCommand,
-            new byte[] { classId, sensorId, type, stage });
+        byte transactionId, byte classId, byte sensorId, byte type, byte stage) =>
+        RazerAccessoryWire.Encode(transactionId, Sensor.SetControl, [Sensor.Class, Sensor.Id, .. Sensor.ControlFields],
+            [classId, sensorId, type, stage]);
 
-    public static byte[] CreateGetSensorRotationRequest(
-        byte transactionId,
-        byte profileId = DefaultAngleTuneProfileId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            AngleTuneSize,
-            CommandClass,
-            GetAngleTuneCommand,
-            new byte[] { profileId, 0x00, 0x00 });
+    public static byte[] CreateGetSensorRotationRequest(byte transactionId, byte profileId = DefaultAngleTuneProfileId) =>
+        RazerAccessoryWire.Encode(transactionId, Sensor.Angle, Sensor.AngleFields, [profileId]);
 
     public static byte[] CreateSetSensorRotationRequest(
         byte transactionId,
@@ -298,105 +185,68 @@ public static class RazerProximitySensorProtocol
                 $"Sensor rotation must be {MinimumSensorRotationAngle}..{MaximumSensorRotationAngle} degrees.");
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            AngleTuneSize,
-            CommandClass,
-            SetAngleTuneCommand,
-            new byte[] { profileId, enabled ? (byte)0x01 : (byte)0x00, unchecked((byte)angle) });
+        return RazerAccessoryWire.Encode(transactionId, Sensor.SetAngle, Sensor.AngleFields,
+            [profileId, enabled ? (byte)1 : (byte)0, unchecked((byte)angle)]);
     }
 
-    public static RazerProximitySensorConfiguration ParseConfiguration(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerProximitySensorConfiguration ParseConfiguration(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, ConfigurationSize);
-        // Synapse's 0B:85 declares ten bytes but reads parm0..parm8 from the fixed report buffer.
-        return new RazerProximitySensorConfiguration(
-            arguments[0],
-            arguments[1],
-            response.Slice(RazerFeatureReport.ArgumentsOffset + 2, ReadConfigurationBytes).ToArray());
+        var arguments = Payload(response, request, Sensor.Config.Size);
+        // 0B:85 declares ten bytes but reads parm0..parm8 from the fixed report buffer.
+        return new(arguments[Sensor.Class], arguments[Sensor.Id],
+            response.Slice(RazerFeatureReport.ArgumentsOffset + Sensor.Values, Sensor.Parameters).ToArray());
     }
 
-    public static RazerProximitySensorState ParseState(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerProximitySensorState ParseState(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, StateSize);
-        return new RazerProximitySensorState(arguments[0], arguments[1], arguments[2]);
+        var arguments = Payload(response, request, Sensor.State.Size);
+        return new(arguments[Sensor.Class], arguments[Sensor.Id], arguments[Sensor.Values]);
     }
 
-    public static RazerProximitySensorThreshold ParseThreshold(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerProximitySensorThreshold ParseThreshold(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, ThresholdSize);
-        return new RazerProximitySensorThreshold(
-            arguments[0],
-            arguments[1],
-            ReadBigEndianUInt16(arguments, 2),
-            ReadBigEndianUInt16(arguments, 4),
-            ReadBigEndianUInt16(arguments, 6));
+        var arguments = Payload(response, request, Sensor.Threshold.Size);
+        var fields = Sensor.ThresholdFields;
+        return new(arguments[Sensor.Class], arguments[Sensor.Id],
+            (ushort)RazerAccessoryProtocol.ReadUInt16BigEndian(arguments, fields[0]),
+            (ushort)RazerAccessoryProtocol.ReadUInt16BigEndian(arguments, fields[1]),
+            (ushort)RazerAccessoryProtocol.ReadUInt16BigEndian(arguments, fields[2]));
     }
 
-    public static RazerProximitySensorLiftSetting ParseLiftSetting(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerProximitySensorLiftSetting ParseLiftSetting(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, LiftSettingSize);
-        return new RazerProximitySensorLiftSetting(
-            arguments[0],
-            arguments[1],
-            arguments[2],
-            arguments[3]);
+        var arguments = Payload(response, request, Sensor.Lift.Size);
+        return new(arguments[Sensor.Class], arguments[Sensor.Id], arguments[Sensor.LiftFields[0]], arguments[Sensor.LiftFields[1]]);
     }
 
-    public static RazerProximitySensorControl ParseControl(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerProximitySensorControl ParseControl(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, ControlSize);
-        return new RazerProximitySensorControl(
-            arguments[0],
-            arguments[1],
-            arguments[2],
-            arguments[3]);
+        var arguments = Payload(response, request, Sensor.Control.Size);
+        return new(arguments[Sensor.Class], arguments[Sensor.Id], arguments[Sensor.ControlFields[0]], arguments[Sensor.ControlFields[1]]);
     }
 
-    public static RazerHidSensorRotation ParseSensorRotation(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerHidSensorRotation ParseSensorRotation(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var arguments = Payload(response, request, AngleTuneSize);
-        var rawAngle = arguments[2];
-        return new RazerHidSensorRotation(
-            arguments[0],
-            arguments[1] != 0,
-            rawAngle >= NegativeSensorRotationAngleBase ? rawAngle - 256 : rawAngle,
-            rawAngle);
+        var arguments = Payload(response, request, Sensor.Angle.Size);
+        var fields = Sensor.AngleFields;
+        var rawAngle = arguments[fields[2]];
+        return new(arguments[fields[0]], arguments[fields[1]] != 0,
+            rawAngle >= NegativeSensorRotationAngleBase ? rawAngle - 256 : rawAngle, rawAngle);
     }
 
-    private static ushort ReadBigEndianUInt16(ReadOnlySpan<byte> source, int offset) =>
-        (ushort)((source[offset] << 8) | source[offset + 1]);
+    internal static bool Acknowledged(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response) =>
+        RazerFeatureReport.MatchesCommand(request, response) && response[1] == Sensor.Success;
 
-    private static ReadOnlySpan<byte> Payload(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request,
-        byte minimumArguments)
+    private static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request, byte minimumArguments)
     {
-        // The transport rotates the transaction id, so compare the command rather than
-        // the request's placeholder id.
-        if (request.Length != RazerFeatureReport.Length || response.Length != RazerFeatureReport.Length ||
-            !RazerFeatureReport.MatchesCommand(request, response) ||
-            response[1] != 0x02 ||
-            response[6] < minimumArguments ||
-            response[6] > 80 ||
-            (request[7] == CommandClass && request[8] is not (GetAngleTuneCommand or SetAngleTuneCommand) &&
-             (response[9] != request[9] || response[10] != request[10])))
-        {
+        // The transport rotates transactions. Compare only command, checksum, success and sensor selectors.
+        const int offset = RazerFeatureReport.ArgumentsOffset;
+        const int size = RazerFeatureReport.DataSizeOffset;
+        if (!Acknowledged(request, response) || response[size] < minimumArguments ||
+            response[size] > RazerFeatureReport.Length - offset - 2 ||
+            (Sensor.VerifiesSelectors(request) && (response[offset + Sensor.Class] != request[offset + Sensor.Class] ||
+                response[offset + Sensor.Id] != request[offset + Sensor.Id])))
             throw new InvalidOperationException("Razer proximity sensor returned an invalid or unsuccessful feature report.");
-        }
-
-        return response.Slice(RazerFeatureReport.ArgumentsOffset, response[6]);
+        return response.Slice(offset, response[size]);
     }
 }
