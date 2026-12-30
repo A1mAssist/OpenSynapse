@@ -26,6 +26,16 @@ public sealed partial class DevicesPage
         Require(RazerAwBleProtocol.CreateBatteryRequest().AsSpan().SequenceEqual(new byte[] { 0x21, 0, 0 }), "AW battery request");
         var aw = RazerAwBleProtocol.CreateWriteRequest(RazerAwBleProtocol.DndSetCommand, 1);
         Require(aw.AsSpan().SequenceEqual(new byte[] { 0xA7, 0, 1, 1 }), "AW DND write");
+        var payload = Enumerable.Range(1, 255).Select(value => (byte)value).ToArray();
+        var largest = RazerAwBleProtocol.CreateWriteRequest(0x91, payload);
+        Require(largest.AsSpan(0, 3).SequenceEqual(new byte[] { 0x91, 0, 255 }) &&
+            largest.AsSpan(3).SequenceEqual(payload), "AW maximum one-byte payload size");
+        try
+        {
+            RazerAwBleProtocol.CreateWriteRequest(0x91, new byte[256]);
+            throw new InvalidOperationException("AW payload length wrapped to zero");
+        }
+        catch (ArgumentOutOfRangeException error) when (error.ParamName == "payload") { }
         List<byte> awBuffer = [.. aw, 0x21, 2, 2, 77];
         Require(WindowsRazerAwBleTransport.TryTakeFrame(awBuffer, out var awReply) && awReply.Length == 0, "AW skips request echo");
         Require(!WindowsRazerAwBleTransport.TryTakeFrame(awBuffer, out _), "AW fragmented notification");
