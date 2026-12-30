@@ -30,7 +30,7 @@ public sealed partial class RazerLaylaService
                 try
                 {
                     var response = await SendRawAsync(
-                        RazerLaylaOledProtocol.CommandClass, command, [], 0, cancellationToken)
+                        command, [], cancellationToken)
                         .ConfigureAwait(false);
                     if (response.IsUnsupported)
                     {
@@ -68,12 +68,7 @@ public sealed partial class RazerLaylaService
             int? screensaverItem = null;
             try
             {
-                var response = await SendRawAsync(
-                    RazerLaylaOledProtocol.CommandClass,
-                    RazerLaylaOledProtocol.GetScreensaver,
-                    [],
-                    0,
-                    cancellationToken).ConfigureAwait(false);
+                var response = await SendRawAsync(RazerLaylaOledProtocol.GetScreensaver, [], cancellationToken).ConfigureAwait(false);
                 if (response.IsUnsupported)
                 {
                     unsupported.Add(RazerLaylaOledProtocol.GetScreensaver);
@@ -167,24 +162,14 @@ public sealed partial class RazerLaylaService
         try
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
-            var response = await SendRawAsync(
-                RazerLaylaOledProtocol.CommandClass,
-                RazerLaylaOledProtocol.SetScreensaver,
-                value,
-                0,
-                cancellationToken).ConfigureAwait(false);
+            var response = await SendRawAsync(RazerLaylaOledProtocol.SetScreensaver, value, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccess)
             {
                 throw new InvalidOperationException(
                     $"Layla OLED screensaver: status {response.Status}.");
             }
 
-            var check = await SendRawAsync(
-                RazerLaylaOledProtocol.CommandClass,
-                RazerLaylaOledProtocol.GetScreensaver,
-                [],
-                0,
-                cancellationToken).ConfigureAwait(false);
+            var check = await SendRawAsync(RazerLaylaOledProtocol.GetScreensaver, [], cancellationToken).ConfigureAwait(false);
             if (check.IsUnsupported)
             {
                 throw new NotSupportedException("The Control Pod does not expose the screensaver setting.");
@@ -220,24 +205,14 @@ public sealed partial class RazerLaylaService
         try
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
-            var response = await SendRawAsync(
-                RazerLaylaOledProtocol.CommandClass,
-                setCommand,
-                [value],
-                0,
-                cancellationToken).ConfigureAwait(false);
+            var response = await SendRawAsync(setCommand, [value], cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccess)
             {
                 throw new InvalidOperationException(
                     $"Layla OLED {label}: status {response.Status}.");
             }
 
-            var check = await SendRawAsync(
-                RazerLaylaOledProtocol.CommandClass,
-                getCommand,
-                [],
-                0,
-                cancellationToken).ConfigureAwait(false);
+            var check = await SendRawAsync(getCommand, [], cancellationToken).ConfigureAwait(false);
             if (check.IsUnsupported)
             {
                 throw new NotSupportedException($"The Control Pod does not expose the {label} setting.");
@@ -261,14 +236,9 @@ public sealed partial class RazerLaylaService
         }
     }
 
-    private Task<RazerBleResponse> SendRawAsync(
-        byte commandClass,
-        byte command,
-        byte[] payload,
-        byte profileId,
-        CancellationToken cancellationToken) =>
+    private Task<RazerBleResponse> SendRawAsync(byte command, byte[] payload, CancellationToken cancellationToken) =>
         _session.SendAsync(
-            id => RazerLaylaProtocol.CreateFrame(id, commandClass, command, profileId, payload),
-            $"Layla {commandClass:X2}:{command:X2}",
+            id => payload.Length == 0 ? RazerLaylaOledProtocol.CreateGet(id, command) : RazerLaylaOledProtocol.CreateSet(id, command, payload),
+            $"Layla {RazerLaylaOledProtocol.CommandClass:X2}:{command:X2}",
             cancellationToken);
 }

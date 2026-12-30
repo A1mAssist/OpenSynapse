@@ -209,6 +209,7 @@ public sealed partial class DevicesPage
         VerifyKrakenWireData();
         VerifyVideoWireData();
         VerifyBlackSharkWireData();
+        VerifyLaylaWireData();
         VerifyGamepadWireData();
         VerifyPairingWireData();
         VerifyHapticsWireData();
