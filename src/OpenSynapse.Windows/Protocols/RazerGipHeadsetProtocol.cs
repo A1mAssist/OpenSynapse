@@ -49,99 +49,43 @@ public static partial class RazerGipHeadsetProtocol
     public const int FiveBandCount = 5;
 
     private static readonly PackJson Definition = TrustedHidData.Load("razer-gip-headset").Object("dialects", "products");
-    private static readonly Dictionary<string, RazerGipHeadsetCommands> CommandTable =
-        Definition["dialects"].Element.EnumerateObject().ToDictionary(x => x.Name, x => ParseCommands(Definition["dialects"][x.Name]));
-    private static readonly Dictionary<ushort, string> ProductTable =
-        Definition["products"].Element.EnumerateObject().ToDictionary(x => Convert.ToUInt16(x.Name, 16), x => x.Value.GetString()!);
+    private static readonly Dictionary<string, (RazerGipHeadsetDialect Dialect, RazerGipHeadsetCommands Commands)> CommandTable =
+        Definition["dialects"].Element.EnumerateObject().ToDictionary(x => x.Name, x =>
+        {
+            var dialect = Enum.GetValues<RazerGipHeadsetDialect>().Single(value =>
+                string.Equals(value.ToString(), x.Name, StringComparison.OrdinalIgnoreCase));
+            return (dialect, ParseCommands(Definition["dialects"][x.Name]));
+        });
+    private static readonly Dictionary<ushort, (RazerGipHeadsetDialect Dialect, RazerGipHeadsetCommands Commands)> ProductTable =
+        Definition["products"].Element.EnumerateObject().ToDictionary(x =>
+        {
+            if (x.Name.Length != 4 || !ushort.TryParse(x.Name, System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture, out var pid) || pid == 0)
+                throw Definition["products"].Error("four-nonzero-hex-digits-required");
+            return pid;
+        }, x =>
+        {
+            var name = Definition["products"][x.Name].Text();
+            return CommandTable.TryGetValue(name, out var entry) ? entry
+                : throw Definition["products"][x.Name].Error("unknown-dialect");
+        });
 
     private static RazerGipHeadsetCommands ParseCommands(PackJson json)
     {
         json.Object("firmware", "battery", "charging", "link", "eqPresetRead", "eqPresetWrite", "eqBandsRead", "eqBandsWrite", "sidetoneLevelRead", "sidetoneLevelWrite", "sidetoneSwitchRead", "sidetoneSwitchWrite", "ancRead", "ancWrite", "dndRead", "dndWrite");
-        ushort U(string key) => json[key].HexId();
+        ushort U(string key) => json[key].Text() == "0000" ? (ushort)0 : json[key].HexId();
         return new(U("firmware"), U("battery"), U("charging"), U("link"), U("eqPresetRead"), U("eqPresetWrite"), U("eqBandsRead"), U("eqBandsWrite"), U("sidetoneLevelRead"), U("sidetoneLevelWrite"), U("sidetoneSwitchRead"), U("sidetoneSwitchWrite"), U("ancRead"), U("ancWrite"), U("dndRead"), U("dndWrite"));
     }
 
-    private static readonly RazerGipHeadsetCommands SimoneCommands = new(
-        Firmware: 0x0087,
-        Battery: 0x0780,
-        Charging: 0x0784,
-        Link: 0,
-        EqPresetRead: 0x0882, EqPresetWrite: 0x0802,
-        EqBandsRead: 0x0884, EqBandsWrite: 0x0804,
-        SidetoneLevelRead: 0x0890, SidetoneLevelWrite: 0x0810,
-        SidetoneSwitchRead: 0, SidetoneSwitchWrite: 0,
-        AncRead: 0, AncWrite: 0,
-        DndRead: 0, DndWrite: 0);
-
-    private static readonly RazerGipHeadsetCommands SimoneXCommands = new(
-        Firmware: 0x0200,
-        Battery: 0x2100,
-        Charging: 0x2A00,
-        Link: 0x2000,
-        EqPresetRead: 0x1300, EqPresetWrite: 0x9300,
-        EqBandsRead: 0x1500, EqBandsWrite: 0x9500,
-        SidetoneLevelRead: 0x1900, SidetoneLevelWrite: 0x9900,
-        SidetoneSwitchRead: 0, SidetoneSwitchWrite: 0,
-        AncRead: 0x1200, AncWrite: 0x9200,
-        DndRead: 0, DndWrite: 0);
-
-    private static readonly RazerGipHeadsetCommands ValkyrieT1T2Commands = new(
-        Firmware: 0x0200,
-        Battery: 0x2100,
-        Charging: 0x2A00,
-        Link: 0x2000,
-        EqPresetRead: 0, EqPresetWrite: 0,
-        EqBandsRead: 0x1500, EqBandsWrite: 0x9500,
-        SidetoneLevelRead: 0x1900, SidetoneLevelWrite: 0x9900,
-        SidetoneSwitchRead: 0, SidetoneSwitchWrite: 0,
-        AncRead: 0x1200, AncWrite: 0x9200,
-        DndRead: 0xA700, DndWrite: 0xA700);
-
-    private static readonly RazerGipHeadsetCommands ValkyrieT3Commands = new(
-        Firmware: 0x0087,
-        Battery: 0x0780,
-        Charging: 0x0784,
-        Link: 0x00B8,
-        EqPresetRead: 0x1880, EqPresetWrite: 0x1800,
-        EqBandsRead: 0x1881, EqBandsWrite: 0x1801,
-        SidetoneLevelRead: 0x1883, SidetoneLevelWrite: 0x1803,
-        SidetoneSwitchRead: 0x1884, SidetoneSwitchWrite: 0x1804,
-        AncRead: 0, AncWrite: 0,
-        DndRead: 0x1885, DndWrite: 0x1805);
-
-    private static readonly RazerGipHeadsetCommands OdessaCommands = new(
-        Firmware: 0x0200,
-        Battery: 0x2100,
-        Charging: 0x2A00,
-        Link: 0x2000,
-        EqPresetRead: 0x1300, EqPresetWrite: 0x9300,
-        EqBandsRead: 0x1500, EqBandsWrite: 0x9500,
-        SidetoneLevelRead: 0x1900, SidetoneLevelWrite: 0x9900,
-        SidetoneSwitchRead: 0x1800, SidetoneSwitchWrite: 0x9800,
-        AncRead: 0x1200, AncWrite: 0x9200,
-        DndRead: 0xA700, DndWrite: 0xA700);
-
-    private static readonly RazerGipHeadsetCommands Protocol40Commands = new(
-        Firmware: 0x0087,
-        Battery: 0x0780,
-        Charging: 0,
-        Link: 0x189A,
-        EqPresetRead: 0x1880, EqPresetWrite: 0x1800,
-        EqBandsRead: 0x1881, EqBandsWrite: 0x1801,
-        SidetoneLevelRead: 0, SidetoneLevelWrite: 0,
-        SidetoneSwitchRead: 0, SidetoneSwitchWrite: 0,
-        AncRead: 0, AncWrite: 0,
-        DndRead: 0x1885, DndWrite: 0x1805);
-
     public static bool IsSupported(ushort productId) => ProductTable.ContainsKey(productId);
 
-    public static RazerGipHeadsetDialect ResolveDialect(ushort productId) => ProductTable.TryGetValue(productId, out var name)
-        ? Enum.Parse<RazerGipHeadsetDialect>(name switch { "simoneX" => "SimoneX", "valkyrieT1T2" => "ValkyrieT1T2", "valkyrieT3" => "ValkyrieT3", "odessaT1R" => "OdessaT1R", "protocol40" => "Protocol40", _ => "Simone" })
-        : throw new NotSupportedException($"Product {productId:X4} is not a GIP headset.");
+    private static (RazerGipHeadsetDialect Dialect, RazerGipHeadsetCommands Commands) Product(ushort productId) =>
+        ProductTable.TryGetValue(productId, out var entry) ? entry
+            : throw new NotSupportedException($"Product {productId:X4} is not a GIP headset.");
 
-    public static RazerGipHeadsetCommands Commands(ushort productId) =>
-        ProductTable.TryGetValue(productId, out var name) && CommandTable.TryGetValue(name, out var commands)
-            ? commands : throw new NotSupportedException($"Product {productId:X4} is not a GIP headset.");
+    public static RazerGipHeadsetDialect ResolveDialect(ushort productId) => Product(productId).Dialect;
+
+    public static RazerGipHeadsetCommands Commands(ushort productId) => Product(productId).Commands;
 
     public static bool SupportsEqPreset(ushort productId) =>
         Commands(productId).EqPresetWrite != 0;

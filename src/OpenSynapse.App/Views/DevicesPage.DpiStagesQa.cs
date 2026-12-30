@@ -196,6 +196,7 @@ public sealed partial class DevicesPage
         VerifyMappingWireData();
         VerifyProtocol40WireData();
         VerifyProtocol25WireData();
+        VerifyGipDialectData();
         VerifyP2WireData();
         VerifyArgbWireData();
         VerifyScalarDpi();
