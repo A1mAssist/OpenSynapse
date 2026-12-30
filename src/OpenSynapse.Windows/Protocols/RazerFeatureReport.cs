@@ -10,7 +10,8 @@ public static class RazerFeatureReport
     public const int CommandClassOffset = 7;
     public const int CommandIdOffset = 8;
     internal const int RazerHidLogicalLength = Length - 1;
-    internal static readonly HidFeatureFrame Frame = new(TrustedHidData.Load("razer-feature"));
+    internal static readonly HidFeatureOperations Operations = new(TrustedHidData.Load("razer-feature"));
+    internal static readonly HidFeatureFrame Frame = Operations.Frame;
 
     static RazerFeatureReport()
     {

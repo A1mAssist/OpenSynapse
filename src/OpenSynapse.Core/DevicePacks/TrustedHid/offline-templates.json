@@ -1,4 +1,5 @@
 {
+  "feature.xy": { "mouse": "feature", "source": "razer-feature" },
   "compx.power": { "mouse": "power", "keyboard": "power", "source": "receiver-power" },
   "mchose.keyboard-power": { "keyboard": "power", "source": "receiver-power" },
   "mchose.l7": { "mouse": "linked", "source": "mchose-mouse", "layout": "inverted-feature" },

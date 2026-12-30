@@ -154,7 +154,7 @@ public static class DevicePackArchive
         return Pack(declarations, template.Compile(capabilities, declarations)) with
         {
             FixtureVersionField = template.VersionField,
-            FixtureReportLimit = template.Kind == "snapshot" ? 1024 : 65,
+            FixtureReportLimit = template.Kind is "snapshot" or "feature" ? 1024 : 65,
         };
     }
 

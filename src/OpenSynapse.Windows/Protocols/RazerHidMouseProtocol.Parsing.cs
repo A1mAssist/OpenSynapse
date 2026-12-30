@@ -10,8 +10,7 @@ internal static partial class RazerHidMouseProtocol
         RazerHidDeviceDefinition device,
         ReadOnlySpan<byte> response)
     {
-        var arguments = RazerHidStandardProtocol.Arguments(response, checked((byte)StageLayout.Size(1)));
-        var (_, active, rows) = StageLayout.Read(arguments);
+        var (_, active, rows) = Feature.ReadStages(response);
         var stages = new RazerHidDpiStage[rows.Length];
         for (var i = 0; i < stages.Length; i++)
         {
@@ -63,19 +62,9 @@ internal static partial class RazerHidMouseProtocol
             BinaryPrimitives.ReadUInt16BigEndian(data[layout[6]..]));
     }
 
-    internal static int ParseBatteryPercent(ReadOnlySpan<byte> response)
-    {
-        return (int)Math.Floor(ParseSecondArgument(response) * 100d / 255d);
-    }
-
-    internal static bool ParseCharging(ReadOnlySpan<byte> response) =>
-        ParseBooleanSecondArgument(response);
-
-    internal static (int X, int Y) ParseDpi(ReadOnlySpan<byte> response, bool byteEncoding)
-    {
-        var arguments = RazerHidStandardProtocol.Arguments(response, byteEncoding ? (byte)2 : (byte)5);
-        return DpiLayout.ReadWords(arguments, byteEncoding);
-    }
+    internal static int ParseBatteryPercent(ReadOnlySpan<byte> response) => Feature.ReadBattery(response);
+    internal static bool ParseCharging(ReadOnlySpan<byte> response) => Feature.ReadCharging(response);
+    internal static (int X, int Y) ParseDpi(ReadOnlySpan<byte> response, bool byteEncoding) => Feature.ReadDpi(response, byteEncoding);
 
     internal static int ParseIdleSeconds(ReadOnlySpan<byte> response)
     {

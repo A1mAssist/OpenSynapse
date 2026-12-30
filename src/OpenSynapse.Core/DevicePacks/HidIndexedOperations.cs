@@ -56,7 +56,7 @@ internal static class HidIndexedOperations
         }
         return new(HidReportSequence.Join(reads))
         {
-            DpiEncoding = dpiWrite, DpiRange = caps.CurrentDpi, PollingEncoding = rateWrite,
+            DpiEncoding = dpiWrite is null ? null : dpiWrite.Encode, DpiRange = caps.CurrentDpi, PollingEncoding = rateWrite,
             Address = (wire.Address, candidate => address == wire.DirectAddress ? candidate == address : wire.Receiver(candidate)),
         };
 

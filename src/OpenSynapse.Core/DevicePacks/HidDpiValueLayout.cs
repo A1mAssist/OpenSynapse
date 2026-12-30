@@ -4,6 +4,10 @@ internal sealed class HidDpiValueLayout
 {
     private readonly int _scale, _byteMaximum, _p1Base, _p1Step, _x, _y, _readLength, _writeLength;
 
+    internal int ReadLength => _readLength;
+    internal int WriteLength => _writeLength;
+    internal int ByteScale => _scale;
+
     internal HidDpiValueLayout(PackJson data)
     {
         data.Object("byteScale", "byteMaximum", "p1Base", "p1Step", "u16");
@@ -14,8 +18,8 @@ internal sealed class HidDpiValueLayout
         var word = data["u16"].Object("xOffset", "yOffset", "readLength", "writeLength");
         _readLength = word["readLength"].Integer(5, 80);
         _writeLength = word["writeLength"].Integer(7, 80);
-        _x = word["xOffset"].Integer(1, _readLength - 2);
-        _y = word["yOffset"].Integer(1, _readLength - 2);
+        _x = word["xOffset"].Integer(1, Math.Min(_readLength, _writeLength) - 2);
+        _y = word["yOffset"].Integer(1, Math.Min(_readLength, _writeLength) - 2);
         if (Enumerable.Range(_x, 2).Intersect(Enumerable.Range(_y, 2)).Any()) throw word["yOffset"].Error("overlap");
     }
 

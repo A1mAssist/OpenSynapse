@@ -22,7 +22,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
             {
                 var definition = spec["definition"];
                 if (keyboard) definition.Object("keyboard");
-                else definition.Object("snapshot", "indexed", "paged", "linked");
+                else definition.Object("snapshot", "indexed", "paged", "linked", "feature");
                 if (definition.Element.EnumerateObject().Count() != 1) throw definition.Error("one-layout-required");
                 var kind = definition.Element.EnumerateObject().Single().Name;
                 return new(kind, definition[kind], parameters);
@@ -43,7 +43,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
             entry.Has("versionField") ? entry["versionField"].Text() : null);
     }
 
-    internal bool EncodesDpi => Kind == "indexed";
+    internal bool EncodesDpi => Kind is "indexed" or "feature";
 
     internal DeclarativeHidProtocol Compile(PackJson caps, PackCapabilities declarations)
     {
@@ -54,6 +54,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
         }
         return Kind switch
         {
+            "feature" => new HidFeatureOperations(Data).Compile(Parameters, declarations),
             "keyboard" => HidKeyboardOperations.Compile(Data, Parameters, caps),
             "power" => HidBatteryFields.Compile(Parameters, Data[Layout!], caps),
             "linked" => HidLinkedFields.Compile(Layout is null ? Data : Data[Layout], Parameters, declarations),

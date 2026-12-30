@@ -9,13 +9,14 @@ public sealed class DeclarativeHidProtocol : IOfflineMouseProtocol
     internal HidReportSequence Read { get; }
     internal Func<string, string>? ResponseError { get; init; }
     internal Func<PackJson, HidReportEncoding>? KeyboardWrite { get; init; }
-    internal HidReportEncoding? DpiEncoding { get; init; }
+    internal Func<Func<byte[], byte[]>, ushort, ushort, byte[][]>? DpiEncoding { get; init; }
     internal PackDpiLimits? DpiRange { get; init; }
+    internal Func<PackStageTable, byte, byte[]>? TableEncoding { get; init; }
     internal HidReportEncoding? StageEncoding { get; init; }
     internal HidReportEncoding? PollingEncoding { get; init; }
     internal HidDenseDpiTable? Stages { get; init; }
     internal PackDpiRange? StageRange { get; init; }
-    private HidScalarDpi? Dpi { get; init; }
+    internal HidDpiOperation? Dpi { get; init; }
     internal bool CanReplayDpiWrite => Dpi?.CanWrite == true;
 
     internal DeclarativeHidProtocol(HidReportSequence read) => Read = read;
@@ -34,7 +35,7 @@ public sealed class DeclarativeHidProtocol : IOfflineMouseProtocol
             operations.Has(CapabilityIds.PollingRateGet) != (caps.PollingRate && !sharedPolling))
             throw operations.Error("capability-mismatch");
         var battery = caps.Battery ? HidBatteryFields.ParseOperation(operations[CapabilityIds.BatteryGet]) : null;
-        var dpi = caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null;
+        var dpi = caps.CurrentDpi is not null ? HidDpiOperation.ParseScalar(operations, caps) : null;
         var stages = caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null;
         var polling = caps.PollingRate && !sharedPolling ? Polling(operations[CapabilityIds.PollingRateGet]) : null;
         return new(HidReportSequence.Join(battery?.Read, dpi?.Read, stages?.Compile(), polling))
@@ -91,14 +92,14 @@ public sealed class DeclarativeHidProtocol : IOfflineMouseProtocol
             return EncodeDpi(reply, xy[0].Integer(1, 65535), xy[1].Integer(1, 65535));
         }
         if (action.Has("hz") && PollingEncoding is not null) return EncodeRate(reply, action["hz"].Integer(1, 8000));
-        if (action.Has("stage") && StageEncoding is not null) return EncodeStage(Replay(reply).Stages!, action["stage"].Byte(), reply);
+        if (action.Has("stage") && (StageEncoding is not null || TableEncoding is not null)) return EncodeStage(Replay(reply).Stages!, action["stage"].Byte(), reply);
         throw action.Error("unsupported-operation");
     }
 
     public byte[][] EncodeDpi(Func<byte[], byte[]> exchange, int x, int y)
     {
         if (DpiEncoding is null || !DpiRange!.Accepts(x, y)) throw new ArgumentOutOfRangeException(nameof(x));
-        return DpiEncoding.Encode(exchange, checked((ushort)x), checked((ushort)y));
+        return DpiEncoding(exchange, checked((ushort)x), checked((ushort)y));
     }
 
     public byte[][] EncodeRate(Func<byte[], byte[]> exchange, int hz) =>
@@ -106,8 +107,10 @@ public sealed class DeclarativeHidProtocol : IOfflineMouseProtocol
 
     public byte[][] EncodeStage(PackStageTable table, byte stage, Func<byte[], byte[]> exchange)
     {
-        if (StageEncoding is null || !table.Fits(StageRange!) || stage < 1 || stage > table.Stages.Length)
+        if (StageRange is null || !table.Fits(StageRange, TableEncoding is not null) || stage < 1 || stage > table.Stages.Length)
             throw new ArgumentOutOfRangeException(nameof(stage));
+        if (TableEncoding is not null) return [TableEncoding(table, stage)];
+        if (StageEncoding is null) throw new ArgumentOutOfRangeException(nameof(stage));
         return StageEncoding.Encode(exchange, Stages!.EncodeStage(stage));
     }
 }

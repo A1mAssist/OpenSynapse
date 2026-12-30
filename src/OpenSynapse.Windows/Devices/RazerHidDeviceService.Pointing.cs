@@ -164,7 +164,7 @@ public sealed partial class RazerHidDeviceService
         var definition = connection.Definition;
         var response = await ExecuteAsync(connection, RazerHidMouseProtocol.GetDpi(definition, storage), token).ConfigureAwait(false);
         var dpi = definition.UsesP1DpiScale ? RazerHidStandardProtocol.ParseP1Dpi(response) :
-            RazerHidMouseProtocol.ParseDpi(response, definition.Transactions.ContainsKey("razer_chroma_misc_get_dpi_xy_byte"));
+            RazerHidMouseProtocol.ParseDpi(response, RazerHidMouseProtocol.UsesScaledDpi(definition));
         return dpi.X > 0 && dpi.Y > 0 ? dpi : throw new InvalidDataException("The DPI response contained no values.");
     }
 

@@ -50,88 +50,61 @@ public sealed record RazerHidMacroStorageInfo(
 
 internal static partial class RazerHidMouseProtocol
 {
-    internal static readonly HidCommandSet Misc = new(TrustedHidData.Load("razer-misc"));
+    private static HidFeatureOperations Feature => RazerFeatureReport.Operations;
+    internal static HidCommandSet Misc => Feature.Commands;
+    internal static HidDpiValueLayout DpiLayout => Feature.Dpi!;
+    internal static HidIndexedDpiTable StageLayout => Feature.Stages!;
 
-    internal enum FrameSize { Command, Catalog, Payload }
+    internal enum FrameSize { Command, Catalog }
 
     internal static RazerHidRequest CreateMisc(RazerHidDeviceDefinition device, string operation,
         ReadOnlySpan<byte> payload, HidFeatureCommand? variant = null, FrameSize size = FrameSize.Command)
     {
-        var builder = "razer_chroma_misc_" + operation;
+        var builder = Feature.Prefix + operation;
         var command = variant ?? Misc[operation];
         var declared = size switch
         {
             FrameSize.Catalog => device.GetCommandSize(builder, command.Size),
-            FrameSize.Payload => checked((byte)payload.Length),
             _ => command.Size,
         };
         return RazerHidStandardProtocol.Create(device, builder, declared, command.Class, command.Id, payload);
     }
 
-    // The middleware declares the profile DPI class data frame as 80 bytes and
-    // overrides it per call with 7*stageCount+3.
-    internal static readonly byte MiddlewareDpiStageFrameSize = Misc["get_dpi_stages"].Size;
-    internal static readonly HidDpiValueLayout DpiLayout = new(TrustedHidData.Load("razer-dpi"));
-    internal static readonly HidIndexedDpiTable StageLayout = new(
-        TrustedHidData.Load("razer-stages"), MiddlewareDpiStageFrameSize);
+    private static RazerHidRequest Request(RazerHidDeviceDefinition device, HidFeatureOperations.Binding binding,
+        ReadOnlySpan<byte> arguments = default, byte? size = null) =>
+        new(binding.Name, binding.Encode(device.GetRequiredTransaction(binding.Name), arguments, size));
 
-    internal static RazerHidRequest GetBattery(RazerHidDeviceDefinition device) =>
-        CreateMisc(device, "get_battery_level", []);
+    private static byte Storage(RazerHidDeviceDefinition device, HidFeatureOperations.Binding binding, byte? storage) =>
+        storage ?? device.GetFixedArgumentOrNull(binding.Name, 0) ?? Feature.Storage;
 
-    internal static RazerHidRequest GetCharging(RazerHidDeviceDefinition device) =>
-        CreateMisc(device, "get_charging_status", []);
+    internal static RazerHidRequest GetBattery(RazerHidDeviceDefinition device) => Request(device, Feature.Battery);
+    internal static RazerHidRequest GetCharging(RazerHidDeviceDefinition device) => Request(device, Feature.Charging);
 
     internal static RazerHidRequest? GetActiveProfile(RazerHidDeviceDefinition device) =>
         device.Transactions.ContainsKey("razer_chroma_misc_get_active_profile")
             ? CreateMisc(device, "get_active_profile", [], Wire.Profiles["GetActiveProfileId"])
             : null;
 
-    internal static RazerHidRequest GetDpi(RazerHidDeviceDefinition device, byte? storage = null)
-    {
-        if (device.Transactions.ContainsKey("razer_chroma_misc_get_dpi_xy_byte"))
-        {
-            return CreateMisc(device, "get_dpi_xy_byte", []);
-        }
-        // Synapse addresses the live DPI on the active onboard profile even though the
-        // manifest pins this argument to 00, so an explicit storage wins.
-        var effectiveStorage = storage
-            ?? device.GetFixedArgumentOrNull("razer_chroma_misc_get_dpi_xy", 0)
-            ?? RazerHidStandardProtocol.VariableStore;
-        return CreateMisc(device, "get_dpi_xy", [effectiveStorage]);
-    }
+    internal static bool UsesScaledDpi(RazerHidDeviceDefinition device) =>
+        Feature.GetScaledDpi != default && device.Transactions.ContainsKey(Feature.GetScaledDpi.Name);
 
-    internal static RazerHidRequest SetDpi(
-        RazerHidDeviceDefinition device,
-        int x,
-        int y,
-        byte? storage = null)
-    {
-        if (device.Transactions.ContainsKey("razer_chroma_misc_set_dpi_xy_byte"))
-        {
-            ValidateDpi(device, x, nameof(x));
-            ValidateDpi(device, y, nameof(y));
-            return CreateMisc(device, "set_dpi_xy_byte",
-                DpiLayout.WriteWords(0, x, y, byteEncoding: true));
-        }
+    internal static RazerHidRequest GetDpi(RazerHidDeviceDefinition device, byte? storage = null) =>
+        UsesScaledDpi(device) ? Request(device, Feature.GetScaledDpi) :
+            Request(device, Feature.GetDpi, [Storage(device, Feature.GetDpi, storage)]);
 
+    internal static RazerHidRequest SetDpi(RazerHidDeviceDefinition device, int x, int y, byte? storage = null)
+    {
         ValidateDpi(device, x, nameof(x));
         ValidateDpi(device, y, nameof(y));
-        var effectiveStorage = storage
-            ?? device.GetFixedArgumentOrNull("razer_chroma_misc_set_dpi_xy", 0)
-            ?? RazerHidStandardProtocol.VariableStore;
-        return CreateMisc(device, "set_dpi_xy",
-            DpiLayout.WriteWords(effectiveStorage, x, y, byteEncoding: false));
+        var scaled = Feature.SetScaledDpi != default && device.Transactions.ContainsKey(Feature.SetScaledDpi.Name);
+        var binding = scaled ? Feature.SetScaledDpi : Feature.SetDpi;
+        var target = scaled ? (byte)0 : Storage(device, binding, storage);
+        return Request(device, binding, DpiLayout.WriteWords(target, x, y, scaled));
     }
 
-    internal static RazerHidRequest GetDpiStages(
-        RazerHidDeviceDefinition device,
-        byte? storage = null)
-    {
-        var effectiveStorage = storage
-            ?? device.GetFixedArgumentOrNull("razer_chroma_misc_get_dpi_stages", 0)
-            ?? RazerHidStandardProtocol.VariableStore;
-        return CreateMisc(device, "get_dpi_stages", [effectiveStorage], size: FrameSize.Catalog);
-    }
+    internal static RazerHidRequest GetDpiStages(RazerHidDeviceDefinition device, byte? storage = null) =>
+        Request(device, Feature.GetStages, [Storage(device, Feature.GetStages, storage)],
+            device.GetCommandSize(Feature.GetStages.Name, Feature.GetStages.Size));
 
     internal static RazerHidRequest SetDpiStages(
         RazerHidDeviceDefinition device,
@@ -145,9 +118,7 @@ internal static partial class RazerHidMouseProtocol
             throw new ArgumentOutOfRangeException(nameof(state));
         }
 
-        var effectiveStorage = storage
-            ?? device.GetFixedArgumentOrNull("razer_chroma_misc_set_dpi_stages", 0)
-            ?? RazerHidStandardProtocol.VariableStore;
+        var effectiveStorage = Storage(device, Feature.SetStages, storage);
         Span<PackDpiStage> rows = stackalloc PackDpiStage[state.Stages.Count];
         for (var index = 0; index < rows.Length; index++)
         {
@@ -162,7 +133,7 @@ internal static partial class RazerHidMouseProtocol
             rows[index] = new(stage.Number, stage.X, stage.Y, stage.Z);
         }
         var arguments = StageLayout.Encode(device.ProductId, effectiveStorage, state.ActiveStage, rows);
-        return CreateMisc(device, "set_dpi_stages", arguments, size: FrameSize.Payload);
+        return Request(device, Feature.SetStages, arguments, checked((byte)arguments.Length));
     }
 
     internal static RazerHidRequest GetIdleTime(RazerHidDeviceDefinition device) =>

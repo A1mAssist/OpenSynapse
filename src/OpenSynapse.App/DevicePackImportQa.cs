@@ -3,6 +3,8 @@ using System.IO.Compression;
 using System.Text;
 using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Storage;
+using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App;
 
@@ -57,6 +59,8 @@ internal static class DevicePackImportQa
             Reject(() => Read(extra: zip => zip.CreateEntry(name)), "unsupported-entry");
         VerifyBatteryCodec();
         VerifyReportTemplates();
+        VerifyFeatureFrames();
+        VerifySharedFeatureCatalog();
         VerifyInlineSnapshot();
         VerifyIndexedRate();
         VerifySharedPage();
@@ -79,6 +83,92 @@ internal static class DevicePackImportQa
         Reject(() => Read(Manifest, caps, spec.Replace("\"link\":", "\"id\":\"fixture.mouse\",\"link\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("\"parameters\":", "\"operations\":{},\"parameters\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("fixture.mouse", "other.id")), "unsupported-value");
+    }
+
+    private static void VerifyFeatureFrames()
+    {
+        const string caps = """{"battery.get":{"unit":"percent"}}""";
+        const string spec = """
+            {"schema":"hid-report-v1","id":"fixture.mouse","major":1,"definition":{"feature":{
+              "frame":{"length":12,"payloadOffset":6,"payloadSizeOffset":2,"checksumOffset":10,
+                "checksum":{"start":2},"checksumWithTransaction":{"start":2},"requestFields":[5,2,4,3],
+                "commandEcho":[4,3],"requestZeros":[1,11],"statusOffset":1,"successStatuses":[7]},
+              "commands":{"a":{"class":10,"id":49,"size":2},"b":{"class":10,"id":50,"size":2}},
+              "completedStatus":7,"order":["power"],
+              "power":{"level":"a","levelOffset":0,"maximum":100,"charging":"b","chargingOffset":1}}},
+              "parameters":{"transaction":34,"reportId":6}}
+            """;
+        var pack = Read(Manifest, caps, spec, zip =>
+        {
+            using var file = zip.CreateEntry("fixtures/read.json").Open();
+            file.Write("""
+                {"steps":[{"request":"060002310A22000000001B00","response":"060702310A224B0000005000"},
+                          {"request":"060002320A22000000001800","response":"060702320A22008000009800"}],
+                 "expect":{"percent":75,"charging":true}}
+                """u8);
+        });
+        Check(pack.Fixtures[0].State is { BatteryPercent: 75, Charging: true }, "relocated feature envelope");
+        Reject(() => Read(Manifest, caps, spec.Replace("5,2,4,3", "1,2,4,3")), "invalid-header");
+        Reject(() => Read(Manifest, caps, spec.Replace("[4,3]", "[4]")), "command-required");
+        Reject(() => Read(Manifest, caps, spec.Replace("\"size\":2", "\"size\":5")), "integer-range");
+        Reject(() => Read(Manifest, caps, spec.Replace("\"level\":\"a\"", "\"level\":\"absent\"")), "invalid-command");
+        foreach (var (index, error) in new[] { (5, "echo"), (3, "echo"), (10, "checksum"), (1, "equals"), (0, "equals") })
+            Reject(() => pack.OfflineProtocol!.Replay(_ =>
+            {
+                var frame = Convert.FromHexString("060702310A224B0000005000");
+                frame[index] ^= 1;
+                return frame;
+            }), error);
+    }
+
+    private static void VerifySharedFeatureCatalog()
+    {
+        const string caps = """
+            {"current-dpi.get":{"minDpi":100,"maxDpi":6400,"stepDpi":50,"independentAxes":true},
+             "current-dpi.set":{"verify":"readback"},
+             "dpi-stages.get":{"minCount":1,"maxCount":5,"minDpi":100,"maxDpi":6400,"stepDpi":50,"independentAxes":true},
+             "dpi-stages.set":{"switchMethod":"writeTable","persistence":"device","verify":"readback"}}
+            """;
+        const string spec = """
+            {"schema":"hid-report-v1","id":"fixture.mouse","major":1,"template":"feature.xy",
+             "parameters":{"transaction":31,"storage":1}}
+            """;
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var mouse = catalog.Find(0x1532, 0x0025)!;
+        var write = RazerHidMouseProtocol.SetDpi(mouse, 1600, 800, 1).Report;
+        var read = RazerHidMouseProtocol.GetDpi(mouse, 1).Report;
+        write[2] = read[2] = 31;
+        var ack = (byte[])write.Clone();
+        ack[1] = 2;
+        var reply = RazerFeatureReport.CreateRequest(31, 5, 4, 0x85, [1, 6, 64, 3, 32]);
+        reply[1] = 2;
+        var pack = Read(Manifest, caps, spec, zip =>
+        {
+            using var file = zip.CreateEntry("fixtures/write.json").Open();
+            file.Write(Encoding.UTF8.GetBytes($$"""
+                {"steps":[{"request":"{{Convert.ToHexString(write)}}","response":"{{Convert.ToHexString(ack)}}"},
+                          {"request":"{{Convert.ToHexString(read)}}","response":"{{Convert.ToHexString(reply)}}"}],
+                 "writeDpi":[1600,800],"expect":true}
+                """));
+        });
+        var codec = (DeclarativeHidProtocol)pack.OfflineProtocol!;
+        Check(pack.IsOfflineProtocol && pack.Capabilities.WriteDpi is null &&
+            codec.EncodeDpi(_ => throw new InvalidOperationException(), 1600, 800).Single().SequenceEqual(write), "shared XY write");
+        var stages = new RazerHidDpiStages(2, [new(1, 400, 450, 0xABCD), new(2, 800, 1000, 0x1234)]);
+        var table = RazerHidMouseProtocol.SetDpiStages(catalog.Find(0x1532, 0x00A6)!, stages, 1).Report;
+        table[2] = 31;
+        var state = codec.Replay(request =>
+        {
+            if (request[8] == 0x85) return reply;
+            var result = (byte[])table.Clone();
+            result[1] = 2;
+            result[8] = 0x86;
+            result[89] = RazerFeatureReport.CalculateCrc(result);
+            return result;
+        });
+        Check(state.CurrentDpi == (1600, 800) && state.Stages is { ActiveStage: 2 } rows &&
+            codec.EncodeStage(rows, 2, _ => throw new InvalidOperationException()).Single().SequenceEqual(table), "indexed table lost metadata");
+        Reject(() => codec.ReplayDpiWrite(_ => { var busy = (byte[])ack.Clone(); busy[1] = 1; return busy; }, 1600, 800), "equals");
     }
 
     private static void VerifySharedPage()

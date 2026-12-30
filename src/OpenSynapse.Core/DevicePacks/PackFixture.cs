@@ -14,7 +14,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
     internal static bool IsPath(string name) => name.Length is > 14 and <= 64 && name.StartsWith("fixtures/", StringComparison.Ordinal) &&
         name.EndsWith(".json", StringComparison.Ordinal) && name[9..^5].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
-    private static byte[] Packet(PackJson json, int maxBytes = 65)
+    private static byte[] Packet(PackJson json, int maxBytes)
     {
         if (json.Element.ValueKind != JsonValueKind.String || json.Element.GetString() is not { Length: >= 2 } text || text.Length > 2 * maxBytes ||
             text.Length % 2 != 0 || !text.All(char.IsAsciiHexDigit)) throw json.Error("report-hex");
@@ -49,7 +49,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
                 var frames = codec.Encode(test["encode"], Reply, isKeyboard);
                 var expected = test["expect"].Array(frames.Length, frames.Length);
                 for (int i = 0; i < frames.Length; i++)
-                    if (!Packet(expected[i]).SequenceEqual(frames[i])) throw expected[i].Error("wrong-encoding");
+                    if (!Packet(expected[i], pack.FixtureReportLimit).SequenceEqual(frames[i])) throw expected[i].Error("wrong-encoding");
             }
             else if (test.Has("writeDpi"))
             {
