@@ -438,9 +438,8 @@ public sealed partial class RazerHidDeviceService
         // the per-key pass below reads them through their own command.
         var batchable = requested.Where(id =>
             !RazerKeyboardExtraKeyCatalog.TryGetDialProtocolId(connection.Definition.ProductId, id, out _)).ToArray();
-        for (var start = 0; start < batchable.Length; start += 8)
+        foreach (var batch in batchable.Chunk(RazerHidMappingProtocol.MaxBatch))
         {
-            var batch = batchable.Skip(start).Take(8).ToArray();
             try
             {
                 var response = await ExecuteAsync(connection,

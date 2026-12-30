@@ -193,6 +193,7 @@ public sealed partial class DevicesPage
     {
         VerifyFeatureFrames();
         VerifyStandardHidCommands();
+        VerifyMappingWireData();
         VerifyScalarDpi();
         VerifyIndexedDpi();
         VerifyPollingWireData();

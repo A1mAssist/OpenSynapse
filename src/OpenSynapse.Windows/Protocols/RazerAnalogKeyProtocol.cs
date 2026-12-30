@@ -66,7 +66,7 @@ public static partial class RazerAnalogKeyProtocol
     public const int MaxActuationPoints = 15;
     public const int MaxRapidTriggerKeys = 13;
     public const int MaxModTapAssignments = 19;
-    public const int MaxKeyAssignments = 8;
+    public static int MaxKeyAssignments => RazerHidMappingProtocol.MaxBatch;
 
     // The 02A7 firmware answers a full 15-key 0x99 read with 0x01 busy until
     // the retry window expires, while the same firmware acknowledges 5-key
@@ -87,8 +87,6 @@ public static partial class RazerAnalogKeyProtocol
     private const byte SetMultiAnalogKeyRapidTrigger = 0x1A;
     private const byte GetMultiModTapKeyAssignment = 0x9B;
     private const byte SetMultiModTapKeyAssignment = 0x1B;
-    private const byte GetMultiKeyAssignment = 0x9E;
-    private const byte SetMultiKeyAssignment = 0x1E;
     private const byte GetAnalogKeyContinuousRapidTrigger = 0xA0;
     private const byte SetAnalogKeyContinuousRapidTrigger = 0x20;
     private const byte GetAnalogKeyBottomDeadZone = 0xA8;
@@ -309,22 +307,17 @@ public static partial class RazerAnalogKeyProtocol
             throw new ArgumentOutOfRangeException(nameof(selectors), $"At most {MaxKeyAssignments} selectors fit.");
         }
 
-        var arguments = new byte[1 + (selectors.Count * 9)];
+        var layout = RazerHidMappingProtocol.Assignment;
+        var arguments = new byte[1 + selectors.Count * layout.Stride];
         arguments[0] = classId;
         for (var index = 0; index < selectors.Count; index++)
         {
             var selector = selectors[index];
-            var offset = 1 + (index * 9);
-            arguments[offset] = selector.KeyId;
-            arguments[offset + 1] = (byte)selector.Mode;
+            layout.WriteSelector(arguments.AsSpan(1 + index * layout.Stride), selector.KeyId, (byte)selector.Mode);
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            GetMultiKeyAssignment,
-            arguments);
+        var command = RazerHidMappingProtocol.GetMultiKey;
+        return RazerFeatureReport.CreateRequest(transactionId, (byte)arguments.Length, command.Class, command.Id, arguments);
     }
 
     public static byte[] CreateSetMultiKeyAssignmentRequest(
@@ -338,33 +331,27 @@ public static partial class RazerAnalogKeyProtocol
             throw new ArgumentOutOfRangeException(nameof(assignments), $"At most {MaxKeyAssignments} assignments fit.");
         }
 
-        var arguments = new byte[1 + (assignments.Count * 9)];
+        var layout = RazerHidMappingProtocol.Assignment;
+        var arguments = new byte[1 + assignments.Count * layout.Stride];
         arguments[0] = classId;
         for (var index = 0; index < assignments.Count; index++)
         {
             var assignment = assignments[index];
-            if (assignment.Data.Count > 5)
+            if (assignment.Data.Count > layout.MaxData)
             {
                 throw new ArgumentOutOfRangeException(nameof(assignments), "Each assignment carries at most 5 data bytes.");
             }
 
-            var offset = 1 + (index * 9);
-            arguments[offset] = assignment.KeyId;
-            arguments[offset + 1] = (byte)assignment.Mode;
-            arguments[offset + 2] = (byte)assignment.FunctionId;
-            arguments[offset + 3] = assignment.DataSize;
+            var slot = arguments.AsSpan(1 + index * layout.Stride, layout.Stride);
+            layout.Write(slot, assignment.KeyId, (byte)assignment.Mode, (byte)assignment.FunctionId, assignment.DataSize, []);
             for (var dataIndex = 0; dataIndex < assignment.Data.Count; dataIndex++)
             {
-                arguments[offset + 4 + dataIndex] = assignment.Data[dataIndex];
+                slot[layout.Data + dataIndex] = assignment.Data[dataIndex];
             }
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            SetMultiKeyAssignment,
-            arguments);
+        var command = RazerHidMappingProtocol.SetMultiKey;
+        return RazerFeatureReport.CreateRequest(transactionId, (byte)arguments.Length, command.Class, command.Id, arguments);
     }
 
     // Get is [2,2,168] and set is [2,2,40]; the adjacent [2,2,169]/[2,2,41]
@@ -487,16 +474,15 @@ public static partial class RazerAnalogKeyProtocol
     public static RazerAnalogKeyAssignmentTable ParseMultiKeyAssignments(ReadOnlySpan<byte> response)
     {
         var data = Arguments(response, 1);
-        RequireStride(data.Length - 1, 9, "key assignments");
-        var entries = new List<RazerAnalogKeyAssignment>((data.Length - 1) / 9);
-        for (var offset = 1; offset < data.Length; offset += 9)
+        var layout = RazerHidMappingProtocol.Assignment;
+        RequireStride(data.Length - 1, layout.Stride, "key assignments");
+        var entries = new List<RazerAnalogKeyAssignment>((data.Length - 1) / layout.Stride);
+        for (var offset = 1; offset < data.Length; offset += layout.Stride)
         {
+            var slot = data.Slice(offset, layout.Stride);
             entries.Add(new RazerAnalogKeyAssignment(
-                data[offset],
-                (RazerButtonAssignmentMode)data[offset + 1],
-                (RazerButtonFunctionType)data[offset + 2],
-                data[offset + 3],
-                data.Slice(offset + 4, 5).ToArray()));
+                slot[layout.Id], (RazerButtonAssignmentMode)slot[layout.Mode], (RazerButtonFunctionType)slot[layout.Action],
+                slot[layout.Size], slot[layout.Data..].ToArray()));
         }
 
         return new RazerAnalogKeyAssignmentTable(data[0], entries);

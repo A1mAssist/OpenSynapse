@@ -200,5 +200,64 @@ public sealed partial class DevicesPage
             Check(request.BuilderName == builder && request.Report.SequenceEqual(expected), $"standard wire: {builder} {wire}");
         }
     }
+
+    private static void VerifyMappingWireData()
+    {
+        Wire(RazerHidMappingProtocol.GetButtonList(), "getButtonList", "500284");
+        Wire(RazerHidMappingProtocol.GetKeyAssignmentList(2, 1), "getKeyAssignmentList", "50028F020100");
+        Wire(RazerHidMappingProtocol.GetAssignment(2, 4, 1), "getAssignment", "0A028C020401");
+        Wire(RazerHidMappingProtocol.GetKeyAssignment(2, 4, 1, 12), "getKeyAssignment", "0C028D020401");
+        Wire(RazerHidMappingProtocol.SetAssignment(2, 4, 1, 7, [3]), "setAssignment", "0A020C020401070103");
+        Wire(RazerHidMappingProtocol.SetKeyAssignment(2, 4, 1, 7, [3], 12), "setKeyAssignment", "0C020D020401070103");
+        Wire(RazerHidMappingProtocol.GetAnalogKeyAssignment(2, 4, 1), "getAnalogKeyAssignment", "0A0292020401");
+        Wire(RazerHidMappingProtocol.SetAnalogKeyAssignment(2, 4, 1, 17, 18, 7, [1, 2, 3, 4, 5]),
+            "setAnalogKeyAssignment", "0C0212020401111207050102030405");
+        Wire(RazerHidMappingProtocol.GetActiveKeymap(2), "getActiveKeymap", "0202B60200");
+        Wire(RazerHidMappingProtocol.GetObmKeymap(), "getObmKeymap", "0102B7");
+        Wire(RazerHidMappingProtocol.SetObmKeymap(3), "setObmKeymap", "01023703");
+        Wire(RazerHidMappingProtocol.GetMultiKeyAssignment(2, 4, 1), "getMultiKeyAssignment", "0A029E020401");
+        Wire(RazerHidMappingProtocol.GetMultiKeyAssignments(2, [4, 5], 1), "getMultiKeyAssignments",
+            "13029E020401000000000000000501");
+        var analogRead = RazerAnalogKeyProtocol.CreateGetMultiKeyAssignmentRequest(0x42, 2, [new(4, (RazerButtonAssignmentMode)1)]);
+        Check(analogRead.SequenceEqual(Expected("0A029E020401", 0x42)), "analog bulk read retains caller transaction");
+        var analogWrite = RazerAnalogKeyProtocol.CreateSetMultiKeyAssignmentRequest(0x42, 2,
+            [new(4, (RazerButtonAssignmentMode)1, (RazerButtonFunctionType)7, 1, new byte[] { 3, 5 })]);
+        Check(analogWrite.SequenceEqual(Expected("0A021E02040107010305", 0x42)), "analog bulk preserves declared and physical action widths");
+
+        var reply = Reply("13029E0204010701030000000005010502040A000000");
+        var batch = RazerHidMappingProtocol.ParseMultiKeyAssignments(reply, [4, 6], 1);
+        Check(batch.Count == 1 && batch[4].Data.SequenceEqual(new byte[] { 3 }), "omitted keys remain available to single-read fallback");
+        var bulk = RazerAnalogKeyProtocol.ParseMultiKeyAssignments(reply);
+        Check(bulk.Entries.Count == 2 && bulk.Entries[1].Data.Count == 5, "analog bulk returns physical action widths");
+        var key = RazerHidMappingProtocol.ParseAssignment(Reply("07028C020401" + $"{RazerHidMappingFunctions.KeyCode:X2}01030A"));
+        Check(key.Data.SequenceEqual(new byte[] { 3, 10 }), "size-one keyboard action uses its full width");
+        var disabled = RazerHidMappingProtocol.ParseAssignment(Reply("07028C020401" + $"{RazerHidMappingFunctions.Off:X2}020000"));
+        Check(disabled.Data.Count == 0, "zero-padded Off is canonical");
+        var analog = RazerHidMappingProtocol.ParseAnalogAssignment(Reply("0802920204011112070103"));
+        Check(analog.ThresholdL == 17 && analog.ThresholdH == 18 && analog.Data.SequenceEqual(new byte[] { 3 }), "analog threshold roundtrip");
+        try { RazerHidMappingProtocol.ParseAnalogAssignment(Reply("0802920204011112070203")); }
+        catch (InvalidDataException) { return; }
+        throw new InvalidOperationException("Truncated analog assignment accepted");
+
+        static byte[] Reply(string wire)
+        {
+            var report = Expected(wire);
+            report[1] = 2;
+            return report;
+        }
+
+        static byte[] Expected(string wire, byte transaction = 0x1F)
+        {
+            var report = new byte[91];
+            report[2] = transaction;
+            var bytes = Convert.FromHexString(wire);
+            bytes.CopyTo(report, 6);
+            foreach (var item in bytes) report[89] ^= item;
+            return report;
+        }
+
+        static void Wire(RazerHidRequest request, string name, string wire) =>
+            Check(request.BuilderName == "mapping." + name && request.Report.SequenceEqual(Expected(wire)), $"mapping wire: {name}");
+    }
 }
 #endif
