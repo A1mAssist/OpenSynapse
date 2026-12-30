@@ -146,11 +146,4 @@ internal static class RazerAudioFeatureProtocol
         standard[89] = RazerFeatureReport.CalculateCrc(standard);
         RazerFeatureReport.ValidatePreparedRequest(standard);
     }
-
-    internal static bool MatchesMarciResponse(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response) =>
-        request.Length == RazerFeatureReport.Length &&
-        response.Length == RazerFeatureReport.Length &&
-        request[0] == MarciReport && response[0] == MarciReport &&
-        response[2] == request[2] && response[6] <= 80 &&
-        response[7] == request[7] && response[8] == request[8];
 }

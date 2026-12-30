@@ -33,7 +33,8 @@ public sealed partial class DevicesPage
         frame[60] = 2;
         AudioWire.PrepareAudioCommand(marci, frame);
         AudioWire.PrepareRequest(marci, frame);
-        Check(frame[89] == (0x33 ^ 0x16 ^ 0x0E ^ 1) && AudioWire.MatchesMarciResponse(frame, frame) &&
+        Check(frame[89] == (0x33 ^ 0x16 ^ 0x0E ^ 1) &&
+            RazerFeatureTransport.ClassifyResponse(frame, frame, 16, "VID_1532&PID_0F66", marci) == RazerResponseMatch.Matched &&
             AudioWire.WaitFor(marci, TimeSpan.Zero).TotalMilliseconds == 40 &&
             AudioWire.WaitFor(marci, TimeSpan.FromMilliseconds(80)).TotalMilliseconds == 80, "Marci checksum range and delay");
         AudioWire.ValidatePreparedRequest(marci, frame);

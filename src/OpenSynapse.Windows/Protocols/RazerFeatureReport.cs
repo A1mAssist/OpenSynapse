@@ -188,20 +188,6 @@ public static class RazerFeatureReport
         bool allowRemainingPacketsMismatch = false) =>
         MatchesTransaction(request, response, allowRemainingPacketsMismatch);
 
-    /// <summary>
-    /// The 00A4 linker answers with the same checksum for every transaction; the dock
-    /// firmware does not produce the checksum this shared range expects. The official
-    /// middleware matches the transaction, class and command, and ignores the checksum.
-    /// Linked firmware answers several commands with a shorter payload than the request
-    /// buffer (profile ids: 2 bytes for an 80-byte request), so only reject replies that
-    /// exceed the requested size.
-    /// </summary>
-    internal static bool MatchesMouseDockLinkerResponse(
-        ReadOnlySpan<byte> request,
-        ReadOnlySpan<byte> response,
-        bool allowRemainingPacketsMismatch = false) =>
-        MatchesTransaction(request, response, allowRemainingPacketsMismatch) && response[DataSizeOffset] <= request[DataSizeOffset];
-
     internal static bool MatchesTransaction(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response,
         bool allowRemainingPacketsMismatch) =>
         Frame.MatchesTransaction(request, response, allowRemainingPacketsMismatch);
@@ -213,9 +199,6 @@ public static class RazerFeatureReport
     /// </summary>
     internal static bool IsAcceptedChecksum(ReadOnlySpan<byte> report) =>
         Frame.ValidChecksum(report) || Frame.ValidChecksum(report, withTransaction: true);
-
-    internal static bool MatchesReportId(ReadOnlySpan<byte> response, byte reportId) =>
-        response.Length == Length && response[0] == reportId;
 
     internal static bool IsSuccessfulResponse(
         ReadOnlySpan<byte> request,

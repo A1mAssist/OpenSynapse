@@ -62,11 +62,6 @@ public sealed partial class DevicesPage
         expected[89] = 0;
         Check(RazerFeatureReport.MatchesLeviathanResponse(request, expected) && !RazerFeatureReport.MatchesCommand(request, expected),
             "soundbar exception does not relax other routes");
-        expected[6] = 3;
-        Check(!RazerFeatureReport.MatchesMouseDockLinkerResponse(request, expected), "linker oversized response");
-        expected[6] = 1;
-        Check(RazerFeatureReport.MatchesMouseDockLinkerResponse(request, expected), "linker shortened response");
-        expected[6] = 2;
         expected[89] = 0x7A;
         foreach (var i in new[] { 2, 3, 4, 7, 8 })
         {
