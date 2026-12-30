@@ -148,18 +148,36 @@ public sealed partial class DevicesPage
         operations.Enqueue(("01071250", "01071250"));
         operations.Enqueue(("0207080000", "0207080000"));
         next = 0;
-        var power = new RazerDockPowerService(new(new(0x00A4, "offline-power-qa", 91, 0), exchange: (request, matches, validate, _) =>
+        RazerAccessoryCommandClient Client(ushort pid) => new(new(pid, "offline-accessory-qa", 91, 0), exchange: (request, matches, validate, _) =>
         {
             var (send, receive) = operations.Dequeue();
             var response = Frame(receive, 2, next);
-            Check(request.SequenceEqual(Frame(send, transaction: next++)) && matches(response) && validate, "power dock transaction");
+            Check(request.SequenceEqual(Frame(send, transaction: next++)) && matches(response) && validate, "accessory transaction: " + send);
             return Task.FromResult(response);
-        }));
+        });
+        var power = new RazerDockPowerService(Client(0x00A4));
         Check(power.ReadAsync().GetAwaiter().GetResult() == new RazerDockPowerState(true, true, 80, true, true, null), "power dock flags");
         power.SetChargeLimiterAsync(false, 80).GetAwaiter().GetResult();
         power.SetAutoSleepAsync(false).GetAwaiter().GetResult();
         Reject<ArgumentOutOfRangeException>(() => power.SetChargeLimiterAsync(true, 49));
         Check(operations.Count == 0 && !RazerDockPowerProtocol.TryReadAutoSleep(Frame("010788"), out _), "power dock short reply");
+
+        next = 0;
+        operations.Enqueue(("01170C01", "01170C01"));
+        operations.Enqueue(("00178C", "01178C01"));
+        operations.Enqueue(("01171214", "01171214"));
+        operations.Enqueue(("001792", "01179215"));
+        operations.Enqueue(("02170D0303", "02170D0303"));
+        operations.Enqueue(("00178D", "02178D0003"));
+        operations.Enqueue(("0217160104", "0217160104"));
+        operations.Enqueue(("001796", "0217960103"));
+        var pod = new RazerControlPodAccessoryService(Client(0x0567));
+        pod.SetRollerDirectionAsync(1).GetAwaiter().GetResult();
+        pod.SetLowBatteryPercentAsync(20).GetAwaiter().GetResult();
+        pod.SetHomeScreenActiveItemAsync(3).GetAwaiter().GetResult();
+        Reject<InvalidOperationException>(() => pod.SetScreensaverAsync(1, 4).GetAwaiter().GetResult());
+        Reject<InvalidDataException>(() => RazerControlPodAccessoryProtocol.ReadHomeItem(Frame("01178D03")));
+        Check(operations.Count == 0, "Control Pod readback order");
 
         static byte[] Frame(string wire, byte status = 0, byte transaction = tx, int length = 91, byte id = 0)
         {

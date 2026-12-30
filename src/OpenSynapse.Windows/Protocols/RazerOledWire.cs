@@ -73,9 +73,22 @@ internal static class RazerOledWire
             if (payload.Length > size) throw new ArgumentOutOfRangeException(nameof(payload));
             if (_fields is null) return RazerFeatureReport.CreateRequest(transaction, size, Class, Id, payload);
             Span<byte> bytes = stackalloc byte[_fields.Length];
-            for (var index = 0; index < bytes.Length; index++) bytes[index] = payload[_fields[index]];
+            MapFields(payload, bytes);
             return RazerFeatureReport.CreateRequest(transaction, size, Class, Id, bytes);
         }
+
+        internal void MapFields(ReadOnlySpan<byte> payload, Span<byte> bytes)
+        {
+            if (_fields is null || _fields.Length != bytes.Length) throw new InvalidDataException("Unexpected OLED field count.");
+            for (var index = 0; index < bytes.Length; index++) bytes[index] = payload[_fields[index]];
+        }
+    }
+
+    internal static byte[] Fields(string command, params ReadOnlySpan<byte> values)
+    {
+        var bytes = new byte[Size(command)];
+        Table[command].MapFields(values, bytes);
+        return bytes;
     }
 
     internal static byte[] Create(byte transaction, string command, params ReadOnlySpan<byte> payload) =>
