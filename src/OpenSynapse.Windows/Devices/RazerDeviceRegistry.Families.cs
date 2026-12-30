@@ -9,6 +9,12 @@ internal sealed partial class RazerDeviceRegistry
     private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, CapabilityContract>> FamilyCapabilities;
     private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> FamilyRequiredCapabilities;
 
+    internal static HidFeatureCommand Command(string family, string capability)
+    {
+        var contract = FamilyCapabilities[family][capability];
+        return new(contract.DataSize, contract.CommandClass, contract.CommandId);
+    }
+
     // Only embedded contracts define the allowlist. Device manifests can select but never add commands.
     static RazerDeviceRegistry()
     {

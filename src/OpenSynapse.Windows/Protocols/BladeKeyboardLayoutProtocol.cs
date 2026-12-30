@@ -6,18 +6,13 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class BladeKeyboardLayoutProtocol
 {
-    public const byte TransactionId = 0x1F;
-    public const byte CommandClass = 0x02;
-    public const byte GetCommandId = 0xA4;
-    public const byte DataSize = 0x01;
+    private static readonly OpenSynapse.Core.DevicePacks.HidFeatureCommand Command = BladeWire.Layout;
+    public static readonly byte TransactionId = BladeWire.Transaction;
+    public static readonly byte CommandClass = Command.Class;
+    public static readonly byte GetCommandId = Command.Id;
+    public static readonly byte DataSize = Command.Size;
 
-    public static byte[] CreateGetLayoutSwitchRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            DataSize,
-            CommandClass,
-            GetCommandId,
-            new byte[] { 0x00 });
+    public static byte[] CreateGetLayoutSwitchRequest() => RazerFeatureReport.CreateRequest(BladeWire.Transaction, Command);
 
     public static BladeKeyboardLayout ParseLayoutSwitch(ReadOnlySpan<byte> response)
     {

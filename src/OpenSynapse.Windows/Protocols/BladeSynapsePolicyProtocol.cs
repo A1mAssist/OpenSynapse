@@ -9,85 +9,60 @@ namespace OpenSynapse.Windows.Protocols;
 public static class BladeSynapsePolicyProtocol
 {
     public const byte SynapseTransactionId = 0x00;
-    public const byte GameModeCommandClass = 0x00;
-    public const byte GameModeGetCommandId = 0x88;
-    public const byte GameModeSetCommandId = 0x08;
-    public const byte FnCommandClass = 0x02;
-    public const byte FnSetCommandId = 0x06;
-    public const byte FnGetCommandId = 0x86;
+    public static readonly byte GameModeCommandClass = BladeWire.Command(CapabilityIds.GamingModeSet).Class;
+    public static readonly byte GameModeGetCommandId = BladeWire.Command(CapabilityIds.GamingModeGet).Id;
+    public static readonly byte GameModeSetCommandId = BladeWire.Command(CapabilityIds.GamingModeSet).Id;
+    public static readonly byte FnCommandClass = BladeWire.Command(CapabilityIds.FnKeySet).Class;
+    public static readonly byte FnSetCommandId = BladeWire.Command(CapabilityIds.FnKeySet).Id;
+    public static readonly byte FnGetCommandId = BladeWire.Command(CapabilityIds.FnKeyGet).Id;
     // 0x00 is the live EC profile. 0x01 is Synapse's optional
     // persistentInHardware.functionKeyState slot; no admitted Blade enables it.
     public const byte FnKeyProfileId = 0x00;
     public const byte FnKeyPersistentProfileId = 0x01;
-    public const byte FnSwapCommandClass = 0x07;
-    public const byte FnSwapSetCommandId = 0x0B;
-    public const byte FnSwapGetCommandId = 0x8B;
-    public const byte LedCommandClass = 0x03;
-    public const byte LedEffectSetCommandId = 0x02;
-    public const byte LedStateSetCommandId = 0x00;
-    public const byte LogoLedId = 0x04;
-    public const byte StartupAnimationCommandClass = 0x0F;
-    public const byte StartupAnimationGetCommandId = 0x98;
-    public const byte StartupAnimationSetCommandId = 0x18;
-    public const byte AudioMuteCommandClass = 0x18;
-    public const byte AudioMuteSetCommandId = 0x04;
-    public const byte TouchpadStatusSetCommandId = 0x59;
-    public const byte TouchpadStatusGetCommandId = 0xD9;
-    public const byte TouchpadFunctionType = 0x01;
+    public static readonly byte FnSwapCommandClass = BladeWire.Chroma(CapabilityIds.FnKeySwapSet).Class;
+    public static readonly byte FnSwapSetCommandId = BladeWire.Chroma(CapabilityIds.FnKeySwapSet).Id;
+    public static readonly byte FnSwapGetCommandId = BladeWire.Chroma(CapabilityIds.FnKeySwapGet).Id;
+    public static readonly byte LedCommandClass = BladeWire.Command(CapabilityIds.LogoEffectSet).Class;
+    public static readonly byte LedEffectSetCommandId = BladeWire.Command(CapabilityIds.LogoEffectSet).Id;
+    public static readonly byte LedStateSetCommandId = BladeWire.Command(CapabilityIds.LogoStateSet).Id;
+    public static readonly byte LogoLedId = BladeWire.Selectors["logo"].Byte();
+    public static readonly byte StartupAnimationCommandClass = BladeWire.Command(CapabilityIds.StartupAnimationSet).Class;
+    public static readonly byte StartupAnimationGetCommandId = BladeWire.Command(CapabilityIds.StartupAnimationGet).Id;
+    public static readonly byte StartupAnimationSetCommandId = BladeWire.Command(CapabilityIds.StartupAnimationSet).Id;
+    public static readonly byte AudioMuteCommandClass = BladeWire.AudioMute.Class;
+    public static readonly byte AudioMuteSetCommandId = BladeWire.AudioMute.Id;
+    public static readonly byte TouchpadStatusSetCommandId = BladeWire.Command(CapabilityIds.TouchpadStatusSet).Id;
+    public static readonly byte TouchpadStatusGetCommandId = BladeWire.Command(CapabilityIds.TouchpadStatusGet).Id;
+    public static readonly byte TouchpadFunctionType = BladeWire.Selectors["touchpad"].Byte();
 
     public static byte[] CreateSetFnKeyStateRequest(
         bool multiFunctionPrimary,
         byte profileId = FnKeyProfileId) =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x02,
-            FnCommandClass,
-            FnSetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.FnKeySet),
             new[] { profileId, multiFunctionPrimary ? (byte)0x01 : (byte)0x00 });
 
     public static byte[] CreateGetFnKeyStateRequest(byte profileId = FnKeyProfileId) =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x02,
-            FnCommandClass,
-            FnGetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.FnKeyGet),
             new byte[] { profileId, 0x00 });
 
     public static byte[] CreateGetFnKeySwapRequest() =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x00,
-            FnSwapCommandClass,
-            FnSwapGetCommandId,
-            []);
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Chroma(CapabilityIds.FnKeySwapGet));
 
     // The legacy EC swap flag: 0 puts F1-F12 on the first layer, 1 swaps in
     // the multimedia row. The middleware stores this as functionKeyPrimary
     // "func" / "multi".
     public static byte[] CreateSetFnKeySwapRequest(bool multiFunctionPrimary) =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x01,
-            FnSwapCommandClass,
-            FnSwapSetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Chroma(CapabilityIds.FnKeySwapSet),
             new[] { multiFunctionPrimary ? (byte)0x01 : (byte)0x00 });
 
     // Synapse mirrors the Windows precision-touchpad state onto the EC so the
     // dedicated touchpad key's indicator follows software toggles.
     public static byte[] CreateSetTouchpadStatusRequest(bool enabled) =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x03,
-            0x00,
-            TouchpadStatusSetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.TouchpadStatusSet),
             new byte[] { 0x00, TouchpadFunctionType, enabled ? (byte)0x01 : (byte)0x00 });
 
     public static byte[] CreateGetTouchpadStatusRequest() =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x03,
-            0x00,
-            TouchpadStatusGetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.TouchpadStatusGet),
             new byte[] { 0x00, TouchpadFunctionType, 0x00 });
 
     public static BladeFnKeyState ParseFnKeySwap(
@@ -150,11 +125,7 @@ public static class BladeSynapsePolicyProtocol
             throw new ArgumentOutOfRangeException(nameof(profileId));
         }
 
-        return RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x03,
-            LedCommandClass,
-            LedEffectSetCommandId,
+        return RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.LogoEffectSet),
             new byte[]
             {
                 profileId,
@@ -175,11 +146,7 @@ public static class BladeSynapsePolicyProtocol
             throw new ArgumentOutOfRangeException(nameof(profileId));
         }
 
-        return RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x03,
-            LedCommandClass,
-            LedStateSetCommandId,
+        return RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.LogoStateSet),
             new byte[]
             {
                 profileId,
@@ -194,20 +161,11 @@ public static class BladeSynapsePolicyProtocol
     }
 
     public static byte[] CreateSetGameModeRequest(bool enabled) =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x04,
-            GameModeCommandClass,
-            GameModeSetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.GamingModeSet),
             new[] { enabled ? (byte)0x01 : (byte)0x00 });
 
     public static byte[] CreateGetGameModeRequest() =>
-        RazerFeatureReport.CreateRequest(
-            SynapseTransactionId,
-            0x04,
-            GameModeCommandClass,
-            GameModeGetCommandId,
-            []);
+        RazerFeatureReport.CreateRequest(BladeWire.Policy, BladeWire.Command(CapabilityIds.GamingModeGet));
 
     public static BladeGameModeTelemetry ParseGameMode(
         ReadOnlySpan<byte> response,
@@ -228,19 +186,11 @@ public static class BladeSynapsePolicyProtocol
     }
 
     public static byte[] CreateGetStartupAnimationRequest() =>
-        RazerFeatureReport.CreateRequest(
-            BladeProduct710Protocol.TransactionId,
-            0x01,
-            StartupAnimationCommandClass,
-            StartupAnimationGetCommandId,
+        RazerFeatureReport.CreateRequest(BladeProduct710Protocol.TransactionId, BladeWire.Command(CapabilityIds.StartupAnimationGet),
             new byte[] { 0x00 });
 
     public static byte[] CreateSetStartupAnimationRequest(bool enabled) =>
-        RazerFeatureReport.CreateRequest(
-            BladeProduct710Protocol.TransactionId,
-            0x02,
-            StartupAnimationCommandClass,
-            StartupAnimationSetCommandId,
+        RazerFeatureReport.CreateRequest(BladeProduct710Protocol.TransactionId, BladeWire.Command(CapabilityIds.StartupAnimationSet),
             new byte[] { 0x00, enabled ? (byte)0x00 : (byte)0x01 });
 
     public static BladeStartupAnimationState ParseStartupAnimation(
@@ -284,11 +234,7 @@ public static class BladeSynapsePolicyProtocol
             throw new ArgumentOutOfRangeException(nameof(target));
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            0x03,
-            AudioMuteCommandClass,
-            AudioMuteSetCommandId,
+        return RazerFeatureReport.CreateRequest(transactionId, BladeWire.AudioMute,
             new byte[] { 0x00, (byte)target, muted ? (byte)0x01 : (byte)0x00 });
     }
 

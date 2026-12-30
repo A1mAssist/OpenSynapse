@@ -276,7 +276,7 @@ internal static class RazerHidStandardProtocol
         return arguments;
     }
 
-    private static HidFeatureCommand Command(string name) => HidFeatureCommand.Parse(Commands[name]);
+    internal static HidFeatureCommand Command(string name) => HidFeatureCommand.Parse(Commands[name]);
 
     private static RazerHidRequest Create(RazerHidDeviceDefinition device, string builderName,
         HidFeatureCommand command, ReadOnlySpan<byte> arguments) =>

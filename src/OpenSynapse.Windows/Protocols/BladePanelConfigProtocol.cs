@@ -11,33 +11,23 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class BladePanelConfigProtocol
 {
-    public const byte TransactionId = 0x1F;
-    public const byte CommandClass = 0x0D;
-
-    public const byte MiniLedPanelResolutionDataSize = 0x01;
-    public const byte GetMiniLedPanelResolutionCommandId = 0x8E;
-    public const byte SetMiniLedPanelResolutionCommandId = 0x0E;
-
-    public const byte VgaConfigureDataSize = 0x02;
-    public const byte GetVgaConfigureCommandId = 0x89;
-    public const byte SetVgaConfigureCommandId = 0x09;
-
-    public const byte VgaHardwareDataSize = 0x02;
-    public const byte GetVgaHardwareCommandId = 0x8A;
-
-    public const byte SynapseUiDataSize = 0x02;
-    public const byte GetSynapseUiCommandId = 0x8B;
-
-    public const byte SkuHardwareDataSize = 0x01;
-    public const byte GetSkuHardwareCommandId = 0x8F;
+    private static readonly OpenSynapse.Core.DevicePacks.HidFeatureCommand
+        Resolution = BladeWire.Command(CapabilityIds.NativeDisplayModeGet),
+        SetResolution = BladeWire.Command(CapabilityIds.NativeDisplayModeSet),
+        Configure = BladeWire.Command(CapabilityIds.DisplayMuxGet),
+        SetConfigure = BladeWire.Command(CapabilityIds.DisplayMuxSet),
+        Hardware = BladeWire.Command(CapabilityIds.DisplayMuxCapabilitiesGet),
+        Sku = BladeWire.Command(CapabilityIds.SkuHardwareConfigurationGet);
+    public static readonly byte TransactionId = BladeWire.Transaction, CommandClass = Resolution.Class,
+        MiniLedPanelResolutionDataSize = Resolution.Size, GetMiniLedPanelResolutionCommandId = Resolution.Id,
+        SetMiniLedPanelResolutionCommandId = SetResolution.Id, VgaConfigureDataSize = Configure.Size,
+        GetVgaConfigureCommandId = Configure.Id, SetVgaConfigureCommandId = SetConfigure.Id,
+        VgaHardwareDataSize = Hardware.Size, GetVgaHardwareCommandId = Hardware.Id,
+        SynapseUiDataSize = BladeWire.PanelUi.Size, GetSynapseUiCommandId = BladeWire.PanelUi.Id,
+        SkuHardwareDataSize = Sku.Size, GetSkuHardwareCommandId = Sku.Id;
 
     public static byte[] CreateGetMiniLedPanelResolutionRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            MiniLedPanelResolutionDataSize,
-            CommandClass,
-            GetMiniLedPanelResolutionCommandId,
-            new byte[] { 0x00 });
+        RazerFeatureReport.CreateRequest(TransactionId, Resolution);
 
     public static byte[] CreateSetMiniLedPanelResolutionRequest(BladeNativeDisplayMode resolution)
     {
@@ -46,12 +36,7 @@ public static class BladePanelConfigProtocol
             throw new ArgumentOutOfRangeException(nameof(resolution));
         }
 
-        return RazerFeatureReport.CreateRequest(
-            TransactionId,
-            MiniLedPanelResolutionDataSize,
-            CommandClass,
-            SetMiniLedPanelResolutionCommandId,
-            new[] { (byte)resolution });
+        return RazerFeatureReport.CreateRequest(TransactionId, SetResolution, [(byte)resolution]);
     }
 
     public static BladeNativeDisplayMode ParseMiniLedPanelResolution(ReadOnlySpan<byte> response)
@@ -70,24 +55,14 @@ public static class BladePanelConfigProtocol
     }
 
     public static byte[] CreateGetVgaConfigureSettingRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            VgaConfigureDataSize,
-            CommandClass,
-            GetVgaConfigureCommandId,
-            new byte[] { 0x00, 0x00 });
+        RazerFeatureReport.CreateRequest(TransactionId, Configure, BladeWire.DisplayPayload());
 
     /// <summary>
     /// JS: <c>e[0]=0,e[1]=n</c>. Module 13546 names the second byte
     /// <c>vgaConfigureValue</c> but defines no enum, so it is exposed unchanged.
     /// </summary>
     public static byte[] CreateSetVgaConfigureSettingRequest(byte value) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            VgaConfigureDataSize,
-            CommandClass,
-            SetVgaConfigureCommandId,
-            new[] { (byte)0x00, value });
+        RazerFeatureReport.CreateRequest(TransactionId, SetConfigure, BladeWire.DisplayPayload(value));
 
     public static BladeVgaConfigureSetting ParseVgaConfigureSetting(ReadOnlySpan<byte> response)
     {
@@ -95,16 +70,11 @@ public static class BladePanelConfigProtocol
         Validate(response, request, VgaConfigureDataSize, "Blade VGA configure setting");
 
         var offset = RazerFeatureReport.ArgumentsOffset;
-        return new BladeVgaConfigureSetting(response[offset], response[offset + 1]);
+        return new BladeVgaConfigureSetting(response[offset + 1 - BladeWire.Value], response[offset + BladeWire.Value]);
     }
 
     public static byte[] CreateGetVgaHardwareInformationRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            VgaHardwareDataSize,
-            CommandClass,
-            GetVgaHardwareCommandId,
-            new byte[] { 0x00, 0x00 });
+        RazerFeatureReport.CreateRequest(TransactionId, Hardware, BladeWire.DisplayPayload());
 
     public static BladeVgaHardwareInformation ParseVgaHardwareInformation(ReadOnlySpan<byte> response)
     {
@@ -112,22 +82,17 @@ public static class BladePanelConfigProtocol
         Validate(response, request, VgaHardwareDataSize, "Blade VGA hardware information");
 
         var offset = RazerFeatureReport.ArgumentsOffset;
-        var raw = response[offset + 1];
+        var raw = response[offset + BladeWire.Value];
         return new BladeVgaHardwareInformation(
             raw,
-            (raw & 0x01) != 0,
-            (raw & 0x02) != 0,
-            (raw & 0x04) != 0,
-            (raw & 0x08) != 0);
+            (raw & BladeWire.Vga[0]) != 0,
+            (raw & BladeWire.Vga[1]) != 0,
+            (raw & BladeWire.Vga[2]) != 0,
+            (raw & BladeWire.Vga[3]) != 0);
     }
 
     public static byte[] CreateGetSynapseUiSettingRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            SynapseUiDataSize,
-            CommandClass,
-            GetSynapseUiCommandId,
-            new byte[] { 0x00, 0x00 });
+        RazerFeatureReport.CreateRequest(TransactionId, BladeWire.PanelUi, BladeWire.DisplayPayload());
 
     public static BladeSynapseUiSetting ParseSynapseUiSetting(ReadOnlySpan<byte> response)
     {
@@ -135,17 +100,12 @@ public static class BladePanelConfigProtocol
         Validate(response, request, SynapseUiDataSize, "Blade Synapse UI setting");
 
         var offset = RazerFeatureReport.ArgumentsOffset;
-        var raw = response[offset + 1];
-        return new BladeSynapseUiSetting(response[offset], raw, (byte)(raw & 0x0F));
+        var raw = response[offset + BladeWire.Value];
+        return new BladeSynapseUiSetting(response[offset + 1 - BladeWire.Value], raw, (byte)(raw & BladeWire.UiMask));
     }
 
     public static byte[] CreateGetSkuHardwareConfigurationRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            SkuHardwareDataSize,
-            CommandClass,
-            GetSkuHardwareCommandId,
-            new byte[] { 0x00 });
+        RazerFeatureReport.CreateRequest(TransactionId, Sku);
 
     public static BladeSkuHardwareConfiguration ParseSkuHardwareConfiguration(
         ReadOnlySpan<byte> response)
@@ -155,9 +115,9 @@ public static class BladePanelConfigProtocol
 
         var raw = response[RazerFeatureReport.ArgumentsOffset];
         return new BladeSkuHardwareConfiguration(
-            (raw & 0x01) != 0,
-            (raw & 0x02) != 0,
-            (raw & 0x04) != 0,
+            (raw & BladeWire.Sku[0]) != 0,
+            (raw & BladeWire.Sku[1]) != 0,
+            (raw & BladeWire.Sku[2]) != 0,
             raw);
     }
 

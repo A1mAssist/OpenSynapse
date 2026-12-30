@@ -13,6 +13,9 @@ public static class RazerFeatureReport
     private static readonly HidFeatureFrame Frame = new(
         TrustedHidData.Load("razer-feature"), Length, ArgumentsOffset, DataSizeOffset);
 
+    internal static byte[] CreateRequest(byte transactionId, HidFeatureCommand command, ReadOnlySpan<byte> arguments = default) =>
+        CreateRequest(transactionId, command.Size, command.Class, command.Id, arguments);
+
     public static byte[] CreateRequest(
         byte transactionId,
         byte dataSize,

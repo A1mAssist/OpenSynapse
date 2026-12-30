@@ -254,7 +254,7 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
         var request = BladeSynapsePolicyProtocol.CreateSetAudioMuteStatusRequest(
             target,
             muted,
-            _session?.NextTransactionId() ?? BladeSynapsePolicyProtocol.SynapseTransactionId);
+            _session?.NextTransactionId() ?? BladeWire.Policy);
         var response = _session is { } session
             ? await session.QueryAsync(
                 request[2],
@@ -263,7 +263,7 @@ public sealed class BladeAudioMuteSynchronizer : IAsyncDisposable
                 request[8],
                 request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
                 DeviceWait,
-                responseReportId: 0x02,
+                responseReportId: BladeWire.ReportId,
                 cancellationToken).ConfigureAwait(false)
             : await _transport!.QueryAsync(
                 _devicePath!,

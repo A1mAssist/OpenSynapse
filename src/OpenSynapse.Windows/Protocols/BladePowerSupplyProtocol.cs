@@ -6,17 +6,12 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class BladePowerSupplyProtocol
 {
-    public const byte CommandClass = 0x00;
-    public const byte CommandId = 0xB7;
-    public const byte DataSize = 0x01;
+    private static readonly OpenSynapse.Core.DevicePacks.HidFeatureCommand Command = BladeWire.Supply;
+    public static readonly byte CommandClass = Command.Class;
+    public static readonly byte CommandId = Command.Id;
+    public static readonly byte DataSize = Command.Size;
 
-    public static byte[] CreateGetExternalPowerStatusRequest() =>
-        RazerFeatureReport.CreateRequest(
-            transactionId: 0x00,
-            dataSize: DataSize,
-            commandClass: CommandClass,
-            commandId: CommandId,
-            arguments: ReadOnlySpan<byte>.Empty);
+    public static byte[] CreateGetExternalPowerStatusRequest() => RazerFeatureReport.CreateRequest(BladeWire.Policy, Command);
 
     public static byte ParseExternalPowerStatus(ReadOnlySpan<byte> response)
     {

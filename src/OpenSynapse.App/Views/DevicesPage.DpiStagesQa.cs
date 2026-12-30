@@ -210,6 +210,7 @@ public sealed partial class DevicesPage
         VerifyArgbWireData();
         VerifyMatrixWireData();
         VerifyBladeThermalWireData();
+        VerifyBladeWireData();
         VerifyScalarDpi();
         VerifyIndexedDpi();
         VerifyPollingWireData();

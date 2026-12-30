@@ -9,11 +9,17 @@ public static class BladePowerModeProtocol
     /// when the GPU is idle". It is a level bit on the same 07:8F / 07:0F report as the
     /// other three, not a wattage.
     /// </summary>
-    public const byte CpuPowerBoostBit = 0x01;
+    public static readonly byte CpuPowerBoostBit, MaxFanBit, OneTimeFullChargeBit, LocalDimmingBit;
 
-    public const byte MaxFanBit = 0x02;
-    public const byte OneTimeFullChargeBit = 0x04;
-    public const byte LocalDimmingBit = 0x08;
+    static BladePowerModeProtocol()
+    {
+        var bits = BladeWire.Power;
+        var values = BladeWire.Bits(bits["boost"], bits["maxFan"], bits["fullCharge"], bits["localDimming"]);
+        CpuPowerBoostBit = values[0];
+        MaxFanBit = values[1];
+        OneTimeFullChargeBit = values[2];
+        LocalDimmingBit = values[3];
+    }
 
     public static BladeMaxFanMode Parse(ReadOnlySpan<byte> response)
     {
@@ -24,7 +30,7 @@ public static class BladePowerModeProtocol
     public static byte ParsePowerModeMask(ReadOnlySpan<byte> response) =>
         ParsePowerModeMask(
             response,
-            RazerFeatureReport.CreateRequest(0x1F, 0x01, 0x07, 0x8F, new byte[] { 0x00 }));
+            RazerFeatureReport.CreateRequest(BladeWire.Transaction, BladeWire.Command(CapabilityIds.PowerModeGet)));
 
     internal static byte ParsePowerModeMask(
         ReadOnlySpan<byte> response,
@@ -46,15 +52,7 @@ public static class BladePowerModeProtocol
             throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
-        var mask = mode == BladeMaxFanMode.Enabled
-            ? (byte)(existingPowerModeMask | MaxFanBit)
-            : (byte)(existingPowerModeMask & ~MaxFanBit);
-        return RazerFeatureReport.CreateRequest(
-            transactionId: 0x1F,
-            dataSize: 0x01,
-            commandClass: 0x07,
-            commandId: 0x0F,
-            new byte[] { mask });
+        return CreateSetPowerModeBitRequest(MaxFanBit, mode == BladeMaxFanMode.Enabled, existingPowerModeMask);
     }
 
     public static byte[] CreateSetOneTimeFullChargeRequest(bool enabled, byte existingPowerModeMask) =>
@@ -88,10 +86,5 @@ public static class BladePowerModeProtocol
     }
 
     public static byte[] CreateSetPowerModeMaskRequest(byte mask) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId: 0x1F,
-            dataSize: 0x01,
-            commandClass: 0x07,
-            commandId: 0x0F,
-            new byte[] { mask });
+        RazerFeatureReport.CreateRequest(BladeWire.Transaction, BladeWire.Command(CapabilityIds.PowerModeSet), [mask]);
 }

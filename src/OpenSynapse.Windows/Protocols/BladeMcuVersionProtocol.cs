@@ -2,17 +2,12 @@ namespace OpenSynapse.Windows.Protocols;
 
 public static class BladeMcuVersionProtocol
 {
-    public const byte CommandClass = 0x00;
-    public const byte CommandId = 0x87;
-    public const int DataSize = 4;
+    private static readonly OpenSynapse.Core.DevicePacks.HidFeatureCommand Command = BladeWire.Command(OpenSynapse.Core.Devices.CapabilityIds.McuVersionGet);
+    public static readonly byte CommandClass = Command.Class;
+    public static readonly byte CommandId = Command.Id;
+    public static readonly byte DataSize = Command.Size;
 
-    public static byte[] CreateGetRequest() =>
-        RazerFeatureReport.CreateRequest(
-            transactionId: 0x00,
-            dataSize: DataSize,
-            commandClass: CommandClass,
-            commandId: CommandId,
-            arguments: new byte[DataSize]);
+    public static byte[] CreateGetRequest() => RazerFeatureReport.CreateRequest(BladeWire.Policy, Command);
 
     public static string Parse(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
