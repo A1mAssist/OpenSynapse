@@ -13,12 +13,12 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class RazerProtocol40HeadsetProtocol
 {
-    private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol40");
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol40").Object(
+        "frame", "audioTransaction", "lightingTransaction", "commands", "responseFields", "selectors", "chroma");
     internal static readonly HidSizedFrame Frame = new(Definition["frame"]);
     private static readonly byte AudioTransaction = Definition["audioTransaction"].Byte();
     private static readonly byte LightingTransaction = Definition["lightingTransaction"].Byte();
-    private static readonly Dictionary<string, HidFeatureCommand> Commands = Definition["commands"].Element
-        .EnumerateObject().ToDictionary(entry => entry.Name, entry => HidFeatureCommand.Parse(Definition["commands"][entry.Name]));
+    private static readonly HidCommandSet Commands = new(Definition["commands"]);
     private static readonly Dictionary<string, (int Offset, int Length)> ResponseFields = Definition["responseFields"].Element
         .EnumerateObject().ToDictionary(entry => entry.Name, entry =>
         {
@@ -30,11 +30,14 @@ public static class RazerProtocol40HeadsetProtocol
     public static byte ReportId => Frame.ReportId;
     public static int ReportLength => Frame.Length;
 
-    private const byte LiveProfile = 0x00;
-    private const byte TouchProfile = 0x01;
-    private const byte SpeakerSource = 0x01;
-    private const byte MicrophoneSource = 0x02;
-    private const byte SidetoneSource = 0x03;
+    private static readonly PackJson Selectors = Definition["selectors"].Object("liveProfile", "touchProfile", "speaker",
+        "microphone", "sidetone", "tapIndex", "tapSpeedsMs");
+    private static readonly byte LiveProfile = Selectors["liveProfile"].Byte(), TouchProfile = Selectors["touchProfile"].Byte(),
+        SpeakerSource = Selectors["speaker"].Byte(), MicrophoneSource = Selectors["microphone"].Byte(),
+        SidetoneSource = Selectors["sidetone"].Byte(), TapIndex = Selectors["tapIndex"].Byte();
+    private static readonly PackJson Chroma = Definition["chroma"].Object("allRegions", "flags");
+    private static readonly byte AllRegions = Chroma["allRegions"].Byte(), Flags = Chroma["flags"].Byte();
+    private static readonly int ColorCapacity = Frame.Capacity - RazerMatrixWire.Extended.Encode("regional-effect").Payload.Length;
 
     public static bool IsSupported(ushort productId) => RazerMxicWire.For(productId).Dialect == MxicDialect.Protocol40;
     public static bool SupportsEq(ushort productId) => RazerMxicWire.For(productId).Eq;
@@ -44,10 +47,12 @@ public static class RazerProtocol40HeadsetProtocol
         RazerMxicWire.For(productId) is { Dialect: MxicDialect.Protocol40, Sidetone: true };
     public static bool SupportsTouchControls(ushort productId) => RazerMxicWire.For(productId).Touch;
 
-    public static readonly ushort[] TapSpeeds = [30, 60, 90, 120];
+    private static readonly ushort[] AllowedTapSpeeds = Selectors["tapSpeedsMs"].Array(1, 16)
+        .Select(v => (ushort)v.Integer(1, ushort.MaxValue)).ToArray();
+    public static readonly ushort[] TapSpeeds = AllowedTapSpeeds.ToArray();
 
     public static bool IsValidTapSpeed(ushort milliseconds) =>
-        TapSpeeds.Contains(milliseconds);
+        AllowedTapSpeeds.Contains(milliseconds);
 
     // The Hammerhead V3 Chroma exposes the rzDevice40 frame only as a 64-byte FF14
     // feature report; its FF13 collection is 62 bytes, so Mxic64's output path
@@ -94,11 +99,11 @@ public static class RazerProtocol40HeadsetProtocol
         if (!IsValidTapSpeed(milliseconds))
         {
             throw new ArgumentOutOfRangeException(nameof(milliseconds),
-                "Hammerhead V3 HyperSpeed tap speed must be 30, 60, 90 or 120 ms.");
+                $"Unsupported tap speed; expected {string.Join(", ", AllowedTapSpeeds)} ms.");
         }
 
         return CreateRequest("set-tap-speed",
-            [TouchProfile, 0x01, (byte)(milliseconds >> 8), (byte)milliseconds]);
+            [TouchProfile, TapIndex, (byte)(milliseconds >> 8), (byte)milliseconds]);
     }
 
     // rzDevice40.connectDevice wakes the channel with [0,0,135] before any
@@ -119,23 +124,17 @@ public static class RazerProtocol40HeadsetProtocol
         {
             throw new ArgumentException("A Chroma colour array must be RGB triplets.", nameof(rgb));
         }
-        if (rgb.Length > Frame.Capacity - 6) throw new ArgumentOutOfRangeException(nameof(rgb));
-
-        Span<byte> data = stackalloc byte[6 + rgb.Length];
-        data[0] = 0x00; // live profile
-        data[1] = 0x00; // all-region
-        data[2] = effect;
-        data[3] = 0x00; // flags
-        data[4] = rate;
-        data[5] = (byte)(rgb.Length / 3);
-        rgb.CopyTo(data[6..]);
-        return Frame.Encode(LightingTransaction, Commands["lighting-effect"], data, mirrorLength: true);
+        if (rgb.Length > ColorCapacity) throw new ArgumentOutOfRangeException(nameof(rgb));
+        var packet = RazerMatrixWire.Extended.Encode("regional-effect", new(Storage: LiveProfile, Zone: AllRegions,
+            Effect: effect, Mode: Flags, Speed: rate, Count: (byte)(rgb.Length / 3)), rgb);
+        return Frame.Encode(LightingTransaction, packet.Command, packet.Payload, mirrorLength: true);
     }
 
     public static byte[] CreateSetChromaBrightness(byte percent)
     {
-        Span<byte> data = [0x00, 0x00, (byte)Math.Clamp(percent * 255 / 100, 0, 255)];
-        return Frame.Encode(LightingTransaction, Commands["lighting-brightness"], data, mirrorLength: false);
+        var packet = RazerMatrixWire.Control("set-brightness", new(Storage: LiveProfile, Zone: AllRegions,
+            Brightness: (byte)Math.Clamp(percent * 255 / 100, 0, 255)));
+        return Frame.Encode(LightingTransaction, packet.Command, packet.Payload, mirrorLength: false);
     }
 
     internal static byte[] CreateRequest(string operation, ReadOnlySpan<byte> data = default) =>

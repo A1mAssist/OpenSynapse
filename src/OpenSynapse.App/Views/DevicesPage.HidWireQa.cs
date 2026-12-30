@@ -319,6 +319,23 @@ public sealed partial class DevicesPage
         Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaBrightness(50), "020001000000030F0400007F");
         Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, [10, 20, 30]), "020001000900090F020000010009010A141E");
 
+        Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaBrightness(200), "020001000000030F040000FF");
+        Check(RazerProtocol40HeadsetProtocol.TapSpeeds.SequenceEqual(new ushort[] { 30, 60, 90, 120 }) &&
+            !RazerProtocol40HeadsetProtocol.IsValidTapSpeed(31), "declared touch speeds");
+        foreach (var speed in RazerProtocol40HeadsetProtocol.TapSpeeds)
+            Check(RazerProtocol40HeadsetProtocol.ReadTapSpeed(RazerProtocol40HeadsetProtocol.CreateSetTapSpeed(speed).AsSpan(9)) == speed,
+                "touch speed request and readback");
+        Reject(() => RazerProtocol40HeadsetProtocol.CreateSetTapSpeed(31), "milliseconds");
+        Reject(() => RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, new byte[48]), "rgb");
+        Reject(() => RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, [1, 2]), "rgb");
+
+        static void Reject(Action action, string parameter)
+        {
+            try { action(); }
+            catch (ArgumentException error) when (error.ParamName == parameter) { return; }
+            throw new InvalidOperationException($"Invalid protocol40 {parameter} accepted");
+        }
+
         var request = RazerProtocol40HeadsetProtocol.CreateGetBattery();
         byte[] response = [.. Expected("020260000000020780FF3E"), 0xCC, 0xDD];
         Check(RazerProtocol40HeadsetProtocol.TryReadValue(response, request, out var value) &&

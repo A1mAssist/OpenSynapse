@@ -7,6 +7,11 @@
   },
   "audioTransaction": 96,
   "lightingTransaction": 1,
+  "selectors": {
+    "liveProfile": 0, "touchProfile": 1, "speaker": 1, "microphone": 2, "sidetone": 3,
+    "tapIndex": 1, "tapSpeedsMs": [30, 60, 90, 120]
+  },
+  "chroma": { "allRegions": 0, "flags": 0 },
   "responseFields": {
     "battery": { "offset": 0, "length": 2 },
     "charging": { "offset": 1, "length": 1 },
@@ -34,8 +39,6 @@
     "gesture": { "size": 2, "class": 24, "id": 162 },
     "set-gesture": { "size": 2, "class": 24, "id": 34 },
     "tap-speed": { "size": 2, "class": 24, "id": 167 },
-    "set-tap-speed": { "size": 4, "class": 24, "id": 39 },
-    "lighting-effect": { "size": 0, "class": 15, "id": 2 },
-    "lighting-brightness": { "size": 3, "class": 15, "id": 4 }
+    "set-tap-speed": { "size": 4, "class": 24, "id": 39 }
   }
 }
