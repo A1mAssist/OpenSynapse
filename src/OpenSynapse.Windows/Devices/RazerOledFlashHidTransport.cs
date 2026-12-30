@@ -1,3 +1,4 @@
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -10,80 +11,40 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 internal sealed class RazerOledFlashTransport : IRazerOledFlashTransport
 {
-    private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
-    private readonly HeadsetHidReader _reader;
-    private readonly SemaphoreSlim _gate;
+    private static readonly PackJson Plan = HidDuplexSettings.Data["flash"]
+        .Object("writeIntervalMs", "replyTimeoutMs");
+    private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(Plan["replyTimeoutMs"].Integer(1, 5000));
+    private readonly HidDuplexSession _session;
     private readonly Action<string>? _diagnostic;
-    private volatile bool _disposed;
-    private DateTimeOffset _lastWrite;
 
-    internal RazerOledFlashTransport(string devicePath, Action<string>? diagnostic = null)
+    internal RazerOledFlashTransport(string devicePath, Action<string>? diagnostic = null,
+        Func<string, int, IHidDuplexChannel>? open = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        _gate = RazerFeatureTransport.EndpointGate($"OLED flash:{devicePath}");
-        _reader = new HeadsetHidReader(devicePath, OledFlashWire.ResponseLength);
+        _session = new(devicePath, OledFlashWire.ResponseLength,
+            "The OLED flash HID input channel closed while awaiting a response.", open,
+            writeIntervalMs: Plan["writeIntervalMs"].Integer(1, 100), gateKey: $"OLED flash:{devicePath}");
         _diagnostic = diagnostic;
-        _diagnostic?.Invoke(
-            $"OLED flash HID opened: path={RazerFeatureTransport.DescribeDevicePath(devicePath)}");
+        _diagnostic?.Invoke($"OLED flash HID opened: path={RazerFeatureTransport.DescribeDevicePath(devicePath)}");
     }
 
-    public async Task<byte[]?> ExchangeAsync(
-        byte[] outputReport,
-        Func<byte[], bool> isMatch,
-        CancellationToken cancellationToken)
+    public async Task<byte[]?> ExchangeAsync(byte[] outputReport, Func<byte[], bool> isMatch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(outputReport);
         ArgumentNullException.ThrowIfNull(isMatch);
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            while (_reader.Reports.TryRead(out _))
-            {
-            }
-            var sinceLast = DateTimeOffset.UtcNow - _lastWrite;
-            if (sinceLast < TimeSpan.FromMilliseconds(5))
-                await Task.Delay(TimeSpan.FromMilliseconds(5) - sinceLast, cancellationToken)
-                    .ConfigureAwait(false);
-            _lastWrite = DateTimeOffset.UtcNow;
-            await _reader.WriteAsync(outputReport, cancellationToken).ConfigureAwait(false);
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(ResponseTimeout);
-            try
-            {
-                while (await _reader.Reports.WaitToReadAsync(timeout.Token).ConfigureAwait(false))
-                {
-                    while (_reader.Reports.TryRead(out var data))
-                    {
-                        if (data.Length >= OledFlashWire.ResponseLength && isMatch(data))
-                            return data;
-                    }
-                }
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                _diagnostic?.Invoke(
-                    $"OLED flash HID timeout: tx={Convert.ToHexString(outputReport)}");
-                return null;
-            }
-            throw new IOException("The OLED flash HID input channel closed while awaiting a response.");
+            var reply = await _session.QueryAsync(outputReport,
+                data => data.Length >= OledFlashWire.ResponseLength && isMatch(data) ? data : null,
+                Timeout, cancellationToken).ConfigureAwait(false);
+            if (reply is null) _diagnostic?.Invoke($"OLED flash HID timeout: tx={Convert.ToHexString(outputReport)}");
+            return reply;
         }
         catch (IOException exception)
         {
             _diagnostic?.Invoke($"OLED flash HID exchange failed: {exception.Message}");
             throw;
         }
-        finally
-        {
-            _gate.Release();
-        }
     }
 
-    public ValueTask DisposeAsync()
-    {
-        _disposed = true;
-        return _reader.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => _session.DisposeAsync();
 }

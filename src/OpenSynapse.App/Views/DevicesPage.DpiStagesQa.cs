@@ -209,6 +209,7 @@ public sealed partial class DevicesPage
         VerifyMixerWireData();
         VerifyAudioFeatureWireData();
         VerifyMxicWireData();
+        await VerifyDuplexSessionAsync();
         VerifyMakoXWireData();
         VerifyKrakenWireData();
         VerifyVideoWireData();

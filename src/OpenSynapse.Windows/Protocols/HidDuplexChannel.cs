@@ -2,12 +2,27 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Microsoft.Win32.SafeHandles;
-using OpenSynapse.Windows.Protocols;
+using OpenSynapse.Core.DevicePacks;
 
-namespace OpenSynapse.Windows.Devices;
+namespace OpenSynapse.Windows.Protocols;
+
+internal interface IHidDuplexChannel : IAsyncDisposable
+{
+    ChannelReader<byte[]> Reports { get; }
+    Task WriteAsync(byte[] report, CancellationToken token);
+    bool ReadControl(byte[] report, CancellationToken token);
+}
+
+internal static class HidDuplexSettings
+{
+    internal static readonly PackJson Data = TrustedHidData.Load("duplex-channels")
+        .Object("writeTimeoutMs", "stopTimeoutMs", "audio", "flash", "control");
+    internal static readonly TimeSpan WriteTimeout = TimeSpan.FromMilliseconds(Data["writeTimeoutMs"].Integer(1, 5000));
+    internal static readonly TimeSpan StopTimeout = TimeSpan.FromMilliseconds(Data["stopTimeoutMs"].Integer(1, 5000));
+}
 
 /// <summary>Owns the duplex HID handle until every overlapped read and write has completed.</summary>
-internal sealed class HeadsetHidReader : IAsyncDisposable
+internal sealed class HidDuplexChannel : IHidDuplexChannel
 {
     private static readonly Dictionary<string, int> StoppingReaders = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _devicePath;
@@ -21,24 +36,24 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
     private volatile bool _stopping;
     private Task? _stopTask;
 
-    internal HeadsetHidReader(string devicePath, int reportLength)
+    internal HidDuplexChannel(string devicePath, int reportLength)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(reportLength);
-        RazerFeatureTransport.ThrowIfNativeCallPending(devicePath);
+        HidEndpointGate.ThrowIfNativeCallPending(devicePath);
         lock (StoppingReaders)
         {
             if (StoppingReaders.ContainsKey(devicePath))
-                throw new IOException("The previous headset input reader is still stopping; retry after it closes.");
+                throw new IOException("The previous duplex input reader is still stopping; retry after it closes.");
         }
         _devicePath = devicePath;
         _reportLength = reportLength;
         try
         {
-            // Synapse's node-rz-hid keeps one FILE_FLAG_OVERLAPPED handle for both directions.
+            // A non-seekable collection requires the same FILE_FLAG_OVERLAPPED handle in both directions.
             _handle = CreateFile(devicePath, 0xC0000000, 3, 0, 3, 0x40000000, 0);
             if (_handle.IsInvalid)
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open the headset HID control channel.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open the duplex HID control channel.");
             _readLoop = Task.Run(ReadLoopAsync);
         }
         catch
@@ -49,31 +64,39 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
         }
     }
 
-    internal ChannelReader<byte[]> Reports => _reports.Reader;
-    internal Task Completion => _readLoop;
+    public ChannelReader<byte[]> Reports => _reports.Reader;
 
-    internal async Task WriteAsync(byte[] report, CancellationToken cancellationToken)
+    // A synchronous control read must not block or share the interrupt handle. No write access or fallback.
+    public bool ReadControl(byte[] report, CancellationToken token)
     {
-        RazerFeatureTransport.ThrowIfNativeCallPending(_devicePath);
+        using var handle = CreateFile(_devicePath, 0x80000000, 3, 0, 3, 0, 0);
+        token.ThrowIfCancellationRequested();
+        return !handle.IsInvalid && HidOutputChannel.TryReadInput(handle, report);
+    }
+
+    public async Task WriteAsync(byte[] report, CancellationToken cancellationToken)
+    {
+        HidEndpointGate.ThrowIfNativeCallPending(_devicePath);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        deadline.CancelAfter(HidDuplexSettings.WriteTimeout);
+        var token = deadline.Token;
         Task<int> write;
         lock (_stopGate)
         {
             ObjectDisposedException.ThrowIf(_stopping, this);
             // Windows cancels pending I/O when its submitting thread exits.
-            write = Task.Run(() => TransferAsync(report, write: true, deadline.Token));
+            write = Task.Run(() => TransferAsync(report, write: true, token));
             _writeTask = write;
         }
         try
         {
-            if (await write.WaitAsync(deadline.Token).ConfigureAwait(false) != report.Length)
-                throw new IOException("The headset HID output report was only partially written.");
+            if (await write.WaitAsync(token).ConfigureAwait(false) != report.Length)
+                throw new IOException("The duplex HID output report was only partially written.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !_stopping)
         {
             await DisposeAsync().ConfigureAwait(false);
-            throw new IOException("The headset HID output report write timed out.");
+            throw new IOException("The duplex HID output report write timed out.");
         }
         catch
         {
@@ -95,7 +118,7 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
                 if (read == 0)
                 {
                     if (_stopping) break;
-                    throw new IOException("The headset HID input channel closed before a response arrived.");
+                    throw new IOException("The duplex HID input channel closed before a response arrived.");
                 }
                 _reports.Writer.TryWrite(buffer[..read]);
             }
@@ -104,7 +127,7 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
         catch (Win32Exception exception)
         {
             failure = new IOException(
-                $"Headset HID input failed (Win32 {exception.NativeErrorCode}): {exception.Message}", exception);
+                $"Duplex HID input failed (Win32 {exception.NativeErrorCode}): {exception.Message}", exception);
         }
         catch (IOException exception) { failure = exception; }
         finally
@@ -131,7 +154,7 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
                 : ReadFile(_handle, pin.AddrOfPinnedObject(), (uint)buffer.Length, out transferred, overlapped);
             if (success) return checked((int)transferred);
             var error = Marshal.GetLastWin32Error();
-            if (error != 997) throw new Win32Exception(error, $"Headset HID report transfer failed (Win32 {error}).");
+            if (error != 997) throw new Win32Exception(error, $"Duplex HID report transfer failed (Win32 {error}).");
 
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var wait = ThreadPool.RegisterWaitForSingleObject(completed,
@@ -146,7 +169,7 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
                 {
                     error = Marshal.GetLastWin32Error();
                     cancellationToken.ThrowIfCancellationRequested();
-                    throw new Win32Exception(error, $"Headset HID report transfer failed (Win32 {error}).");
+                    throw new Win32Exception(error, $"Duplex HID report transfer failed (Win32 {error}).");
                 }
                 return checked((int)transferred);
             }
@@ -178,7 +201,7 @@ internal sealed class HeadsetHidReader : IAsyncDisposable
             }
             stop = _stopTask;
         }
-        try { await stop.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
+        try { await stop.WaitAsync(HidDuplexSettings.StopTimeout).ConfigureAwait(false); }
         catch (TimeoutException) { }
     }
 
