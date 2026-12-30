@@ -22,6 +22,9 @@ internal static class KeyboardPackQa
             if (name == "azoth" && pack.Fixtures.Single(f => f.Id == "second-slot").Keyboard is not
                 { Profile: 2, Percent: 77, Charging: true }) throw new InvalidOperationException("ROG slot numbering");
         }
+        DevicePackImportQa.RejectProtocol("via-akko", "[0, 0, 3]", "[0, 0, 2]", "duplicate-cell");
+        DevicePackImportQa.RejectProtocol("via-akko", "[0, 0, 3]", "[0, 32, 3]", "integer-range");
+        DevicePackImportQa.RejectProtocol("via-akko", "\"cells\":", "\"writeKey\": 5, \"cells\":", "unknown-field");
         var targets = new HashSet<string>();
         foreach (var folder in Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "DevicePackQa"), "via-*"))
         {
@@ -29,6 +32,9 @@ internal static class KeyboardPackQa
             if (pack.Fixtures.Single(f => f.Id == "read").Keyboard is not { Layers: 4, Keys: [{ Code: 41 }, { Code: 0x1234 }, { Code: 0 }] } ||
                 !pack.Fixtures.Any(f => f.Id == "set-key") || pack.Matches.Any(m => !targets.Add(m.Model!)))
                 throw new InvalidOperationException(pack.Id + " matrix");
+            if (Path.GetFileName(folder) == "via-akko" && pack.Fixtures.Single(f => f.Id == "v12").Keyboard is not
+                { ViaVersion: 12, Layers: 4, Keys: [_, { Column: 2, Code: 0x1234 }, { Column: 3, Code: 0 }] })
+                throw new InvalidOperationException("VIA v12 address and word order");
         }
         if (targets.Count != 224) throw new InvalidOperationException("VIA target coverage");
     }

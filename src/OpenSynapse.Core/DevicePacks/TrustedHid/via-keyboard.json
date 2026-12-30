@@ -1,0 +1,28 @@
+{
+  "type": "qmk16be", "versions": [12, 13],
+  "limits": { "cells": 14, "layers": 32, "rows": 32, "columns": 32 },
+  "version": {
+    "request": { "bytes": [1], "length": 32 },
+    "echo": [0], "offset": 1, "type": "u16be"
+  },
+  "layerCount": {
+    "request": { "bytes": [17], "length": 32 },
+    "echo": [0], "offset": 1, "type": "u8"
+  },
+  "readKey": {
+    "request": {
+      "bytes": [4], "length": 32,
+      "copy": [
+        { "offset": 1, "fromOffset": 0 }, { "offset": 2, "fromOffset": 1 }, { "offset": 3, "fromOffset": 2 }
+      ]
+    },
+    "echo": [0, 1, 2, 3], "offset": 4, "type": "u16be"
+  },
+  "writeKey": {
+    "bytes": [5], "length": 32,
+    "copy": [
+      { "offset": 1, "fromOffset": 0 }, { "offset": 2, "fromOffset": 1 }, { "offset": 3, "fromOffset": 2 }
+    ],
+    "input": { "offset": 4, "type": "u16be" }
+  }
+}
