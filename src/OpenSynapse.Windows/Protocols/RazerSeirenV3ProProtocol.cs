@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public enum RazerSeirenParametricEqPreset : byte
@@ -39,11 +41,9 @@ public static class RazerSeirenV3ProProtocol
     public const byte MaximumQTenths = 255;
     public static readonly byte[] FilterTypes = [3, 4, 5];
 
-    private static readonly IReadOnlyDictionary<byte, RazerSeirenParametricEqPresetDefinition>
-        DefaultDefinitions = CreateDefaultDefinitions();
+    private static readonly Dictionary<byte, (byte Profile, RazerSeirenParametricEqPresetDefinition? Definition)> Presets = LoadPresets();
 
-    public static bool IsPreset(byte presetId) =>
-        presetId is 6 or 7 or 8 or 9 or 10 or 16;
+    public static bool IsPreset(byte presetId) => Presets.ContainsKey(presetId);
 
     public static bool IsParametricPreset(byte presetId) => IsPreset(presetId);
 
@@ -54,16 +54,8 @@ public static class RazerSeirenV3ProProtocol
                 nameof(presetId),
                 $"0x{presetId:X2} is not a Seiren V3 Pro parametric EQ preset.");
 
-    public static byte ProfileIdFor(RazerSeirenParametricEqPreset preset) => preset switch
-    {
-        RazerSeirenParametricEqPreset.Podcast => 1,
-        RazerSeirenParametricEqPreset.Arena => 2,
-        RazerSeirenParametricEqPreset.FpsCallout => 3,
-        RazerSeirenParametricEqPreset.Studio => 4,
-        RazerSeirenParametricEqPreset.Instrument => 5,
-        RazerSeirenParametricEqPreset.Custom => CustomProfile,
-        _ => throw new ArgumentOutOfRangeException(nameof(preset)),
-    };
+    public static byte ProfileIdFor(RazerSeirenParametricEqPreset preset) =>
+        Presets.TryGetValue((byte)preset, out var item) ? item.Profile : throw new ArgumentOutOfRangeException(nameof(preset));
 
     public static byte ProfileIdForPresetId(byte presetId) =>
         IsPreset(presetId)
@@ -74,7 +66,7 @@ public static class RazerSeirenV3ProProtocol
         RazerSeirenParametricEqPreset preset,
         out RazerSeirenParametricEqPresetDefinition definition)
     {
-        if (DefaultDefinitions.TryGetValue((byte)preset, out var found))
+        if (Presets.TryGetValue((byte)preset, out var item) && item.Definition is { } found)
         {
             definition = found;
             return true;
@@ -270,108 +262,40 @@ public static class RazerSeirenV3ProProtocol
         return enabled ? value : (byte)0;
     }
 
-    private static IReadOnlyDictionary<byte, RazerSeirenParametricEqPresetDefinition>
-        CreateDefaultDefinitions()
+    private static Dictionary<byte, (byte, RazerSeirenParametricEqPresetDefinition?)> LoadPresets()
     {
-        static RazerParametricEqBand Band(
-            byte index,
-            bool enabled,
-            ushort frequency,
-            sbyte gainTenths,
-            byte qTenths,
-            byte filterType) =>
-            new(0, 0, index, enabled ? (byte)1 : (byte)0,
-                frequency, gainTenths, qTenths, filterType);
-
-        static RazerSeirenParametricEqPresetDefinition Definition(
-            RazerSeirenParametricEqPreset preset,
-            string name,
-            RazerParametricEqBand[] bands,
-            bool hpfEnabled,
-            byte hpfValue) =>
-            new(preset, name, ProfileIdFor(preset), bands, hpfEnabled, hpfValue);
-
-        // The vendor default profile contains five complete curves. Instrument is a
-        // recognized firmware preset/profile pair, but the bundle supplies no
-        // default curve for it, so it is left to be read back from hardware rather
-        // than synthesized here.
-        return new Dictionary<byte, RazerSeirenParametricEqPresetDefinition>
+        var source = TrustedHidData.Load("razer-seiren-v3").Object("presets")["presets"];
+        var entries = new Dictionary<byte, (byte, RazerSeirenParametricEqPresetDefinition?)>();
+        var profiles = new HashSet<byte>();
+        foreach (var row in source.Array(CustomProfile, CustomProfile))
         {
-            [(byte)RazerSeirenParametricEqPreset.Podcast] = Definition(
-                RazerSeirenParametricEqPreset.Podcast,
-                "podcast",
-                [
-                    Band(0, true, 200, 20, 10, 3),
-                    Band(1, true, 350, -40, 20, 5),
-                    Band(2, true, 600, -30, 30, 5),
-                    Band(3, true, 1500, -20, 20, 5),
-                    Band(4, true, 3500, 30, 10, 5),
-                    Band(5, true, 7000, -30, 40, 5),
-                    Band(6, true, 12000, 20, 10, 4),
-                    Band(7, false, 20000, 0, 10, 5),
-                ],
-                hpfEnabled: true,
-                hpfValue: 3),
-            [(byte)RazerSeirenParametricEqPreset.Arena] = Definition(
-                RazerSeirenParametricEqPreset.Arena,
-                "arena",
-                [
-                    Band(0, true, 220, 10, 10, 3),
-                    Band(1, true, 400, -50, 20, 5),
-                    Band(2, true, 900, -20, 20, 5),
-                    Band(3, true, 2500, 40, 15, 5),
-                    Band(4, true, 4500, 30, 15, 5),
-                    Band(5, true, 7500, -40, 40, 5),
-                    Band(6, true, 10000, 10, 10, 4),
-                    Band(7, false, 20000, 0, 10, 5),
-                ],
-                hpfEnabled: true,
-                hpfValue: 5),
-            [(byte)RazerSeirenParametricEqPreset.FpsCallout] = Definition(
-                RazerSeirenParametricEqPreset.FpsCallout,
-                "fpscallout",
-                [
-                    Band(0, true, 200, -20, 10, 3),
-                    Band(1, true, 450, -20, 20, 5),
-                    Band(2, true, 800, -40, 30, 5),
-                    Band(3, true, 2500, 40, 15, 5),
-                    Band(4, true, 4500, -30, 40, 5),
-                    Band(5, true, 7500, -30, 30, 5),
-                    Band(6, true, 10000, 10, 10, 4),
-                    Band(7, false, 20000, 0, 10, 5),
-                ],
-                hpfEnabled: true,
-                hpfValue: 5),
-            [(byte)RazerSeirenParametricEqPreset.Studio] = Definition(
-                RazerSeirenParametricEqPreset.Studio,
-                "studio",
-                [
-                    Band(0, true, 250, -30, 20, 5),
-                    Band(1, true, 600, -30, 20, 5),
-                    Band(2, true, 1200, -20, 30, 5),
-                    Band(3, true, 3000, 20, 10, 5),
-                    Band(4, true, 5000, 20, 10, 5),
-                    Band(5, true, 8000, -30, 40, 5),
-                    Band(6, true, 12000, 40, 10, 4),
-                    Band(7, false, 20000, 0, 10, 5),
-                ],
-                hpfEnabled: true,
-                hpfValue: 3),
-            [(byte)RazerSeirenParametricEqPreset.Custom] = Definition(
-                RazerSeirenParametricEqPreset.Custom,
-                "custom",
-                [
-                    Band(0, true, 80, 0, 10, 3),
-                    Band(1, true, 200, 0, 10, 5),
-                    Band(2, true, 400, 0, 10, 5),
-                    Band(3, true, 2000, 0, 10, 5),
-                    Band(4, true, 4000, 0, 10, 5),
-                    Band(5, true, 6000, 0, 10, 5),
-                    Band(6, true, 9000, 0, 10, 5),
-                    Band(7, false, 20000, 0, 10, 5),
-                ],
-                hpfEnabled: false,
-                hpfValue: 3),
-        };
+            row.Object("id", "profile", "name", "bands", "highPass", "highPassValue");
+            var id = row["id"].Byte();
+            var preset = (RazerSeirenParametricEqPreset)id;
+            var profile = (byte)row["profile"].Integer(PresetProfile, CustomProfile);
+            if (!Enum.IsDefined(preset) || !profiles.Add(profile) || (preset == RazerSeirenParametricEqPreset.Custom) != (profile == CustomProfile))
+                throw row.Error("invalid-preset-profile");
+
+            // Instrument has a firmware profile but no factory curve; read it from hardware.
+            RazerSeirenParametricEqPresetDefinition? definition = null;
+            if (row.Has("bands"))
+            {
+                var bands = row["bands"].Array(BandCount, BandCount).Select((band, index) =>
+                {
+                    band.Object("enabled", "hz", "gainTenths", "qTenths", "filter");
+                    return new RazerParametricEqBand(0, 0, (byte)index, band["enabled"].Boolean() ? (byte)1 : (byte)0,
+                        (ushort)band["hz"].Integer(MinimumFrequency, MaximumFrequency),
+                        (sbyte)band["gainTenths"].Integer(MinimumGainTenths, MaximumGainTenths),
+                        band["qTenths"].Byte(), band["filter"].Byte());
+                }).ToArray();
+                ValidateBands(ForProfile(bands, profile));
+                var enabled = row["highPass"].Boolean();
+                var value = row["highPassValue"].Byte();
+                ValidateHighPass(enabled, value);
+                definition = new(preset, row["name"].Identifier(), profile, bands, enabled, value);
+            }
+            entries.Add(id, (profile, definition));
+        }
+        return entries;
     }
 }

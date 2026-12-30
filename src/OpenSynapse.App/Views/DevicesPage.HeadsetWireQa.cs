@@ -1,5 +1,6 @@
 #if DEBUG
 using OpenSynapse.Windows.Protocols;
+using Seiren = OpenSynapse.Windows.Protocols.RazerSeirenV3ProProtocol;
 using Headset = OpenSynapse.Windows.Protocols.RazerHeadsetAudioProtocol;
 
 namespace OpenSynapse.App.Views;
@@ -9,6 +10,22 @@ public sealed partial class DevicesPage
     private static void VerifyHeadsetWireData()
     {
         const byte tx = 0x17;
+        byte[] presets = [6, 7, 8, 9, 10, 16];
+        foreach (var id in presets)
+        {
+            var preset = Seiren.PresetFor(id);
+            var profile = Seiren.ProfileIdFor(preset);
+            var found = Seiren.TryGetDefinition(preset, out var curve);
+            Check(profile == Array.IndexOf(presets, id) + 1 && found == (id != 10), "Seiren factory preset coverage");
+            if (!found) continue;
+            var bands = Seiren.ForProfile(curve.Bands, profile);
+            Check(curve.Bands.All(b => b.Profile == 0) && bands.Count == 8 && bands[7].BandStatus == 0 &&
+                Seiren.HighPassDeviceState(curve.HighPassEnabled, curve.HighPassValue) == (id == 16 ? 0 : id is 7 or 8 ? 5 : 3),
+                "Seiren curve, profile rebinding and HPF");
+            if (id == 6) Check(Headset.SetParametricEqSetting(tx, bands[1]).SequenceEqual(
+                GoldenFeature(tx, "09081A01000101015ED81405")), "Seiren podcast 350 Hz, -4 dB");
+        }
+        Check(!Seiren.IsPreset(11) && Seiren.ProfileIdForPresetId(11) == 6, "Seiren unknown preset fallback");
         var eq = new RazerParametricEqBand(3, 1, 7, 1, 0x1234, -15, 19, 4);
         var compressor = new RazerMicCompressor(3, 1, -24, 0x1234, 0x2345, 0x3456);
         byte[] statuses = [0, 1, 1, 0, 1, 0, 0, 1, 0, 1];
