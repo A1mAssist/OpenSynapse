@@ -1,0 +1,12 @@
+{
+  "length": 91,
+  "payloadOffset": 9,
+  "payloadSizeOffset": 6,
+  "checksumOffset": 89,
+  "checksum": { "start": 3 },
+  "checksumWithTransaction": { "start": 2 },
+  "requestFields": [2, 6, 7, 8],
+  "commandEcho": [7, 8],
+  "remainingPacketsEcho": [3, 4],
+  "requestZeros": [1, 3, 4, 5, 90]
+}

@@ -16,9 +16,8 @@ internal sealed class HidReportExchange(
         var frame = request.Encode(previous, value);
         var response = exchange(echo is null ? frame : [.. frame]);
         Validate(response);
-        if (echo is not null)
-            foreach (var (target, source) in echo)
-                if (response[target] != frame[source]) throw new InvalidDataException($"response.echo[{target}]");
+        if (echo is not null && MismatchedEcho(response, frame, echo) is int target)
+            throw new InvalidDataException($"response.echo[{target}]");
         return response;
     }
 
@@ -27,12 +26,16 @@ internal sealed class HidReportExchange(
         if (response.Length != length && response.Length != paddedLength) throw new InvalidDataException("response.length");
         foreach (var (offset, value) in equals)
             if (response[offset] != value) throw new InvalidDataException($"response.equals[{offset}]");
-        if (sum8 is { } expected)
-        {
-            var sum = 0;
-            foreach (var value in response) sum += value;
-            if ((byte)(sum & 255) != expected) throw new InvalidDataException("response.checksum");
-        }
+        if (sum8 is { } expected && new HidReportChecksum(false, 0).Calculate(response) != expected)
+            throw new InvalidDataException("response.checksum");
+    }
+
+    internal static int? MismatchedEcho(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request,
+        ReadOnlySpan<(int Target, int Source)> echo)
+    {
+        foreach (var (target, source) in echo)
+            if (response[target] != request[source]) return target;
+        return null;
     }
 
     internal static HidReportExchange Parse(PackJson request, PackJson response, HashSet<int> occupied,
