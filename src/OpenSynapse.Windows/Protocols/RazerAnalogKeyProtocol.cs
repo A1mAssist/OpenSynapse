@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+using OpenSynapse.Core.DevicePacks;
 using Wire = OpenSynapse.Windows.Protocols.RazerAnalogWire;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -75,7 +75,7 @@ public static partial class RazerAnalogKeyProtocol
 
     private static byte Flag(bool enabled) => enabled ? (byte)1 : (byte)0;
 
-    private static byte[] ReadKeys(RazerAnalogCommand command, byte transactionId, ReadOnlySpan<byte> header,
+    private static byte[] ReadKeys(HidRecordCommand command, byte transactionId, ReadOnlySpan<byte> header,
         IReadOnlyList<byte> keyIds)
     {
         ArgumentNullException.ThrowIfNull(keyIds);
@@ -99,8 +99,8 @@ public static partial class RazerAnalogKeyProtocol
             var entry = points[i];
             var row = data.AsSpan(command.Offset(i), command.Stride);
             row[command.Row[0]] = entry.KeyId;
-            BinaryPrimitives.WriteUInt16BigEndian(row[command.Row[1]..], entry.ThresholdH);
-            BinaryPrimitives.WriteUInt16BigEndian(row[command.Row[2]..], entry.ThresholdL);
+            command.WriteWord(row[command.Row[1]..], entry.ThresholdH);
+            command.WriteWord(row[command.Row[2]..], entry.ThresholdL);
         }
         return command.Request(transactionId, true, data);
     }
@@ -114,8 +114,8 @@ public static partial class RazerAnalogKeyProtocol
         {
             var row = data.Slice(command.Offset(i), command.Stride);
             entries[i] = new(row[command.Row[0]],
-                BinaryPrimitives.ReadUInt16BigEndian(row[command.Row[1]..]),
-                BinaryPrimitives.ReadUInt16BigEndian(row[command.Row[2]..]));
+                command.Word(row[command.Row[1]..]),
+                command.Word(row[command.Row[2]..]));
         }
         return new(data[command.Header[0]], data[command.Header[1]], entries);
     }
@@ -136,8 +136,8 @@ public static partial class RazerAnalogKeyProtocol
             var row = data.AsSpan(command.Offset(i), command.Stride);
             row[command.Row[0]] = entry.KeyId;
             row[command.Row[1]] = Flag(entry.Enabled);
-            BinaryPrimitives.WriteUInt16BigEndian(row[command.Row[2]..], entry.UpSensitivity);
-            BinaryPrimitives.WriteUInt16BigEndian(row[command.Row[3]..], entry.DownSensitivity);
+            command.WriteWord(row[command.Row[2]..], entry.UpSensitivity);
+            command.WriteWord(row[command.Row[3]..], entry.DownSensitivity);
         }
         return command.Request(transactionId, true, data);
     }
@@ -151,8 +151,8 @@ public static partial class RazerAnalogKeyProtocol
         {
             var row = data.Slice(command.Offset(i), command.Stride);
             entries[i] = new(row[command.Row[0]], row[command.Row[1]] != 0,
-                BinaryPrimitives.ReadUInt16BigEndian(row[command.Row[2]..]),
-                BinaryPrimitives.ReadUInt16BigEndian(row[command.Row[3]..]));
+                command.Word(row[command.Row[2]..]),
+                command.Word(row[command.Row[3]..]));
         }
         return new(data[command.Header[0]], data[command.Header[1]], entries);
     }
