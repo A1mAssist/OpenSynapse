@@ -30,13 +30,17 @@ public sealed partial class NotificationOsdWindow : Window
     private const int SwHide = 0;
     private const int SwShowNoActivate = 4;
     private const int MinimumRenderIntervalMs = 33;
+    private const double InitialOpacity = 30d / 255;
     private static readonly IntPtr HwndTopmost = new(-1);
     private readonly IntPtr _handle;
     private readonly DispatcherQueueTimer _expiryTimer;
     private readonly DispatcherQueueTimer _refreshTimer;
-    private readonly DispatcherQueueTimer _entranceTimer;
+    private readonly DispatcherQueueTimer _animationTimer;
     private readonly global::Windows.UI.ViewManagement.UISettings _uiSettings = new();
-    private long _entranceStart;
+    private long _animationStart;
+    private double _fromOpacity;
+    private double _opacity = 1;
+    private bool _exiting;
     private readonly OsdNotificationState _state = new();
     private double _preferredWidth = 300;
     private int _durationSeconds;
@@ -55,7 +59,8 @@ public sealed partial class NotificationOsdWindow : Window
     internal int DebugTopmostCount;
     internal int DebugHideCount;
     internal int DebugEntranceCount;
-    internal bool DebugEntranceSettled => !_entranceTimer.IsRunning && EntranceOffset.Y == 0;
+    internal bool DebugEntranceSettled => !_animationTimer.IsRunning && EntranceOffset.Y == 0;
+    internal bool DebugExitingWithContent => _exiting && Notifications.Items.Count > 0 && EntranceOffset.Y > 0;
 #endif
 
     public NotificationOsdWindow()
@@ -96,10 +101,10 @@ public sealed partial class NotificationOsdWindow : Window
         _refreshTimer = DispatcherQueue.CreateTimer();
         _refreshTimer.IsRepeating = false;
         _refreshTimer.Tick += OnRefreshTimerTick;
-        _entranceTimer = DispatcherQueue.CreateTimer();
-        _entranceTimer.Interval = TimeSpan.FromMilliseconds(16);
-        _entranceTimer.IsRepeating = true;
-        _entranceTimer.Tick += OnEntranceFrame;
+        _animationTimer = DispatcherQueue.CreateTimer();
+        _animationTimer.Interval = TimeSpan.FromMilliseconds(16);
+        _animationTimer.IsRepeating = true;
+        _animationTimer.Tick += OnAnimationFrame;
         _ = ShowWindow(_handle, SwHide);
         _isShown = false;
         Closed += (_, _) =>
@@ -107,8 +112,8 @@ public sealed partial class NotificationOsdWindow : Window
             _closed = true;
             _expiryTimer.Stop();
             _refreshTimer.Stop();
-            _entranceTimer.Stop();
-            _entranceTimer.Tick -= OnEntranceFrame;
+            _animationTimer.Stop();
+            _animationTimer.Tick -= OnAnimationFrame;
             _expiryTimer.Tick -= OnExpiryTimerTick;
             _refreshTimer.Tick -= OnRefreshTimerTick;
             _state.Clear();
@@ -145,15 +150,7 @@ public sealed partial class NotificationOsdWindow : Window
         if (_durationSeconds > 0) duration = _durationSeconds * 1000;
         var visualChanged = _state.Publish(tag, title, body, Environment.TickCount64, duration);
         ScheduleExpiry();
-        if (!_isShown)
-        {
-            // The first notification paints and shows before any hardware work runs.
-            RequestRender(immediate: true);
-        }
-        else if (visualChanged)
-        {
-            RequestRender();
-        }
+        if (!_isShown || visualChanged) RequestRender(immediate: _exiting);
     }
 
     internal void Dismiss(string tag)
@@ -224,26 +221,19 @@ public sealed partial class NotificationOsdWindow : Window
         try
         {
             _refreshTimer.Stop();
-            var items = _state.Items.ToArray();
-            Notifications.ItemsSource = items;
-            if (items.Length == 0)
+            if (_state.Items.Count == 0)
             {
-                HideWindow();
+                // Keep the last rendered rows until the whole card has faded out.
+                if (_isShown && !_exiting) Animate(exiting: true);
                 return;
             }
 
+            var items = _state.Items.ToArray();
+            Notifications.ItemsSource = items;
             PositionOnDisplay();
+            if (!_isShown || _exiting) Animate(exiting: false);
             if (!_isShown)
             {
-                if (_uiSettings.AnimationsEnabled)
-                {
-                    _entranceStart = Stopwatch.GetTimestamp();
-                    SetEntrance(1);
-                    _entranceTimer.Start();
-#if DEBUG
-                    DebugEntranceCount++;
-#endif
-                }
                 _ = ShowWindow(_handle, SwShowNoActivate);
                 _isShown = true;
 #if DEBUG
@@ -267,19 +257,42 @@ public sealed partial class NotificationOsdWindow : Window
         }
     }
 
-    private void OnEntranceFrame(DispatcherQueueTimer sender, object args)
+    private void Animate(bool exiting)
     {
-        if (_closed || !_isShown) return;
-        var remaining = Math.Max(0, 1 - Stopwatch.GetElapsedTime(_entranceStart).TotalMilliseconds / 180);
-        SetEntrance(remaining * remaining * remaining);
-        if (remaining == 0) sender.Stop();
+        _animationTimer.Stop();
+        _exiting = exiting;
+        if (!_uiSettings.AnimationsEnabled || (exiting && _opacity <= InitialOpacity))
+        {
+            if (exiting) HideWindow();
+            else SetOpacity(1);
+            return;
+        }
+
+        if (!_isShown) SetOpacity(InitialOpacity);
+        _fromOpacity = _opacity;
+        _animationStart = Stopwatch.GetTimestamp();
+        _animationTimer.Start();
+#if DEBUG
+        if (!_isShown) DebugEntranceCount++;
+#endif
     }
 
-    private void SetEntrance(double remaining)
+    private void OnAnimationFrame(DispatcherQueueTimer sender, object args)
     {
-        // Keep the click-through window anchored while its content rises into place.
-        EntranceOffset.Y = 8 * remaining;
-        _ = SetLayeredWindowAttributes(_handle, 0, (byte)Math.Round(255 - 225 * remaining), LwaAlpha);
+        if (_closed || !_isShown || !sender.IsRunning) return;
+        var t = Math.Min(1, Stopwatch.GetElapsedTime(_animationStart).TotalMilliseconds / (_exiting ? 140 : 180));
+        var remaining = 1 - t;
+        SetOpacity(_exiting ? _fromOpacity * (1 - t * t) : 1 - (1 - _fromOpacity) * remaining * remaining * remaining);
+        if (t < 1) return;
+        sender.Stop();
+        if (_exiting) HideWindow();
+    }
+
+    private void SetOpacity(double opacity)
+    {
+        _opacity = opacity;
+        EntranceOffset.Y = 8 * (1 - opacity);
+        _ = SetLayeredWindowAttributes(_handle, 0, (byte)Math.Round(255 * opacity), LwaAlpha);
     }
 
     private void HideWindow()
@@ -287,11 +300,9 @@ public sealed partial class NotificationOsdWindow : Window
         if (!_isShown) return;
         _ = ShowWindow(_handle, SwHide);
         _isShown = false;
-        if (_entranceTimer.IsRunning)
-        {
-            _entranceTimer.Stop();
-            SetEntrance(0);
-        }
+        _exiting = false;
+        Notifications.ItemsSource = null;
+        SetOpacity(1);
 #if DEBUG
         DebugHideCount++;
 #endif

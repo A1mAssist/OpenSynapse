@@ -219,7 +219,7 @@ public partial class App
                             var exit = _notificationQaWindow.DispatcherQueue.CreateTimer();
                             exit.Interval = TimeSpan.FromMilliseconds(3500);
                             exit.IsRepeating = false;
-                            exit.Tick += (_, _) =>
+                            exit.Tick += async (_, _) =>
                             {
                                 try
                                 {
@@ -236,6 +236,29 @@ public partial class App
                                     osd.Dismiss("retry");
                                     Check(osd.DebugEntranceSettled && !osd.IsExpiryTimerRunning && !QaOsdIsWindowVisible(osdHandle),
                                         "Dismissing mid-entrance stops both timers and clears the offset");
+                                    OnBladePerformanceModeChangedByUser(BladePerformanceMode.Balanced);
+                                    await Task.Delay(250);
+                                    await CaptureElementAsync((FrameworkElement)osd.Content, Path.ChangeExtension(output, ".png"),
+                                        osd.AppWindow.Size.Width, osd.AppWindow.Size.Height);
+                                    osd.Dismiss("performance-mode");
+                                    if (new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+                                    {
+                                        await Task.Delay(65);
+                                        Check(QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var fading, out _) && fading is > 0 and < 255 &&
+                                            osd.DebugExitingWithContent && osd.CurrentNotifications.Count == 0,
+                                            "The last row stays painted while the empty OSD slides down and fades");
+                                        OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
+                                        Check(QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var resumed, out _) && resumed == fading,
+                                            "A notification during fade-out resumes from the current opacity");
+                                        await Task.Delay(250);
+                                        Check(osd.DebugHideCount == 2 && osd.DebugEntranceSettled && QaOsdIsWindowVisible(osdHandle) &&
+                                            osd.CurrentNotifications.Single().Body == PerformanceModeName(BladePerformanceMode.Silent),
+                                            "The replaced exit never hides the new mode");
+                                        osd.Dismiss("performance-mode");
+                                        await Task.Delay(220);
+                                    }
+                                    Check(osd.DebugHideCount == 3 && osd.DebugEntranceSettled && !osd.IsExpiryTimerRunning && !QaOsdIsWindowVisible(osdHandle),
+                                        "The last dismissal hides once and leaves both timers stopped");
                                     Report(summary);
                                 }
                                 catch (Exception settledError)
