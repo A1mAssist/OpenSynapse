@@ -1,0 +1,11 @@
+{
+  "products": [
+    { "id": "0533", "name": "Razer Kraken V3 HyperSense" },
+    { "id": "0549", "name": "Razer Kraken V3" },
+    { "id": "0537", "name": "Razer Kraken V3 X" },
+    { "id": "056D", "name": "Razer Kraken V4 X" },
+    { "id": "0582", "name": "Razer Kraken V3 X" }
+  ],
+  "interface": 3, "outputLength": 62, "forceChroma": [64, 4, 0],
+  "effectColor": { "Off": false, "Static": true, "BreathingSingle": true, "Spectrum": false, "Custom": true }
+}

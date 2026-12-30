@@ -1,3 +1,6 @@
+using System.Collections.Frozen;
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -7,64 +10,32 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 internal static class RazerKrystalT2LightingProtocol
 {
-    internal const int OutputReportLength = 62;
-    internal const int CommandLength = 37;
+    private static readonly PackJson Layout = TrustedHidData.Load("razer-krystal")
+        .Object("products", "interface", "outputLength", "forceChroma", "effectColor");
+    internal static readonly FrozenDictionary<ushort, string> Products = Layout["products"].Array(1, 64)
+        .Select(item => item.Object("id", "name")).ToFrozenDictionary(item => item["id"].HexId(), item => item["name"].Text());
+    internal static readonly int OutputReportLength = Layout["outputLength"].Integer(RazerKrakenBaseProtocol.ReportLength, 1024);
+    internal static readonly string Interface = $"MI_{Layout["interface"].Byte():X2}";
+    private static readonly byte[] Force = RazerKrakenWire.Bytes(Layout["forceChroma"], 2, RazerKrakenBaseProtocol.ReportLength - 1);
+    private static readonly PackJson Colors = Layout["effectColor"].Object("Off", "Static", "BreathingSingle", "Spectrum", "Custom");
+    private static readonly Dictionary<RazerHidLightingEffect, bool> EffectColor = Colors.Element.EnumerateObject()
+        .ToDictionary(entry => Enum.Parse<RazerHidLightingEffect>(entry.Name), entry => Colors[entry.Name].Boolean());
+    internal static readonly FrozenSet<RazerHidLightingEffect> Effects = EffectColor.Keys.ToFrozenSet();
 
-    private const byte ReportId = 0x40;
-    // The bundle writes effect and brightness to region 15 (all regions).
-    private const byte AllRegions = 15;
+    internal static bool MatchesEndpoint(string path, int length) => length == OutputReportLength &&
+        path.Contains("&" + Interface, StringComparison.OrdinalIgnoreCase);
 
-    internal static byte[] CreateConnect() =>
-        Command(0x04, 0x20, 0x02, 0x00, 0x30);
+    internal static byte[] CreateConnect() => RazerKrakenBaseProtocol.CreateFirmwareRequest();
 
     internal static byte[] CreateForceChroma(bool enabled) =>
-        Command(ReportId, 0x04, 0x00, enabled ? (byte)1 : (byte)0);
+        RazerKrakenWire.Frame(RazerKrakenBaseProtocol.ReportLength, Force, [enabled ? (byte)1 : (byte)0]);
 
-    internal static byte[] CreateEffect(
-        RazerHidLightingEffect effect,
-        RazerHidColor? color = null)
-    {
-        var custom = effect == RazerHidLightingEffect.Custom;
-        var hasColor = color is not null &&
-            effect is not (RazerHidLightingEffect.Off or RazerHidLightingEffect.Spectrum);
-        var report = Command(
-            ReportId,
-            0x01,
-            custom ? (byte)0 : (byte)1,
-            AllRegions,
-            EffectId(effect),
-            hasColor ? (byte)1 : (byte)0);
-        if (hasColor)
-        {
-            report[6] = color!.Value.Red;
-            report[7] = color.Value.Green;
-            report[8] = color.Value.Blue;
-        }
+    internal static byte[] CreateEffect(RazerHidLightingEffect effect, RazerHidColor? color = null) =>
+        EffectColor.TryGetValue(effect, out var hasColor)
+            ? RazerKraken40LightingProtocol.CreateStandardEffect(effect, hasColor ? color : null)
+            : throw new NotSupportedException($"AudioKrystalT2 does not support {effect}.");
 
-        return report;
-    }
+    internal static byte[] CreateFrame(RazerHidColor color) => RazerKraken40LightingProtocol.CreateStandardFrame(color);
 
-    internal static byte[] CreateFrame(RazerHidColor color) =>
-        Command(ReportId, 0x03, 0x00, color.Red, color.Green, color.Blue);
-
-    internal static byte[] Pad(byte[] command) =>
-        RazerKrakenBaseProtocol.PadOutputReport(command, OutputReportLength);
-
-    private static byte EffectId(RazerHidLightingEffect effect) => effect switch
-    {
-        RazerHidLightingEffect.Off => 0,
-        RazerHidLightingEffect.Static => 1,
-        RazerHidLightingEffect.BreathingSingle => 2,
-        RazerHidLightingEffect.Spectrum => 3,
-        RazerHidLightingEffect.Custom => 8,
-        _ => throw new NotSupportedException(
-            $"AudioKrystalT2 does not support {effect}."),
-    };
-
-    private static byte[] Command(params byte[] head)
-    {
-        var report = new byte[CommandLength];
-        head.CopyTo(report, 0);
-        return report;
-    }
+    internal static byte[] Pad(byte[] command) => RazerKrakenBaseProtocol.PadOutputReport(command, OutputReportLength);
 }

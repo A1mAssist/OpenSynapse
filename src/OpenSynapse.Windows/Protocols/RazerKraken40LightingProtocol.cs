@@ -48,29 +48,34 @@ internal static class RazerKraken40LightingProtocol
         return RazerKrakenWire.Frame(Length, For(productId).Brightness, [(byte)((percent * 255 + 50) / 100)]);
     }
 
-    internal static byte[] CreateEffect(ushort productId, RazerHidLightingSettings settings)
+    internal static int StandardLeds => Variants["standard"].Leds;
+
+    internal static byte[] CreateStandardEffect(RazerHidLightingEffect effect, RazerHidColor? color) =>
+        CreateEffect(Variants["standard"], effect, color, null);
+
+    internal static byte[] CreateEffect(ushort productId, RazerHidLightingSettings settings) =>
+        CreateEffect(For(productId), settings.Effect, settings.Effect is RazerHidLightingEffect.Static or
+            RazerHidLightingEffect.BreathingSingle or RazerHidLightingEffect.BreathingDual ? settings.Primary : null,
+            settings.Effect == RazerHidLightingEffect.BreathingDual ? settings.Secondary : null);
+
+    private static byte[] CreateEffect(Variant variant, RazerHidLightingEffect effect, RazerHidColor? primary, RazerHidColor? secondary)
     {
-        if (!Codes.TryGetValue(settings.Effect, out var effect)) throw new NotSupportedException("This Kraken effect has no 0x40 command.");
-        var variant = For(productId);
+        if (!Codes.TryGetValue(effect, out var code)) throw new NotSupportedException("This Kraken effect has no 0x40 command.");
         var report = RazerKrakenWire.Frame(Length, variant.Effect);
-        report[variant.EffectId] = effect;
+        report[variant.EffectId] = code;
         if (variant.Count < 0) return report;
-        if (settings.Effect == RazerHidLightingEffect.Custom) report[variant.CustomSelector] = 0;
-        var count = settings.Effect switch
-        {
-            RazerHidLightingEffect.Static or RazerHidLightingEffect.BreathingSingle => (byte)1,
-            RazerHidLightingEffect.BreathingDual => (byte)2,
-            _ => (byte)0,
-        };
-        report[variant.Count] = count;
-        if (count > 0) PutColor(report, variant.Colors, settings.Primary);
-        if (count > 1) PutColor(report, variant.Colors + 3, settings.Secondary);
+        if (effect == RazerHidLightingEffect.Custom) report[variant.CustomSelector] = 0;
+        report[variant.Count] = (byte)(secondary.HasValue ? 2 : primary.HasValue ? 1 : 0);
+        if (primary is { } first) PutColor(report, variant.Colors, first);
+        if (secondary is { } second) PutColor(report, variant.Colors + 3, second);
         return report;
     }
 
-    internal static byte[] CreateFrame(ushort productId, RazerHidColor color)
+    internal static byte[] CreateStandardFrame(RazerHidColor color) => CreateFrame(Variants["standard"], color);
+    internal static byte[] CreateFrame(ushort productId, RazerHidColor color) => CreateFrame(For(productId), color);
+
+    private static byte[] CreateFrame(Variant variant, RazerHidColor color)
     {
-        var variant = For(productId);
         var report = RazerKrakenWire.Frame(Length, variant.Frame);
         for (var i = 0; i < variant.Leds; i++) PutColor(report, variant.Frame.Length + 3 * i, color);
         return report;

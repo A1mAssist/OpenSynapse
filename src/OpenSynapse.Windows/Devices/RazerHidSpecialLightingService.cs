@@ -121,6 +121,8 @@ public sealed partial class RazerHidSpecialLightingService
 
         _krakenV4Armed.TryRemove(devicePath, out _);
         _krakenV4Brightness.TryRemove(devicePath, out _);
+        _krystalArmed.TryRemove(devicePath, out _);
+        _krystalCustom.TryRemove(devicePath, out _);
         _avneraBrightness.TryRemove(devicePath, out _);
         _protocol40Armed.TryRemove(devicePath, out _);
         _protocol40Brightness.TryRemove(devicePath, out _);
@@ -189,8 +191,6 @@ public sealed partial class RazerHidSpecialLightingService
                 true,
                 RazerHidSpecialLightingKind.KrakenV4,
                 LedCount: 6),
-            [0x0533] = Krystal("Razer Kraken V3 HyperSense"),
-            [0x0549] = Krystal("Razer Kraken V3"),
             // AudioAvneraDevice: 64-byte feature frame, report id 255.
             [0x051A] = new("Razer Nari Ultimate", RazerHidKrakenLayout.Kylie,
                 Effects(RazerHidLightingEffect.Off, RazerHidLightingEffect.Static,
@@ -203,7 +203,7 @@ public sealed partial class RazerHidSpecialLightingService
                 true, RazerHidSpecialLightingKind.Protocol40Chroma, LedCount: 1),
         };
         AddBillieDevices(devices);
-        AddKrystalT3Devices(devices);
+        AddKrystalDevices(devices);
         return devices.ToFrozenDictionary();
     }
 
@@ -310,6 +310,7 @@ public sealed partial class RazerHidSpecialLightingService
             var argb = group.Key.ProductId == ArgbProductId;
             var definition = argb ? null : KrakenDevices[group.Key.ProductId];
             var krakenV4 = definition?.Kind == RazerHidSpecialLightingKind.KrakenV4;
+            var krystal = definition?.Kind == RazerHidSpecialLightingKind.KrystalT2;
             var avnera = definition?.Kind == RazerHidSpecialLightingKind.AvneraChroma;
             var protocol40 = definition?.Kind == RazerHidSpecialLightingKind.Protocol40Chroma;
             var endpoint = group.FirstOrDefault(item => item.Access == DeviceAccessState.Available &&
@@ -325,14 +326,13 @@ public sealed partial class RazerHidSpecialLightingService
                               RazerAvnera65Protocol.WriteLength or RazerAvnera65Protocol.ReadLength
                     : protocol40
                         ? item.FeatureReportByteLength == RazerProtocol40HeadsetProtocol.ReportLength
+                    : krystal
+                        ? RazerKrystalT2LightingProtocol.MatchesEndpoint(item.DevicePath, item.OutputReportByteLength)
                     : !argb &&
                       item.DevicePath.Contains("&MI_03", StringComparison.OrdinalIgnoreCase) &&
                       (RazerKraken40LightingProtocol.IsSupported(item.ProductId)
                           ? item.OutputReportByteLength >= RazerHidKrakenProtocol.ReportLength
-                          : item.OutputReportByteLength == (definition!.Kind ==
-                          RazerHidSpecialLightingKind.KrystalT2
-                              ? RazerKrystalT2LightingProtocol.OutputReportLength
-                              : RazerHidKrakenProtocol.ReportLength))));
+                          : item.OutputReportByteLength == RazerHidKrakenProtocol.ReportLength)));
             var name = argb
                 ? "Razer Chroma Addressable RGB Controller"
                 : definition!.Name;
@@ -354,7 +354,9 @@ public sealed partial class RazerHidSpecialLightingService
                             ? "No available FF00:0001 Avnera feature collection was found."
                         : protocol40
                             ? "No available 64-byte rzDevice40 feature collection was found."
-                            : $"No available MI_03 {(definition!.Kind == RazerHidSpecialLightingKind.KrystalT2 ? 62 : 37)}-byte Output Report collection was found."
+                        : krystal
+                            ? $"No available {RazerKrystalT2LightingProtocol.Interface} {RazerKrystalT2LightingProtocol.OutputReportLength}-byte Output Report collection was found."
+                            : $"No available MI_03 {RazerHidKrakenProtocol.ReportLength}-byte Output Report collection was found."
                     : null;
             // The audio page only finds a headset whose bundle channel has a matching
             // interface. The Kraken V4 channel is not handled there, so its lighting
