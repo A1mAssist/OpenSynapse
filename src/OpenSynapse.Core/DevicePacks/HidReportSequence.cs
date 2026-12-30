@@ -81,7 +81,7 @@ internal sealed class HidReportSequence(HidReportSequence.Step[] steps)
             var reply = exchange(report.EchoesRequest ? [.. frame] : frame);
             try
             {
-                report.Check(reply, frame);
+                reply = report.Check(reply, frame);
                 foreach (var (index, min, max) in step.Guards)
                     if (reply[index] < min || reply[index] > max) throw new InvalidDataException($"response.guard[{index}]");
                 step.Decode?.Invoke(state, reply);

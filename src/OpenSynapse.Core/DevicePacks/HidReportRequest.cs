@@ -2,7 +2,8 @@ using System.Buffers.Binary;
 
 namespace OpenSynapse.Core.DevicePacks;
 
-internal sealed class HidReportRequest(byte[] template, (int Target, int Source)[]? copy, int? input, bool wide)
+internal sealed class HidReportRequest(byte[] template, (int Target, int Source)[]? copy, int? input, bool wide,
+    int? invertFrom = null, (int Target, HidByteField Source)[]? fields = null)
 {
     internal int Length => template.Length;
     internal bool HasInput => input.HasValue;
@@ -12,11 +13,23 @@ internal sealed class HidReportRequest(byte[] template, (int Target, int Source)
         byte[] frame = [.. template];
         if (copy is not null)
             foreach (var (target, source) in copy) frame[target] = previous[source];
+        if (fields is not null)
+            foreach (var (target, source) in fields) frame[target] = (byte)source.Read(previous);
         if (input is int offset)
         {
             if (wide) BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(offset), value);
             else frame[offset] = checked((byte)value);
         }
+        return Transform(frame);
+    }
+
+    // Work on our own buffer: replay callbacks may return the same response on subsequent runs.
+    internal byte[] Decode(byte[] frame) => invertFrom.HasValue ? Transform([.. frame]) : frame;
+
+    private byte[] Transform(byte[] frame)
+    {
+        if (invertFrom is int start)
+            for (var i = start; i < frame.Length; i++) frame[i] = (byte)~frame[i];
         return frame;
     }
 

@@ -14,13 +14,15 @@ internal sealed class HidReportExchange(
     internal HidReportRequest Request => request;
     internal bool EchoesRequest => echo is not null;
 
-    internal void Check(byte[] response, byte[] frame)
+    internal byte[] Check(byte[] response, byte[] frame)
     {
         try
         {
+            if (response.Length == length || response.Length == paddedLength) response = request.Decode(response);
             Validate(response);
-            if (echo is not null && MismatchedEcho(response, frame, echo) is int target)
+            if (echo is not null && MismatchedEcho(response, request.Decode(frame), echo) is int target)
                 throw new InvalidDataException($"response.echo[{target}]");
+            return response;
         }
         catch (InvalidDataException error) when (headerError is not null)
         {

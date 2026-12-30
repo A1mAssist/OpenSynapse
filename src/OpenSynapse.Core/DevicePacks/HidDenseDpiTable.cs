@@ -62,6 +62,24 @@ internal sealed class HidDenseDpiTable(HidReportSequence reports, PackDpiRange r
         return new(reports, range, profile, rows, colors, verify, rate);
     }
 
+    internal readonly record struct AxisLayout(int X, int? Y, int Stride, int Scale = 1, int Bias = 0, bool ZeroYUsesX = false)
+    {
+        internal PackStageTable Read(byte[] frame, int count, int active, PackDpiRange limits, string error)
+        {
+            var stages = ImmutableArray.CreateBuilder<PackDpiStage>(count);
+            var (scale, bias) = (Scale, Bias);
+            int Dpi(int i) => (BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(i)) + bias) * scale;
+            for (int i = 0; i < count; i++)
+            {
+                var x = Dpi(X + i * Stride);
+                var y = Y is int offset ? Dpi(offset + i * Stride) : x;
+                stages.Add(new((byte)(i + 1), x, ZeroYUsesX && y == 0 ? x : y));
+            }
+            var table = new PackStageTable((byte)active, stages.MoveToImmutable());
+            return table.Fits(limits) ? table : throw new InvalidDataException(error);
+        }
+    }
+
     internal HidReportSequence Compile()
     {
         (int Slot, int Active, int Count) Status(byte[] frame)
@@ -74,24 +92,14 @@ internal sealed class HidDenseDpiTable(HidReportSequence reports, PackDpiRange r
             return (slot, active, count);
         }
 
+        var axes = new AxisLayout(rows.Page.Offset, rows.Axes == 2 ? rows.Page.Offset + 2 : null,
+            rows.Axes * 2, rows.Scale, rows.Bias);
         return reports.OnPage((state, step, frame) =>
         {
             if (step == profile.Step) state.Profile = Status(frame);
             var status = state.Profile;
             if (step == rows.Page.Step)
-            {
-                var stages = ImmutableArray.CreateBuilder<PackDpiStage>(status.Count);
-                int Dpi(int i) => (BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(i)) + rows.Bias) * rows.Scale;
-                for (byte stage = 1; stage <= status.Count; stage++)
-                {
-                    var offset = rows.Page.Offset + (stage - 1) * 2 * rows.Axes;
-                    var x = Dpi(offset);
-                    stages.Add(new(stage, x, rows.Axes == 2 ? Dpi(offset + 2) : x));
-                }
-                var table = new PackStageTable((byte)status.Active, stages.MoveToImmutable());
-                if (!table.Fits(range)) throw new InvalidDataException("response.dpi");
-                state.Mouse = state.Mouse with { Stages = table };
-            }
+                state.Mouse = state.Mouse with { Stages = axes.Read(frame, status.Count, status.Active, range, "response.dpi") };
             if (colors is { } color && step == color.Step)
                 state.Colors = [.. Enumerable.Range(0, status.Count).Select(i => color.Offset + 3 * i)
                     .Select(i => (frame[i], frame[i + 1], frame[i + 2]))];
