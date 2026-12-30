@@ -25,33 +25,32 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     private static bool LightingHardwareControlDisabled =>
         OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
 
-    private static readonly TimeSpan ReadbackDelay = TimeSpan.FromMilliseconds(20);
-    private static readonly TimeSpan BrightnessFrameDelay = TimeSpan.FromMilliseconds(5);
-    private const int ReadbackAttempts = 3;
+    private static TimeSpan ReadbackDelay => RazerMixer053EProtocol.ReadbackDelay;
+    private static TimeSpan BrightnessFrameDelay => RazerMixer053EProtocol.BrightnessFrameDelay;
+    private static int ReadbackAttempts => RazerMixer053EProtocol.ReadbackAttempts;
 
-    private readonly IRazerMixer053ETransport _transport;
+    private readonly HidFeatureSession _transport;
     private readonly Action<string>? _diagnostic;
     private readonly IRazerMixer053ENative? _native;
-    private readonly SemaphoreSlim _connectGate = new(1, 1);
-    private int _connected;
 
     public RazerMixer053EService(string devicePath, Action<string>? diagnostic = null)
         : this(
-            new RazerMixer053ETransport(devicePath),
+            HidFeatureSession.Open(RazerMixer053EProtocol.Route, devicePath,
+                () => RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath)),
             diagnostic,
             RazerMixer053ENative.Load(diagnostic))
     {
     }
 
     internal RazerMixer053EService(
-        IRazerMixer053ETransport transport,
+        HidFeatureSession transport,
         Action<string>? diagnostic = null)
         : this(transport, diagnostic, native: null)
     {
     }
 
     internal RazerMixer053EService(
-        IRazerMixer053ETransport transport,
+        HidFeatureSession transport,
         Action<string>? diagnostic,
         IRazerMixer053ENative? native)
     {
@@ -90,7 +89,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
         var firmware = await TryReadAsync(
             "firmware",
             RazerMixer053EProtocol.CreateGetFirmware(),
-            response => RazerMixer053EProtocol.MatchesFirmwareResponse(response),
             response => RazerMixer053EProtocol.ReadFirmware(response),
             errors,
             cancellationToken).ConfigureAwait(false);
@@ -111,21 +109,18 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
         var serial = await TryReadAsync(
             "serial number",
             RazerMixer053EProtocol.CreateGetSerialNumber(),
-            response => RazerMixer053EProtocol.MatchesSerialNumberResponse(response),
             response => RazerMixer053EProtocol.ReadSerialNumber(response),
             errors,
             cancellationToken).ConfigureAwait(false);
         var mode = await TryReadAsync(
             "device mode",
             RazerMixer053EProtocol.CreateGetDeviceMode(),
-            response => RazerMixer053EProtocol.MatchesDeviceModeResponse(response),
             response => RazerMixer053EProtocol.ReadDeviceMode(response),
             errors,
             cancellationToken).ConfigureAwait(false);
         var brightness = await TryReadAsync(
             "brightness",
             RazerMixer053EProtocol.CreateGetBrightness(0, 0),
-            response => RazerMixer053EProtocol.MatchesBrightnessResponse(response),
             response => RazerMixer053EProtocol.ReadBrightness(response),
             errors,
             cancellationToken).ConfigureAwait(false);
@@ -313,7 +308,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     {
         var response = await QueryFeatureAsync(
             RazerMixer053EProtocol.CreateGetFirmware(),
-            response => RazerMixer053EProtocol.MatchesFirmwareResponse(response),
             cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("053E firmware query returned no matching response.");
         return RazerMixer053EProtocol.ReadFirmware(response);
@@ -323,7 +317,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     {
         var response = await QueryFeatureAsync(
             RazerMixer053EProtocol.CreateGetSerialNumber(),
-            response => RazerMixer053EProtocol.MatchesSerialNumberResponse(response),
             cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("053E serial query returned no matching response.");
         return RazerMixer053EProtocol.ReadSerialNumber(response);
@@ -333,7 +326,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     {
         var response = await QueryFeatureAsync(
             RazerMixer053EProtocol.CreateGetDeviceMode(),
-            response => RazerMixer053EProtocol.MatchesDeviceModeResponse(response),
             cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("053E device-mode query returned no matching response.");
         return RazerMixer053EProtocol.ReadDeviceMode(response);
@@ -346,7 +338,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     {
         var response = await QueryFeatureAsync(
             RazerMixer053EProtocol.CreateGetBrightness(profileId, regionId),
-            response => RazerMixer053EProtocol.MatchesBrightnessResponse(response),
             cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("053E brightness query returned no matching response.");
         return RazerMixer053EProtocol.ReadBrightness(response);
@@ -355,7 +346,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     private async Task<RazerMixer053EHardwareStatus> ReadHardwareStatusCoreAsync(
         CancellationToken cancellationToken)
     {
-        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
         var report = await _transport.ReadStatusAsync(cancellationToken).ConfigureAwait(false);
         if (report is null ||
             !RazerMixer053EProtocol.TryReadHardwareStatus(report, out var status) ||
@@ -367,54 +357,14 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
         return status;
     }
 
-    private async Task<byte[]?> QueryFeatureAsync(
-        byte[] request,
-        Func<byte[], bool> isMatch,
-        CancellationToken cancellationToken)
-    {
-        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        var response = await _transport.QueryFeatureAsync(request, isMatch, cancellationToken)
-            .ConfigureAwait(false);
-        return response is not null && isMatch(response) ? response : null;
-    }
+    private Task<byte[]?> QueryFeatureAsync(byte[] request, CancellationToken cancellationToken) =>
+        _transport.QueryAsync(request, [], cancellationToken);
 
-    private async Task SendFeatureAsync(byte[] report, CancellationToken cancellationToken)
-    {
-        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        await _transport.SendFeatureAsync(report, cancellationToken).ConfigureAwait(false);
-    }
+    private Task SendFeatureAsync(byte[] report, CancellationToken cancellationToken) =>
+        _transport.SendAsync(report, cancellationToken);
 
-    private async Task SendOutputAsync(byte[] report, CancellationToken cancellationToken)
-    {
-        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        await _transport.SendOutputAsync(report, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
-    {
-        if (Volatile.Read(ref _connected) != 0)
-        {
-            return;
-        }
-
-        await _connectGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (Volatile.Read(ref _connected) != 0)
-            {
-                return;
-            }
-
-            await _transport.SendOutputAsync(
-                RazerMixer053EProtocol.CreateConnectHandshake(),
-                cancellationToken).ConfigureAwait(false);
-            Volatile.Write(ref _connected, 1);
-        }
-        finally
-        {
-            _connectGate.Release();
-        }
-    }
+    private Task SendOutputAsync(byte[] report, CancellationToken cancellationToken) =>
+        _transport.SendOutputAsync(report, cancellationToken);
 
     private async Task<RazerMixer053EHardwareStatus?> TryReadHardwareStatusAsync(
         List<string> errors,
@@ -434,14 +384,13 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     private async Task<(bool Ok, T Value)> TryReadAsync<T>(
         string label,
         byte[] request,
-        Func<byte[], bool> isMatch,
         Func<byte[], T> parse,
         List<string> errors,
         CancellationToken cancellationToken)
     {
         try
         {
-            var response = await QueryFeatureAsync(request, isMatch, cancellationToken)
+            var response = await QueryFeatureAsync(request, cancellationToken)
                 .ConfigureAwait(false)
                 ?? throw new IOException($"053E {label} query returned no matching response.");
             return (true, parse(response));
@@ -589,7 +538,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _native?.Dispose();
-        _connectGate.Dispose();
         await _transport.DisposeAsync().ConfigureAwait(false);
     }
 }

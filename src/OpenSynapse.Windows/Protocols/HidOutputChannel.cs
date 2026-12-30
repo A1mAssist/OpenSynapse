@@ -70,10 +70,13 @@ internal sealed class HidOutputChannel : IHidOutputChannel
     internal static bool TryWriteStream(SafeFileHandle handle, byte[] report, out int written) =>
         WriteFile(handle, report, report.Length, out written, IntPtr.Zero);
 
+    internal static bool TryReadInput(SafeFileHandle handle, byte[] report) =>
+        HidD_GetInputReport(handle, report, report.Length);
+
     public int Read(byte[] buffer)
     {
         if (_method == HidOutputMethod.Control)
-            return HidD_GetInputReport(_handle, buffer, buffer.Length) ? buffer.Length : 0;
+            return TryReadInput(_handle, buffer) ? buffer.Length : 0;
         if (!ReadFile(_handle, buffer, buffer.Length, out var read, IntPtr.Zero) || read == 0)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "HID input report read failed.");
         return read;

@@ -22,12 +22,17 @@ public static class RazerMixer053EProtocol
     public const int MicEqMaxLevel = 12;
 
     private static readonly PackJson Data = TrustedHidData.Load("razer-mixer-053e").Object(
-        "features", "arguments", "regions", "success", "output", "status");
-    private static readonly PackJson Features = Data["features"].Object("firmware", "serial", "mode", "mute", "brightness", "setBrightness");
+        "features", "arguments", "regions", "reply", "session", "control", "timing", "output", "status");
+    private static readonly PackJson Features = Data["features"].Object("length", "firmware", "serial", "mode", "mute", "brightness", "setBrightness");
+    private static readonly int FeatureLength = Features["length"].Integer(FeatureReportLength, FeatureReportLength);
     private static readonly byte[] FirmwareRequest = Header("firmware"), SerialRequest = Header("serial"),
         DeviceModeRequest = Header("mode"), BrightnessRequest = Header("brightness"), ChannelMuteRequest = Header("mute"),
         BrightnessSetRequest = Header("setBrightness");
-    private static readonly byte Success = Data["success"].Byte();
+    private static readonly HidHeaderMatcher Matcher = new(Data["reply"], FirmwareRequest.Length, FirmwareRequest[0], Header);
+    private static readonly PackJson Timing = Data["timing"].Object("readbackMs", "readbackAttempts", "frameMs");
+    internal static readonly TimeSpan ReadbackDelay = TimeSpan.FromMilliseconds(Timing["readbackMs"].Integer(1, 1000)),
+        BrightnessFrameDelay = TimeSpan.FromMilliseconds(Timing["frameMs"].Integer(1, 100));
+    internal static readonly int ReadbackAttempts = Timing["readbackAttempts"].Integer(1, 10);
     private static readonly HidFieldLayout Fields = new(Data["arguments"], 1, 1, 1);
     public static readonly byte[] AllLightingRegions = Bytes(Data["regions"], 10);
     private static readonly PackJson Output = Data["output"].Object("connect", "muteOn", "muteOff", "eqOn", "eqOff",
@@ -43,9 +48,14 @@ public static class RazerMixer053EProtocol
     private static readonly byte[] MuteBits = Bytes(Status["muteBits"], 6), FlagBits = Bytes(Status["flagBits"], 3);
     private static readonly HidFieldLayout Sliders = new(Status["sliders"], 1, 1, 1, 1);
 
+    private static readonly HidAuxiliaryReports Control = new(Data["control"], CreateConnectHandshake());
+    internal static readonly HidHeaderRoute Route = new(Data["session"], FeatureLength, FeatureLength,
+        Matcher, auxiliary: Control);
+
     static RazerMixer053EProtocol()
     {
-        if (Fields.Length != 12 || Enumerable.Range(0, 3).Any(i => Fields[i] < 9) || Sliders.Length > StatusReportLength ||
+        if (Control.InputId != StatusReportId || Control.InputLength != StatusReportLength ||
+            Fields.Length != 12 || Enumerable.Range(0, 3).Any(i => Fields[i] < 9) || Sliders.Length > StatusReportLength ||
             MicMuteOnCompanion[0] != CompanionReportId || MicMuteOffCompanion[0] != CompanionReportId ||
             AllLightingRegions.Contains((byte)0) || AllLightingRegions.Distinct().Count() != AllLightingRegions.Length)
             throw Data.Error("invalid mixer layout");
@@ -175,7 +185,7 @@ public static class RazerMixer053EProtocol
         MatchesResponse(response, FirmwareRequest);
 
     public static bool MatchesSerialNumberResponse(ReadOnlySpan<byte> response) =>
-        MatchesResponse(response, SerialRequest) && response[2] == SerialRequest[2];
+        MatchesResponse(response, SerialRequest);
 
     public static bool MatchesDeviceModeResponse(ReadOnlySpan<byte> response) =>
         MatchesResponse(response, DeviceModeRequest);
@@ -270,17 +280,12 @@ public static class RazerMixer053EProtocol
     }
 
     private static bool MatchesResponse(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
-        response.Length >= 9 &&
-        response[0] == FeatureReportId &&
-        response[1] == Success &&
-        response[7] == request[7] &&
-        response[8] == request[8];
+        Matcher.Matches(response, [], request);
 
     private static byte[] CreateFeature(ReadOnlySpan<byte> prefix)
     {
-        var report = new byte[FeatureReportLength];
+        var report = new byte[FeatureLength];
         prefix.CopyTo(report);
-        report[0] = FeatureReportId;
         return report;
     }
 

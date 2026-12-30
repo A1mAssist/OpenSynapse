@@ -1,10 +1,17 @@
 {
   "features": {
+    "length": 64,
     "firmware": [7,0,0,0,0,0,2,0,129], "serial": [7,0,31,0,0,0,22,0,130],
     "mode": [7,0,0,0,0,0,2,0,132], "mute": [7,0,31,0,0,0,3,8,16],
     "brightness": [7,0,31,0,0,0,3,15,132], "setBrightness": [7,0,31,0,0,0,3,15,4]
   },
-  "success": 2, "arguments": [9,10,11], "regions": [4,5,6,7,8,9,16,10,33,32],
+  "session": { "polling": "mixerFeature", "deadline": "reply", "interruption": "timeout" },
+  "control": { "outputLength": 66, "inputLength": 16, "inputId": 9, "polling": "mixerStatus" },
+  "reply": { "status": 1, "success": 2,
+    "echo": [{ "offset": 7, "fromOffset": 7 }, { "offset": 8, "fromOffset": 8 }],
+    "extraEcho": [{ "command": "serial", "echo": [{ "offset": 2, "fromOffset": 2 }] }] },
+  "timing": { "readbackMs": 20, "readbackAttempts": 3, "frameMs": 5 },
+  "arguments": [9,10,11], "regions": [4,5,6,7,8,9,16,10,33,32],
   "output": {
     "connect": [4,95,252,0,28], "muteOn": [3,24,0,192,148,196,192], "muteOff": [3,24,0,192,148,68,64],
     "eqOn": [19,95,252,0,52,64,0,0,145], "eqOff": [19,95,252,0,52,64,0,0,144],

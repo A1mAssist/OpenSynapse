@@ -9,9 +9,12 @@ public sealed partial class DevicesPage
 {
     private sealed class HeaderQaChannel : IHidFeatureChannel
     {
-        internal int Feature, Output, Reads;
+        internal int Feature, Output, Reads, Inputs;
         internal Action<byte[]>? OnOutput;
         internal Func<int, byte[]>? Receive;
+        internal Func<int, byte, int, byte[]>? Input;
+        public byte[] ReadInput(int length, byte reportId) => Input?.Invoke(length, reportId, ++Inputs)
+            ?? throw new InvalidOperationException("Unexpected status request");
         public void Send(byte[] report) => Feature++;
         public void WriteOutput(byte[] report) { Output++; OnOutput?.Invoke(report); }
         public byte[] Read() => Receive?.Invoke(++Reads) ?? throw new InvalidOperationException("Unexpected poll");

@@ -5,8 +5,11 @@ using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
+internal enum HidPollWait { BeforeRead, AfterMiss, BetweenReads }
+
 // Embedded profiles only. A status poll must never turn into an additional write.
-internal readonly record struct HidFeaturePolling(int Sends, int Reads, TimeSpan Delay, TimeSpan Timeout)
+internal readonly record struct HidFeaturePolling(int Sends, int Reads, TimeSpan Delay, TimeSpan Timeout,
+    HidPollWait Wait = HidPollWait.BeforeRead, bool RetryReadErrors = false)
 {
     private static readonly PackJson Profiles = TrustedHidData.Load("feature-polling");
 
@@ -14,20 +17,34 @@ internal readonly record struct HidFeaturePolling(int Sends, int Reads, TimeSpan
         Func<byte[], byte[]?> extract, CancellationToken token)
     {
         var delay = Delay;
-        return new HidReportEngine(send is null ? 1 : Sends, Reads).ExchangeAsync(send, async () =>
+        var wait = Wait;
+        var retryReadErrors = RetryReadErrors;
+        var engine = new HidReportEngine(send is null ? 1 : Sends, Reads);
+        return engine.ExchangeAsync(send, async () =>
         {
-            await Task.Delay(delay, token).ConfigureAwait(false);
-            var reply = await read().ConfigureAwait(false);
+            if (wait == HidPollWait.BeforeRead) await Task.Delay(delay, token).ConfigureAwait(false);
+            byte[]? reply;
+            try { reply = await read().ConfigureAwait(false); }
+            catch (Win32Exception) when (retryReadErrors) { reply = null; }
             token.ThrowIfCancellationRequested();
-            return new(extract(reply));
+            var result = reply is null ? null : extract(reply);
+            if (result is null && (wait == HidPollWait.AfterMiss || wait == HidPollWait.BetweenReads && engine.Read < engine.ReadLimit))
+                await Task.Delay(delay, token).ConfigureAwait(false);
+            return new(result);
         }, token);
     }
 
     internal static HidFeaturePolling Load(string name, bool allowResend = false)
     {
-        var data = Profiles[name].Object("sends", "reads", "delayMs", "timeoutMs");
+        var data = Profiles[name].Object("sends", "reads", "delayMs", "timeoutMs", "wait", "retryReadErrors");
+        var wait = !data.Has("wait") ? HidPollWait.BeforeRead : data["wait"].Text() switch
+        {
+            "after-miss" => HidPollWait.AfterMiss, "between-reads" => HidPollWait.BetweenReads,
+            _ => throw data["wait"].Error("unsupported-value"),
+        };
         return new(data["sends"].Integer(1, allowResend ? 20 : 1), data["reads"].Integer(1, 20),
-            TimeSpan.FromMilliseconds(data["delayMs"].Integer(1, 100)), TimeSpan.FromMilliseconds(data["timeoutMs"].Integer(1, 5000)));
+            TimeSpan.FromMilliseconds(data["delayMs"].Integer(1, 100)), TimeSpan.FromMilliseconds(data["timeoutMs"].Integer(1, 5000)),
+            wait, data.Has("retryReadErrors") && data["retryReadErrors"].Boolean());
     }
 }
 
@@ -36,6 +53,7 @@ internal interface IHidFeatureChannel : IDisposable
     void Send(byte[] report);
     void WriteOutput(byte[] report) => throw new NotSupportedException("No HID output channel.");
     byte[] Read();
+    byte[] ReadInput(int length, byte reportId) => throw new NotSupportedException("No HID control input.");
 }
 
 internal sealed class HidFeatureChannel(string path, int length, byte reportId,
@@ -51,6 +69,14 @@ internal sealed class HidFeatureChannel(string path, int length, byte reportId,
         if (written != report.Length) throw new IOException($"Short HID output write ({written}/{report.Length}).");
     }
     public byte[] Read() => HidFeatureIo.Read(_handle, length, reportId, readFailure);
+    public byte[] ReadInput(int inputLength, byte inputId)
+    {
+        var report = new byte[inputLength];
+        report[0] = inputId;
+        if (!HidOutputChannel.TryReadInput(_handle, report))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "HID input report failed.");
+        return report;
+    }
     public void Dispose() => _handle.Dispose();
 }
 

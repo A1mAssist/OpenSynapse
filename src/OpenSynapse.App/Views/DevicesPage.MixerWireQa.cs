@@ -1,4 +1,7 @@
 #if DEBUG
+using OpenSynapse.Windows.Protocols;
+using OpenSynapse.Windows.Devices;
+using System.ComponentModel;
 using MixerWire = OpenSynapse.Windows.Protocols.RazerMixer053EProtocol;
 
 namespace OpenSynapse.App.Views;
@@ -36,12 +39,73 @@ public sealed partial class DevicesPage
             Slider1: 1, Slider2: 2, Slider3: 3, Slider4: 4 } && !MixerWire.TryReadHardwareStatus(input[..15], out _),
             "053E physical flags and sliders");
 
+        VerifyMixerSession();
+
         static void Frame(byte[] actual, int length, string hex)
         {
             var expected = new byte[length];
             Convert.FromHexString(hex).CopyTo(expected, 0);
             Check(actual.SequenceEqual(expected), $"053E frame {hex}");
         }
+    }
+
+    private static void VerifyMixerSession()
+    {
+        static void Reject(Func<Task> action)
+        {
+            try { action().GetAwaiter().GetResult(); }
+            catch (ArgumentException) { return; }
+            throw new InvalidOperationException("Malformed report reached the mixer channel");
+        }
+        var route = MixerWire.Route;
+        Check(route.Polling is { Sends: 1, Reads: 20, Wait: HidPollWait.AfterMiss } &&
+            route.Deadline == HidDeadline.Reply && route.Auxiliary!.Polling is { Sends: 1, Reads: 3, Wait: HidPollWait.BetweenReads } &&
+            route.Polling.Delay.TotalMilliseconds == 10 && route.Auxiliary.Polling.Delay.TotalMilliseconds == 10,
+            "Feature and input poll immediately but have distinct retry timing");
+        byte[] input = [9, 0, 1, 12, 34, 56, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        var writes = new List<byte[]>();
+        var io = new HeaderQaChannel
+        {
+            OnOutput = report => writes.Add(report.ToArray()),
+            Input = (length, id, attempt) =>
+            {
+                Check(length == 16 && id == 9, "status uses control input report 9");
+                if (attempt == 1) throw new Win32Exception(31);
+                return attempt == 3 ? input : new byte[length];
+            },
+            Receive = attempt => attempt switch
+            {
+                1 => throw new Win32Exception(31),
+                2 => Convert.FromHexString("07020000000002008402"),
+                3 => Convert.FromHexString("0702000000000200810102"),
+                4 => Convert.FromHexString("07020000000003008258595A"),
+                5 => Convert.FromHexString("07021F000000030082414243"),
+                6 => Convert.FromHexString("07020000000002008403"),
+                7 => Convert.FromHexString("070200000000030F8400007F"),
+                _ => new byte[64],
+            },
+        };
+        var channel = new HidFeatureSession(route, io);
+        var mixer = new RazerMixer053EService(channel);
+        try
+        {
+            Reject(() => channel.SendAsync(new byte[64], default));
+            Reject(() => channel.SendOutputAsync(new byte[65], default));
+            Check(io is { Feature: 0, Output: 0 }, "invalid requests cannot start the handshake");
+            var state = mixer.ReadStateAsync().GetAwaiter().GetResult();
+            Check(state is { Available: true, SerialNumber: "ABC", DeviceMode: 3, Brightness: 127, Hardware.Slider1: 12 } &&
+                state.Firmware == new Version(1, 2) && io is { Inputs: 3, Feature: 4, Reads: 7, Output: 1 } &&
+                writes.Single().SequenceEqual(MixerWire.CreateConnectHandshake()), "one handshake; failed and stale replies only repeat reads");
+            channel.SendAsync(MixerWire.CreateSetChannelMute(5, true), default).GetAwaiter().GetResult();
+            channel.SendOutputAsync(MixerWire.CreateMicMuteCompanion(true), default).GetAwaiter().GetResult();
+            Check(io is { Feature: 5, Reads: 7, Output: 2, Inputs: 3 } && writes[^1][0] == 3,
+                "feature setter and output companion each write once without polling");
+            Check(channel.ReadStatusAsync(default).GetAwaiter().GetResult() is null && io.Inputs == 6,
+                "three missed status polls do not write a request");
+            Check(channel.QueryAsync(MixerWire.CreateGetFirmware(), [], default).GetAwaiter().GetResult() is null &&
+                io is { Feature: 6, Reads: 27, Output: 2 }, "twenty missed replies do not reissue the query");
+        }
+        finally { mixer.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
 }
 #endif
