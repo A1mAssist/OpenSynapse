@@ -54,7 +54,7 @@ public sealed record RazerOnboardMacroMemoryChunk(int Offset, byte[] Data);
 public static class RazerOnboardMacroProtocol
 {
     internal static readonly PackJson Definition = TrustedHidData.Load("razer-onboard-macro").Object(
-        "transactionMax", "layout", "nameRecord", "items", "commands");
+        "products", "transactionMax", "layout", "nameRecord", "items", "commands");
     private static readonly PackJson Layout = Definition["layout"].Object(
         "chunkSize", "nameStructureSize", "nameChunkSize", "allocationGranularity",
         "slotOffset", "memory", "namePage", "idPage", "storage");
