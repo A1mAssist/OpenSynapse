@@ -179,6 +179,44 @@ public sealed partial class DevicesPage
         Reject<InvalidDataException>(() => RazerControlPodAccessoryProtocol.ReadHomeItem(Frame("01178D03")));
         Check(operations.Count == 0, "Control Pod readback order");
 
+        next = 0;
+        operations.Enqueue(("0208110002", "0208110002"));
+        operations.Enqueue(("020891", "01089102"));
+        operations.Enqueue(("0208060032", "0208060032"));
+        operations.Enqueue(("020886", "0208860033"));
+        operations.Enqueue(("04080400010203", "04080400010203"));
+        var soma = new RazerSpeakerAccessoryService(new RazerAccessoryCommandClient(new(0x0F64, "offline-soma", 65, 7),
+            exchange: (request, matches, validate, _) =>
+            {
+                var (send, receive) = operations.Dequeue();
+                var response = Frame(receive, 2, next, 65, 7);
+                Check(request.SequenceEqual(Frame(send, 0, next++, 65, 7)) && matches(response) && validate, "Soma: " + send);
+                return Task.FromResult(response);
+            }));
+        soma.SetOutputSourceAsync(2).GetAwaiter().GetResult();
+        soma.SetVolumeAsync(50).GetAwaiter().GetResult();
+        soma.SetEqBandsAsync([1, 2, 3]).GetAwaiter().GetResult();
+        Reject<ArgumentOutOfRangeException>(() => soma.SetEqBandsAsync(new int[11]).GetAwaiter().GetResult());
+        Check(operations.Count == 0, "Soma short-set and compact readback");
+
+        operations.Enqueue(("0B080C0001", "0B080C"));
+        operations.Enqueue(("0B088C", "0B088C0001"));
+        operations.Enqueue(("090804000102030405060708", "090804"));
+        operations.Enqueue(("090884", "090884000102030405060708"));
+        operations.Enqueue(("020807002A", "020807"));
+        operations.Enqueue(("020887", "020887012A"));
+        var nommo = new RazerSpeakerAccessoryService(0x0518, (request, _) =>
+        {
+            var (send, receive) = operations.Dequeue();
+            Check(request.SequenceEqual(Frame(send, 0, 31)), "Nommo Pro: " + send);
+            return Task.FromResult(Frame(receive, 2, 31));
+        }, (_, _, _) => throw new InvalidOperationException("Unexpected speaker endpoint access."));
+        nommo.SetNommoDolbyAsync(true, default).GetAwaiter().GetResult();
+        nommo.SetEqBandsAsync([1,2,3,4,5,6,7,8]).GetAwaiter().GetResult();
+        Reject<InvalidDataException>(() => nommo.SetBassAsync(42).GetAwaiter().GetResult());
+        Reject<ArgumentOutOfRangeException>(() => nommo.SetEqBandsAsync(new int[10]).GetAwaiter().GetResult());
+        Check(operations.Count == 0, "Nommo profile echo, Dolby and EQ readback");
+
         static byte[] Frame(string wire, byte status = 0, byte transaction = tx, int length = 91, byte id = 0)
         {
             var result = new byte[length];
