@@ -31,7 +31,8 @@ internal sealed class HidFeatureOperations
     internal Rate Polling(string name) => _rates[name];
     internal HidFeatureFrame Frame { get; }
     internal HidCommandSet Commands { get; }
-    internal string Prefix { get; }
+    private string Prefix { get; }
+    internal string CatalogName(string operation) => Prefix + operation;
     internal byte Storage { get; }
     internal Binding Battery { get; }
     internal Binding Charging { get; }
@@ -106,7 +107,7 @@ internal sealed class HidFeatureOperations
         {
             var name = key.Text();
             if (!Commands.Contains(name) || Commands[name].Size < minimum) throw key.Error("invalid-command");
-            return new(Prefix + name, name, Commands);
+            return new(CatalogName(name), name, Commands);
         }
     }
 

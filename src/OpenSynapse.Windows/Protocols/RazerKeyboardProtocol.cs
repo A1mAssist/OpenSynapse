@@ -88,7 +88,7 @@ public static class RazerKeyboardProtocol
         bool allowTrailingZero = false)
     {
         var command = Commands[name];
-        return RazerHidStandardProtocol.Create(device, "razer_chroma_misc_" + name, command.Size, command.Class,
+        return RazerHidStandardProtocol.Create(device, RazerFeatureReport.Operations.CatalogName(name), command.Size, command.Class,
             command.Id, arguments, allowTrailingZero);
     }
 

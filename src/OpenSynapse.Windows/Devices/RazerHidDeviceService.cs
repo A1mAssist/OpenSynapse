@@ -345,7 +345,7 @@ public sealed partial class RazerHidDeviceService
 
     internal async Task<string?> ReadOptionalSerialAsync(RazerHidDeviceConnection connection, CancellationToken token)
     {
-        if (!connection.Definition.Transactions.ContainsKey("razer_chroma_standard_get_serial")) return null;
+        if (!connection.Definition.Transactions.ContainsKey(RazerHidStandardProtocol.SerialBuilder)) return null;
         try
         {
             var serial = await GetSerialAsync(connection, token).ConfigureAwait(false);

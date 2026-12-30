@@ -55,8 +55,8 @@ public sealed partial class RazerHidDeviceService
 
     internal static (RazerHidRequest, RazerHidRequest) HyperPollingPair(RazerHidDeviceDefinition device, ushort productId)
     {
-        const string scan = "razer_chroma_misc_set_hyperpolling_wireless_dongle_pair_step1";
-        const string pair = "razer_chroma_misc_set_hyperpolling_wireless_dongle_pair_step2";
+        var scan = RazerFeatureReport.Operations.CatalogName("set_hyperpolling_wireless_dongle_pair_step1");
+        var pair = RazerFeatureReport.Operations.CatalogName("set_hyperpolling_wireless_dongle_pair_step2");
         // The HyperPolling path only admits the original 00xx mouse IDs.
         return (new(scan, RazerPairingProtocol.CreateSetDeviceScanRequest(device.GetRequiredTransaction(scan), RazerPairingProtocol.ScanStart)),
             new(pair, RazerPairingProtocol.CreateSetDevicePairingModeRequest(device.GetRequiredTransaction(pair),
@@ -65,7 +65,7 @@ public sealed partial class RazerHidDeviceService
 
     internal static RazerHidRequest HyperPollingUnpair(RazerHidDeviceDefinition device, ushort productId)
     {
-        const string unpair = "razer_chroma_misc_set_hyperpolling_wireless_dongle_unpair";
+        var unpair = RazerFeatureReport.Operations.CatalogName("set_hyperpolling_wireless_dongle_unpair");
         return new(unpair, RazerPairingProtocol.CreateSetDeviceUnpairRequest(device.GetRequiredTransaction(unpair), checked((byte)productId)));
     }
 }

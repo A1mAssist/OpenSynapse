@@ -9,8 +9,13 @@ internal sealed record RazerHidRequest(string BuilderName, byte[] Report);
 
 internal static class RazerHidStandardProtocol
 {
-    private const string FirmwareBuilder = "razer_chroma_standard_get_firmware_version";
-    private static readonly PackJson Commands = TrustedHidData.Load("razer-standard");
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-standard").Object("bindings", "commands");
+    private static readonly PackJson Bindings = Definition["bindings"].Object(
+        "firmware", "serial", "getMode", "setMode", "getGameMode", "setGameMode");
+    internal static readonly string FirmwareBuilder = Bindings["firmware"].Text(), SerialBuilder = Bindings["serial"].Text(),
+        GetModeBuilder = Bindings["getMode"].Text(), SetModeBuilder = Bindings["setMode"].Text(),
+        GetGameModeBuilder = Bindings["getGameMode"].Text(), SetGameModeBuilder = Bindings["setGameMode"].Text();
+    private static readonly HidCommandSet Commands = new(Definition["commands"], RazerFeatureReport.Frame);
     private static readonly HidFeatureCommand Firmware = Command("firmware"), ExtendedFirmware = Command("firmware-extended"),
         DockZeroFirmware = Command("firmware-dock-zero"), DockZeroFallback = Command("firmware-dock-zero-fallback"),
         DockZeroShort = Command("firmware-dock-zero-short"), ShortFallback = Command("firmware-short-fallback"),
@@ -38,7 +43,7 @@ internal static class RazerHidStandardProtocol
     internal const byte FullyChargedLed = 0x22;
 
     internal static RazerHidRequest GetLedState(RazerHidDeviceDefinition device, byte storage, byte ledId) =>
-        Create(device, "razer_chroma_standard_get_led_state", LedStateGet, [storage, ledId]);
+        Create(device, RazerChromaWire.Lighting.Led("get-led-state"), LedStateGet, [storage, ledId]);
 
     // Synapse 2 Info firmware reads use 00/87 with a four-byte payload for
     // dockType 1, and 00/93 for dockType 0. Modern RazerHid devices keep the
@@ -74,7 +79,7 @@ internal static class RazerHidStandardProtocol
     }
 
     internal static RazerHidRequest GetSerial(RazerHidDeviceDefinition device) =>
-        Create(device, "razer_chroma_standard_get_serial",
+        Create(device, SerialBuilder,
             RazerHidDeviceCatalog.UsesLegacyDockTypeZero(device.ProductId) ? DockZeroSerial : Serial, []);
 
     /// <summary>
@@ -83,7 +88,7 @@ internal static class RazerHidStandardProtocol
     /// thing that knows which edition it is. The reply is layout, edition, firmware id.
     /// </summary>
     internal static RazerHidRequest GetEditionInformation(RazerHidDeviceDefinition device) =>
-        Create(device, "razer_chroma_standard_get_device_mode", Edition, []);
+        Create(device, GetModeBuilder, Edition, []);
 
     internal static (byte LayoutId, int EditionId, byte FirmwareId) ParseEdition(ReadOnlySpan<byte> response)
     {
@@ -112,7 +117,7 @@ internal static class RazerHidStandardProtocol
     // Registry-only mice (for example 00B8) have no catalog definition but still
     // answer the rzDevice30 pair. Callers pass the transaction the bundle uses.
     internal static RazerHidRequest GetDeviceMode(byte transactionId, bool protocol25) =>
-        Create(transactionId, "razer_chroma_standard_get_device_mode", protocol25 ? GetMode25 : GetMode, []);
+        Create(transactionId, GetModeBuilder, protocol25 ? GetMode25 : GetMode, []);
 
     /// <summary>
     /// Writes the driver or normal mode. A wireless mouse left in normal mode never
@@ -144,12 +149,12 @@ internal static class RazerHidStandardProtocol
         byte transactionId,
         byte mode,
         bool protocol25) =>
-        Create(transactionId, "razer_chroma_standard_set_device_mode", protocol25 ? SetMode25 : SetMode, [mode, NoStore]);
+        Create(transactionId, SetModeBuilder, protocol25 ? SetMode25 : SetMode, [mode, NoStore]);
 
     private static string DeviceModeBuilder(RazerHidDeviceDefinition device) =>
-        device.Transactions.ContainsKey("razer_chroma_standard_set_device_mode")
-            ? "razer_chroma_standard_set_device_mode"
-            : "razer_chroma_standard_get_device_mode";
+        device.Transactions.ContainsKey(SetModeBuilder)
+            ? SetModeBuilder
+            : GetModeBuilder;
 
     internal static byte ParseDeviceMode(ReadOnlySpan<byte> response) => Arguments(response, 1)[0];
 
@@ -163,11 +168,11 @@ internal static class RazerHidStandardProtocol
     }
 
     internal static RazerHidRequest SetLedState(RazerHidDeviceDefinition device, byte storage, byte ledId, bool enabled) =>
-        Create(device, "razer_chroma_standard_set_led_state", LedStateSet,
+        Create(device, RazerChromaWire.Lighting.Led("set-led-state"), LedStateSet,
             [storage, ledId, enabled ? (byte)1 : (byte)0]);
 
     internal static RazerHidRequest GetLedEffect(RazerHidDeviceDefinition device, byte storage, byte ledId) =>
-        Create(device, "razer_chroma_standard_get_led_effect", LedEffectGet, [storage, ledId]);
+        Create(device, RazerChromaWire.Lighting.Led("get-led-effect"), LedEffectGet, [storage, ledId]);
 
     internal static RazerHidRequest SetLedEffect(
         RazerHidDeviceDefinition device,
@@ -179,34 +184,34 @@ internal static class RazerHidStandardProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(effect));
         }
-        return Create(device, "razer_chroma_standard_set_led_effect", LedEffectSet,
+        return Create(device, RazerChromaWire.Lighting.Led("set-led-effect"), LedEffectSet,
             [storage, ledId, (byte)effect]);
     }
 
     internal static RazerHidRequest GetLedColor(RazerHidDeviceDefinition device, byte storage, byte ledId) =>
-        Create(device, "razer_chroma_standard_get_led_rgb", LedColorGet, [storage, ledId]);
+        Create(device, RazerChromaWire.Lighting.Led("get-led-color"), LedColorGet, [storage, ledId]);
 
     internal static RazerHidRequest SetLedColor(
         RazerHidDeviceDefinition device,
         byte storage,
         byte ledId,
         RazerHidColor color) =>
-        Create(device, "razer_chroma_standard_set_led_rgb", LedColorSet,
+        Create(device, RazerChromaWire.Lighting.Led("set-led-color"), LedColorSet,
             [storage, ledId, color.Red, color.Green, color.Blue]);
 
     internal static RazerHidRequest SetLedBlinking(RazerHidDeviceDefinition device, byte storage, byte ledId) =>
-        Create(device, "razer_chroma_standard_set_led_blinking", LedBlinking,
+        Create(device, RazerChromaWire.Lighting.Led("set-led-blinking"), LedBlinking,
             [storage, ledId, 0x05, 0x05]);
 
     internal static RazerHidRequest GetLedBrightness(RazerHidDeviceDefinition device, byte storage, byte ledId) =>
-        Create(device, "razer_chroma_standard_get_led_brightness", LedBrightnessGet, [storage, ledId]);
+        Create(device, RazerChromaWire.Lighting.Led("get-led-brightness"), LedBrightnessGet, [storage, ledId]);
 
     internal static RazerHidRequest SetLedBrightness(
         RazerHidDeviceDefinition device,
         byte storage,
         byte ledId,
         byte brightness) =>
-        Create(device, "razer_chroma_standard_set_led_brightness", LedBrightnessSet,
+        Create(device, RazerChromaWire.Lighting.Led("set-led-brightness"), LedBrightnessSet,
             [storage, ledId, brightness]);
 
     internal static bool ParseLedState(ReadOnlySpan<byte> response, byte storage, byte ledId)
@@ -277,7 +282,7 @@ internal static class RazerHidStandardProtocol
         return arguments;
     }
 
-    internal static HidFeatureCommand Command(string name) => HidFeatureCommand.Parse(Commands[name]);
+    internal static HidFeatureCommand Command(string name) => Commands[name];
 
     private static RazerHidRequest Create(RazerHidDeviceDefinition device, string builderName,
         HidFeatureCommand command, ReadOnlySpan<byte> arguments) =>

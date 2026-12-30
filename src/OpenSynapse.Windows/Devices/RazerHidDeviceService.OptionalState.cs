@@ -98,7 +98,7 @@ public sealed partial class RazerHidDeviceService
         }
 
         if (definition.HasSourceCapability("get_auto_sleep") &&
-            definition.Transactions.ContainsKey("razer_chroma_misc_get_auto_sleep") &&
+            definition.Transactions.ContainsKey(RazerFeatureReport.Operations.CatalogName("get_auto_sleep")) &&
             await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
                 "misc.autoSleep",
                 RazerHidMouseProtocol.GetAutoSleep(definition).Report,
@@ -113,7 +113,7 @@ public sealed partial class RazerHidDeviceService
         }
 
         if (definition.HasSourceCapability("get_time_to_dim") &&
-            definition.Transactions.ContainsKey("razer_chroma_misc_get_time_to_dim") &&
+            definition.Transactions.ContainsKey(RazerFeatureReport.Operations.CatalogName("get_time_to_dim")) &&
             await ProbeMiddlewareAsync(definition.ProductId, devicePath, definition.DeviceWait,
                 "misc.timeToDim",
                 RazerHidMouseProtocol.GetTimeToDim(definition).Report,
@@ -164,7 +164,7 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceDefinition definition, string devicePath, CancellationToken cancellationToken)
     {
         if (!definition.HasSourceCapability("get_indicator_led_configuration") ||
-            !definition.Transactions.ContainsKey("razer_chroma_misc_get_indicator_led_configuration"))
+            !definition.Transactions.ContainsKey(RazerFeatureReport.Operations.CatalogName("get_indicator_led_configuration")))
             return null;
 
         var rejected = false;

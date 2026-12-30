@@ -972,8 +972,8 @@ internal sealed class RazerMousePrivateKeyRuntime
     private static byte DeclaredModeTransaction(RazerHidDeviceDefinition? definition)
     {
         if (definition is null) return DefaultModeTransaction;
-        if (definition.Transactions.TryGetValue("razer_chroma_standard_set_device_mode", out var transaction) ||
-            definition.Transactions.TryGetValue("razer_chroma_standard_get_device_mode", out transaction))
+        if (definition.Transactions.TryGetValue(RazerHidStandardProtocol.SetModeBuilder, out var transaction) ||
+            definition.Transactions.TryGetValue(RazerHidStandardProtocol.GetModeBuilder, out transaction))
         {
             return transaction;
         }
@@ -1274,5 +1274,5 @@ internal sealed class RazerMousePrivateKeyRuntime
     // for their link. Writing normal mode here would drop the 2.4 GHz connection.
     internal static bool OwnsItsOwnMode(ushort productId) =>
         RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId) is { } definition &&
-        definition.Transactions.ContainsKey("razer_chroma_standard_set_device_mode");
+        definition.Transactions.ContainsKey(RazerHidStandardProtocol.SetModeBuilder);
 }

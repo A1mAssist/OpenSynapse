@@ -58,7 +58,7 @@ internal static partial class RazerHidMouseProtocol
     internal static RazerHidRequest CreateMisc(RazerHidDeviceDefinition device, string operation,
         ReadOnlySpan<byte> payload, HidFeatureCommand? variant = null)
     {
-        var builder = Feature.Prefix + operation;
+        var builder = Feature.CatalogName(operation);
         var command = variant ?? Misc[operation];
         return RazerHidStandardProtocol.Create(device, builder, command.Size, command.Class, command.Id, payload);
     }
@@ -74,7 +74,7 @@ internal static partial class RazerHidMouseProtocol
     internal static RazerHidRequest GetCharging(RazerHidDeviceDefinition device) => Request(device, Feature.Charging);
 
     internal static RazerHidRequest? GetActiveProfile(RazerHidDeviceDefinition device) =>
-        device.Transactions.ContainsKey("razer_chroma_misc_get_active_profile")
+        device.Transactions.ContainsKey(Feature.CatalogName("get_active_profile"))
             ? CreateMisc(device, "get_active_profile", [], Wire.Profiles["GetActiveProfileId"])
             : null;
 
