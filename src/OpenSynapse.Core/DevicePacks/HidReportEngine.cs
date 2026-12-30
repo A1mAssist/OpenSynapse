@@ -21,8 +21,9 @@ internal sealed class HidReportEngine(int sends, int reads)
             token.ThrowIfCancellationRequested();
             if (send is not null && !await send().ConfigureAwait(false)) continue;
             var resend = false;
-            for (Read = 1; Read <= ReadLimit; Read++)
+            for (var index = 0; index < ReadLimit; index++)
             {
+                Read = index + 1;
                 token.ThrowIfCancellationRequested();
                 var reply = await receive().ConfigureAwait(false);
                 if (reply.Data is not null) return reply.Data;
@@ -41,6 +42,17 @@ internal sealed class HidReportEngine(int sends, int reads)
     internal byte[]? Exchange(Action? send, Func<HidReply> receive, CancellationToken token) =>
         ExchangeAsync(send is null ? null : () => { send(); return new(true); }, () => new(receive()), token)
             .GetAwaiter().GetResult();
+
+    // A stream can interleave unsolicited reports. The host owns the deadline, never resend the write.
+    internal static async ValueTask<byte[]> ReceiveUntilCancelledAsync(Func<ValueTask<HidReply>> receive, CancellationToken token)
+    {
+        if (!token.CanBeCanceled) throw new ArgumentException("A receive deadline is required.", nameof(token));
+        return await new HidReportEngine(1, int.MaxValue).ExchangeAsync(null, receive, token).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("A receive-only channel cannot resend a request.");
+    }
+
+    internal static byte[] ReceiveUntilCancelled(Func<HidReply> receive, CancellationToken token) =>
+        ReceiveUntilCancelledAsync(() => new(receive()), token).GetAwaiter().GetResult();
 
     internal static HidReportState Run(HidReportSequence.Step[] steps, Func<byte[], HidReportExchange, byte[]> exchange,
         ushort input, Func<string, string>? responseError, (int Offset, byte Value)? address)
