@@ -57,15 +57,9 @@ internal static partial class RazerHidMouseProtocol
             // sends; the active-profile read cannot override a declared fixed argument.
             var profile = device.GetFixedArgumentOrNull("razer_chroma_misc_get_polling_rate2", 0);
             var arguments = profile is byte value ? new[] { value } : new[] { profileId };
-            return RazerHidStandardProtocol.Create(device,
-                "razer_chroma_misc_get_polling_rate2",
-                // The middleware declares the USB high speed polling read as two
-                // bytes in every product bundle that ships it.
-                device.GetCommandSize("razer_chroma_misc_get_polling_rate2", 0x02),
-                0x00, 0xC0, arguments);
+            return CreateMisc(device, "get_polling_rate2", arguments, size: FrameSize.Catalog);
         }
-        return RazerHidStandardProtocol.Create(device,
-            "razer_chroma_misc_get_polling_rate", 0x01, 0x00, 0x85, []);
+        return CreateMisc(device, "get_polling_rate", []);
     }
 
     internal static IReadOnlyList<RazerHidRequest> SetPollingRate(
@@ -85,27 +79,22 @@ internal static partial class RazerHidMouseProtocol
         }
         if (highRate && device.GetFixedArgumentOrNull("razer_chroma_misc_set_polling_rate2", 0) is byte profile)
         {
-            return [RazerHidStandardProtocol.Create(device,
-                "razer_chroma_misc_set_polling_rate2",
-                device.GetCommandSize("razer_chroma_misc_set_polling_rate2", 0x02),
-                0x00, 0x40, [profile, EncodePollingRate(hertz, highRate)])];
+            return [CreateMisc(device, "set_polling_rate2", [profile, EncodePollingRate(hertz, highRate)], size: FrameSize.Catalog)];
         }
         if (highRate && device.CommandSequences.TryGetValue("razer_chroma_misc_set_polling_rate2", out var sequence))
         {
             var rateCode = EncodePollingRate(hertz, highRate);
             return sequence.Select(step => new RazerHidRequest(
                 "razer_chroma_misc_set_polling_rate2",
-                RazerFeatureReport.CreateRequest(step.TransactionId, 0x02, 0x00, 0x40,
+                RazerFeatureReport.CreateRequest(step.TransactionId, Misc["set_polling_rate2"],
                     [step.FixedArgument0, rateCode]))).ToArray();
         }
         if (highRate)
         {
-            return [RazerHidStandardProtocol.Create(device,
-                "razer_chroma_misc_set_polling_rate2", 0x02, 0x00, 0x40,
+            return [CreateMisc(device, "set_polling_rate2",
                 [profileId, EncodePollingRate(hertz, highRate)])];
         }
-        return [RazerHidStandardProtocol.Create(device,
-            "razer_chroma_misc_set_polling_rate", 0x01, 0x00, 0x05,
+        return [CreateMisc(device, "set_polling_rate",
             [EncodePollingRate(hertz)])];
     }
 }

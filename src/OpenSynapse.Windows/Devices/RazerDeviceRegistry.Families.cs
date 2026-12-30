@@ -23,13 +23,14 @@ internal sealed partial class RazerDeviceRegistry
         var required = families.ToDictionary(f => f, _ => new HashSet<string>(StringComparer.Ordinal));
         foreach (var entry in TrustedHidData.Load("razer-families").Array(1, 256))
         {
-            entry.Object("capability", "command", "thermalCommand", "arguments", "allowRemainingPacketsMismatch",
+            entry.Object("capability", "command", "thermalCommand", "miscCommand", "arguments", "allowRemainingPacketsMismatch",
                 "allowZeroTransactionId", "required", "optional");
             var id = entry["capability"].Identifier();
-            if (!CapabilityIds.All.Contains(id) || entry.Has("command") == entry.Has("thermalCommand") ||
+            if (!CapabilityIds.All.Contains(id) || new[] { "command", "thermalCommand", "miscCommand" }.Count(entry.Has) != 1 ||
                 (!entry.Has("required") && !entry.Has("optional")))
                 throw entry.Error("invalid family contract");
             var command = entry.Has("command") ? HidFeatureCommand.Parse(entry["command"]) :
+                entry.Has("miscCommand") ? RazerHidMouseProtocol.Misc[entry["miscCommand"].Text()] :
                 BladeThermalWire.Read(entry["thermalCommand"].Text());
             var arguments = entry.Has("arguments") ? entry["arguments"].Text() : "";
             if (ParseBytes(arguments, id).Length > command.Size) throw entry.Error("arguments exceed command size");

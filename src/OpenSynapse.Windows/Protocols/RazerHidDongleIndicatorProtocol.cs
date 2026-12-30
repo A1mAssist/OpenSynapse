@@ -8,8 +8,7 @@ public sealed record RazerHidIndicatorLedConfigurationV2(byte Led1, byte Led2, b
 internal static class RazerHidDongleIndicatorProtocol
 {
     internal static RazerHidRequest Get(RazerHidDeviceDefinition device) =>
-        RazerHidStandardProtocol.Create(device,
-            "razer_chroma_misc_get_indicator_leds_configuration", 0x03, 0x07, 0x95, new byte[3]);
+        RazerHidMouseProtocol.CreateMisc(device, "get_indicator_leds_configuration", new byte[3]);
 
     internal static RazerHidRequest Set(
         RazerHidDeviceDefinition device,
@@ -22,8 +21,7 @@ internal static class RazerHidDongleIndicatorProtocol
 
         // The bundle allocates 80 bytes, but its protocol header sets data size 3;
         // only the three LED statuses reach the wire.
-        return RazerHidStandardProtocol.Create(device,
-            "razer_chroma_misc_set_indicator_leds_configuration", 0x03, 0x07, 0x15,
+        return RazerHidMouseProtocol.CreateMisc(device, "set_indicator_leds_configuration",
             [configuration.Led1, configuration.Led2, configuration.Led3]);
     }
 
