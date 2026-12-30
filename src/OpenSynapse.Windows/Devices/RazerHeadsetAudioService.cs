@@ -610,7 +610,7 @@ public sealed partial class RazerHeadsetAudioService
         {
             RazerHeadsetAudioTransport.KrakenBase37 =>
                 SetKrakenBaseHapticsAsync(enabled, strength, cancellationToken),
-            RazerHeadsetAudioTransport.Feature91 when _productId == 0x0F66 =>
+            RazerHeadsetAudioTransport.Feature91 when RazerAudioFeatureProtocol.IsMarci(_productId) =>
                 SetMarciHapticsAsync(enabled, strength, cancellationToken),
             _ => Task.FromException(new NotSupportedException(
                 "Headset haptics writes require independent per-product evidence for the 91-byte feature envelope.")),

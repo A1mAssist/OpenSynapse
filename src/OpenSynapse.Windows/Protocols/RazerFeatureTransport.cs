@@ -414,7 +414,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                         usesMouseDockLinker,
                         directIo: false,
                         message => WriteDiagnostic(devicePath, request, message),
-                        usesMarciAudio: logicalProductId == 0x0F66,
+                        usesMarciAudio: RazerAudioFeatureProtocol.IsMarci(logicalProductId),
                         onPending: task => { pending = task; TrackPendingCall(devicePath, task); }).ConfigureAwait(false);
                 }
                 finally { DisposeHandleAfterCall(handle, pending); }

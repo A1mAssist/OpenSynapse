@@ -1,14 +1,51 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal static class RazerAudioFeatureProtocol
 {
-    internal static bool IsNommoV2(ushort productId) => productId is 0x055A or 0x055C or 0x055E;
-    internal static bool HasProductCapabilities(ushort productId) => IsNommoV2(productId) || productId == 0x0F66;
-    internal static bool SupportsHidEqBands(ushort productId) => productId == 0x0F66;
+    private static readonly PackJson Data = TrustedHidData.Load("razer-audio-feature").Object("standard", "nommo", "marci");
+    private static readonly PackJson Nommo = Data["nommo"].Object("products", "reportId", "profile", "presets", "commands", "bassLevels");
+    private static readonly PackJson Marci = Data["marci"].Object("product", "reportId", "profile", "usagePage", "usage",
+        "presets", "commands", "minimumWaitMs", "checksumStart", "checksumEndExclusive", "haptics");
+    private static readonly ushort MarciId = Marci["product"].HexId(), Page = Marci["usagePage"].HexId(), Usage = Marci["usage"].HexId();
+    private static readonly byte NommoReport = Nommo["reportId"].Byte(), MarciReport = Marci["reportId"].Byte(),
+        NommoProfile = Nommo["profile"].Byte(), MarciProfile = Marci["profile"].Byte();
+    private static readonly int BassLevels = Nommo["bassLevels"].Integer(2, 7);
+    private static readonly HashSet<ushort> NommoIds = Nommo["products"].Array(1, 16).Select(p => p.HexId()).ToHashSet();
+    private static readonly HashSet<byte> NommoPresets = Nommo["presets"].Array(1, 16).Select(p => p.Byte()).ToHashSet(),
+        MarciPresets = Marci["presets"].Array(1, 16).Select(p => p.Byte()).ToHashSet();
+    private static readonly int Start = Marci["checksumStart"].Integer(1, 88);
+    private static readonly HidReportChecksum Checksum = new(true, Start, Marci["checksumEndExclusive"].Integer(Start + 1, 89));
+    private static readonly TimeSpan MinimumWait = TimeSpan.FromMilliseconds(Marci["minimumWaitMs"].Integer(1, 1000));
+    private static readonly Dictionary<(byte, byte), string> NommoCommands = LoadCommands(Nommo), MarciCommands = LoadCommands(Marci);
 
-    internal static bool IsSupportedPreset(ushort productId, byte preset) =>
-        !HasProductCapabilities(productId) ||
-        (IsNommoV2(productId) ? preset <= 4 : preset is 1 or 2 or 3 or 16);
+    private static Dictionary<(byte, byte), string> LoadCommands(PackJson product)
+    {
+        var commands = new Dictionary<(byte, byte), string>();
+        foreach (var entry in Data["standard"].Array(1, 32).Concat(product["commands"].Array(1, 32)))
+        {
+            var name = entry.Identifier();
+            var command = RazerProtocol25FeatureProtocol.Command(name);
+            commands.Add((command.Class, command.Id), name);
+        }
+        if (product.Has("haptics"))
+        {
+            var table = RazerHapticsProtocol.Definition["interhaptics"];
+            foreach (var entry in product["haptics"].Array(1, 32))
+                commands.Add((RazerHapticsAccessoryProtocol.CommandClass, table[entry.Text()].Byte()), "haptics");
+        }
+        return commands;
+    }
+
+    internal static bool IsNommoV2(ushort productId) => NommoIds.Contains(productId);
+    internal static bool IsMarci(ushort? productId) => productId == MarciId;
+    internal static bool HasProductCapabilities(ushort productId) => IsNommoV2(productId) || IsMarci(productId);
+    internal static bool SupportsHidEqBands(ushort productId) => IsMarci(productId);
+    internal static byte? ReportIdFor(ushort productId) => IsNommoV2(productId) ? NommoReport : IsMarci(productId) ? MarciReport : null;
+    internal static TimeSpan WaitFor(ushort productId, TimeSpan wait) => IsMarci(productId) && wait < MinimumWait ? MinimumWait : wait;
+    internal static bool IsSupportedPreset(ushort productId, byte preset) => !HasProductCapabilities(productId) ||
+        (IsNommoV2(productId) ? NommoPresets : MarciPresets).Contains(preset);
 
     internal static void ValidatePreset(ushort productId, byte preset)
     {
@@ -21,7 +58,7 @@ internal static class RazerAudioFeatureProtocol
         if (!HasProductCapabilities(productId)) return;
         if (!SupportsHidEqBands(productId))
             throw new NotSupportedException("Nommo V2 equalizer bands are controlled by THX, not HID audio.");
-        if (count != 10)
+        if (count != RazerProtocol25FeatureProtocol.Command("set-eq-10-band").Size - 1)
             throw new ArgumentException("Marci requires ten EQ bands.", nameof(count));
     }
 
@@ -30,14 +67,14 @@ internal static class RazerAudioFeatureProtocol
         if (!HasProductCapabilities(productId)) return;
         if (!IsNommoV2(productId))
             throw new NotSupportedException("Marci does not expose this HID bass control.");
-        if (level is < 1 or > 7)
+        if (level < 1 || level > BassLevels)
             throw new ArgumentOutOfRangeException(nameof(level), "Nommo V2 bass must be between 1 and 7.");
     }
 
     // Persisted/UI bass is a percentage; the Nommo firmware accepts seven discrete levels.
     internal static byte EncodeNommoBass(double percent) =>
-        (byte)Math.Clamp(1 + (int)Math.Round(percent * 6 / 100), 1, 7);
-    internal static double DecodeNommoBass(byte level) => Math.Clamp((level - 1) * 100d / 6, 0, 100);
+        (byte)Math.Clamp(1 + (int)Math.Round(percent * (BassLevels - 1) / 100), 1, BassLevels);
+    internal static double DecodeNommoBass(byte level) => Math.Clamp((level - 1) * 100d / (BassLevels - 1), 0, 100);
 
     internal static byte EncodeMarciEqBand(double decibels)
     {
@@ -49,33 +86,23 @@ internal static class RazerAudioFeatureProtocol
 
     internal static double DecodeMarciEqBand(byte value) => unchecked((sbyte)value) / 10d;
 
+    private static Dictionary<(byte, byte), string> Commands(ushort productId) => IsNommoV2(productId) ? NommoCommands : MarciCommands;
+
     internal static bool SupportsCommand(ushort productId, byte commandClass, byte commandId) =>
-        !HasProductCapabilities(productId) || ((commandClass, commandId) switch
-        {
-            (0x00, 0x81 or 0x82 or 0x86) => true,
-            (0x08, 0x82 or 0x02) => true,
-            (0x08, 0x87 or 0x07) => IsNommoV2(productId),
-            (0x08, 0x84 or 0x04) => SupportsHidEqBands(productId),
-            // Marci's Sensa HD haptics share the Interhaptics class-0x16 table.
-            (0x16, 0x87 or 0x07 or 0xA5 or 0x25 or 0x88 or 0x08 or 0x89 or 0x09
-                or 0x8A or 0x0A or 0x8B or 0x0B or 0x8C or 0x0C or 0x8D or 0x0D
-                or 0x0E) => productId == 0x0F66,
-            _ => false,
-        });
+        !HasProductCapabilities(productId) || Commands(productId).ContainsKey((commandClass, commandId));
 
     internal static void PrepareAudioCommand(ushort productId, Span<byte> report)
     {
-        if (!SupportsCommand(productId, report[7], report[8]))
-            throw new NotSupportedException($"PID {productId:X4} does not expose HID audio command {report[7]:X2}:{report[8]:X2}.");
         if (!HasProductCapabilities(productId)) return;
-
-        if (report[7] == 0x08 && report[8] is 0x82 or 0x02)
+        if (!Commands(productId).TryGetValue((report[7], report[8]), out var command))
+            throw new NotSupportedException($"PID {productId:X4} does not expose HID audio command {report[7]:X2}:{report[8]:X2}.");
+        if (command is "eq-preset" or "set-eq-preset")
         {
-            report[9] = IsNommoV2(productId) ? (byte)1 : (byte)0;
-            if (report[8] == 0x02) ValidatePreset(productId, report[10]);
+            report[9] = IsNommoV2(productId) ? NommoProfile : MarciProfile;
+            if (command == "set-eq-preset") ValidatePreset(productId, report[10]);
         }
-        if (report[7] == 0x08 && report[8] == 0x07) ValidateBass(productId, report[10]);
-        if (report[7] == 0x08 && report[8] is 0x84 or 0x04) ValidateEqBands(productId, report[6] - 1);
+        if (command == "set-bass") ValidateBass(productId, report[10]);
+        if (command is "eq-10-band" or "set-eq-10-band") ValidateEqBands(productId, report[6] - 1);
         report[89] = RazerFeatureReport.CalculateCrc(report);
     }
 
@@ -84,42 +111,31 @@ internal static class RazerAudioFeatureProtocol
         ushort productId, ushort featureReportLength, ushort usagePage, ushort usage,
         IReadOnlySet<byte>? featureReportIds = null) =>
         featureReportLength == RazerFeatureReport.Length &&
-        (productId != 0x0F66 || (usagePage == 0x000C && usage == 0x0001));
+        (!IsMarci(productId) || (usagePage == Page && usage == Usage));
 
     // Parser metadata is positive evidence, not a prerequisite for the established JS route.
     internal static int InterfaceEvidenceRank(ushort productId, IReadOnlySet<byte>? featureReportIds) =>
-        !HasProductCapabilities(productId) ? 0 :
-        featureReportIds?.Contains(IsNommoV2(productId) ? (byte)7 : (byte)16) == true ? 2 :
+        ReportIdFor(productId) is not { } reportId ? 0 :
+        featureReportIds?.Contains(reportId) == true ? 2 :
         featureReportIds is null ? 1 : 0;
 
     internal static void PrepareRequest(ushort productId, Span<byte> report)
     {
         RazerFeatureReport.ValidatePreparedRequest(report);
-        switch (productId)
-        {
-            case 0x055A:
-            case 0x055C:
-            case 0x055E:
-                // All three main bundles select rzDevice25NommoV2Pro (reportId=7).
-                report[0] = 7;
-                break;
-            case 0x0F66:
-                report[0] = 16;
-                report[89] = CalculateMarciChecksum(report);
-                break;
-        }
+        if (ReportIdFor(productId) is { } id) report[0] = id;
+        if (IsMarci(productId)) report[89] = Checksum.Calculate(report);
     }
 
     internal static void ValidatePreparedRequest(ushort productId, ReadOnlySpan<byte> report)
     {
-        if (productId != 0x0F66)
+        if (!IsMarci(productId))
         {
             RazerFeatureReport.ValidatePreparedRequest(report);
             return;
         }
 
-        if (report.Length != RazerFeatureReport.Length || report[0] != 16 ||
-            report[89] != CalculateMarciChecksum(report))
+        if (report.Length != RazerFeatureReport.Length || report[0] != MarciReport ||
+            report[89] != Checksum.Calculate(report))
         {
             throw new ArgumentException("Prepared Marci feature request is invalid.", nameof(report));
         }
@@ -131,21 +147,10 @@ internal static class RazerAudioFeatureProtocol
         RazerFeatureReport.ValidatePreparedRequest(standard);
     }
 
-    private static byte CalculateMarciChecksum(ReadOnlySpan<byte> report)
-    {
-        byte checksum = 0;
-        // JS XORs logical bytes 2..58 inclusive, before the Windows report-id prefix.
-        for (var index = 3; index <= 59; index++)
-        {
-            checksum ^= report[index];
-        }
-        return checksum;
-    }
-
     internal static bool MatchesMarciResponse(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response) =>
         request.Length == RazerFeatureReport.Length &&
         response.Length == RazerFeatureReport.Length &&
-        request[0] == 16 && response[0] == 16 &&
+        request[0] == MarciReport && response[0] == MarciReport &&
         response[2] == request[2] && response[6] <= 80 &&
         response[7] == request[7] && response[8] == request[8];
 }

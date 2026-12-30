@@ -82,9 +82,7 @@ public sealed partial class RazerHeadsetAudioService
         RazerHeadsetChannelCatalog.Resolve(productId) is
             RazerHeadsetChannel.Protocol25Feature65 or RazerHeadsetChannel.Protocol25Feature64
             ? RazerProtocol25FeatureProtocol.ReportIdFor(productId)
-            : RazerAudioFeatureProtocol.HasProductCapabilities(productId)
-                ? RazerAudioFeatureProtocol.IsNommoV2(productId) ? (byte)7 : (byte)16
-                : null;
+            : RazerAudioFeatureProtocol.ReportIdFor(productId);
 
     private static int FeatureInterfaceEvidenceRank(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
         RequiredFeatureReportId(item.ProductId) is not { } reportId ? 0 :
