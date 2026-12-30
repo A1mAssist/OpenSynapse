@@ -192,11 +192,11 @@ public partial class App
             byte[] payload = command switch
             {
                 0x21 => [77],
-                RazerAwBleProtocol.FirmwareGetCommand => [1, 2, 3, 4],
-                RazerAwBleProtocol.SerialGetCommand => [81, 65],
-                RazerAwBleProtocol.CustomEqBandsGetCommand or RazerAwBleProtocol.MicCustomEqBandsGetCommand => new byte[10],
-                RazerAwBleProtocol.VolumeGetCommand or RazerAwBleProtocol.ChromaBrightnessGetCommand => [50],
-                RazerAwBleProtocol.ChromaEffectGetCommand => [1],
+                0x02 => [1, 2, 3, 4],
+                0x00 => [81, 65],
+                0x15 or 0x17 => new byte[10],
+                0x11 or 0x41 => [50],
+                0x40 => [1],
                 _ => [0],
             };
             return Task.FromResult<byte[]?>(new byte[] { command, 2, (byte)payload.Length }.Concat(payload).ToArray());

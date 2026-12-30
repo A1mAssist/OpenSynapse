@@ -1,4 +1,5 @@
 using System.Text;
+using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -66,12 +67,37 @@ public readonly record struct RazerAwFirmwareVersion(
 /// Razer audio BLE protocol used by the AudioAWKittyBLE family (0309 / 0530 / 0534 /
 /// 0562 / 057E / 057F). Frames have a 3-byte header [command, transferType, payloadLength]
 /// followed by the payload. Replies use transfer type 0x01 or 0x02 on the notify
-/// characteristic. Battery is command 0x21. Control getters use [command, 0x00, 0x00]
-/// and setters use [command, 0x00, 0x01, value].
+/// characteristic. Reads omit the payload; writes carry the requested control values.
 /// </summary>
 public static class RazerAwBleProtocol
 {
-    public const int CustomEqBandCount = 10;
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-aw-ble")
+        .Object("frame", "commands", "gatt", "payload");
+    private static readonly PackJson Frame = Definition["frame"].Object("headerLength", "command", "transfer", "length", "requestType", "replyTypes");
+    private static readonly PackJson Gatt = Definition["gatt"].Object(nameof(ServiceUuid), nameof(WriteCharacteristicUuid), nameof(NotifyCharacteristicUuid));
+    private static readonly PackJson Commands = Definition["commands"].Object(
+        nameof(SerialGetCommand), nameof(FirmwareGetCommand), nameof(VolumeGetCommand), nameof(VolumeSetCommand),
+        nameof(SidetoneGetCommand), nameof(SidetoneSetCommand), nameof(GameModeGetCommand), nameof(GameModeSetCommand),
+        nameof(EqPresetGetCommand), nameof(EqPresetSetCommand), nameof(AutoPowerOffGetCommand), nameof(AutoPowerOffSetCommand),
+        nameof(DndGetCommand), nameof(DndSetCommand), nameof(ChromaEffectGetCommand), nameof(ChromaEffectSetCommand),
+        nameof(ChromaBrightnessGetCommand), nameof(ChromaBrightnessSetCommand), nameof(ChromaBreathingColorGetCommand), nameof(ChromaBreathingColorSetCommand),
+        nameof(ChromaStaticColorGetCommand), nameof(ChromaStaticColorSetCommand), nameof(ChromaAudioMeterColorGetCommand), nameof(ChromaAudioMeterColorSetCommand),
+        nameof(BassGetCommand), nameof(BassSetCommand), nameof(HapticsGetCommand), nameof(HapticsSetCommand),
+        nameof(MicEqPresetGetCommand), nameof(MicEqPresetSetCommand), nameof(MicCustomEqBandsGetCommand), nameof(MicCustomEqBandsSetCommand),
+        nameof(ConnectionGetCommand), nameof(ChargingGetCommand), nameof(CustomEqBandsGetCommand), nameof(CustomEqBandsSetCommand),
+        nameof(BatteryCommand));
+    private static readonly PackJson Payload = Definition["payload"].Object(
+        "value", "headset", "right", "left", "firmware", "eqBandCount",
+        "eqBias", "sidetoneMaximum", "autoPowerOffMinutes");
+    private static byte Command(string name) => Commands[name].Byte();
+    public static readonly int CustomEqBandCount = Payload["eqBandCount"].Integer(1, 255);
+    private static readonly int EqBias = Payload["eqBias"].Integer(1, 63);
+    private static readonly int SidetoneMaximum = Payload["sidetoneMaximum"].Integer(1, 255);
+    private static readonly int ValueOffset = Payload["value"].Byte();
+    private static readonly int HeadsetOffset = Payload["headset"].Byte();
+    private static readonly int RightOffset = Payload["right"].Byte();
+    private static readonly int LeftOffset = Payload["left"].Byte();
+    private static readonly int[] FirmwareOffsets = Payload["firmware"].Array(4, 4).Select(x => (int)x.Byte()).ToArray();
     public static readonly int[] CustomEqFrequencies =
         [31, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
     public static readonly int[] MicCustomEqFrequencies =
@@ -79,76 +105,87 @@ public static class RazerAwBleProtocol
     public const int HapticsMinLevel = 0;
     public const int HapticsMaxLevel = 6;
 
-    public static readonly Guid ServiceUuid = new("416d656c-2d52-617a-6572-424c4501f40a");
-    public static readonly Guid WriteCharacteristicUuid = new("416d0000-2d52-617a-6572-424c4501f40a");
-    public static readonly Guid NotifyCharacteristicUuid = new("416d0001-2d52-617a-6572-424c4501f40a");
+    public static readonly Guid ServiceUuid = Guid.Parse(Gatt[nameof(ServiceUuid)].Text());
+    public static readonly Guid WriteCharacteristicUuid = Guid.Parse(Gatt[nameof(WriteCharacteristicUuid)].Text());
+    public static readonly Guid NotifyCharacteristicUuid = Guid.Parse(Gatt[nameof(NotifyCharacteristicUuid)].Text());
 
-    public const byte SerialGetCommand = 0x00;
-    public const byte FirmwareGetCommand = 0x02;
-    public const byte VolumeGetCommand = 0x11;
-    public const byte VolumeSetCommand = 0x91;
-    public const byte SidetoneGetCommand = 0x19;
-    public const byte SidetoneSetCommand = 0x99;
-    public const byte GameModeGetCommand = 0x14;
-    public const byte GameModeSetCommand = 0x94;
-    public const byte EqPresetGetCommand = 0x13;
-    public const byte EqPresetSetCommand = 0x93;
+    public static readonly byte SerialGetCommand = Command(nameof(SerialGetCommand));
+    public static readonly byte FirmwareGetCommand = Command(nameof(FirmwareGetCommand));
+    public static readonly byte VolumeGetCommand = Command(nameof(VolumeGetCommand));
+    public static readonly byte VolumeSetCommand = Command(nameof(VolumeSetCommand));
+    public static readonly byte SidetoneGetCommand = Command(nameof(SidetoneGetCommand));
+    public static readonly byte SidetoneSetCommand = Command(nameof(SidetoneSetCommand));
+    public static readonly byte GameModeGetCommand = Command(nameof(GameModeGetCommand));
+    public static readonly byte GameModeSetCommand = Command(nameof(GameModeSetCommand));
+    public static readonly byte EqPresetGetCommand = Command(nameof(EqPresetGetCommand));
+    public static readonly byte EqPresetSetCommand = Command(nameof(EqPresetSetCommand));
     // The six AW BLE headsets run the AudioAWBLE override, which stores an index
     // into AutoPowerOffMinuteOptions in 0x2C/0xAC. The neighboring 0x27/0xA7
     // pair is the DND switch.
-    public const byte AutoPowerOffGetCommand = 0x2C;
-    public const byte AutoPowerOffSetCommand = 0xAC;
-    public const byte DndGetCommand = 0x27;
-    public const byte DndSetCommand = 0xA7;
-    public const byte ChromaEffectGetCommand = 0x40;
-    public const byte ChromaEffectSetCommand = 0xC0;
-    public const byte ChromaBrightnessGetCommand = 0x41;
-    public const byte ChromaBrightnessSetCommand = 0xC1;
-    public const byte ChromaBreathingColorGetCommand = 0x42;
-    public const byte ChromaBreathingColorSetCommand = 0xC2;
-    public const byte ChromaStaticColorGetCommand = 0x43;
-    public const byte ChromaStaticColorSetCommand = 0xC3;
-    public const byte ChromaAudioMeterColorGetCommand = 0x45;
-    public const byte ChromaAudioMeterColorSetCommand = 0xC5;
-    public const byte BassGetCommand = 0x1B;
-    public const byte BassSetCommand = 0x9B;
-    public const byte HapticsGetCommand = 0x54;
-    public const byte HapticsSetCommand = 0xD4;
-    public const byte MicEqPresetGetCommand = 0x16;
-    public const byte MicEqPresetSetCommand = 0x96;
-    public const byte MicCustomEqBandsGetCommand = 0x17;
-    public const byte MicCustomEqBandsSetCommand = 0x97;
-    public const byte ConnectionGetCommand = 0x25;
-    public const byte ChargingGetCommand = 0x29;
-    public const byte CustomEqBandsGetCommand = 0x15;
-    public const byte CustomEqBandsSetCommand = 0x95;
+    public static readonly byte AutoPowerOffGetCommand = Command(nameof(AutoPowerOffGetCommand));
+    public static readonly byte AutoPowerOffSetCommand = Command(nameof(AutoPowerOffSetCommand));
+    public static readonly byte DndGetCommand = Command(nameof(DndGetCommand));
+    public static readonly byte DndSetCommand = Command(nameof(DndSetCommand));
+    public static readonly byte ChromaEffectGetCommand = Command(nameof(ChromaEffectGetCommand));
+    public static readonly byte ChromaEffectSetCommand = Command(nameof(ChromaEffectSetCommand));
+    public static readonly byte ChromaBrightnessGetCommand = Command(nameof(ChromaBrightnessGetCommand));
+    public static readonly byte ChromaBrightnessSetCommand = Command(nameof(ChromaBrightnessSetCommand));
+    public static readonly byte ChromaBreathingColorGetCommand = Command(nameof(ChromaBreathingColorGetCommand));
+    public static readonly byte ChromaBreathingColorSetCommand = Command(nameof(ChromaBreathingColorSetCommand));
+    public static readonly byte ChromaStaticColorGetCommand = Command(nameof(ChromaStaticColorGetCommand));
+    public static readonly byte ChromaStaticColorSetCommand = Command(nameof(ChromaStaticColorSetCommand));
+    public static readonly byte ChromaAudioMeterColorGetCommand = Command(nameof(ChromaAudioMeterColorGetCommand));
+    public static readonly byte ChromaAudioMeterColorSetCommand = Command(nameof(ChromaAudioMeterColorSetCommand));
+    public static readonly byte BassGetCommand = Command(nameof(BassGetCommand));
+    public static readonly byte BassSetCommand = Command(nameof(BassSetCommand));
+    public static readonly byte HapticsGetCommand = Command(nameof(HapticsGetCommand));
+    public static readonly byte HapticsSetCommand = Command(nameof(HapticsSetCommand));
+    public static readonly byte MicEqPresetGetCommand = Command(nameof(MicEqPresetGetCommand));
+    public static readonly byte MicEqPresetSetCommand = Command(nameof(MicEqPresetSetCommand));
+    public static readonly byte MicCustomEqBandsGetCommand = Command(nameof(MicCustomEqBandsGetCommand));
+    public static readonly byte MicCustomEqBandsSetCommand = Command(nameof(MicCustomEqBandsSetCommand));
+    public static readonly byte ConnectionGetCommand = Command(nameof(ConnectionGetCommand));
+    public static readonly byte ChargingGetCommand = Command(nameof(ChargingGetCommand));
+    public static readonly byte CustomEqBandsGetCommand = Command(nameof(CustomEqBandsGetCommand));
+    public static readonly byte CustomEqBandsSetCommand = Command(nameof(CustomEqBandsSetCommand));
 
     public const byte DefaultEqPreset = 0;
     public const byte CustomEqPreset = 255;
 
-    public const byte ResponseTransferType = 0x02;
-    public const byte CommandResponseTransferType = 0x01;
-    public const int ResponseHeaderLength = 3;
+    public static readonly int ResponseHeaderLength = Frame["headerLength"].Integer(3, 32);
+    internal static readonly int CommandOffset = Frame["command"].Integer(0, ResponseHeaderLength - 1);
+    internal static readonly int TransferOffset = Frame["transfer"].Integer(0, ResponseHeaderLength - 1);
+    internal static readonly int LengthOffset = Frame["length"].Integer(0, ResponseHeaderLength - 1);
+    internal static readonly byte RequestType = Frame["requestType"].Byte();
+    private static readonly byte[] ReplyTypes = Frame["replyTypes"].Array(2, 2).Select(x => x.Byte()).ToArray();
+
+    static RazerAwBleProtocol()
+    {
+        if (new[] { CommandOffset, TransferOffset, LengthOffset }.Distinct().Count() != 3 ||
+            ReplyTypes.Distinct().Count() != ReplyTypes.Length || ReplyTypes.Contains(RequestType))
+            throw Frame.Error("invalid header fields or transfer types");
+    }
 
     // protocolAudiowise.write accepts command responses (1) and notifications (2).
     public static bool IsResponseTransferType(byte value) =>
-        value is CommandResponseTransferType or ResponseTransferType;
+        ReplyTypes.Contains(value);
 
-    public static byte[] CreateBatteryRequest() => [BatteryCommand, 0x00, 0x00];
+    public static byte[] CreateBatteryRequest() => CreateReadRequest(BatteryCommand);
 
-    public const byte BatteryCommand = 0x21;
+    public static readonly byte BatteryCommand = Command(nameof(BatteryCommand));
 
-    public static byte[] CreateReadRequest(byte command) => [command, 0x00, 0x00];
+    public static byte[] CreateReadRequest(byte command) => CreateWriteRequest(command, ReadOnlySpan<byte>.Empty);
 
     public static byte[] CreateWriteRequest(byte command, byte value) =>
-        [command, 0x00, 0x01, value];
+        CreateWriteRequest(command, [value]);
 
     public static byte[] CreateWriteRequest(byte command, ReadOnlySpan<byte> payload)
     {
+        if (payload.Length > byte.MaxValue) throw new ArgumentOutOfRangeException(nameof(payload));
         var frame = new byte[ResponseHeaderLength + payload.Length];
-        frame[0] = command;
-        frame[1] = 0x00;
-        frame[2] = (byte)payload.Length;
+        frame[CommandOffset] = command;
+        frame[TransferOffset] = RequestType;
+        frame[LengthOffset] = (byte)payload.Length;
         payload.CopyTo(frame.AsSpan(ResponseHeaderLength));
         return frame;
     }
@@ -172,13 +209,13 @@ public static class RazerAwBleProtocol
         for (var index = 0; index < CustomEqBandCount; index++)
         {
             var level = levels[index];
-            if (level is < -5 or > 5)
+            if (level < -EqBias || level > EqBias)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(levels), level, "EQ levels must be between -5 and +5 dB.");
             }
 
-            payload[index] = (byte)(level + 5);
+            payload[index] = (byte)(level + EqBias);
         }
 
         return CreateWriteRequest(command, payload);
@@ -198,11 +235,11 @@ public static class RazerAwBleProtocol
 
         switch (payload.Length)
         {
-            case 1 when payload[0] <= 100:
-                state = new RazerAwBatteryState(payload[0], null, null);
+            case 1 when HeadsetOffset < payload.Length && payload[HeadsetOffset] <= 100:
+                state = new RazerAwBatteryState(payload[HeadsetOffset], null, null);
                 return true;
-            case 2 when payload[0] <= 100 && payload[1] <= 100:
-                state = new RazerAwBatteryState(null, payload[0], payload[1]);
+            case 2 when Math.Max(RightOffset, LeftOffset) < payload.Length && payload[RightOffset] <= 100 && payload[LeftOffset] <= 100:
+                state = new RazerAwBatteryState(null, payload[RightOffset], payload[LeftOffset]);
                 return true;
             default:
                 return false;
@@ -219,16 +256,17 @@ public static class RazerAwBleProtocol
         out byte value)
     {
         value = 0;
-        if (!TryGetPayload(notification, command, out var payload) || payload.Length != 1)
+        if (!TryGetPayload(notification, command, out var payload) || payload.Length != ValueOffset + 1)
         {
             return false;
         }
 
-        value = payload[0];
+        value = payload[ValueOffset];
         return true;
     }
 
-    public static readonly int[] AutoPowerOffMinuteOptions = [0, 5, 15, 30, 45, 60];
+    public static readonly int[] AutoPowerOffMinuteOptions =
+        Payload["autoPowerOffMinutes"].Array(1, 255).Select(x => x.Integer(0, ushort.MaxValue)).ToArray();
 
     /// <summary>The AudioAWBLE override stores an index into the minute options.</summary>
     public static bool TryParseAutoPowerOff(
@@ -270,9 +308,9 @@ public static class RazerAwBleProtocol
     /// </summary>
     public static bool IsReplyForCommand(ReadOnlySpan<byte> notification, byte command) =>
         notification.Length >= ResponseHeaderLength &&
-        notification[0] == command &&
-        IsResponseTransferType(notification[1]) &&
-        notification.Length >= ResponseHeaderLength + notification[2];
+        notification[CommandOffset] == command &&
+        IsResponseTransferType(notification[TransferOffset]) &&
+        notification.Length >= ResponseHeaderLength + notification[LengthOffset];
 
     public static bool TryParseFirmware(
         ReadOnlySpan<byte> notification,
@@ -280,12 +318,12 @@ public static class RazerAwBleProtocol
     {
         version = default;
         if (!TryGetPayload(notification, FirmwareGetCommand, out var payload) ||
-            payload.Length != 4)
+            payload.Length != FirmwareOffsets.Max() + 1)
         {
             return false;
         }
 
-        version = new RazerAwFirmwareVersion(payload[0], payload[1], payload[2], payload[3]);
+        version = new RazerAwFirmwareVersion(payload[FirmwareOffsets[0]], payload[FirmwareOffsets[1]], payload[FirmwareOffsets[2]], payload[FirmwareOffsets[3]]);
         return true;
     }
 
@@ -328,28 +366,29 @@ public static class RazerAwBleProtocol
 
         if (payload.Length == 1)
         {
-            if (payload[0] > (byte)RazerAwHeadsetConnectionStatus.DongleConnected)
+            if (HeadsetOffset >= payload.Length || payload[HeadsetOffset] > (byte)RazerAwHeadsetConnectionStatus.DongleConnected)
             {
                 return false;
             }
 
             state = new RazerAwConnectionState(
-                (RazerAwHeadsetConnectionStatus)payload[0], null, null);
+                (RazerAwHeadsetConnectionStatus)payload[HeadsetOffset], null, null);
             return true;
         }
 
         if (payload.Length == 2)
         {
-            if (payload[0] > (byte)RazerAwEarbudConnectionStatus.NoConnection ||
-                payload[1] > (byte)RazerAwEarbudConnectionStatus.NoConnection)
+            if (Math.Max(RightOffset, LeftOffset) >= payload.Length ||
+                payload[RightOffset] > (byte)RazerAwEarbudConnectionStatus.NoConnection ||
+                payload[LeftOffset] > (byte)RazerAwEarbudConnectionStatus.NoConnection)
             {
                 return false;
             }
 
             state = new RazerAwConnectionState(
                 null,
-                (RazerAwEarbudConnectionStatus)payload[0],
-                (RazerAwEarbudConnectionStatus)payload[1]);
+                (RazerAwEarbudConnectionStatus)payload[RightOffset],
+                (RazerAwEarbudConnectionStatus)payload[LeftOffset]);
             return true;
         }
 
@@ -396,12 +435,12 @@ public static class RazerAwBleProtocol
         var result = new sbyte[CustomEqBandCount];
         for (var index = 0; index < CustomEqBandCount; index++)
         {
-            if (payload[index] > 10)
+            if (payload[index] > EqBias * 2)
             {
                 return false;
             }
 
-            result[index] = (sbyte)(payload[index] - 5);
+            result[index] = (sbyte)(payload[index] - EqBias);
         }
 
         levels = result;
@@ -410,13 +449,13 @@ public static class RazerAwBleProtocol
 
     public static byte SidetonePercentToRaw(int percent)
     {
-        var raw = (byte)(Math.Clamp(percent, 0, 100) * 15 / 100);
+        var raw = (byte)(Math.Clamp(percent, 0, 100) * SidetoneMaximum / 100);
         // Preserve rounded getter values on profile replay (raw 8 -> 53% -> raw 8).
-        return raw < 15 && SidetoneRawToPercent((byte)(raw + 1)) == percent ? (byte)(raw + 1) : raw;
+        return raw < SidetoneMaximum && SidetoneRawToPercent((byte)(raw + 1)) == percent ? (byte)(raw + 1) : raw;
     }
 
     public static byte SidetoneRawToPercent(byte raw) =>
-        (byte)Math.Round(raw * 100d / 15d);
+        (byte)Math.Round(raw * 100d / SidetoneMaximum);
 
     public static byte ChromaPercentToRaw(int percent) =>
         (byte)(Math.Clamp(percent, 0, 100) * 255 / 100);
@@ -531,7 +570,7 @@ public static class RazerAwBleProtocol
             return false;
         }
 
-        payload = notification.Slice(ResponseHeaderLength, notification[2]);
+        payload = notification.Slice(ResponseHeaderLength, notification[LengthOffset]);
         return true;
     }
 }

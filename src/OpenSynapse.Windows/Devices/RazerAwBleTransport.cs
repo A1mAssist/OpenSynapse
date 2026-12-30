@@ -640,7 +640,7 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
                 return null;
             }
 
-            var expectedCommand = frame.Span[0];
+            var expectedCommand = frame.Span[RazerAwBleProtocol.CommandOffset];
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(timeout);
             var buffer = new List<byte>(16);
@@ -652,7 +652,7 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
                     buffer.AddRange(fragment);
                     while (TryTakeFrame(buffer, out var reply))
                     {
-                        if (reply.Length > 0 && reply[0] == expectedCommand)
+                        if (reply.Length > 0 && reply[RazerAwBleProtocol.CommandOffset] == expectedCommand)
                         {
                             _incoming.Complete(incoming);
                             return reply;
@@ -695,20 +695,20 @@ public sealed class WindowsRazerAwBleTransport : IRazerBleTransport
         }
 
         // A garbage byte before a valid header would stall the loop; drop it.
-        if (buffer[1] != 0 && !RazerAwBleProtocol.IsResponseTransferType(buffer[1]))
+        if (buffer[RazerAwBleProtocol.TransferOffset] != RazerAwBleProtocol.RequestType && !RazerAwBleProtocol.IsResponseTransferType(buffer[RazerAwBleProtocol.TransferOffset]))
         {
             buffer.RemoveAt(0);
             return true;
         }
 
-        var length = RazerAwBleProtocol.ResponseHeaderLength + buffer[2];
+        var length = RazerAwBleProtocol.ResponseHeaderLength + buffer[RazerAwBleProtocol.LengthOffset];
         if (buffer.Count < length)
         {
             return false;
         }
 
         // Skip a whole request echo; its payload length can look like a response type.
-        if (RazerAwBleProtocol.IsResponseTransferType(buffer[1]))
+        if (RazerAwBleProtocol.IsResponseTransferType(buffer[RazerAwBleProtocol.TransferOffset]))
         {
             reply = buffer.Take(length).ToArray();
         }

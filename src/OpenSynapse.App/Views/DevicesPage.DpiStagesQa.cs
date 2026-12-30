@@ -199,6 +199,7 @@ public sealed partial class DevicesPage
         VerifyGipDialectData();
         await VerifyOnboardMacroWireDataAsync();
         VerifyBle30WireData();
+        VerifyAudioBleWireData();
         VerifyP2WireData();
         VerifyArgbWireData();
         VerifyScalarDpi();
