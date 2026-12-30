@@ -30,6 +30,22 @@ internal readonly record struct HidFeaturePolling(int Sends, int Reads, TimeSpan
     }
 }
 
+internal interface IHidFeatureChannel : IDisposable
+{
+    void Send(byte[] report);
+    byte[] Read();
+}
+
+internal sealed class HidFeatureChannel(string path, int length, byte reportId,
+    string openFailure = "Could not open the HID Feature channel.", string? writeFailure = null, string? readFailure = null)
+    : IHidFeatureChannel
+{
+    private readonly SafeFileHandle _handle = HidFeatureIo.OpenReadWrite(path, openFailure);
+    public void Send(byte[] report) => HidFeatureIo.Write(_handle, report, writeFailure);
+    public byte[] Read() => HidFeatureIo.Read(_handle, length, reportId, readFailure);
+    public void Dispose() => _handle.Dispose();
+}
+
 // The session owns the handle, endpoint gate and timeout. Capture errors on the calling I/O thread.
 internal static class HidFeatureIo
 {
@@ -64,45 +80,6 @@ internal static class HidFeatureIo
         if (Transfer(handle, report, write: false) is (false, var error))
             throw failure is null ? new Win32Exception(error) : new Win32Exception(error, failure);
         return report;
-    }
-
-    internal static readonly HidFeaturePolling ShortFeature = HidFeaturePolling.Load("shortFeature", allowResend: true);
-
-    // Reopen on a resend, not on each poll. Cancelling the native worker must dispose the last handle too.
-    internal static byte[] Query(string path, byte[] request, Func<byte[], HidReply> evaluate,
-        string openFailure, string writeFailure, string readFailure, Func<string?, byte[]?, string> timeout,
-        CancellationToken token)
-    {
-        SafeFileHandle? handle = null;
-        string? lastReadError = null;
-        byte[]? lastResponse = null;
-        void Send()
-        {
-            handle?.Dispose();
-            handle = OpenReadWrite(path, openFailure);
-            token.ThrowIfCancellationRequested();
-            Write(handle, request, writeFailure);
-        }
-        HidReply Receive()
-        {
-            Thread.Sleep(ShortFeature.Delay);
-            token.ThrowIfCancellationRequested();
-            var response = new byte[request.Length];
-            response[0] = request[0];
-            if (Transfer(handle!, response, write: false) is (false, var error))
-            {
-                lastReadError = new Win32Exception(error, readFailure).Message;
-                return HidReply.ReadAgain;
-            }
-            lastResponse = response;
-            return evaluate(response);
-        }
-        try
-        {
-            return new HidReportEngine(ShortFeature.Sends, ShortFeature.Reads).Exchange(Send, Receive, token)
-                ?? throw new TimeoutException(timeout(lastReadError, lastResponse));
-        }
-        finally { handle?.Dispose(); }
     }
 
     internal static byte[] ReadSized(SafeFileHandle handle, int capacity, byte reportId, CancellationToken cancellationToken)

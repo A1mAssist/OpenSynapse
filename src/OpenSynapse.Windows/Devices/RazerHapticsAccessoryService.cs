@@ -621,12 +621,10 @@ internal sealed class RazerHapticsAccessoryService : IAsyncDisposable
 
     private Task<byte[]> QueryAsync(byte[] request, CancellationToken cancellationToken) =>
         _client.QueryAsync(
-            request[6],
-            request[7],
-            request[8],
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, request[6]),
-            candidate => RazerAccessoryProtocol.MatchesCommand(
-                candidate, request[7], request[8]),
+            request[RazerFeatureReport.DataSizeOffset],
+            request[RazerFeatureReport.CommandClassOffset],
+            request[RazerFeatureReport.CommandIdOffset],
+            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, request[RazerFeatureReport.DataSizeOffset]),
             cancellationToken);
 
     private async Task<T> TryReadAsync<T>(

@@ -2,8 +2,6 @@ using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
-internal enum FeatureReplyDisposition { Success, ReadAgain, SendAgain, Unsupported, Failed }
-
 /// <summary>
 /// Protocol 25 audio devices that use a 64/65-byte feature report instead of the
 /// legacy 91-byte report. The envelope keeps the same byte offsets; only the report
@@ -12,19 +10,23 @@ internal enum FeatureReplyDisposition { Success, ReadAgain, SendAgain, Unsupport
 internal static class RazerProtocol25FeatureProtocol
 {
     private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol25").Object(
-        "frame", "variants", "products", "noa", "carol", "status", "carolSelectorEcho", "commands");
-    private static readonly HidShortFeatureFrame Frame = new(Definition["frame"], RazerFeatureReport.Length);
+        "frame", "variants", "products", "noa", "carol", "status", "exchange", "carolSelectorEcho", "commands");
+    internal static readonly HidShortFeatureFrame Frame = new(Definition["frame"], RazerFeatureReport.Length);
     private static readonly Dictionary<string, HidShortFeatureFrame.Variant> Variants = Definition["variants"].Element
         .EnumerateObject().ToDictionary(x => x.Name, x => Frame.ParseVariant(Definition["variants"][x.Name]));
-    private static readonly HidShortFeatureFrame.Variant Standard = Variants["standard"];
+    internal static readonly HidShortFeatureFrame.Variant Standard = Variants["standard"];
     private static readonly Dictionary<ushort, Product> Products = TrustedHidData.Products(Definition["products"], ParseProduct);
     private static readonly PackJson Noa = Definition["noa"].Object("radiusDb", "maximum");
     private static readonly int RadiusDb = Noa["radiusDb"].Integer(1, 127), Maximum = Noa["maximum"].Integer(1, 255);
     internal static readonly PackJson Carol = Definition["carol"];
     private static readonly HidCommandSet Commands = new(Definition["commands"], RazerFeatureReport.Frame);
-    private static readonly PackJson Status = Definition["status"].Object("offset", "success", "readAgain", "sendAgain", "unsupported");
-    private static readonly int StatusOffset = Status["offset"].Integer(1, RazerFeatureReport.ArgumentsOffset - 1);
-    private static readonly Dictionary<byte, FeatureReplyDisposition> Statuses = LoadStatuses();
+    internal static readonly PackJson Status = Definition["status"];
+    internal static readonly HidFeaturePlan Exchange = new(Definition["exchange"], Frame, Status, new(
+        "A protocol-25 audio request must be 64 or 65 bytes.", "Could not open the protocol-25 audio feature channel.",
+        "Protocol-25 audio feature write failed.", "Protocol-25 audio feature read failed.",
+        "The audio channel is still occupied by a pending HID call.",
+        "The audio device did not return a matching protocol-25 response.",
+        "The audio device does not support this command.", "Protocol-25 audio command"));
     private static readonly PackJson CarolSelector = Definition["carolSelectorEcho"].Object(
         "classOffset", "commandOffset", "selectorOffset", "wholeClass", "subsetClass", "commands");
     private static readonly int CarolClassOffset = CarolSelector["classOffset"].Integer(1, RazerFeatureReport.ArgumentsOffset - 1);
@@ -86,15 +88,13 @@ internal static class RazerProtocol25FeatureProtocol
     }
 
     internal static bool Matches(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response) =>
-        Frame.Matches(request, response);
+        Exchange.Matches(request, response);
 
     internal static bool TryReadPayload(ReadOnlySpan<byte> response, out ReadOnlySpan<byte> payload) =>
         Frame.TryReadPayload(response, out payload);
 
-    internal static byte GetStatus(ReadOnlySpan<byte> response) => response[StatusOffset];
-
     internal static FeatureReplyDisposition Disposition(ReadOnlySpan<byte> response) =>
-        Statuses.GetValueOrDefault(GetStatus(response), FeatureReplyDisposition.Failed);
+        Exchange.Disposition(response);
 
     internal static bool MatchesCarolSelector(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response) =>
         (request[CarolClassOffset] != CarolWholeClass &&
@@ -106,16 +106,4 @@ internal static class RazerProtocol25FeatureProtocol
 
     private static HidShortFeatureFrame.Variant VariantFor(ushort productId) =>
         Products.TryGetValue(productId, out var product) ? product.Variant : Standard;
-
-    private static Dictionary<byte, FeatureReplyDisposition> LoadStatuses()
-    {
-        var statuses = new Dictionary<byte, FeatureReplyDisposition>
-        {
-            [Status["success"].Byte()] = FeatureReplyDisposition.Success,
-        };
-        statuses.Add(Status["unsupported"].Byte(), FeatureReplyDisposition.Unsupported);
-        foreach (var code in Status["readAgain"].Array(1, 256)) statuses.Add(code.Byte(), FeatureReplyDisposition.ReadAgain);
-        foreach (var code in Status["sendAgain"].Array(1, 256)) statuses.Add(code.Byte(), FeatureReplyDisposition.SendAgain);
-        return statuses;
-    }
 }

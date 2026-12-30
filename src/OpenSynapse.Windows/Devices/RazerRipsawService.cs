@@ -23,7 +23,8 @@ public sealed class RazerRipsawService : IRazerRipsawService
     private bool _initialized;
 
     public RazerRipsawService(string devicePath)
-        : this(devicePath, new RazerRipsawTransport(devicePath).QueryAsync) { }
+        : this(devicePath, new HidFeatureExchange(devicePath, RazerRipsawProtocol.Exchange,
+            RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).QueryAsync) { }
 
     internal RazerRipsawService(string devicePath, Func<byte[], CancellationToken, Task<byte[]>> query)
     {

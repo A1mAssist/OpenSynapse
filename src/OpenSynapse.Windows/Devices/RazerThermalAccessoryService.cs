@@ -485,8 +485,7 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         var commandClass = request[RazerFeatureReport.CommandClassOffset];
         var commandId = request[RazerFeatureReport.CommandIdOffset];
         return _client!.QueryAsync(size, commandClass, commandId,
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, size),
-            response => RazerAccessoryProtocol.MatchesCommand(response, commandClass, commandId), cancellationToken);
+            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, size), cancellationToken);
     }
 
     private async Task<byte[]> QueryHanboAsync(

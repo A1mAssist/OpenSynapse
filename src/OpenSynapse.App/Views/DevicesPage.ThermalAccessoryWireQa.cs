@@ -145,14 +145,12 @@ public sealed partial class DevicesPage
             Check(rpm == 2000 && expected.Count == 0, "Core X curve command/readback sequence");
 
             RazerAccessoryCommandClient Client(ushort product) => new(new(product, "offline-thermal-qa", length, reportId),
-                exchange: (request, matches, validate, _) =>
+                open: ReplayFeature(request =>
                 {
                     var (send, receive) = expected.Dequeue();
                     Check(request.SequenceEqual(Feature(send, false, length, reportId, tx)), $"thermal endpoint {length} {send}");
-                    var response = Feature(receive, true, length, reportId, tx++);
-                    Check(validate && matches(response), "thermal live matcher and status");
-                    return Task.FromResult(response);
-                });
+                    return Feature(receive, true, length, reportId, tx++);
+                }));
         }
 
         static byte[] Feature(string wire, bool response = false, int length = 91, byte reportId = 0, byte transaction = 0x1F)

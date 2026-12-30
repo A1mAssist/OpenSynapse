@@ -114,13 +114,7 @@ internal sealed class RazerDockAccessoryService : IAsyncDisposable
     private Task<byte[]> QueryAsync(
         byte[] request,
         CancellationToken cancellationToken) =>
-        _client.QueryRawAsync(
-            request,
-            candidate => RazerAccessoryProtocol.MatchesCommand(
-                candidate,
-                request[RazerFeatureReport.CommandClassOffset],
-                request[RazerFeatureReport.CommandIdOffset]),
-            cancellationToken);
+        _client.QueryRawAsync(request, cancellationToken);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

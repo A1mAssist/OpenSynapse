@@ -28,7 +28,8 @@ public sealed partial class DevicesPage
         Reject<InvalidDataException>(() => Camy.ParseValue([0xFF, 0, 1, 3, 4, 5, 6, 7], 1));
         Reject<InvalidDataException>(() => Camy.ParseValue([0xF0, 0, 1, 3, 4, 5, 6, 7], 2));
 
-        Check(Convert.ToHexString(Kate.CreateInit()) == "5A49544520546563682E20496E632E0000" && Kate.Timeout.TotalSeconds == 2,
+        Check(Convert.ToHexString(Kate.CreateInit()) == "5A49544520546563682E20496E632E0000" &&
+            Kate.Exchange.Polling.Timeout.TotalSeconds == 2 && Kate.Exchange.Polling.Delay == TimeSpan.Zero,
             "Ripsaw raw feature init");
         var reads = new[] { Kate.CreateReadMute(), Kate.CreateReadVolume(), Kate.CreateReadHdmiStatus(), Kate.CreateReadFirmware(),
             Kate.CreateReadSerialHigh(), Kate.CreateReadSerialLow(), Kate.CreateReadEdition() };

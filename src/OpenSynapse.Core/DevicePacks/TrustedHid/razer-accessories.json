@@ -1,5 +1,9 @@
 {
   "accessory": {
+    "exchange": {
+      "polling": "shortFeature", "includeSource": true, "checkSize": false, "resendOnStatus": false,
+      "retryReadErrors": true, "allowWriteOnly": true, "traceHeader": false
+    },
     "profile": 3, "led": 4, "transactionMask": 31, "longReportId": 0, "shortRequestLimit": 55
   },
   "powerDock": { "product": "00A4", "profile": 0 },

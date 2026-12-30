@@ -1,4 +1,3 @@
-using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -9,12 +8,6 @@ internal interface IHidReportTransport : IAsyncDisposable
     Task<byte[]?> QueryAsync(byte[] report, byte[] expectedHeader, CancellationToken cancellationToken);
     Task<byte?> SendAndReadStatusAsync(byte[] report, CancellationToken cancellationToken) =>
         Task.FromException<byte?>(new NotSupportedException("This channel has no separate control status report."));
-}
-
-internal interface IHidFeatureChannel : IDisposable
-{
-    void Send(byte[] report);
-    byte[] Read();
 }
 
 // A physical collection has one reply buffer, even if several services open separate handles.
@@ -35,7 +28,8 @@ internal sealed class HidFeatureSession : IHidReportTransport
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         using var maintenance = enterOperation();
         HidEndpointGate.ThrowIfNativeCallPending(path);
-        return new(route, new NativeChannel(path, route.Profile.Frame), path, enterOperation);
+        var frame = route.Profile.Frame;
+        return new(route, new HidFeatureChannel(path, frame.Length, frame.ReportId), path, enterOperation);
     }
 
     internal HidFeatureSession(HidFeatureRoute route, IHidFeatureChannel io, string? path = null,
@@ -130,13 +124,5 @@ internal sealed class HidFeatureSession : IHidReportTransport
             else _io.Dispose();
         }
         finally { _gate.Release(); }
-    }
-
-    private sealed class NativeChannel(string path, HidSizedFrame frame) : IHidFeatureChannel
-    {
-        private readonly SafeFileHandle _handle = HidFeatureIo.OpenReadWrite(path, "Could not open the HID Feature channel.");
-        public void Send(byte[] report) => HidFeatureIo.Write(_handle, report);
-        public byte[] Read() => HidFeatureIo.Read(_handle, frame.Length, frame.ReportId);
-        public void Dispose() => _handle.Dispose();
     }
 }

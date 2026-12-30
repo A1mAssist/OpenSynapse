@@ -94,23 +94,26 @@ public sealed partial class DevicesPage
             var request = Accessory.CreateRequest(length, 7, tx, 3, 3, 143, [2,3]);
             Check(request.SequenceEqual(Frame("03038F0203", length: length, id: 7)), $"accessory {length} checksum range");
             var reply = Frame("02038F0203", 2, tx, length, 7);
-            Check(RazerAccessoryHidTransport.IsSuccessfulResponse(request, reply), "accessory variable reply length");
+            var channel = new HidFeatureExchange("offline-echo-qa", Accessory.Exchange,
+                RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, ReplayFeature(_ => reply));
+            byte[] Read() => channel.QueryAsync(request, default).GetAwaiter().GetResult();
+            Check(Read() == reply, "accessory variable reply length");
             foreach (var index in new[] { 0, 2, 7, 8 })
             {
                 reply[index] ^= 1;
-                Check(!RazerAccessoryHidTransport.IsSuccessfulResponse(request, reply, false), $"accessory echo {index}");
+                Check(!Accessory.Exchange.Matches(request, reply), $"accessory echo {index}");
                 reply[index] ^= 1;
             }
             foreach (byte value in new byte[] { 1,4 })
             {
                 reply[1] = value;
-                Check(!RazerAccessoryHidTransport.IsSuccessfulResponse(request, reply) &&
-                    RazerAccessoryHidTransport.IsSuccessfulResponse(request, reply, false), "accessory retry and bypass");
+                Check(Accessory.Exchange.Disposition(reply) == FeatureReplyDisposition.ReadAgain &&
+                    Accessory.Exchange.Matches(request, reply), "accessory correlation precedes status evaluation");
             }
             reply[1] = 5;
-            Reject<NotSupportedException>(() => RazerAccessoryHidTransport.IsSuccessfulResponse(request, reply));
+            Reject<NotSupportedException>(() => Read());
             reply[1] = 3;
-            Reject<InvalidOperationException>(() => RazerAccessoryHidTransport.IsSuccessfulResponse(request, reply));
+            Reject<InvalidOperationException>(() => Read());
         }
         Check(Accessory.CreateRequest(65, 8, tx, 1, 3, 143, [2,3]).SequenceEqual(Frame("01038F0203", length: 65, id: 8)),
             "compact accessory retains bytes past declared size");
@@ -130,13 +133,13 @@ public sealed partial class DevicesPage
             ("010310", "010310"), ("010390", "01039001"),
         });
         byte next = 0xE0;
-        var dock = new RazerDockAccessoryService(new(new(0x00F1, "offline-accessory-qa", 91, 0), exchange: (request, matches, validate, _) =>
+        var dock = new RazerDockAccessoryService(new(new(0x00F1, "offline-accessory-qa", 91, 0), open: ReplayFeature(request =>
         {
             var (send, receive) = operations.Dequeue();
             var response = Frame(receive, 2, next);
-            Check(request.SequenceEqual(Frame(send, transaction: next++)) && matches(response) && validate, "dock readback sequence");
-            return Task.FromResult(response);
-        }));
+            Check(request.SequenceEqual(Frame(send, transaction: next++)), "dock readback sequence");
+            return response;
+        })));
         dock.SetDockSyncAsync(true).GetAwaiter().GetResult();
         dock.SetChargingEffectAsync(true).GetAwaiter().GetResult();
         Reject<InvalidOperationException>(() => dock.SetChargingEffectAsync(false).GetAwaiter().GetResult());
@@ -148,13 +151,13 @@ public sealed partial class DevicesPage
         operations.Enqueue(("01071250", "01071250"));
         operations.Enqueue(("0207080000", "0207080000"));
         next = 0;
-        RazerAccessoryCommandClient Client(ushort pid) => new(new(pid, "offline-accessory-qa", 91, 0), exchange: (request, matches, validate, _) =>
+        RazerAccessoryCommandClient Client(ushort pid) => new(new(pid, "offline-accessory-qa", 91, 0), open: ReplayFeature(request =>
         {
             var (send, receive) = operations.Dequeue();
             var response = Frame(receive, 2, next);
-            Check(request.SequenceEqual(Frame(send, transaction: next++)) && matches(response) && validate, "accessory transaction: " + send);
-            return Task.FromResult(response);
-        });
+            Check(request.SequenceEqual(Frame(send, transaction: next++)), "accessory transaction: " + send);
+            return response;
+        }));
         var power = new RazerDockPowerService(Client(0x00A4));
         Check(power.ReadAsync().GetAwaiter().GetResult() == new RazerDockPowerState(true, true, 80, true, true, null), "power dock flags");
         power.SetChargeLimiterAsync(false, 80).GetAwaiter().GetResult();
@@ -186,13 +189,13 @@ public sealed partial class DevicesPage
         operations.Enqueue(("020886", "0208860033"));
         operations.Enqueue(("04080400010203", "04080400010203"));
         var soma = new RazerSpeakerAccessoryService(new RazerAccessoryCommandClient(new(0x0F64, "offline-soma", 65, 7),
-            exchange: (request, matches, validate, _) =>
+            open: ReplayFeature(request =>
             {
                 var (send, receive) = operations.Dequeue();
                 var response = Frame(receive, 2, next, 65, 7);
-                Check(request.SequenceEqual(Frame(send, 0, next++, 65, 7)) && matches(response) && validate, "Soma: " + send);
-                return Task.FromResult(response);
-            }));
+                Check(request.SequenceEqual(Frame(send, 0, next++, 65, 7)), "Soma: " + send);
+                return response;
+            })));
         soma.SetOutputSourceAsync(2).GetAwaiter().GetResult();
         soma.SetVolumeAsync(50).GetAwaiter().GetResult();
         soma.SetEqBandsAsync([1, 2, 3]).GetAwaiter().GetResult();

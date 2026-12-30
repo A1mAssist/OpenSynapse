@@ -26,6 +26,10 @@
     "scalar": [0], "autoSleep": [0, 1, 2], "secondsBE": [0], "charging": [0, 1],
     "batteryId": 0, "chargingStates": [1, 4, 5]
   },
+  "exchange": {
+    "polling": "shortFeature", "includeSource": false, "checkSize": true, "resendOnStatus": true,
+    "retryReadErrors": true, "allowWriteOnly": false, "traceHeader": true
+  },
   "status": {
     "offset": 1,
     "success": 2,

@@ -193,7 +193,7 @@ public sealed partial class RazerHeadsetAudioService
     private readonly RazerHeadsetAudioTransport _transportKind;
     private readonly ushort _productId;
     private readonly ushort _outputReportLength;
-    private readonly IRazerProtocol25FeatureTransport? _protocol25Transport;
+    private readonly HidFeatureExchange? _protocol25Transport;
     private readonly HidOutputTransport _hidReports = new(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation);
     private byte _transactionId = 0x1F;
 
@@ -204,7 +204,7 @@ public sealed partial class RazerHeadsetAudioService
         Action<string>? diagnostic = null,
         RazerHeadsetAudioTransport transportKind = RazerHeadsetAudioTransport.Feature91,
         ushort productId = 0,
-        IRazerProtocol25FeatureTransport? protocol25Transport = null,
+        HidFeatureExchange? protocol25Transport = null,
         ushort outputReportByteLength = 0)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
@@ -220,7 +220,8 @@ public sealed partial class RazerHeadsetAudioService
         // (see ToTransport); the report length comes from the product id.
         _protocol25Transport = protocol25Transport ??
             (transportKind == RazerHeadsetAudioTransport.Protocol25Feature65
-                ? new RazerProtocol25FeatureTransport(_devicePath)
+                ? new HidFeatureExchange(_devicePath, RazerProtocol25FeatureProtocol.Exchange,
+                    RazerPeripheralFirmwareMaintenance.EnterEndpointOperation)
                 : null);
     }
 

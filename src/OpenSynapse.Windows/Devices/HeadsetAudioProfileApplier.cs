@@ -24,7 +24,7 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
 
     private readonly Func<DeviceDescriptor, RazerHeadsetAudioConnection?> _resolveConnection;
     private readonly IRazerFeatureTransport _transport;
-    private readonly IRazerProtocol25FeatureTransport? _protocol25Transport;
+    private readonly HidFeatureExchange? _protocol25Transport;
     private readonly TimeSpan _deviceWait;
     private readonly Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController> _seirenMini;
     private readonly Action<ThxAudioStatus>? _thxReadback;
@@ -45,7 +45,7 @@ public sealed partial class HeadsetAudioProfileApplier : IDeviceProfileApplier
         TimeSpan deviceWait,
         Func<RazerHeadsetAudioConnection, ISeirenMiniAudioController>? seirenMini = null,
         Action<ThxAudioStatus>? thxReadback = null,
-        IRazerProtocol25FeatureTransport? protocol25Transport = null,
+        HidFeatureExchange? protocol25Transport = null,
         Action<string>? diagnostic = null)
     {
         _resolveConnection = resolveConnection ?? throw new ArgumentNullException(nameof(resolveConnection));

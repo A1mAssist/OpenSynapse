@@ -9,6 +9,7 @@ public sealed partial class DevicesPage
 {
     private static void VerifyProtocol25WireData()
     {
+        VerifyFeatureExchange();
         const byte tx = 0x1F;
         foreach (ushort id in new ushort[] { 0x0532, 0x0548, 0x05A3, 0x0570, 0x05A2, 0x058E, 0x05A6, 0x058C, 0x056A, 0x056F, 0x055C, 0xFFFF })
         {

@@ -298,13 +298,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
         HidFeatureCommand command,
         ReadOnlyMemory<byte> arguments,
         CancellationToken cancellationToken) =>
-        _client.QueryAsync(
-            command.Size, command.Class, command.Id,
-            arguments,
-            response => RazerAccessoryProtocol.MatchesCommand(
-                response,
-                command.Class, command.Id),
-            cancellationToken);
+        _client.QueryAsync(command.Size, command.Class, command.Id, arguments, cancellationToken);
 
     public ValueTask DisposeAsync() => _client.DisposeAsync();
 

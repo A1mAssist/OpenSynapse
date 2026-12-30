@@ -12,44 +12,30 @@ internal static class RazerAccessoryProtocol
     internal const int ReportLength91 = RazerFeatureReport.Length;
     internal const int ArgumentsOffset = RazerFeatureReport.ArgumentsOffset;
     private static readonly PackJson Layout = RazerAccessoryWire.Data["accessory"]
-        .Object("profile", "led", "transactionMask", "longReportId", "shortRequestLimit");
+        .Object("profile", "led", "transactionMask", "longReportId", "shortRequestLimit", "exchange");
     private static readonly int Profile = Layout["profile"].Integer(1, ArgumentsOffset - 1),
         Led = Layout["led"].Integer(1, ArgumentsOffset - 1);
     internal static readonly byte TransactionMask = (byte)Layout["transactionMask"].Integer(1, 255),
         LongReportId = Layout["longReportId"].Byte();
-    private static readonly PackJson Protocol25 = TrustedHidData.Load("razer-protocol25");
-    private static readonly HidShortFeatureFrame Compact = new(Protocol25["frame"], ReportLength91);
-    private static readonly HidShortFeatureFrame.Variant Standard = Compact.ParseVariant(Protocol25["variants"]["standard"]);
+    private static readonly HidShortFeatureFrame Compact = RazerProtocol25FeatureProtocol.Frame;
+    private static readonly HidShortFeatureFrame.Variant Standard = RazerProtocol25FeatureProtocol.Standard;
     private static readonly int ShortLimit = Layout["shortRequestLimit"].Integer(1, Standard.Length - ArgumentsOffset - 1);
-    private static readonly (int, int)[] Echo = Protocol25["frame"]["echo"].Array(4, 4)
-        .Select(x => x.Integer(0, ArgumentsOffset - 1)).Select(x => (x, x)).ToArray();
-    private static readonly PackJson Status = Protocol25["status"];
-    private static readonly int StatusOffset = Status["offset"].Integer(1, ArgumentsOffset - 1);
-    private static readonly byte Success = Status["success"].Byte(), Unsupported = Status["unsupported"].Byte();
-    private static readonly byte[] Retry = Status["readAgain"].Array(1, 256).Select(x => x.Byte()).ToArray();
+    internal static readonly HidFeaturePlan Exchange = new(Layout["exchange"], Compact, RazerProtocol25FeatureProtocol.Status, new(
+        "An accessory feature report must be 64, 65 or 91 bytes.", "Could not open the accessory feature channel.",
+        "Accessory feature write failed.", "Accessory feature read failed.",
+        "The accessory channel is still occupied by a pending HID call.",
+        "The accessory did not return a matching feature report.",
+        "The accessory does not support this command.", "Accessory command"));
 
     static RazerAccessoryProtocol()
     {
         if (Standard.Length != ReportLength65 || Profile == Led || (TransactionMask & (TransactionMask + 1)) != 0 ||
-            Echo.Distinct().Count() != Echo.Length || !Echo.Contains((0, 0)) || !Echo.Contains((2, 2)) ||
-            !Echo.Contains((RazerFeatureReport.CommandClassOffset, RazerFeatureReport.CommandClassOffset)) ||
-            !Echo.Contains((RazerFeatureReport.CommandIdOffset, RazerFeatureReport.CommandIdOffset)))
+            Compact.PayloadOffset != ArgumentsOffset || !Compact.Echoes(RazerFeatureReport.Frame.TransactionOffset) ||
+            !Compact.Echoes(RazerFeatureReport.CommandClassOffset) || !Compact.Echoes(RazerFeatureReport.CommandIdOffset))
             throw Layout.Error("invalid-accessory-envelope");
     }
 
     internal static byte ShortReportId => Standard.ReportId;
-
-    internal static bool AcceptsReply(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response, bool validateStatus)
-    {
-        // Accessory firmware can change the declared payload length. Require report id, transaction and command only.
-        if (response.Length != request.Length || response.Length < ArgumentsOffset ||
-            HidReportExchange.MismatchedEcho(response, request, Echo) is not null) return false;
-        if (!validateStatus || response[StatusOffset] == Success) return true;
-        var status = response[StatusOffset];
-        if (Retry.Contains(status)) return false;
-        if (status == Unsupported) throw new NotSupportedException("The accessory does not support this command.");
-        throw new InvalidOperationException($"Accessory command failed with status 0x{status:X2}.");
-    }
 
     internal static byte[] CreateRequest(
         int reportLength,

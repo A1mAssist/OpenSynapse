@@ -19,7 +19,11 @@ public static class RazerRipsawProtocol
     private static readonly HidReportRequest Init = HidReportRequest.Parse(Layout["init"], ReportLength, null, null),
         Command = HidReportRequest.Parse(Layout["command"], ReportLength, null, "u8");
     public static byte ReportId { get; } = Command.Encode()[0];
-    internal static TimeSpan Timeout { get; } = TimeSpan.FromMilliseconds(Layout["timeoutMs"].Integer(1, 5000));
+    internal static readonly HidFeaturePlan Exchange = new(Command.Length, ReportId,
+        TimeSpan.FromMilliseconds(Layout["timeoutMs"].Integer(1, 5000)), new(
+            $"Ripsaw HD requires a {ReportLength}-byte feature report with ID 0x{ReportId:X2}.",
+            "Could not open Ripsaw HD.", "Ripsaw HD feature write failed.", "Ripsaw HD feature read failed.",
+            "The Ripsaw HD channel is still occupied by a pending HID call."));
     private static readonly PackJson Read = Layout["read"].Object("volume", "mute", "firmware", "serialHigh", "serialLow", "edition", "hdmi");
     private static readonly byte Volume = Read["volume"].Byte(), Mute = Read["mute"].Byte(), Firmware = Read["firmware"].Byte(),
         SerialHigh = Read["serialHigh"].Byte(), SerialLow = Read["serialLow"].Byte(), Edition = Read["edition"].Byte(),
@@ -116,7 +120,6 @@ public static class RazerRipsawProtocol
     public static void ValidateResponse(ReadOnlySpan<byte> report)
     {
         // KateT2 accepts successful feature reads without command/status/checksum matching.
-        if (report.Length != ReportLength || report[0] != ReportId)
-            throw new InvalidDataException($"Ripsaw HD requires a {ReportLength}-byte feature report with ID 0x{ReportId:X2}.");
+        Exchange.Validate(report);
     }
 }
