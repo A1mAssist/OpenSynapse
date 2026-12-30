@@ -137,5 +137,68 @@ public sealed partial class DevicesPage
         response[1] = 2;
         Check(RazerHidStandardProtocol.ParseP1Dpi(response) == (200, 1200), "P1 DPI scale");
     }
+
+    private static void VerifyStandardHidCommands()
+    {
+        const string firmware = "razer_chroma_standard_get_firmware_version";
+        const string serial = "razer_chroma_standard_get_serial";
+        const string mode = "razer_chroma_standard_get_device_mode";
+        const string setMode = "razer_chroma_standard_set_device_mode";
+        CheckProbe(0x0016, "04008700000000", "0200810000", "160082");
+        CheckProbe(0x0021, "04009300000000", "0200910000", "160092");
+        CheckProbe(0x00A6, "0200810000", "0200870000", "160082");
+        CheckProbe(0x00C4, "0200810000", "04008700000000", "160082");
+
+        var device = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00A6)!;
+        var transactions = new Dictionary<string, byte> { [mode] = 0x42, [setMode] = 0x42 };
+        device = device.WithCapabilitiesAndTransactions(device.SourceCapabilities, transactions);
+        Verify(RazerHidStandardProtocol.GetEditionInformation(device), mode, "030086000000");
+        Verify(RazerHidStandardProtocol.GetDeviceMode(device, false), setMode, "0200840000");
+        Verify(RazerHidStandardProtocol.GetDeviceMode(device, true), setMode, "000182");
+        Verify(RazerHidStandardProtocol.SetDeviceMode(device, 3, false, 5), setMode, "0200040305");
+        Verify(RazerHidStandardProtocol.SetDeviceMode(device, 3, true, 5), setMode, "0201020305");
+        Verify(RazerHidStandardProtocol.GetDeviceMode(0x42, true), mode, "000182");
+        Verify(RazerHidStandardProtocol.SetDeviceMode(0x42, 3, true), setMode, "0201020300");
+        Check(BladeDeviceModeProtocol.CreateSetSoftwareRequest(0x42).SequenceEqual(
+            RazerHidStandardProtocol.SetDeviceMode(0x42, 3, false).Report), "Blade shares the standard mode command");
+
+        foreach (var name in new[] { "get_led_state", "set_led_state", "get_led_effect", "set_led_effect",
+            "get_led_rgb", "set_led_rgb", "set_led_blinking", "get_led_brightness", "set_led_brightness" })
+            transactions.Add("razer_chroma_standard_" + name, 0x42);
+        VerifyLed(RazerHidStandardProtocol.GetLedState(device, 1, 5), "get_led_state", "030380010500");
+        VerifyLed(RazerHidStandardProtocol.SetLedState(device, 1, 5, true), "set_led_state", "030300010501");
+        VerifyLed(RazerHidStandardProtocol.GetLedEffect(device, 1, 5), "get_led_effect", "030382010500");
+        VerifyLed(RazerHidStandardProtocol.SetLedEffect(device, 1, 5, RazerHidClassicLedEffect.Spectrum), "set_led_effect", "030302010504");
+        VerifyLed(RazerHidStandardProtocol.GetLedColor(device, 1, 5), "get_led_rgb", "0503810105000000");
+        VerifyLed(RazerHidStandardProtocol.SetLedColor(device, 1, 5, new(11, 22, 33)), "set_led_rgb", "05030101050B1621");
+        VerifyLed(RazerHidStandardProtocol.SetLedBlinking(device, 1, 5), "set_led_blinking", "04030401050505");
+        VerifyLed(RazerHidStandardProtocol.GetLedBrightness(device, 1, 5), "get_led_brightness", "030383010500");
+        VerifyLed(RazerHidStandardProtocol.SetLedBrightness(device, 1, 5, 0x90), "set_led_brightness", "030303010590");
+        transactions.Remove("razer_chroma_standard_set_led_brightness");
+        try { RazerHidStandardProtocol.SetLedBrightness(device, 1, 5, 0x90); }
+        catch (NotSupportedException) { return; }
+        throw new InvalidOperationException("Data-driven command bypassed device admission");
+
+        static void CheckProbe(ushort pid, string primary, string fallback, string serialBytes)
+        {
+            var device = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!;
+            Verify(RazerHidStandardProtocol.GetFirmware(device), firmware, primary, device.GetRequiredTransaction(firmware));
+            Verify(RazerHidStandardProtocol.GetFirmwareFallback(device), firmware, fallback, device.GetRequiredTransaction(firmware));
+            Verify(RazerHidStandardProtocol.GetSerial(device), serial, serialBytes, device.GetRequiredTransaction(serial));
+        }
+
+        static void VerifyLed(RazerHidRequest request, string name, string wire) =>
+            Verify(request, "razer_chroma_standard_" + name, wire);
+
+        static void Verify(RazerHidRequest request, string builder, string wire, byte transaction = 0x42)
+        {
+            var expected = new byte[91];
+            expected[2] = transaction;
+            var command = Convert.FromHexString(wire);
+            command.CopyTo(expected, 6);
+            foreach (var value in command) expected[89] ^= value;
+            Check(request.BuilderName == builder && request.Report.SequenceEqual(expected), $"standard wire: {builder} {wire}");
+        }
+    }
 }
 #endif
