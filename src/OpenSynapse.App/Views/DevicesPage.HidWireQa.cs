@@ -375,6 +375,38 @@ public sealed partial class DevicesPage
         Check(await channel.QueryAsync(request, [], default) is null && io is { Sends: 4, Reads: 9 },
             "optional reply exhausts six polls without resending");
         await VerifyFeatureSessionLifetimeAsync();
+        if (!OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
+            await VerifyLightingAsync();
+
+        static async Task VerifyLightingAsync()
+        {
+            var reports = new List<byte[]>();
+            var service = new RazerHidSpecialLightingService(
+                (_, _, _) => throw new InvalidOperationException("Expected Feature, not Output"),
+                (_, report, _) => { reports.Add(report.ToArray()); return Task.CompletedTask; });
+            var effects = new (RazerHidLightingEffect Effect, string Wire)[]
+            {
+                (RazerHidLightingEffect.Off, "020001000600060F02000000000000"),
+                (RazerHidLightingEffect.Static, "020001000900090F020000010000010A141E"),
+                (RazerHidLightingEffect.BreathingSingle, "020001000900090F020000020000010A141E"),
+                (RazerHidLightingEffect.Spectrum, "020001000600060F02000003000000"),
+            };
+            var connection = new RazerHidSpecialLightingConnection(0x05B9, "QA", RazerHidSpecialLightingKind.Protocol40Chroma,
+                "qa", "qa", null, null, effects.Select(item => item.Effect).ToHashSet(), true, true, null);
+            foreach (var (effect, _) in effects)
+                await service.SetKrakenLightingAsync(connection, new(effect, Primary: new(10, 20, 30)), brightness: 50);
+            Check(reports.Count == 2 + effects.Length, "protocol40 sends one handshake, one brightness and one frame per effect");
+            Wire(reports[0], "020001000000000087");
+            Wire(reports[1], "020001000000030F0400007F");
+            for (var i = 0; i < effects.Length; i++) Wire(reports[i + 2], effects[i].Wire);
+            reports.Clear();
+            try
+            {
+                await service.SetKrakenLightingAsync(connection, new(RazerHidLightingEffect.Custom), brightness: 100);
+                throw new InvalidOperationException("Accepted a custom protocol40 frame");
+            }
+            catch (NotSupportedException) { Check(reports.Count == 0, "unsupported effect must not write brightness"); }
+        }
 
         static byte[] Expected(string wire)
         {
