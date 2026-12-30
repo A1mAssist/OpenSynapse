@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Windows.Protocols;
 using Polling = OpenSynapse.Windows.Protocols.RazerHidMouseProtocol.PollingData;
 
 namespace OpenSynapse.Windows.Devices;
@@ -62,7 +63,7 @@ public sealed partial class RazerHidDeviceCatalog
             name is "get_dpi_xy" or "get_dpi_xy_byte";
 
         static bool IsCurrentDpiReadBuilder(string name) =>
-            name is "razer_chroma_misc_get_dpi_xy" or "razer_chroma_misc_get_dpi_xy_byte";
+            name == RazerFeatureReport.Operations.GetDpi.Name || name == RazerFeatureReport.Operations.GetScaledDpi.Name;
     }
 
     private static bool IsWriteCapability(string capability) =>

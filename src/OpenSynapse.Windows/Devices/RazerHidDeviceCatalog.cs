@@ -160,7 +160,6 @@ public sealed partial class RazerHidDeviceCatalog
 {
     internal const string SourceCommit = "477f4d6d3ab7e9deb6310d5bd3742560c5cbe80d";
     private const int ExpectedDeviceCount = 264;
-    private static readonly ushort[] ReservedProductIds = [0x02C6];
     private static readonly HashSet<ushort> MappingProductIds = [];
     private static readonly HashSet<ushort> SiblingReadProbes = [];
     private static readonly string[] ResourceSuffixes =
@@ -189,7 +188,7 @@ public sealed partial class RazerHidDeviceCatalog
     public static RazerHidDeviceCatalog BuiltIn => BuiltInValue.Value;
     public IReadOnlyList<RazerHidDeviceDefinition> Devices { get; }
 
-    internal static bool IsLeviathanV2X(ushort productId) => productId == LeviathanV2XProtocol.ProductId;
+    internal static bool GuardSerialFallback(ushort productId) => GuardedSerialProducts.Contains(productId);
 
     // 00C4's 6120 chunk reads the mouse with 00:87, separately from the dock version.
     // Viper V3 HyperSpeed also returns the patch here (2.0.2.0 vs 2.0 on 00:81).
@@ -240,9 +239,9 @@ public sealed partial class RazerHidDeviceCatalog
             throw new InvalidOperationException(
                 $"RazerHid catalog contains {devices.Count} devices; expected {ExpectedDeviceCount}.");
         }
-        if (ReservedProductIds.Any(devices.ContainsKey))
+        if (Extras["reserved"].Array(0, 256).Any(id => devices.ContainsKey(id.HexId())))
         {
-            throw new InvalidOperationException("RazerHid catalog claims an existing Blade product ID.");
+            throw new InvalidOperationException("HID catalog claims a reserved product ID.");
         }
 
         AddLocallyAdmittedDevices(devices);
@@ -262,7 +261,7 @@ public sealed partial class RazerHidDeviceCatalog
             var transactions = new Dictionary<string, byte>(receiver.Transactions, StringComparer.Ordinal);
             foreach (var capability in new[] { "get_indicator_led_configuration", "set_indicator_led_configuration" })
             {
-                var builder = "razer_chroma_misc_" + capability;
+                var builder = RazerFeatureReport.Operations.CatalogName(capability);
                 if (!product.Transactions.TryGetValue(builder, out var transaction)) continue;
                 transactions.TryAdd(builder, transaction);
                 capabilities.Add(capability);
@@ -394,8 +393,8 @@ public sealed partial class RazerHidDeviceCatalog
             var category = ParseCategory(device.Category);
             if (category == DeviceCategory.Laptop)
             {
-                transactions.Remove("razer_chroma_misc_get_indicator_led_configuration");
-                transactions.Remove("razer_chroma_misc_set_indicator_led_configuration");
+                transactions.Remove(RazerFeatureReport.Operations.CatalogName("get_indicator_led_configuration"));
+                transactions.Remove(RazerFeatureReport.Operations.CatalogName("set_indicator_led_configuration"));
             }
             var definition = new RazerHidDeviceDefinition(
                 productId, device.DisplayName.Trim(), category, capabilitySet,
@@ -416,7 +415,20 @@ public sealed partial class RazerHidDeviceCatalog
     }
 
     private static readonly PackJson Extras = TrustedHidData.Load("razer-catalog-extras").Object(
-        "devices", "capabilitySets", "probes", "aliases", "onboardMapping");
+        "devices", "capabilitySets", "probes", "aliases", "onboardMapping", "reserved", "guardSerialFallback", "ledFacts");
+    private static readonly FrozenSet<ushort> GuardedSerialProducts = Extras["guardSerialFallback"].Array(0, 256)
+        .Select(id => id.HexId()).ToFrozenSet();
+
+    // Extra reports in multi-step handlers are missing from the generated single-builder inventory.
+    private static readonly LedFact[] LedFacts = Extras["ledFacts"].Array(0, 128).Select(row =>
+    {
+        row.Object("products", "source", "command", "transaction", "prefix");
+        if (row.Has("source") == row.Has("products")) throw row.Error("expected one LED selector");
+        return new LedFact(row.Has("products") ? row["products"].Array(1, 256).Select(id => id.HexId()).ToFrozenSet() : null,
+            row.Has("source") ? row["source"].Text() : null, RazerChromaWire.Lighting.Led(row["command"].Identifier()),
+            row["transaction"].Byte(), row["prefix"].Array(1, 2).Select(b => b.Byte()).ToArray());
+    }).ToArray();
+    private sealed record LedFact(FrozenSet<ushort>? Products, string? Source, string Builder, byte Transaction, byte[] Prefix);
 
     private static void AddLocallyAdmittedDevices(IDictionary<ushort, RazerHidDeviceDefinition> devices)
     {
@@ -438,12 +450,12 @@ public sealed partial class RazerHidDeviceCatalog
             // into the probe.
             string[] readBuilders =
             [
-                "razer_chroma_standard_get_firmware_version",
-                "razer_chroma_standard_get_serial",
-                "razer_chroma_standard_get_device_mode",
-                "razer_chroma_misc_get_dpi_xy",
-                "razer_chroma_misc_get_polling_rate",
-                "razer_chroma_standard_get_led_brightness",
+                RazerHidStandardProtocol.FirmwareBuilder,
+                RazerHidStandardProtocol.SerialBuilder,
+                RazerHidStandardProtocol.GetModeBuilder,
+                RazerFeatureReport.Operations.GetDpi.Name,
+                RazerHidMouseProtocol.PollingData.Standard.Get.Name,
+                RazerChromaWire.Lighting.Led("get-led-brightness"),
             ];
             var readOnly = sibling.Transactions
                 .Where(entry => readBuilders.Contains(entry.Key, StringComparer.Ordinal))
@@ -506,8 +518,8 @@ public sealed partial class RazerHidDeviceCatalog
             RazerHidDeviceDefinition MergeBatteryCurve(
                 RazerHidDeviceDefinition target, RazerHidDeviceDefinition source)
             {
-                if (!source.Transactions.TryGetValue("razer_chroma_misc_get_battery_discharge_curve", out var get) ||
-                    !source.Transactions.TryGetValue("razer_chroma_misc_set_battery_discharge_curve", out var set))
+                if (!source.Transactions.TryGetValue(RazerFeatureReport.Operations.CatalogName("get_battery_discharge_curve"), out var get) ||
+                    !source.Transactions.TryGetValue(RazerFeatureReport.Operations.CatalogName("set_battery_discharge_curve"), out var set))
                 {
                     return target;
                 }
@@ -519,8 +531,8 @@ public sealed partial class RazerHidDeviceCatalog
                 };
                 var transactions = new Dictionary<string, byte>(target.Transactions, StringComparer.Ordinal)
                 {
-                    ["razer_chroma_misc_get_battery_discharge_curve"] = get,
-                    ["razer_chroma_misc_set_battery_discharge_curve"] = set,
+                    [RazerFeatureReport.Operations.CatalogName("get_battery_discharge_curve")] = get,
+                    [RazerFeatureReport.Operations.CatalogName("set_battery_discharge_curve")] = set,
                 };
                 return target.WithCapabilitiesAndTransactions(capabilities, transactions);
             }
@@ -546,25 +558,24 @@ public sealed partial class RazerHidDeviceCatalog
             {
                 var legacy = alias["legacyPolling"].Object("transaction", "rates");
                 var transaction = legacy["transaction"].Byte();
+                var high = RazerHidMouseProtocol.PollingData.Extended;
+                bool Keep(string name) => name != high.Get.Name && name != high.Set.Name;
                 var legacyTransactions = sibling.Transactions
-                    .Where(entry => entry.Key is not
-                        ("razer_chroma_misc_get_polling_rate2" or "razer_chroma_misc_set_polling_rate2"))
+                    .Where(entry => Keep(entry.Key))
                     .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-                legacyTransactions["razer_chroma_misc_get_polling_rate"] = transaction;
-                legacyTransactions["razer_chroma_misc_set_polling_rate"] = transaction;
+                legacyTransactions[RazerHidMouseProtocol.PollingData.Standard.Get.Name] = transaction;
+                legacyTransactions[RazerHidMouseProtocol.PollingData.Standard.Set.Name] = transaction;
                 transactions = legacyTransactions.ToFrozenDictionary(StringComparer.Ordinal);
                 pollingRates = Array.AsReadOnly(legacy["rates"].Array(1, 16).Select(rate => rate.Integer(1, 1000)).ToArray());
                 commandSequences = sibling.CommandSequences
-                    .Where(entry => entry.Key != "razer_chroma_misc_set_polling_rate2")
+                    .Where(entry => entry.Key != high.Set.Name)
                     .ToFrozenDictionary(StringComparer.Ordinal);
                 // A command size is only valid for a command the device declares.
                 commandSizes = sibling.CommandSizes
-                    .Where(entry => entry.Key is not
-                        ("razer_chroma_misc_get_polling_rate2" or "razer_chroma_misc_set_polling_rate2"))
+                    .Where(entry => Keep(entry.Key))
                     .ToFrozenDictionary(StringComparer.Ordinal);
                 prefixes = sibling.BuilderArgumentPrefixes
-                    .Where(entry => entry.Key is not
-                        ("razer_chroma_misc_get_polling_rate2" or "razer_chroma_misc_set_polling_rate2"))
+                    .Where(entry => Keep(entry.Key))
                     .ToFrozenDictionary(StringComparer.Ordinal);
             }
 
@@ -597,56 +608,20 @@ public sealed partial class RazerHidDeviceCatalog
         IDictionary<string, byte> transactions,
         IDictionary<string, IReadOnlyList<ReadOnlyMemory<byte>>> prefixes)
     {
-        ushort[] classicColorMice = [0x001F, 0x0024, 0x0025, 0x0037, 0x003E, 0x003F, 0x0043, 0x0054, 0x005B];
-        if (classicColorMice.Contains(productId))
+        foreach (var fact in LedFacts)
         {
-            AddTransaction("razer_chroma_standard_set_led_rgb", 0x3F);
-            AddPrefix("razer_chroma_standard_set_led_rgb", new byte[] { 0x01 });
+            if (!(fact.Products?.Contains(productId) ?? capabilities.Contains(fact.Source!))) continue;
+            AddTransaction(fact.Builder, fact.Transaction);
+            AddPrefix(fact.Builder, fact.Prefix);
         }
 
-        // Static is the base effect of every lighting family. The generated inventory drops
-        // it on many devices even though none/wave/... prove the family exists, so reuse
-        // the none builder's transaction and prefixes.
-        foreach (var family in new[]
+        // An explicit static command takes precedence over a family alias.
+        foreach (var (off, enabled) in RazerChromaWire.Lighting.StaticAliases)
         {
-            "razer_chroma_standard_matrix_effect_",
-            "razer_chroma_extended_matrix_effect_",
-            "razer_chroma_mouse_extended_matrix_effect_",
-        })
-        {
-            if (!transactions.TryGetValue(family + "none", out var noneTransaction) ||
-                transactions.ContainsKey(family + "static"))
-            {
-                continue;
-            }
-            AddTransaction(family + "static", noneTransaction);
-            if (prefixes.TryGetValue(family + "none", out var nonePrefixes))
-            {
-                foreach (var prefix in nonePrefixes) AddPrefix(family + "static", prefix);
-            }
-        }
-
-        // RazerHid's Anansi static and macro branches issue these as the second/third
-        // report; the source-derived single-builder inventory cannot attribute them.
-        if (productId == 0x010F)
-        {
-            AddTransaction("razer_chroma_standard_set_led_rgb", 0xFF);
-            AddPrefix("razer_chroma_standard_set_led_rgb", new byte[] { 0x01, 0x05 });
-            AddTransaction("razer_chroma_standard_set_led_blinking", 0xFF);
-            AddPrefix("razer_chroma_standard_set_led_blinking", new byte[] { 0x00, 0x07 });
-        }
-
-        // Both read handlers use transaction FF; their storage/LED arguments are fixed
-        // in the upstream driver even though the call sites have no PID switch.
-        if (capabilities.Contains("get_macro_effect"))
-        {
-            AddTransaction("razer_chroma_standard_get_led_effect", 0xFF);
-            AddPrefix("razer_chroma_standard_get_led_effect", new byte[] { 0x01, 0x07 });
-        }
-        if (capabilities.Contains("get_logo_active"))
-        {
-            AddTransaction("razer_chroma_standard_get_led_effect", 0xFF);
-            AddPrefix("razer_chroma_standard_get_led_effect", new byte[] { 0x01, 0x04 });
+            if (!transactions.TryGetValue(off, out var transaction) || transactions.ContainsKey(enabled)) continue;
+            AddTransaction(enabled, transaction);
+            if (prefixes.TryGetValue(off, out var values))
+                foreach (var prefix in values) AddPrefix(enabled, prefix);
         }
 
         void AddPrefix(string builder, ReadOnlyMemory<byte> prefix)

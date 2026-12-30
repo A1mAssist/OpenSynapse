@@ -44,7 +44,7 @@ public sealed partial class RazerHidDeviceCatalog
     {
         var transaction = LegacyProbes["transaction"].Byte();
         var wait = TimeSpan.FromMilliseconds(LegacyProbes["waitMs"].Integer(1, 1000));
-        const string brightness = "razer_chroma_standard_get_led_brightness";
+        var brightness = RazerChromaWire.Lighting.Led("get-led-brightness");
         AddGroup("mice", DeviceCategory.Mouse, "mouseBrightness");
         AddGroup("keyboards", DeviceCategory.Keyboard, "keyboardBrightness");
         // Blade serials come from SMBIOS; never inherit keyboard reads or writes for these interfaces.
@@ -54,12 +54,12 @@ public sealed partial class RazerHidDeviceCatalog
         {
             var mouse = category == DeviceCategory.Mouse;
             var capabilities = new List<string> { "get_firmware" };
-            var builders = new List<string> { "razer_chroma_standard_get_firmware_version" };
+            var builders = new List<string> { RazerHidStandardProtocol.FirmwareBuilder };
             var prefixes = new Dictionary<string, IReadOnlyList<ReadOnlyMemory<byte>>>(StringComparer.Ordinal);
             if (brightnessKey is not null)
             {
                 capabilities.Add("get_brightness");
-                builders.AddRange(["razer_chroma_standard_get_serial", brightness]);
+                builders.AddRange([RazerHidStandardProtocol.SerialBuilder, brightness]);
                 var prefix = LegacyProbes[brightnessKey].Array(1, 2).Select(b => b.Byte()).ToArray();
                 prefixes[brightness] = Array.AsReadOnly(new[] { new ReadOnlyMemory<byte>(prefix) });
             }
@@ -67,8 +67,8 @@ public sealed partial class RazerHidDeviceCatalog
             {
                 capabilities.AddRange(["get_dpi_xy_byte", "get_poll_rate"]);
                 // 05/84 only resolves the profile for polling; do not publish profile control.
-                builders.AddRange(["razer_chroma_misc_get_dpi_xy_byte", "razer_chroma_misc_get_polling_rate",
-                    "razer_chroma_misc_get_active_profile"]);
+                builders.AddRange([RazerFeatureReport.Operations.GetScaledDpi.Name, RazerHidMouseProtocol.PollingData.Standard.Get.Name,
+                    RazerFeatureReport.Operations.CatalogName("get_active_profile")]);
             }
             var reads = capabilities.ToFrozenSet(StringComparer.Ordinal);
             var transactions = builders.ToFrozenDictionary(name => name, _ => transaction, StringComparer.Ordinal);

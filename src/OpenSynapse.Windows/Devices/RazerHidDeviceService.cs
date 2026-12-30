@@ -218,7 +218,7 @@ public sealed partial class RazerHidDeviceService
             serial = connection.MouseSerial ?? await ReadOptionalSerialAsync(connection, cancellationToken).ConfigureAwait(false);
             // The Windows serial fallback bypasses the feature transport's pending-call guard.
             if (string.IsNullOrWhiteSpace(serial) &&
-                (!RazerHidDeviceCatalog.IsLeviathanV2X(connection.Definition.ProductId) ||
+                (!RazerHidDeviceCatalog.GuardSerialFallback(connection.Definition.ProductId) ||
                  !RazerFeatureTransport.IsNativeCallPending(connection.DevicePath!)))
             {
                 serial = await WindowsHidDiscovery.TryReadSerialNumberAsync(

@@ -1,4 +1,14 @@
 {
+  "reserved": ["02C6"],
+  "guardSerialFallback": ["054A"],
+  "ledFacts": [
+    { "products": ["001F", "0024", "0025", "0037", "003E", "003F", "0043", "0054", "005B"],
+      "command": "set-led-color", "transaction": 63, "prefix": [1] },
+    { "products": ["010F"], "command": "set-led-color", "transaction": 255, "prefix": [1, 5] },
+    { "products": ["010F"], "command": "set-led-blinking", "transaction": 255, "prefix": [0, 7] },
+    { "source": "get_macro_effect", "command": "get-led-effect", "transaction": 255, "prefix": [1, 7] },
+    { "source": "get_logo_active", "command": "get-led-effect", "transaction": 255, "prefix": [1, 4] }
+  ],
   "capabilitySets": {
     "soundbar-lighting": [
       "get_firmware",
