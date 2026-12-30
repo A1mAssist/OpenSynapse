@@ -33,9 +33,12 @@ internal readonly record struct HidFeaturePolling(int Sends, int Reads, TimeSpan
 // The session owns the handle, endpoint gate and timeout. Capture errors on the calling I/O thread.
 internal static class HidFeatureIo
 {
-    internal static SafeFileHandle OpenReadWrite(string path, string failure)
+    internal static SafeFileHandle OpenReadWrite(string path, string failure) => Open(path, 0xC0000000, failure);
+    internal static SafeFileHandle OpenWrite(string path, string failure) => Open(path, 0x40000000, failure);
+
+    private static SafeFileHandle Open(string path, uint access, string failure)
     {
-        var handle = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        var handle = CreateFile(path, access, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
         if (!handle.IsInvalid) return handle;
         var error = Marshal.GetLastWin32Error();
         handle.Dispose();
