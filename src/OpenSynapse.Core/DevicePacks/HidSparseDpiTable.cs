@@ -5,7 +5,10 @@ namespace OpenSynapse.Core.DevicePacks;
 internal sealed class HidSparseDpiTable(HidByteField count, HidByteField active, HidByteField xy,
     int disabled, int offset, int slots, int scale, int bias)
 {
-    internal static HidSparseDpiTable Parse(PackJson json, int length)
+    internal HidByteField ActiveField => active;
+
+    internal static HidSparseDpiTable Parse(PackJson json, int length, HashSet<int>? occupied = null,
+        HidByteField? polling = null, int maxCount = 1)
     {
         json.Object("count", "active", "xy", "disabledOffset", "offset", "slots", "scale", "bias");
         HidByteField Field(string key) => HidByteField.Parse(json[key].Object("offset", "mask"), length);
@@ -16,11 +19,16 @@ internal sealed class HidSparseDpiTable(HidByteField count, HidByteField active,
         var disabled = json["disabledOffset"].Integer(0, length - 1);
         var slots = json["slots"].Integer(1, 8);
         var offset = json["offset"].Integer(0, length - 2 * slots);
-        var fields = new[] { count, active, xy };
+        if (maxCount > slots || (count.Mask >> count.Shift) < maxCount || (active.Mask >> active.Shift) < maxCount)
+            throw json.Error("stage-capacity");
+        HidByteField[] fields = polling is { } rate ? [count, active, xy, rate] : [count, active, xy];
+        if (occupied is not null && (fields.Any(f => occupied.Contains(f.Offset)) || occupied.Contains(disabled) ||
+            Enumerable.Range(offset, 2 * slots).Any(occupied.Contains))) throw json.Error("overlap");
+        for (var i = 1; i < fields.Length; i++)
+            if (fields.Take(i).Any(f => f.Offset == fields[i].Offset && (f.Mask & fields[i].Mask) != 0))
+                throw json.Error("overlap");
         if (fields.Any(f => f.Offset == disabled || f.Offset >= offset && f.Offset < offset + 2 * slots) ||
-            disabled >= offset && disabled < offset + 2 * slots ||
-            count.Offset == active.Offset && (count.Mask & active.Mask) != 0 ||
-            fields.Take(2).Any(f => f.Offset == xy.Offset && (f.Mask & xy.Mask) != 0)) throw json.Error("overlap");
+            disabled >= offset && disabled < offset + 2 * slots) throw json.Error("overlap");
         return new(count, active, xy, disabled, offset, slots,
             json["scale"].Integer(1, 255), json["bias"].Integer(0, 255));
     }
