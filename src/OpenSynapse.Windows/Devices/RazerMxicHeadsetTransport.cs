@@ -181,9 +181,8 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
                             if (report[0] == RazerMxicHeadsetProtocol.MabelT1ReportId)
                             {
                                 // AudioMxicMabelT1 reads a PI frame, then a length-prefixed continuation.
-                                if (pendingMabelValue is not null && data.Length >= 3 + mabelRemaining &&
-                                    data[0] == report[0] && data[2] == mabelRemaining)
-                                    return [.. pendingMabelValue, .. data.AsSpan(3, mabelRemaining)];
+                                if (pendingMabelValue is not null && RazerMxicWire.TryContinue(
+                                        data, pendingMabelValue, mabelRemaining, out var completed)) return completed;
                                 if (RazerMxicHeadsetProtocol.TryReadMabelT1Value(
                                         data, expectedHeader, out var mabelValue, out var remaining))
                                 {
@@ -275,7 +274,7 @@ internal sealed class RazerMxicHeadsetTransport : IRazerMxicHeadsetTransport
         }
 
         // HidD_GetInputReport includes the report id before the status byte.
-        return succeeded && candidate.Length > 1 ? candidate[1] : null;
+        return succeeded && candidate.Length > RazerMxicWire.StatusOffset ? candidate[RazerMxicWire.StatusOffset] : null;
     }
 
     private void ThrowIfStatusPending()

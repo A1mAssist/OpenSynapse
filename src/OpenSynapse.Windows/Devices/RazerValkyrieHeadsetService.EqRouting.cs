@@ -34,7 +34,7 @@ public sealed partial class RazerValkyrieHeadsetService
             try
             {
                 group = (await QueryAsync(
-                    RazerValkyrieHeadsetProtocol.CreateRequest([0x1D, 0, 0]), [0x1D, 1, 1],
+                    RazerValkyrieHeadsetProtocol.CreateRequest(RazerMxicWire.Request("eq-group")), RazerMxicWire.Header("eq-group"),
                     "read EQ group", token).ConfigureAwait(false))[0];
             }
             catch (NotSupportedException)
@@ -51,7 +51,7 @@ public sealed partial class RazerValkyrieHeadsetService
             RazerValkyrieHeadsetProtocol.CreateGetEqPreset(), RazerValkyrieHeadsetProtocol.EqPresetHeader,
             "snapshot EQ selection", token).ConfigureAwait(false));
         var enabled = (await QueryAsync(
-            RazerValkyrieHeadsetProtocol.CreateRequest([0x1E, 0, 0]), [0x1E, 1, 1],
+            RazerValkyrieHeadsetProtocol.CreateRequest(RazerMxicWire.Request("hardware-eq")), RazerMxicWire.Header("hardware-eq"),
             "read hardware EQ enabled", token).ConfigureAwait(false))[0] == 1;
         return new(group, preset, enabled);
     }
@@ -72,7 +72,7 @@ public sealed partial class RazerValkyrieHeadsetService
             // off first; disable: firmware first); preset and curve edits must
             // preserve it instead of re-enabling firmware EQ behind THX.
             if (previous.Group is not null)
-                await SetEqRouteFieldAsync(0x1D, 1, "EQ group", token).ConfigureAwait(false);
+                await SetEqRouteFieldAsync("eq-group", 1, "EQ group", token).ConfigureAwait(false);
             await operation(token).ConfigureAwait(false);
         }
         catch (Exception original)
@@ -90,25 +90,25 @@ public sealed partial class RazerValkyrieHeadsetService
                 "This headset has no Odessa hardware EQ switch."));
         return ExecuteEqAsync(
             token => SetEqRouteFieldAsync(
-                0x1E, enabled ? (byte)1 : (byte)0, "hardware EQ enabled", token),
+                "hardware-eq", enabled ? (byte)1 : (byte)0, "hardware EQ enabled", token),
             cancellationToken);
     }
 
-    private Task SetEqRouteFieldAsync(byte command, byte value, string label, CancellationToken token) =>
-        WriteAsync(RazerValkyrieHeadsetProtocol.CreateRequest([command, 0, 0]), [command, 1, 1],
+    private Task SetEqRouteFieldAsync(string command, byte value, string label, CancellationToken token) =>
+        WriteAsync(RazerValkyrieHeadsetProtocol.CreateRequest(RazerMxicWire.Request(command)), RazerMxicWire.Header(command),
             RazerValkyrieHeadsetProtocol.ReadEqPreset, value,
-            requested => RazerValkyrieHeadsetProtocol.CreateRequest([(byte)(command | 0x80), 0, 1], [requested]),
-            [(byte)(command | 0x80), 1, 1], actual => actual == value, label, token);
+            requested => RazerValkyrieHeadsetProtocol.CreateRequest(RazerMxicWire.Request("set-" + command), [requested]),
+            RazerMxicWire.Header("set-" + command), actual => actual == value, label, token);
 
     private async Task<string?> RestoreEqSelectionCoreAsync(RazerValkyrieEqSelection selection)
     {
         var groupError = selection.Group is not { } group ? null : await RestoreEqFieldAsync(
-            () => SetEqRouteFieldAsync(0x1D, group, "EQ group", CancellationToken.None), "group").ConfigureAwait(false);
+            () => SetEqRouteFieldAsync("eq-group", group, "EQ group", CancellationToken.None), "group").ConfigureAwait(false);
         // Do not select a preset in a group whose restoration failed.
         var presetError = groupError is null ? await RestoreEqFieldAsync(
             () => ReplayEqPresetAsync(selection.Preset), "preset").ConfigureAwait(false) : null;
         var enabledError = await RestoreEqFieldAsync(
-            () => SetEqRouteFieldAsync(0x1E, selection.Enabled ? (byte)1 : (byte)0, "hardware EQ enabled", CancellationToken.None),
+            () => SetEqRouteFieldAsync("hardware-eq", selection.Enabled ? (byte)1 : (byte)0, "hardware EQ enabled", CancellationToken.None),
             "enabled").ConfigureAwait(false);
         return groupError is null && presetError is null && enabledError is null
             ? null : $"{groupError} {presetError} {enabledError}".Trim();

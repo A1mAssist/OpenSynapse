@@ -63,7 +63,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         _direction = productId is
             BlackSharkV3ProProtocol.HyperSpeedWirelessProductId or
             0x0568 or 0x056C or 0x0574 or 0x0588 or 0x057A or 0x0A55 or 0x0A58 or 0x101E
-            ? (byte)0x80
+            ? RazerValkyrieHeadsetProtocol.Forward
             : (byte)0x00;
         _eqBandsWithProfile = UsesProfilePrefixedEqBands(productId);
         _usesRollingTransaction = _profile == HeadsetProfile.OdessaT2Wireless;
@@ -569,25 +569,18 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     {
         // AudioOdessaT2Wireless advances 1..31 on top of 0x60; every other profile
         // keeps the bundle's fixed 0x60 transaction.
-        var transactionId = _usesRollingTransaction
-            ? (byte)(0x61 + _transactionCounter)
-            : RazerValkyrieHeadsetProtocol.TransactionId;
+        var transactionId = RazerValkyrieHeadsetProtocol.TransactionId;
         if (_usesRollingTransaction)
         {
-            _transactionCounter = (_transactionCounter + 1) % 31;
-            report[2] = transactionId;
-        }
-        if (_direction != 0 && !localCommand)
-        {
-            report[9] = _direction;
+            transactionId += (byte)(_transactionCounter + 1);
+            _transactionCounter = (_transactionCounter + 1) % RazerValkyrieHeadsetProtocol.RollingMax;
         }
         if (_usesRollingTransaction || _direction != 0)
-        {
-            report[62] = RazerValkyrieHeadsetProtocol.Checksum(report);
-        }
+            RazerValkyrieHeadsetProtocol.Address(report, transactionId, localCommand ? (byte)0 : _direction);
 
+        var offset = RazerValkyrieHeadsetProtocol.CommandOffset;
         _diagnostic?.Invoke(
-            $"{_profile} {label}: command=0x{report[10]:X2} 0x{report[11]:X2} 0x{report[12]:X2}");
+            $"{_profile} {label}: command=0x{report[offset]:X2} 0x{report[offset + 1]:X2} 0x{report[offset + 2]:X2}");
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var response = await _transport.QueryAsync(
@@ -617,10 +610,10 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
                 continue;
             }
 
-            if (status == 5)
+            if (status == RazerValkyrieHeadsetProtocol.Unsupported)
             {
                 throw new NotSupportedException(
-                    $"AudioValkyrie {label} is not supported by this device (status 5).");
+                    $"AudioValkyrie {label} is not supported by this device (status {status}).");
             }
 
             throw new InvalidDataException(

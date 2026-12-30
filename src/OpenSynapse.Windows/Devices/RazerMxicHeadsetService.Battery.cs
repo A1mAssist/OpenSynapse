@@ -68,7 +68,7 @@ public sealed partial class RazerMxicHeadsetService
     }
 
     internal static byte[] CreateValkyrieT3BatteryRead() =>
-        RazerValkyrieT3Protocol.Create(0x07, 0x80, [0x02]);
+        RazerValkyrieT3Protocol.Create("battery", RazerMxicWire.Prefix("battery"));
 
     internal static byte ReadValkyrieT3BatteryPercent(ReadOnlySpan<byte> value) =>
         value.Length >= 1
@@ -81,7 +81,7 @@ public sealed partial class RazerMxicHeadsetService
         {
             var value = await QueryReportAsync(
                 CreateValkyrieT3BatteryRead(),
-                [0x02],
+                RazerMxicWire.Prefix("battery"),
                 "read battery",
                 cancellationToken).ConfigureAwait(false);
             return ReadValkyrieT3BatteryPercent(value);

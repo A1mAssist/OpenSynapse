@@ -51,7 +51,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             RazerMxicHeadsetProtocol.UsesJolietCommands(productId))
         {
             return new RazerValkyrieT3Transport(devicePath,
-                RazerMxicHeadsetProtocol.UsesJolietCommands(productId) ? (byte)0x60 : (byte)0);
+                RazerMxicHeadsetProtocol.UsesJolietCommands(productId) ? RazerValkyrieT3Protocol.JolietMask : (byte)0);
         }
 
         return new RazerMxicHeadsetTransport(
@@ -225,7 +225,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
                 ? await ProbeAsync(
                     "battery",
                     CreateValkyrieT3BatteryRead(),
-                    [0x02],
+                    RazerMxicWire.Prefix("battery"),
                     ReadValkyrieT3BatteryPercent,
                     errors,
                     cancellationToken).ConfigureAwait(false)
@@ -276,7 +276,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         else if (_dialect == MxicDialect.ValkyrieT3)
         {
             micMute = await ProbeAsync("microphone mute",
-                RazerValkyrieT3Protocol.Create(0x84, [0, 2, 0]), [0, 2],
+                RazerValkyrieT3Protocol.Create("mic-state", RazerMxicWire.Prefix("mic-live")), RazerMxicWire.Prefix("mic-live"),
                 value => value.Length >= 1 ? value[0] != 0 : throw new InvalidDataException("Missing mute state."),
                 errors, cancellationToken).ConfigureAwait(false);
         }
@@ -598,7 +598,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         CancellationToken cancellationToken)
     {
         await EnsureRemoteModeAsync(cancellationToken).ConfigureAwait(false);
-        var commandOffset = _dialect == MxicDialect.MabelT1 ? 8 : 10;
+        var commandOffset = RazerMxicWire.CommandOffset(report[0]);
         _diagnostic?.Invoke(
             _dialect is MxicDialect.Protocol40 or MxicDialect.Class18
                 ? $"protocol40 {label}: size=0x{report[6]:X2} class=0x{report[7]:X2} id=0x{report[8]:X2}"
@@ -632,7 +632,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
                 .ConfigureAwait(false);
             // AudioMxicDevice treats an empty getInputReport result as a missing status
             // report, not a failure. The firmware still executes setRemoteMode above.
-            if (lastStatus is null or RazerMxicHeadsetProtocol.StatusOk)
+            if (lastStatus is null || lastStatus == RazerMxicHeadsetProtocol.StatusOk)
             {
                 _remoteMode = true;
                 return;

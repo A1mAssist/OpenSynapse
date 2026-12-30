@@ -32,7 +32,7 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
     {
         _io = io;
         _path = path;
-        _transactionMask = (byte)(transactionMask & 0xE0);
+        _transactionMask = transactionMask;
         _gate = path is null
             ? new SemaphoreSlim(1, 1)
             : RazerFeatureTransport.EndpointGate(path);
@@ -53,15 +53,7 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfPending();
-            if (report.Length != 64 || report[0] != 7)
-            {
-                throw new ArgumentException(
-                    "A Valkyrie T3 feature64/report7 request is required.", nameof(report));
-            }
-
-            var request = report.ToArray();
-            _transaction = (byte)((_transaction % 31) + 1);
-            request[2] = (byte)(_transactionMask | _transaction);
+            var request = RazerValkyrieT3Protocol.NextRequest(report, _transactionMask, ref _transaction);
             await RunNativeAsync(() => { _io.Send(request); return true; }, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -82,13 +74,7 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfPending();
-            if (report.Length != 64 || report[0] != 7)
-                throw new ArgumentException("A Valkyrie T3 feature64/report7 request is required.", nameof(report));
-            var request = report.ToArray();
-            // rzDevice25ValkyrieT3 increments before sending and wraps 31 -> 1,
-            // so a transaction of 0 is never put on the wire.
-            _transaction = (byte)((_transaction % 31) + 1);
-            request[2] = (byte)(_transactionMask | _transaction);
+            var request = RazerValkyrieT3Protocol.NextRequest(report, _transactionMask, ref _transaction);
             // Keep ownership until the synchronous HID call has actually completed.
             await RunNativeAsync(() => { _io.Send(request); return true; }, cancellationToken)
                 .ConfigureAwait(false);
@@ -98,11 +84,11 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
                 var reply = await RunNativeAsync(_io.Read, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!RazerValkyrieT3Protocol.Matches(request, reply)) continue;
-                if (reply[1] is 0 or 1 or 4) continue;
+                if (RazerValkyrieT3Protocol.ShouldRetry(reply)) continue;
                 var payload = RazerValkyrieT3Protocol.ReadPayload(reply);
                 // Getters echo profile/group. Setters still require the command ACK,
                 // but the bundle does not require an echoed data payload for them.
-                if ((request[8] & 0x80) == 0) return payload;
+                if (!RazerValkyrieT3Protocol.IsRead(request)) return payload;
                 if (!payload.AsSpan().StartsWith(expectedHeader))
                     throw new InvalidDataException("Valkyrie T3 response profile/group mismatch.");
                 return payload[expectedHeader.Length..];
@@ -170,8 +156,8 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
         }
         public byte[] Read()
         {
-            var report = new byte[64];
-            report[0] = 7;
+            var report = new byte[RazerValkyrieT3Protocol.ReportLength];
+            report[0] = RazerValkyrieT3Protocol.ReportId;
             if (!HidD_GetFeature(_handle, report, report.Length))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             return report;

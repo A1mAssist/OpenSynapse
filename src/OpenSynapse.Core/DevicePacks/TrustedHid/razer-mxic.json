@@ -1,0 +1,61 @@
+{
+  "length": 64,
+  "requestCode": 0, "replyCode": 1, "sidetoneMax": 15,
+  "commands": {
+    "firmware": { "id": 2, "request": 0, "reply": 24 },
+    "battery": { "id": 33, "request": 0, "reply": 1 },
+    "wireless-connection-status": { "id": 32, "request": 0, "reply": 1 },
+    "charging": { "id": 42, "request": 0, "reply": 1 },
+    "eq-preset": { "id": 19, "request": 0, "reply": 1 },
+    "set-eq-preset": { "id": 147, "request": 1, "reply": 1 },
+    "eq-group": { "id": 29, "request": 0, "reply": 1 },
+    "set-eq-group": { "id": 157, "request": 1, "reply": 1 },
+    "eq-bands": { "id": 21, "request": 0, "reply": 10 },
+    "set-eq-bands": { "id": 149, "request": 10, "reply": 1 },
+    "mic-mute": { "id": 85, "request": 0, "reply": 1 },
+    "set-mic-mute": { "id": 233, "request": 1, "reply": 1 },
+    "sidetone": { "id": 24, "request": 0, "reply": 1 },
+    "set-sidetone": { "id": 152, "request": 1, "reply": 1 },
+    "sidetone-volume": { "id": 25, "request": 0, "reply": 1 },
+    "set-sidetone-volume": { "id": 153, "request": 1, "reply": 1 },
+    "anc": { "id": 18, "request": 0, "reply": 2 },
+    "set-anc": { "id": 146, "request": 2, "reply": 2 },
+    "audio-dnd": { "id": 39, "request": 0, "reply": 1 },
+    "set-audio-dnd": { "id": 167, "request": 1, "reply": 1 },
+    "edition": { "id": 1, "request": 0, "reply": 1 },
+    "eq-bands-with-profile": { "id": 21, "request": 1, "reply": 11 },
+    "set-eq-bands-with-profile": { "id": 149, "request": 11, "reply": 1 },
+    "mic-preset": { "id": 22, "request": 0, "reply": 1 },
+    "set-mic-preset": { "id": 150, "request": 1, "reply": 1 },
+    "mic-bands": { "id": 23, "request": 0, "reply": 10 },
+    "set-mic-bands": { "id": 151, "request": 10, "reply": 1 },
+    "hardware-eq": { "id": 30, "request": 0, "reply": 1 },
+    "set-hardware-eq": { "id": 158, "request": 1, "reply": 1 }
+  },
+  "mxic": {
+    "standard": { "header": [2, 128, 0, 0, 0, 80, 65, 0, 0, 0], "typeOffset": 7, "sizeOffset": 9 },
+    "mabel": { "header": [1, 128, 0, 80, 65, 0, 8, 0], "typeOffset": 5, "sizeOffset": 7 },
+    "lengthOffset": 2, "lengthBias": 5, "audioType": 8, "remoteType": 14, "remoteCommand": 225,
+    "statusOffset": 1, "success": 79, "replyOffset": 2,
+    "mabelReplyOffset": 3, "mabelLengthOffset": 2,
+    "sync": [80, 73], "headerLength": 10, "sizeLE": 8
+  },
+  "valkyrie": {
+    "reportId": 2, "transaction": 96, "rollingMax": 31, "forward": 128,
+    "statusOffset": 1, "success": 2, "retry": [1, 3], "unsupported": 5,
+    "transactionOffset": 2, "sizeOffset": 6, "directionOffset": 9,
+    "commandOffset": 10, "checksumOffset": 62, "checksum": { "start": 0 }
+  },
+  "prefixes": {
+    "live": [0], "eq": [0, 1], "preset": [0, 1, 0], "mic-control": [1, 2],
+    "mic-live": [0, 2], "sidetone": [0, 3], "battery": [2],
+    "joliet-read": [1, 0], "joliet-eq": [1, 1], "joliet-preset": [1, 1, 0]
+  },
+  "t3": {
+    "frame": { "payloadOffset": 9, "sizeOffset": 6, "echo": [0, 2, 7, 8], "variableSizeReportIds": [7] },
+    "variant": { "length": 64, "reportId": 7, "checksum": { "start": 3 } },
+    "success": 2, "retry": [0, 1, 4], "statusOffset": 1,
+    "transactionOffset": 2, "transactionMax": 31, "jolietMask": 96, "getterMask": 128,
+    "sizes": { "battery": 1, "dnd": 2, "joliet-bands": 12, "set-joliet-bands": 14 }
+  }
+}
