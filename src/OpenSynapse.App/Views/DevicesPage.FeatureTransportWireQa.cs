@@ -134,19 +134,33 @@ public sealed partial class DevicesPage
         Check(Run(request, 1, 2)[1] == 2 && writes == 1 && reads == 2 && GetQueryAttempts(request) == 5,
             "busy reply is polled before reissuing a query");
         var overwritten = GoldenFeature(0x1F, "030F02");
-        writes = reads = 0;
-        var resolved = ExecuteOnHandleAsync(handle, request, TimeSpan.Zero, 0, CancellationToken.None, false, "qa",
-            directIo: true, featureIo: (_, report, write) =>
-            {
-                if (write) writes++;
-                else
+        byte[] Displaced(byte[] command, byte[] receipt, int repeat)
+        {
+            writes = reads = 0;
+            return ExecuteOnHandleAsync(handle, command, TimeSpan.Zero, command[0], CancellationToken.None, false, "qa",
+                directIo: true, featureIo: (_, report, write) =>
                 {
-                    (++reads <= 2 ? overwritten : request).CopyTo(report, 0);
-                    report[1] = 2;
-                }
-                return (true, 0);
-            }).GetAwaiter().GetResult();
+                    if (write) writes++;
+                    else
+                    {
+                        (++reads <= repeat ? receipt : command).CopyTo(report, 0);
+                        report[1] = 2;
+                    }
+                    return (true, 0);
+                }).GetAwaiter().GetResult();
+        }
+        var resolved = Displaced(request, overwritten, 2);
         Check(resolved[2] == request[2] && reads == 3 && writes == 2, "only a displaced GET is resent");
+        var writeRequest = GoldenFeature(0x12, "020704");
+        _ = Displaced(writeRequest, overwritten, 2);
+        Check(writes == 1 && reads == 3, "competing output never reissues a displaced write");
+        try { Displaced(request, GoldenFeature(0x3F, "02030A"), 20); throw new InvalidOperationException("Latched conflict missed"); }
+        catch (RazerEndpointContentionException) { Check(writes == 1 && reads == 16, "latched output drains without reissue"); }
+        var stale = GoldenFeature(0x13, "020780");
+        try { Displaced(writeRequest, stale, 10); throw new InvalidOperationException("Replayed an unconfirmed write"); }
+        catch (RazerReportMismatchException) { Check(writes == 1 && reads == 10, "lost setter acknowledgment does not imply replay"); }
+        _ = Displaced(GoldenFeature(0x12, "030F02"), stale, 10);
+        Check(writes == 2 && reads == 11, "explicitly idempotent effects recover after a stale reply");
         try { Run(request, 5); throw new InvalidOperationException("Unsupported command accepted"); }
         catch (RazerCommandUnsupportedException) { Check(writes == 1 && reads == 1, "unsupported is terminal"); }
         try { Run(request, 3); throw new InvalidOperationException("Rejected command accepted"); }

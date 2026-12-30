@@ -90,12 +90,40 @@
     ]
   },
   "retry": {
-    "queryAttempts": 5, "readAttempts": 10, "foreignReads": 16, "getMask": 128,
-    "readMs": 5, "queryMs": 10, "keyboardRowMs": 1
-  },
-  "foreignLighting": {
-    "latched": 63, "fixedBanks": [31, 255, 63], "statuses": [0, 1, 2],
-    "effectSize": [3, 12], "rowSize": [8, 80],
-    "classicLatch": [2, 5, 0], "classicRow": [52, 255, 0, 0, 15], "extendedRow": [8, 0, 0, 0, 0, 0]
+    "queryAttempts": 5, "readAttempts": 10, "readMask": 128,
+    "singleSend": [[11, 9]], "repeatOnMismatch": [[3, 10], [3, 11], [15, 2]],
+    "readMs": 5, "queryMs": 10, "batchMs": 0, "matrixBatchMs": 1,
+    "contention": {
+      "readLimit": 16, "reissueReadAfter": 2, "latched": 63,
+      "signatures": [
+        {
+          "transactions": [63], "excludeRequests": [[3, 10], [3, 11]],
+          "ignoreReportId": true, "checksum": "ignore",
+          "frames": [{ "command": [3, 10] }, { "command": [3, 11] }]
+        },
+        {
+          "transactions": [31, 255, 63], "excludeEcho": true, "statuses": [0, 1, 2],
+          "checksum": "either", "fastRetry": true,
+          "frames": [
+            { "command": [15, 2], "size": [3, 12] },
+            { "command": [15, 3], "size": [8, 80] },
+            { "command": [15, 4], "size": [3, 3] }
+          ]
+        },
+        {
+          "sessionCounter": true, "excludeRequests": [[3, 10], [3, 11]],
+          "statuses": [2], "checksum": "standard",
+          "frames": [
+            { "command": [3, 10], "size": [2, 2], "prefix": [5, 0] },
+            { "command": [3, 11], "size": [52, 52], "prefix": [255, 0, 0, 15] }
+          ]
+        },
+        {
+          "sessionCounter": true, "excludeRequests": [[15, 3]], "statuses": [2],
+          "checksum": "standard", "fastRetry": true,
+          "frames": [{ "command": [15, 3], "size": [8, 8], "prefix": [0, 0, 0, 0, 0] }]
+        }
+      ]
+    }
   }
 }

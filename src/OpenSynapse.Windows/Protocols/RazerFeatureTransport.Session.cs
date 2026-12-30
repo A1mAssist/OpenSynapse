@@ -225,8 +225,7 @@ public sealed partial class RazerFeatureTransport
 
             async Task<bool> SendFrameAsync(CancellationToken frameToken)
             {
-                var pacedKeyboard = logicalProductId is { } productId &&
-                    RazerHidLightingProtocol.RequiresRowPacing(productId);
+                var rowDelay = BatchDelay(logicalProductId);
                 for (var index = 0; index < requests.Count - 1; index++)
                 {
                     var request = requests[index];
@@ -237,9 +236,8 @@ public sealed partial class RazerFeatureTransport
                     {
                         throw new Win32Exception(result.Error, "A Razer frame report was rejected.");
                     }
-                    // rzDevice25.setChromaFrameLightingEngine spaces consecutive rows by 1 ms.
-                    if (pacedKeyboard)
-                        await WaitAsync(Reply.RowDelay, directIo: true, frameToken).ConfigureAwait(false);
+                    if (rowDelay > TimeSpan.Zero)
+                        await WaitAsync(rowDelay, directIo: true, frameToken).ConfigureAwait(false);
                 }
 
                 var last = requests[^1];

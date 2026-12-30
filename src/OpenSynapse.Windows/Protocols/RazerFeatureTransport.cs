@@ -368,7 +368,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         await gate.WaitAsync(cancellationToken);
         try
         {
-            if (profile.DrainReadMs != 0 && Reply.IsGet(request))
+            if (profile.DrainReadMs != 0 && Retry.IsRead(request))
                 await WaitForReadAsync(devicePath, profile.DrainReadMs, cancellationToken).ConfigureAwait(false);
             else
                 ThrowIfNativeCallPending(devicePath);
@@ -415,54 +415,8 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
     internal static SemaphoreSlim EndpointGate(string devicePath) =>
         HidEndpointGate.For(devicePath);
 
-    /// <summary>
-    /// Identify lighting frames written through another transaction bank, including the
-    /// fixed middle/FF banks used by mice and docks, so they are never accepted as the
-    /// reply to an unrelated query.
-    /// </summary>
-    internal static bool IsForeignLightingResponse(
-        ReadOnlySpan<byte> request,
-        ReadOnlySpan<byte> candidate)
-    {
-        if (request.Length != RazerFeatureReport.Length ||
-            candidate.Length != RazerFeatureReport.Length)
-        {
-            return false;
-        }
-        var transaction = candidate[Frame.TransactionOffset];
-        if (Lighting.Classic(candidate))
-        {
-            if (Lighting.Classic(request)) return false;
-            // Existing fixed-bank writers also leave zero-status receipts.
-            if (transaction == Lighting.Latched) return true;
-        }
-        else
-        {
-            if (candidate[CommandClassOffset] != Lighting.ExtendedClass) return false;
-            if (candidate[0] != request[0]) return false;
-            if (Lighting.FixedBanks.AsSpan().Contains(transaction))
-            {
-                // Same-exchange replies, 0xFF wildcard requests, and the legacy
-                // latched 0x3F receipt keep their existing retry path.
-                if (Frame.MatchesEcho(request, candidate, ignoreRemaining: true) &&
-                    (request[Frame.TransactionOffset] == transaction ||
-                     request[Frame.TransactionOffset] == Frame.WildcardTransaction || transaction == Lighting.Latched))
-                {
-                    return false;
-                }
-                if (!Lighting.Statuses.AsSpan().Contains(candidate[Frame.StatusOffset]) ||
-                    !RazerFeatureReport.IsAcceptedChecksum(candidate))
-                {
-                    return false;
-                }
-                return Lighting.FixedSize(candidate);
-            }
-            if (!Lighting.Row(candidate) || Lighting.Row(request)) return false;
-        }
-
-        return candidate[0] == request[0] && candidate[Frame.StatusOffset] == Replies.Success && Routing.IsSessionValue(transaction) &&
-            Frame.ValidChecksum(candidate) && Lighting.RollingPrefix(candidate);
-    }
+    internal static bool IsForeignLightingResponse(ReadOnlySpan<byte> request, ReadOnlySpan<byte> candidate) =>
+        Retry.IsForeign(request, candidate);
 
     private static async Task<SafeFileHandle> OpenHandleAsync(
         string devicePath,
@@ -515,13 +469,8 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         var rejectedResponses = 0;
         var silentResponses = 0;
         var busyResponses = 0;
-        var foreignLightingResponses = 0;
-        byte? firstLightingTransaction = null;
-        byte[]? firstLightingFrame = null;
-        var rollingLightingStream = false;
-        var nextWait = deviceWait;
-        var queryAttempts = GetQueryAttempts(request);
-        var engine = new HidReportEngine(queryAttempts, Reply.Reads);
+        var retry = new HidFeatureRetryRules.State(Retry, request, deviceWait);
+        var engine = new HidReportEngine(retry.Attempts, retry.ReadLimit);
         string? readError = null;
 
         async ValueTask<bool> Send()
@@ -536,12 +485,11 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                         "The HID feature write did not complete; the endpoint is not answering.");
                 lastError = new Win32Exception(setResult.Error).Message;
                 diagnostic?.Invoke($"attempt {attempt}: HidD_SetFeature failed, win32={setResult.Error} ({lastError})");
-                await WaitAsync(Reply.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
+                await WaitAsync(Retry.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
                 return false;
             }
 
-            await WaitAsync(nextWait, directIo, cancellationToken).ConfigureAwait(false);
-            nextWait = deviceWait;
+            await WaitAsync(retry.AfterSend(), directIo, cancellationToken).ConfigureAwait(false);
             readError = null;
             return true;
         }
@@ -550,15 +498,9 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         {
             var attempt = engine.Attempt;
             var readAttempt = engine.Read;
-            if (readAttempt > 1)
-            {
-                await WaitAsync(
-                    firstLightingTransaction == Lighting.Latched ? TimeSpan.Zero : Reply.ReadDelay,
-                    directIo,
-                    cancellationToken).ConfigureAwait(false);
-            }
+            if (readAttempt > 1) await WaitAsync(retry.ReadDelay, directIo, cancellationToken).ConfigureAwait(false);
 
-            var candidate = new byte[RazerFeatureReport.Length];
+            var candidate = new byte[Frame.Length];
             candidate[0] = responseReportId;
             var getResult = await TransferFeatureAsync(handle, candidate, write: false, directIo, cancellationToken, onPending, featureIo)
                 .ConfigureAwait(false);
@@ -570,55 +512,25 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 throw new Win32Exception(getResult.Error, "Razer feature response could not be read.");
             }
 
-            if (IsForeignLightingResponse(request, candidate))
+            var conflict = retry.Observe(candidate, attempt);
+            engine.ReadLimit = retry.ReadLimit;
+            if (conflict != HidFeatureRetryRules.Conflict.None)
             {
-                // A rolling transaction must actually advance. Repeated reads of a
-                // single latched receipt are not proof of a continuous writer.
-                foreignLightingResponses++;
-                firstLightingTransaction ??= candidate[Frame.TransactionOffset];
-                if (firstLightingFrame is null)
-                {
-                    firstLightingFrame = candidate.ToArray();
-                }
-                else if (!firstLightingFrame.AsSpan()[Frame.TransactionOffset..Frame.ChecksumOffset]
-                    .SequenceEqual(candidate.AsSpan()[Frame.TransactionOffset..Frame.ChecksumOffset]))
-                {
-                    rollingLightingStream = true;
-                }
-                rollingLightingStream |= firstLightingTransaction != candidate[Frame.TransactionOffset];
-                engine.ReadLimit = Reply.ForeignReads;
                 readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, txn=0x{candidate[Frame.TransactionOffset]:X2}, " +
-                    $"class=0x{candidate[CommandClassOffset]:X2}, command=0x{candidate[CommandIdOffset]:X2}, len={candidate[DataSizeOffset]}";
-                if (attempt == 1 && foreignLightingResponses == 2 && candidate[Frame.TransactionOffset] != Lighting.Latched &&
-                    Reply.IsGet(request) && queryAttempts > 1)
-                {
-                    // A latched frame may have replaced the GET reply. Reissue only a GET.
-                    // The one-LED writer can update faster than the 59.9 ms receiver wait.
-                    // Poll this retry at the middleware's 5 ms cadence; later attempts
-                    // keep the original wait if the firmware needs more time.
-                    if (candidate[CommandClassOffset] == Lighting.ExtendedClass && deviceWait > Reply.ReadDelay) nextWait = Reply.ReadDelay;
-                    return HidReply.SendAgain;
-                }
-                if (foreignLightingResponses >= Reply.ForeignReads &&
-                    (candidate[Frame.TransactionOffset] == Lighting.Latched || rollingLightingStream))
+                    $"class=0x{candidate[Frame.ClassOffset]:X2}, command=0x{candidate[Frame.IdOffset]:X2}, len={candidate[Frame.SizeOffset]}";
+                if (conflict == HidFeatureRetryRules.Conflict.Contended)
                 {
                     diagnostic?.Invoke(
-                        $"attempt {attempt}: foreign lighting writer held the feature report for {foreignLightingResponses} reads ({readError})");
+                        $"attempt {attempt}: foreign lighting writer held the feature report for {retry.Consecutive} reads ({readError})");
                     throw new RazerEndpointContentionException(
                         $"{RazerEndpointContentionException.LightingConflict} Stop competing lighting or Chroma output, then retry. " +
                         $"Last foreign reply: {readError}.");
                 }
-                return HidReply.ReadAgain;
+                return conflict == HidFeatureRetryRules.Conflict.ResendRead ? HidReply.SendAgain : HidReply.ReadAgain;
             }
 
-            // Count consecutive lighting receipts only, including across a GET retry.
-            foreignLightingResponses = 0;
-            firstLightingTransaction = null;
-            firstLightingFrame = null;
-            rollingLightingStream = false;
-            engine.ReadLimit = Reply.Reads;
             var classification = Replies.Classify(profile, request, candidate, responseReportId,
-                allowRemainingPacketsMismatch, canPoll: readAttempt < Reply.Reads);
+                allowRemainingPacketsMismatch, canPoll: readAttempt < engine.ReadLimit);
             if (classification == HidFeatureReplyRules.Result.StaleBusy)
             {
                 // A busy receipt left by an earlier command must not be reported as a
@@ -689,7 +601,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 diagnostic?.Invoke($"attempt {attempt}: {lastError}");
             }
 
-            await WaitAsync(Reply.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
+            await WaitAsync(Retry.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
             return HidReply.SendAgain;
         }
 
@@ -698,11 +610,9 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             var attempt = engine.Attempt;
             var detail = readError ?? lastError ?? "No reply matched the request.";
             diagnostic?.Invoke($"attempt {attempt}: response validation failed after {engine.ReadLimit} reads ({detail})");
-            // A stale reply can stay latched until resent; these effect/row setters are idempotent.
-            if ((Reply.IsGet(request) || Lighting.Retryable(request)) &&
-                attempt < queryAttempts)
+            if (retry.MayResendMismatch(attempt))
             {
-                await WaitAsync(Reply.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
+                await WaitAsync(Retry.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
                 return;
             }
             if (readError is null && busyResponses > 0)
@@ -713,7 +623,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
         var result = await engine.ExchangeAsync(Send, Receive, cancellationToken, NoMatch).ConfigureAwait(false);
         if (result is not null) return result;
-        if (rejectedResponses == queryAttempts)
+        if (rejectedResponses == retry.Attempts)
             throw new RazerCommandRejectedException(lastError!);
 
         // A dead endpoint fails every command on its path, so busy/silent means the
@@ -722,17 +632,14 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             throw new RazerDeviceTimeoutException(lastError ?? $"The device is busy (0x{Replies.Busy:X2}).",
                 retryableBusy: true);
 
-        if (silentResponses == queryAttempts)
+        if (silentResponses == retry.Attempts)
             throw new RazerDeviceTimeoutException(lastError ?? "The device did not answer this command.",
                 busyResponses > 0);
 
         throw new InvalidOperationException(lastError ?? "Razer feature query failed.");
     }
 
-    // Start/Stop may already have run when their acknowledgement is lost.
-    internal static int GetQueryAttempts(ReadOnlySpan<byte> request) =>
-        request.Length == RazerFeatureReport.Length && IsCommand(request, RazerAccessoryWire.Sensor.SetControl)
-            ? 1 : Reply.Queries;
+    internal static int GetQueryAttempts(ReadOnlySpan<byte> request) => Retry.Attempts(request);
 
     private static async Task<(bool Success, int Error)> TransferFeatureAsync(
         SafeFileHandle handle,

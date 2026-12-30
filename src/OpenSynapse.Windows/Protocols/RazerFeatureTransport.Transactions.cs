@@ -20,6 +20,9 @@ public sealed partial class RazerFeatureTransport
     private static bool PhysicalMatch(string devicePath, string condition) =>
         DeviceIdParser.TryParse(devicePath, out var vendor, out var product) && Routing.Matches(new(vendor, product), condition);
 
+    private static TimeSpan BatchDelay(ushort? productId) =>
+        Retry.BatchDelay(productId is { } id && RazerHidLightingProtocol.RequiresRowPacing(id));
+
     // Keep physical, addressed and canonical IDs distinct: an alias is not a second receiver child.
     private static HidTransactionRules.Decision Route(string devicePath, ushort? logicalProductId,
         byte requested, byte commandClass, byte commandId)
