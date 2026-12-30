@@ -51,6 +51,7 @@ internal static partial class RazerHidMouseProtocol
     // The middleware declares the profile DPI class data frame as 80 bytes and
     // overrides it per call with 7*stageCount+3.
     internal const byte MiddlewareDpiStageFrameSize = 0x50;
+    internal static readonly HidDpiValueLayout DpiLayout = new(TrustedHidData.Load("razer-dpi"));
     internal static readonly HidIndexedDpiTable StageLayout = new(
         TrustedHidData.Load("razer-stages"), MiddlewareDpiStageFrameSize);
 
@@ -94,7 +95,7 @@ internal static partial class RazerHidMouseProtocol
             ValidateDpi(device, y, nameof(y));
             return RazerHidStandardProtocol.Create(device,
                 "razer_chroma_misc_set_dpi_xy_byte", 0x03, 0x04, 0x01,
-                [EncodeLegacyDpi(x), EncodeLegacyDpi(y), 0x00]);
+                DpiLayout.WriteWords(0, x, y, byteEncoding: true));
         }
 
         ValidateDpi(device, x, nameof(x));
@@ -104,7 +105,7 @@ internal static partial class RazerHidMouseProtocol
             ?? RazerHidStandardProtocol.VariableStore;
         return RazerHidStandardProtocol.Create(device,
             "razer_chroma_misc_set_dpi_xy", 0x07, 0x04, 0x05,
-            [effectiveStorage, High(x), Low(x), High(y), Low(y), 0x00, 0x00]);
+            DpiLayout.WriteWords(effectiveStorage, x, y, byteEncoding: false));
     }
 
     internal static RazerHidRequest GetDpiStages(
@@ -356,9 +357,6 @@ internal static partial class RazerHidMouseProtocol
         return RazerHidStandardProtocol.Create(device,
             "razer_chroma_misc_set_lk_scroll_wheel_mode", 0x02, 0x15, 0x0B, [profileId, modeMask]);
     }
-
-    private static byte EncodeLegacyDpi(int dpi) =>
-        checked((byte)(int)Math.Round(dpi / 6750d * 255d, 2));
 
     private static void ValidateDpi(RazerHidDeviceDefinition device, int value, string parameterName)
     {

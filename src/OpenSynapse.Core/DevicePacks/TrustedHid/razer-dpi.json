@@ -1,0 +1,4 @@
+{
+  "byteScale": 6750, "byteMaximum": 255, "p1Base": 100, "p1Step": 25,
+  "u16": { "xOffset": 1, "yOffset": 3, "readLength": 5, "writeLength": 7 }
+}

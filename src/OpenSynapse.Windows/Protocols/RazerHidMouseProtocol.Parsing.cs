@@ -76,9 +76,7 @@ internal static partial class RazerHidMouseProtocol
     internal static (int X, int Y) ParseDpi(ReadOnlySpan<byte> response, bool byteEncoding)
     {
         var arguments = RazerHidStandardProtocol.Arguments(response, byteEncoding ? (byte)2 : (byte)5);
-        return byteEncoding
-            ? (DecodeLegacyDpi(arguments[0]), DecodeLegacyDpi(arguments[1]))
-            : ((arguments[1] << 8) | arguments[2], (arguments[3] << 8) | arguments[4]);
+        return DpiLayout.ReadWords(arguments, byteEncoding);
     }
 
     internal static int ParseIdleSeconds(ReadOnlySpan<byte> response)
@@ -141,6 +139,4 @@ internal static partial class RazerHidMouseProtocol
     internal static byte ParseSecondArgument(ReadOnlySpan<byte> response) =>
         RazerHidStandardProtocol.Arguments(response, 2)[1];
 
-    private static int DecodeLegacyDpi(byte value) =>
-        (int)Math.Round(value / 255d * 6750d, 2);
 }

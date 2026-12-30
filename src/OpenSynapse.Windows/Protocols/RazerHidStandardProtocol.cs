@@ -158,8 +158,7 @@ internal static class RazerHidStandardProtocol
     // third argument byte is not decoded: the handoff leaves its meaning unconfirmed.
     internal static (int X, int Y) ParseP1Dpi(ReadOnlySpan<byte> response)
     {
-        var arguments = Arguments(response, 2);
-        return (arguments[0] * 25 + 100, arguments[1] * 25 + 100);
+        return RazerHidMouseProtocol.DpiLayout.ReadP1Pair(Arguments(response, 2));
     }
 
     internal static RazerHidRequest SetLedState(RazerHidDeviceDefinition device, byte storage, byte ledId, bool enabled) =>

@@ -87,5 +87,26 @@ public sealed partial class DevicesPage
         catch (ArgumentOutOfRangeException) { return; }
         throw new InvalidOperationException("Unexpected overlong standard request");
     }
+
+    private static void VerifyScalarDpi()
+    {
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var byteDevice = catalog.Find(0x1532, 0x0015)!;
+        var frame = RazerHidMouseProtocol.SetDpi(byteDevice, 1600, 800).Report;
+        Check(Convert.ToHexString(frame, 6, 6) == "0304013C1E00", "legacy-byte DPI write scale");
+        var modern = catalog.Find(0x1532, 0x0025)!;
+        frame = RazerHidMouseProtocol.SetDpi(modern, 1600, 800, 1).Report;
+        Check(Convert.ToHexString(frame, 6, 10) == "07040501064003200000", "u16 DPI write offsets and storage");
+
+        var response = RazerFeatureReport.CreateRequest(0x1F, 5, 4, 0x85, [0, 6, 64, 3, 32]);
+        response[1] = 2;
+        Check(RazerHidMouseProtocol.ParseDpi(response, false) == (1600, 800), "u16 DPI response layout");
+        response = RazerFeatureReport.CreateRequest(0x1F, 2, 4, 0x81, [60, 120]);
+        response[1] = 2;
+        Check(RazerHidMouseProtocol.ParseDpi(response, true) == (1588, 3176), "byte DPI response scale");
+        response = RazerFeatureReport.CreateRequest(0x1F, 2, 4, 0x81, [4, 44]);
+        response[1] = 2;
+        Check(RazerHidStandardProtocol.ParseP1Dpi(response) == (200, 1200), "P1 DPI scale");
+    }
 }
 #endif

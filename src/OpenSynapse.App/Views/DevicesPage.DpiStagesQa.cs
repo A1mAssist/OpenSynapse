@@ -192,6 +192,7 @@ public sealed partial class DevicesPage
     internal static async Task VerifyDpiRegressionAsync()
     {
         VerifyFeatureFrames();
+        VerifyScalarDpi();
         VerifyIndexedDpi();
         VerifyPollingWireData();
         foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 })
