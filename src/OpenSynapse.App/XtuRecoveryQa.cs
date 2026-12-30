@@ -5,6 +5,7 @@ using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.App;
 
@@ -48,6 +49,8 @@ internal static class XtuRecoveryQa
         var interruptedWrite = CheckHungHostAsync(valid, writing: true, diagnostic: repeated);
         Check("progress to another stage supersedes earlier access denials", laterStage.GetAwaiter().GetResult());
         Check("a hung write still reports unknown hardware state", interruptedWrite.GetAwaiter().GetResult());
+        Check("only a denied read switches routes; service reads skip the local timeout", CheckRoutesAsync().GetAwaiter().GetResult());
+        Check("XTU service only accepts scoped reads, writes and restores", CheckServiceRequests());
 
         var rapl = new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null, 70, 95, 70, 95, 120,
             IsLocked: false, SupportsSeparateLimits: true, Backend: CpuPowerLimitBackend.IntelRapl);
@@ -72,6 +75,46 @@ internal static class XtuRecoveryQa
             ? "xtu-recovery QA: PASS"
             : $"xtu-recovery QA: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static async Task<bool> CheckRoutesAsync()
+    {
+        var localCalls = 0;
+        var serviceCalls = 0;
+        Task<CpuPowerLimitReport> Probe(ushort pid, bool viaService = false) => RazerIntelXtu.ProbeAsync(pid, default, viaService,
+            (request, _, _) =>
+            {
+                localCalls++;
+                if (request.ProductId == 0x02C7) throw new RazerIntelXtu.AccessRepeatedlyDeniedException("WCF");
+                throw new TimeoutException();
+            }, (request, _) =>
+            {
+                serviceCalls++;
+                return Task.FromResult(new CpuPowerLimitReport(CpuPowerLimitAvailability.Available, null,
+                    70, 95, 70, 95, 160, false, Backend: CpuPowerLimitBackend.RazerIntelXtu,
+                    BladeProductId: request.ProductId, Xtu: new() { Pl1 = 70, Pl2 = 95 }) { XtuViaService = true });
+            });
+        if (!(await Probe(0x02C7)).XtuViaService || !(await Probe(0x02C7, viaService: true)).XtuViaService) return false;
+        try { await Probe(0x02E1); return false; }
+        catch (TimeoutException) { return localCalls == 2 && serviceCalls == 2; }
+    }
+
+    private static bool CheckServiceRequests()
+    {
+        static bool Accepted(OpenSynapseServiceRequest r) =>
+            OpenSynapseServiceRequestParser.Parse(r) == OpenSynapseServiceAction.IntelXtu;
+        var read = new OpenSynapseServiceRequest(OpenSynapseServiceProtocol.Version,
+            OpenSynapseServiceProtocol.IntelXtuReadOperation, null, ProductId: 0x02C7);
+        var write = read with { Operation = OpenSynapseServiceProtocol.IntelXtuWriteOperation,
+            Pl1Watts = 70, Pl2Watts = 95, XtuSettings = new IntelXtuSettings { OffsetMillivolts = -50 } };
+        var restore = write with { Operation = OpenSynapseServiceProtocol.IntelXtuRestoreOperation, Pl2Watts = 180 };
+        return Accepted(read) && Accepted(write) && Accepted(restore) && !Accepted(read with { ProductId = 0x02E0 }) &&
+            !Accepted(read with { PackagePath = "user" }) && !Accepted(read with { Pl1Watts = 70 }) &&
+            !Accepted(write with { Pl1Watts = double.NaN }) && !Accepted(write with { Pl2Watts = null }) &&
+            !Accepted(write with { Pl2Watts = 69 }) && !Accepted(write with { Pl2Watts = 180 }) &&
+            !Accepted(write with { XtuSettings = new IntelXtuSettings { OffsetMillivolts = 1 } }) &&
+            !Accepted(write with { XtuSettings = new IntelXtuSettings { WindowSeconds = 129 } }) &&
+            !Accepted(restore with { Pl1Watts = 251 });
     }
 
     private static async Task<bool> CheckHungHostAsync(string json, bool writing, bool inheritedPipe = false,
@@ -104,6 +147,7 @@ internal static class XtuRecoveryQa
         catch (TimeoutException error)
         {
             var matched = !writing && !complete && error.Message.StartsWith(expectedTimeout, StringComparison.Ordinal) &&
+                (error is RazerIntelXtu.AccessRepeatedlyDeniedException) == (diagnostic?.EndsWith(" repeated=true") == true) &&
                 (diagnostic is null || error.Message.Contains(diagnostic.Split('|')[^1], StringComparison.Ordinal));
             if (!matched) Console.WriteLine(error.Message);
             return matched;

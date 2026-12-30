@@ -30,6 +30,9 @@ public static class OpenSynapseServiceProtocol
     public const string CpuPowerLimitStatusOperation = "power-limit-status";
     public const string SetCpuPowerLimitOperation = "set-power-limit";
     public const string RestoreCpuPowerLimitOperation = "restore-power-limit";
+    internal const string IntelXtuReadOperation = "intel-xtu-read";
+    internal const string IntelXtuWriteOperation = "intel-xtu-write";
+    internal const string IntelXtuRestoreOperation = "intel-xtu-restore";
     public const string CurveOptimizerStatusOperation = "curve-optimizer-status";
     public const string SetCurveOptimizerOperation = "set-curve-optimizer";
     public const string StartChromaBrokerOperation = "start-chroma-broker";
@@ -101,10 +104,36 @@ public static class OpenSynapseServiceProtocol
         RestartNvidiaPlatformControllerOperation;
 
     public const int MaximumMessageLength = 4096;
+    internal const int MaximumXtuResponseLength = 32768;
 
-    public static async Task<string?> ReadMessageAsync(TextReader reader, CancellationToken cancellationToken)
+    internal static bool IsXtuWrite(string? operation) => operation is IntelXtuWriteOperation or IntelXtuRestoreOperation;
+    internal static bool IsXtuOperation(string? operation) => operation == IntelXtuReadOperation || IsXtuWrite(operation);
+
+    internal static bool ValidXtuRequest(OpenSynapseServiceRequest request)
     {
-        var buffer = new char[MaximumMessageLength + 1];
+        if (request.ProductId is not (> 0 and <= ushort.MaxValue) ||
+            IntelXtuPlatform.For((ushort)request.ProductId.Value) is null ||
+            request != new OpenSynapseServiceRequest(Version, request.Operation, null,
+                ProductId: request.ProductId, Pl1Watts: request.Pl1Watts, Pl2Watts: request.Pl2Watts,
+                XtuSettings: request.XtuSettings)) return false;
+        if (request.Operation == IntelXtuReadOperation)
+            return request is { Pl1Watts: null, Pl2Watts: null, XtuSettings: null };
+        if (request.Pl1Watts is not (>= 8 and <= 250) || request.Pl2Watts is not (>= 8 and <= 250) ||
+            request.XtuSettings is not { } settings ||
+            settings.WindowSeconds is < 0.001m or > IntelXtuState.MaxWindowSeconds ||
+            settings.OffsetMillivolts is < IntelXtuState.MinOffsetMillivolts or > 0) return false;
+        // Firmware baselines can exceed the interactive caps or have the short wall disabled.
+        return request.Operation == IntelXtuRestoreOperation || request.Operation == IntelXtuWriteOperation &&
+            request.Pl1Watts <= IntelXtuState.MaxLongWatts && request.Pl2Watts <= IntelXtuState.MaxShortWatts &&
+            request.Pl2Watts >= request.Pl1Watts;
+    }
+
+    public static Task<string?> ReadMessageAsync(TextReader reader, CancellationToken cancellationToken) =>
+        ReadMessageAsync(reader, MaximumMessageLength, cancellationToken);
+
+    internal static async Task<string?> ReadMessageAsync(TextReader reader, int limit, CancellationToken cancellationToken)
+    {
+        var buffer = new char[limit + 1];
         var count = 0;
         // One request per connection; never allocate an unbounded line from the caller.
         while (count < buffer.Length)
@@ -114,7 +143,7 @@ public static class OpenSynapseServiceProtocol
             if (buffer[count] is '\n' or '\r') return new string(buffer, 0, count);
             count++;
         }
-        throw new InvalidDataException("The service request exceeds the message limit.");
+        throw new InvalidDataException("The service message exceeds the size limit.");
     }
 }
 
@@ -138,7 +167,8 @@ public sealed record OpenSynapseServiceRequest(
     int? WaitProcessId = null,
     string? PackagePath = null,
     string? PackageVersion = null,
-    bool IncludeCpuSensors = false);
+    bool IncludeCpuSensors = false,
+    IntelXtuSettings? XtuSettings = null);
 
 /// <summary>
 /// The operation a service request asks for. The decision lives here so the
@@ -249,6 +279,8 @@ public enum OpenSynapseServiceAction
     /// </summary>
     BindFilter,
 
+    IntelXtu,
+
     /// <summary>The request does not match any known operation.</summary>
     Unsupported,
 }
@@ -318,6 +350,10 @@ public static class OpenSynapseServiceRequestParser
         {
             return OpenSynapseServiceAction.Unsupported;
         }
+
+        if (OpenSynapseServiceProtocol.IsXtuOperation(request.Operation))
+            return OpenSynapseServiceProtocol.ValidXtuRequest(request)
+                ? OpenSynapseServiceAction.IntelXtu : OpenSynapseServiceAction.Unsupported;
 
         if (StringComparer.Ordinal.Equals(
                 request.Operation,

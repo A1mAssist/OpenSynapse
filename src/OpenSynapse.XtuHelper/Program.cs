@@ -16,7 +16,7 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.XtuHelper;
 
 // The Intel SDK uses .NET Framework WCF. Keep its static state and native dependencies
-// in a user process, never in WinUI or the SYSTEM service.
+// in a disposable child process, never in WinUI or the service itself.
 internal static class Program
 {
     [STAThread]
@@ -37,6 +37,10 @@ internal static class Program
                 ?? throw new InvalidDataException("Unsupported Blade model.");
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 "Razer", "Razer IntelOverClock", "IntelOverclockingSDK.dll");
+            if (args.Contains("--machine-service") && (request.Monitor ||
+                !NativeMethods.SetDefaultDllDirectories(0x1000) ||
+                NativeMethods.AddDllDirectory(Path.GetDirectoryName(path)) == IntPtr.Zero))
+                throw new InvalidOperationException("Cannot isolate XTU service dependencies.");
             var name = AssemblyName.GetAssemblyName(path);
             if (name.Name != "IntelOverclockingSDK" || name.Version.ToString() != platform.SdkVersion ||
                 BitConverter.ToString(name.GetPublicKeyToken()) != "69-2E-2E-AD-06-42-4A-D0")
@@ -132,6 +136,12 @@ internal static class Program
 
     private static class NativeMethods
     {
+        [DllImport("kernel32.dll")]
+        internal static extern bool SetDefaultDllDirectories(uint flags);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        internal static extern IntPtr AddDllDirectory(string path);
+
         [DllImport("kernel32.dll")]
         internal static extern IntPtr GetCurrentProcess();
 

@@ -209,11 +209,8 @@ internal static partial class OpenSynapseServiceHost
             OpenSynapseServiceRequest? request,
             SecurityIdentifier? authorizedUser)
         {
-            if (request is null ||
-                request.Version != OpenSynapseServiceProtocol.Version)
-            {
+            if (request is null || request.Version != OpenSynapseServiceProtocol.Version)
                 return Invalid("Unsupported OpenSynapse service request.");
-            }
 
             var action = OpenSynapseServiceRequestParser.Parse(request);
             switch (action)
@@ -389,6 +386,9 @@ internal static partial class OpenSynapseServiceHost
                         Status: null,
                         Error: limitApplyError,
                         ClockLimitAvailable: limitApplied);
+
+                case OpenSynapseServiceAction.IntelXtu:
+                    return await ExecuteIntelXtuAsync(request).ConfigureAwait(false);
 
                 case OpenSynapseServiceAction.CpuPowerLimitStatus:
                     return WithPowerLimit(controller => controller.Read());

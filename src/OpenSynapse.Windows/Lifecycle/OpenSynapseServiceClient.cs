@@ -412,6 +412,8 @@ public static partial class OpenSynapseServiceClient
             // A dispatched write without a terminal response throws; never retry it or
             // fall back to UAC. A status read cannot prove the same service instance survived.
             var response = await send(request, cancellationToken).ConfigureAwait(false);
+            if (response is not null && OpenSynapseServiceProtocol.IsXtuOperation(request.Operation))
+                return response.Handled && response.Version == request.Version ? response : null;
             if (response is not null &&
                 response.Handled &&
                 response.Version == OpenSynapseServiceProtocol.Version)
@@ -507,7 +509,9 @@ public static partial class OpenSynapseServiceClient
         OpenSynapseServiceRequest request, CancellationToken cancellationToken,
         Func<CancellationToken, Task<Stream>> connect, TimeSpan? responseTimeout = null)
     {
-        var pnpWrite = OpenSynapseServiceProtocol.IsPnpWriteOperation(request.Operation);
+        var xtu = OpenSynapseServiceProtocol.IsXtuOperation(request.Operation);
+        var transactionalWrite = OpenSynapseServiceProtocol.IsPnpWriteOperation(request.Operation) ||
+            OpenSynapseServiceProtocol.IsXtuWrite(request.Operation);
         var dispatched = false;
         try
         {
@@ -532,27 +536,33 @@ public static partial class OpenSynapseServiceClient
             cancellationToken.ThrowIfCancellationRequested();
             dispatched = true;
             await writer.WriteLineAsync(payload).ConfigureAwait(false);
-            await writer.FlushAsync(pnpWrite ? CancellationToken.None : cancellationToken).ConfigureAwait(false);
+            await writer.FlushAsync(transactionalWrite ? CancellationToken.None : cancellationToken).ConfigureAwait(false);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
-                pnpWrite ? CancellationToken.None : cancellationToken);
+                transactionalWrite ? CancellationToken.None : cancellationToken);
             timeout.CancelAfter(responseTimeout ?? ResponseTimeout);
-            var line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+            var line = xtu
+                ? await OpenSynapseServiceProtocol.ReadMessageAsync(reader,
+                    OpenSynapseServiceProtocol.MaximumXtuResponseLength, timeout.Token).ConfigureAwait(false)
+                : await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(line) ||
-                line.Length > OpenSynapseServiceProtocol.MaximumMessageLength)
+                (!xtu && line.Length > OpenSynapseServiceProtocol.MaximumMessageLength))
             {
-                if (pnpWrite) throw new IOException("The OpenSynapse service did not return a complete response.");
+                if (transactionalWrite) throw new IOException("The OpenSynapse service did not return a complete response.");
                 return null;
             }
 
             var response = JsonSerializer.Deserialize<OpenSynapseServiceResponse>(line);
-            if (pnpWrite && (response is null ||
-                response.Version != OpenSynapseServiceProtocol.Version || !Enum.IsDefined(response.Outcome)))
+            if (transactionalWrite && (response is null ||
+                response.Version != OpenSynapseServiceProtocol.Version || !Enum.IsDefined(response.Outcome) ||
+                (xtu && response is { Handled: true, Outcome: DedicatedGpuSwitchOutcome.Success } &&
+                    response.PowerLimit?.Xtu is null)))
                 throw new IOException("The OpenSynapse service returned an untrustworthy write response.");
             return response;
         }
-        catch (Exception exception) when (pnpWrite && dispatched)
+        catch (Exception exception) when (transactionalWrite && dispatched)
         {
+            if (xtu) throw new IOException("XTU write response lost; hardware state unknown.", exception);
             throw new DedicatedGpuOperationUncertainException(
                 "The OpenSynapse service request may have executed; its terminal state is unknown.", exception);
         }

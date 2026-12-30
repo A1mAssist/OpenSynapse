@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Win32;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Audio;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -60,9 +61,22 @@ internal static partial class RazerIntelXtu
         UnauthorizedAccessException or InvalidOperationException or Win32Exception or JsonException or
         System.Security.SecurityException or System.Security.Cryptography.CryptographicException;
 
-    internal static Process StartHost(IntelXtuRequest request, CancellationToken token)
+    private static bool ProtectedLoadDirectory(string path)
+    {
+        // The Framework loader probes both the application base and LoadFrom dependencies.
+        static bool ProtectedContents(DirectoryInfo directory) => directory.EnumerateFileSystemInfos().All(item =>
+            OpenSynapseServiceConfiguration.IsProtectedFileSystemEntry(item) &&
+            (item is not DirectoryInfo child || ProtectedContents(child)));
+        var root = new DirectoryInfo(path);
+        return OpenSynapseServiceConfiguration.IsProtectedProgramFilePath(root) && ProtectedContents(root);
+    }
+
+    internal static Process StartHost(IntelXtuRequest request, CancellationToken token, bool viaService = false)
     {
         var platform = IntelXtuPlatform.For(request.ProductId) ?? throw new InvalidDataException("Unsupported Blade.");
+        if (viaService && (request.Monitor || !IsIntel || !File.Exists(Host) || !File.Exists(Host + ".config") ||
+            !ProtectedLoadDirectory(AppContext.BaseDirectory) || !ProtectedLoadDirectory(SdkDirectory)))
+            throw new UnauthorizedAccessException("Repair the OpenSynapse and Razer XTU machine installations.");
         if (Components(platform) != (true, true))
             throw new InvalidOperationException("Missing XTU service or SDK.");
         using var service = new ServiceController(platform.ServiceName);
@@ -79,6 +93,11 @@ internal static partial class RazerIntelXtu
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = utf8, StandardOutputEncoding = utf8, StandardErrorEncoding = utf8,
         };
+        if (viaService)
+        {
+            start.ArgumentList.Add("--machine-service");
+            start.Environment["PATH"] = Environment.SystemDirectory;
+        }
         token.ThrowIfCancellationRequested();
         return Process.Start(start) ?? throw new IOException("Cannot launch OpenSynapse.XtuHelper.");
     }

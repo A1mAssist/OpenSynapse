@@ -201,6 +201,9 @@ public sealed record CpuPowerLimitReport(
     IntelXtuState? Xtu = null,
     bool CanInstallXtu = false)
 {
+    public bool XtuViaService { get; init; }
+    public bool XtuMachineServiceRequired { get; init; }
+
     public static CpuPowerLimitReport Unavailable(
         CpuPowerLimitAvailability availability,
         string? detail) => new(
