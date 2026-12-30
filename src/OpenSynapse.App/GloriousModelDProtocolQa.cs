@@ -1,11 +1,15 @@
 #if DEBUG
 using OpenSynapse.Core.DevicePacks;
-using static OpenSynapse.Core.DevicePacks.GloriousModelDProtocol;
+using OpenSynapse.Windows.DevicePacks;
+using static OpenSynapse.Windows.DevicePacks.UsbPackMouse;
 
 namespace OpenSynapse.App;
 
 internal static class GloriousModelDProtocolQa
 {
+    internal static readonly PackMatch Target = new("usb-hid", null, 0x258A, 0x0033, 0xFF00, 1, 520, 4, 1);
+    internal static readonly PackDpiRange DpiRange = new(1, 6, 100, 12000, 100, true);
+
     // Synthetic USB response: 500 Hz, active ordinal 3 of 6. Rows 3 and 4 have equal DPI.
     internal static byte[] Baseline()
     {
@@ -34,28 +38,44 @@ internal static class GloriousModelDProtocolQa
                     caps with { Stages = DpiRange with { StepDpi = 50 } } })
             Check(!Supports(pack with { Capabilities = unsupported }, Target));
 
-        Check(FirmwareQuery().AsSpan().SequenceEqual(new byte[] { 5, 1, 0, 0, 0, 0 }));
-        Check(ActiveProfileQuery().AsSpan().SequenceEqual(new byte[] { 5, 2, 0, 0, 0, 0 }));
-        Check(ConfigurationQuery().AsSpan().SequenceEqual(new byte[] { 5, 0x11, 0, 0, 0, 0 }));
-        Check(ConfigurationReportId == Target.ReportId);
-        var changedRequest = ConfigurationQuery();
-        changedRequest[1] ^= 255;
-        Check(ConfigurationQuery()[1] == 0x11);
-        Reject(() => ReadState(caps, (request, _) => request[1] == 2
-            ? [5, 2, 2, 0, 0, 0] : throw new InvalidOperationException("Wrong slot must stop before configuration")));
-        ValidateFirmware([5, 1, 86, 49, 48, 50]);
-        Reject(() => ValidateFirmware([5, 1, 86, 49, 48, 51]));
-        Reject(() => ValidateFirmware([5, 2, 86, 49, 48, 50]));
-        ValidateActiveProfile([5, 2, 1, 0, 0, 0]);
-        Reject(() => ValidateActiveProfile([5, 2, 2, 0, 0, 0]));
-        Reject(() => ValidateActiveProfile([5, 2, 1]));
+        var profile = UsbFeatureProfile.Find(pack, Target)!;
+        Check(profile.Revision == 0x0108 && profile.Limits.Stages == DpiRange && profile.Limits.PollingRate);
+        void Firmware(byte[] reply) => profile.Identify((request, reportId) =>
+        {
+            Check(request is [5, 1, 0, 0, 0, 0] && reportId == 5);
+            return reply;
+        });
+        Firmware([5, 1, 86, 49, 48, 50]);
+        Reject(() => Firmware([5, 1, 86, 49, 48, 51]), "firmware.version");
+        Reject(() => Firmware([5, 2, 86, 49, 48, 50]), "firmware.header");
+        Reject(() => profile.ReadState(caps, (request, _) => request[1] == 2
+            ? [5, 2, 2, 0, 0, 0] : throw new InvalidOperationException("Wrong slot must stop before configuration")), "profile.slot");
+        Reject(() => profile.ReadState(caps, (_, _) => [5, 2, 1]), "profile.length");
+
+        (PackStageTable? Stages, int? PollingRate) DecodeConfiguration(byte[] data, PackCapabilities declared)
+        {
+            var step = 0;
+            var state = profile.ReadState(declared, (request, id) =>
+            {
+                if (++step == 1)
+                {
+                    Check(id == 5 && request is [5, 2, 0, 0, 0, 0]);
+                    return [5, 2, 1, 0, 0, 0];
+                }
+                Check(step == 2 && id == Target.ReportId && request is [5, 17, 0, 0, 0, 0]);
+                request[1] ^= 255; // The next read must start from the immutable template.
+                return data;
+            });
+            Check(step == 2);
+            return (state.Stages, state.PollingRate);
+        }
 
         var baseline = Baseline();
         var (table, hz) = DecodeConfiguration(baseline, caps);
         Check(hz == 500 && table?.ActiveStage == 3 && table.Stages[5].X == 6400);
-        Check(DecodeConfiguration(baseline.AsSpan(0, 131), caps).Stages?.ActiveStage == 3);
-        Reject(() => DecodeConfiguration(baseline.AsSpan(0, 130), caps));
-        Reject(() => OfflineRestore(baseline.AsSpan(0, 131)));
+        Check(DecodeConfiguration(baseline[..131], caps).Stages?.ActiveStage == 3);
+        Reject(() => DecodeConfiguration(baseline[..130], caps));
+        Reject(() => profile.EncodeOffline(baseline[..131]));
         var sparse = (byte[])baseline.Clone();
         (sparse[10], sparse[11], sparse[12]) = (0x84, 0x22, 0xFA);
         var (xy, rate) = DecodeConfiguration(sparse, caps);
@@ -69,7 +89,7 @@ internal static class GloriousModelDProtocolQa
         Check(DecodeConfiguration(tooManyEnabled, caps) is { Stages: null, PollingRate: 500 });
         var narrow = caps with { Stages = DpiRange with { MaxDpi = 3200 } };
         Check(DecodeConfiguration(baseline, narrow) is { Stages: null, PollingRate: 500 });
-        Reject(() => DecodeConfiguration(baseline.AsSpan(1), caps));
+        Reject(() => DecodeConfiguration(baseline[1..], caps));
         foreach (var (index, invalid) in new[] { (0, 5), (1, 18), (3, 123), (9, 8), (11, 0x76), (12, 0xC1), (13, 120) })
         {
             var bad = (byte[])baseline.Clone();
@@ -79,18 +99,18 @@ internal static class GloriousModelDProtocolQa
 
         var expected = (byte[])baseline.Clone();
         expected[3] = 123;
-        Check(OfflineRestore(baseline).SequenceEqual(expected));
+        Check(profile.EncodeOffline(baseline).SequenceEqual(expected));
         expected[11] = 0x46;
-        Check(OfflineSelectStage(baseline, 4).SequenceEqual(expected));
+        Check(profile.EncodeOffline(baseline, stage: 4).SequenceEqual(expected));
         var readback = (byte[])baseline.Clone();
         readback[11] = 0x46;
         Check(DecodeConfiguration(readback, caps).Stages?.ActiveStage == 4);
         expected[11] = 0x36;
         expected[10] = 4;
-        Check(OfflinePollingRate(baseline, 1000).SequenceEqual(expected));
+        Check(profile.EncodeOffline(baseline, hz: 1000).SequenceEqual(expected));
         expected[10] = 3;
         (expected[53], expected[57], expected[58], expected[59]) = (2, 0x12, 0x56, 0x34);
-        Check(OfflineSolidColor(baseline, 0x12, 0x34, 0x56).SequenceEqual(expected));
+        Check(profile.EncodeOffline(baseline, color: (0x12, 0x34, 0x56)).SequenceEqual(expected));
         Check(baseline[3] == 0 && baseline[11] == 0x36 && baseline[53] == 0);
     }
 
@@ -99,10 +119,10 @@ internal static class GloriousModelDProtocolQa
         if (!result) throw new InvalidOperationException("Model D protocol regression");
     }
 
-    private static void Reject(Action action)
+    private static void Reject(Action action, string? reason = null)
     {
         try { action(); }
-        catch (InvalidDataException) { return; }
+        catch (InvalidDataException error) when (reason is null || error.Message == reason) { return; }
         throw new InvalidOperationException("Invalid Model D response accepted");
     }
 }

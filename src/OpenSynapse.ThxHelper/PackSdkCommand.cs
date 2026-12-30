@@ -9,9 +9,9 @@ internal static class PackSdkCommand
         if (args is [PackSdkClient.WorkerSwitch, ..])
             return args.Length == 2 && nint.TryParse(args[1], out var section) && section > 0
                 ? PackSdkClient.RunWorker(section) : 64;
-        if (args is not ["--device-pack-model-d" or "--qa-device-pack-sdk"])
-            return args.Any(arg => arg.StartsWith("--device-pack-", StringComparison.Ordinal) ||
-                arg == "--qa-device-pack-sdk") ? 64 : null;
+        if (!args.Any(arg => arg.StartsWith("--device-pack-", StringComparison.Ordinal) || arg == "--qa-device-pack-sdk"))
+            return null;
+        if (args.Length != 1) return 64;
         try
         {
             if (args[0] == "--qa-device-pack-sdk")
@@ -20,8 +20,9 @@ internal static class PackSdkCommand
                 byte[] data = new byte[131];
                 new byte[] { 4, 17, 0, 0, 0, 0, 0, 0, 0, 6, 3, 0x36, 0xC0, 3, 7, 11, 11, 31, 63 }.CopyTo(data, 0);
                 if (PackSdkClient.RunWorker(0) != 67) throw new InvalidOperationException("regular token accepted");
-                PackSdkClient.VerifyIsolation(data);
-                var result = PackSdkClient.DecodeModelDAsync(data).GetAwaiter().GetResult();
+                if (PackSdkClient.Find("--device-pack-model-d") is not { } test) return 64;
+                test.VerifyIsolation(data);
+                var result = test.DecodeAsync(data).GetAwaiter().GetResult();
                 if (result.PollingRate != 500 || result.Stages is not { ActiveStage: 3, Stages.Length: 6 } table ||
                     table.Stages[5].X != 6400) throw new InvalidOperationException("bad state after worker termination");
                 Console.WriteLine("PASS device pack SDK; low AppContainer, zero capabilities, single process/256 MiB, version/command/length/report rejected, native termination, empty output, timeout, recovery: stage 3/6, 500 Hz");
@@ -30,10 +31,10 @@ internal static class PackSdkCommand
                 return 64;
 #endif
             }
-            if (!Console.IsInputRedirected) return 64;
-            var bytes = new byte[521];
+            if (!Console.IsInputRedirected || PackSdkClient.Find(args[0]) is not { } codec) return 64;
+            var bytes = new byte[codec.MaxReportLength + 1];
             var length = Console.OpenStandardInput().ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-            var sample = PackSdkClient.DecodeModelDAsync(bytes.AsMemory(0, length)).GetAwaiter().GetResult();
+            var sample = codec.DecodeAsync(bytes.AsMemory(0, length)).GetAwaiter().GetResult();
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 hz = sample.PollingRate,

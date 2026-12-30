@@ -1,0 +1,22 @@
+[
+  {
+    "id": "sinowealth.model-d", "major": 1, "source": "model-d",
+    "match": {
+      "transport": "usb-hid", "vid": "258A", "pid": "0033", "interfaceNumber": 1,
+      "usagePage": "FF00", "usage": "0001", "featureReportLength": 520, "reportId": 4
+    },
+    "revision": "0108", "constraint": "required-slot=1",
+    "capabilities": {
+      "dpi-stages.get": {
+        "minCount": 1, "maxCount": 6, "minDpi": 100, "maxDpi": 12000,
+        "stepDpi": 100, "independentAxes": true
+      },
+      "polling-rate.get": { "unit": "Hz" }
+    },
+    "sdk": { "option": "model-d", "command": 1, "prefix": 29 },
+    "offline": {
+      "restore": { "offset": 3, "value": 123 },
+      "solid": { "offset": 53, "value": 2 }, "rgbOffsets": [57, 59, 58]
+    }
+  }
+]

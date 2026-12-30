@@ -7,30 +7,50 @@ using OpenSynapse.Core.DevicePacks;
 namespace OpenSynapse.Windows.DevicePacks;
 
 /// <summary>Offline-only, host-owned adapter. A pack cannot select a program, command or transport.</summary>
-internal static class PackSdkClient
+internal sealed class PackSdkClient
 {
     internal const string WorkerSwitch = "--device-pack-sdk-worker";
-    private const byte Version = 1, ModelD = 1;
-    private const int Payload = 131, Reply = 4 + Payload, Capacity = Reply + 8 + 4 * 6;
+    private const byte Version = 1;
     private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static readonly PackSdkClient[] Codecs =
+        [.. UsbFeatureProfile.Trusted.Where(p => p.Sdk.HasValue).Select(p => new PackSdkClient(p))];
+    private static int Capacity => Codecs.Max(codec => codec.Reply + 8 + 4 * codec.MaxStages);
+    private readonly UsbFeatureProfile _profile;
+    private readonly string _option;
+    private readonly byte _command;
+    private readonly int _prefix;
+    private readonly int[] _rates;
+    internal int MaxReportLength => _profile.Target.FeatureReportLength;
+    private int Payload => _profile.Snapshot.ResultLength;
+    private int Reply => 4 + Payload;
+    private int MaxStages => _profile.Limits.Stages?.MaxCount ?? 0;
 
-    internal static async Task<PackMouseState> DecodeModelDAsync(ReadOnlyMemory<byte> report,
+    private PackSdkClient(UsbFeatureProfile profile)
+    {
+        _profile = profile;
+        (_option, _command, _prefix) = profile.Sdk!.Value;
+        _rates = profile.Snapshot.Rates?.Entries.Select(rate => rate.Value).ToArray() ?? [];
+    }
+
+    internal static PackSdkClient? Find(string option) => Codecs.SingleOrDefault(codec => codec._option == option);
+
+    internal async Task<PackMouseState> DecodeAsync(ReadOnlyMemory<byte> report,
         CancellationToken cancellation = default)
     {
-        if (report.Length != Payload && report.Length != GloriousModelDProtocol.Target.FeatureReportLength)
+        if (report.Length != Payload && report.Length != MaxReportLength)
             throw new InvalidDataException("sdk.report-length");
         await Gate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            // The codec needs only the header, polling rate and eight XY slots; omit the rest of the profile.
+            // Only expose the host-approved prefix to the sandbox.
             var input = new byte[Payload];
-            report.Span[..29].CopyTo(input);
-            return await Task.Run(() => Exchange(input, Version, ModelD, cancellation), cancellation).ConfigureAwait(false);
+            report.Span[.._prefix].CopyTo(input);
+            return await Task.Run(() => Exchange(input, Version, _command, cancellation), cancellation).ConfigureAwait(false);
         }
         finally { Gate.Release(); }
     }
 
-    private static PackMouseState Exchange(byte[] input, byte version, byte command, CancellationToken cancellation)
+    private PackMouseState Exchange(byte[] input, byte version, byte command, CancellationToken cancellation)
     {
         using var section = MemoryMappedFile.CreateNew(null, Capacity, MemoryMappedFileAccess.ReadWrite);
         using var view = section.CreateViewAccessor(0, Capacity);
@@ -46,14 +66,15 @@ internal static class PackSdkClient
         return ParseReply(reply);
     }
 
-    private static PackMouseState ParseReply(ReadOnlySpan<byte> reply)
+    private PackMouseState ParseReply(ReadOnlySpan<byte> reply)
     {
+        if (reply.Length < 8) throw new InvalidDataException("sdk.reply");
         var count = reply[4];
         var active = reply[5];
         var hz = BinaryPrimitives.ReadUInt16LittleEndian(reply[6..]);
-        if (reply[0] != Version || reply[1] != ModelD || count > 6 ||
+        if (reply[0] != Version || reply[1] != _command || count > MaxStages || reply.Length < 8 + count * 4 ||
             BinaryPrimitives.ReadUInt16LittleEndian(reply[2..]) != 4 + 4 * count ||
-            hz is not (0 or 125 or 250 or 500 or 1000) || count == 0 && (active != 0 || hz == 0))
+            hz != 0 && !_rates.Contains(hz) || count == 0 && (active != 0 || hz == 0))
             throw new InvalidDataException("sdk.reply");
         var rows = ImmutableArray.CreateBuilder<PackDpiStage>(count);
         for (byte i = 0; i < count; i++)
@@ -62,14 +83,16 @@ internal static class PackSdkClient
             rows.Add(new((byte)(i + 1), BinaryPrimitives.ReadUInt16LittleEndian(row), BinaryPrimitives.ReadUInt16LittleEndian(row[2..])));
         }
         var stages = count == 0 ? null : new PackStageTable(active, rows.MoveToImmutable());
-        if (stages is not null && !stages.Fits(GloriousModelDProtocol.DpiRange)) throw new InvalidDataException("sdk.stages");
+        if (stages is not null && (_profile.Limits.Stages is not { } range || !stages.Fits(range)))
+            throw new InvalidDataException("sdk.stages");
         return new(Stages: stages, PollingRate: hz == 0 ? null : hz);
     }
 
     internal static int RunWorker(nint section)
     {
         if (!PackSdkSandbox.IsWorker()) return 67;
-        var memory = MapViewOfFile(section, 6, 0, 0, Capacity);
+        if (Codecs.Length == 0) return 65;
+        var memory = MapViewOfFile(section, 6, 0, 0, (nuint)Capacity);
         if (memory == 0) return 68;
         try
         {
@@ -80,14 +103,16 @@ internal static class PackSdkClient
             if (command == 251) Thread.Sleep(Timeout.Infinite);
             if (command == 252) return 0;
 #endif
-            if (command != ModelD || Marshal.ReadInt16(memory, 2) != Payload) return 65;
-            var data = new byte[Payload];
-            Marshal.Copy(memory + 4, data, 0, Payload);
-            var (stages, hz) = GloriousModelDProtocol.DecodeConfiguration(data,
-                new(PackBatteryUnit.None, GloriousModelDProtocol.DpiRange, PackStageSwitch.None, true, []));
-            var reply = new byte[Capacity - Reply];
+            var codec = Codecs.SingleOrDefault(item => item._command == command);
+            if (codec is null || Marshal.ReadInt16(memory, 2) != codec.Payload) return 65;
+            var data = new byte[codec.Payload];
+            Marshal.Copy(memory + 4, data, 0, codec.Payload);
+            var state = codec._profile.Snapshot.Decode(data, codec._profile.Limits);
+            var stages = state.Stages;
+            var hz = state.PollingRate;
+            var reply = new byte[Capacity - codec.Reply];
             reply[0] = Version;
-            reply[1] = ModelD;
+            reply[1] = command;
             reply[4] = checked((byte)(stages?.Stages.Length ?? 0));
             reply[5] = stages?.ActiveStage ?? 0;
             BinaryPrimitives.WriteUInt16LittleEndian(reply.AsSpan(2), (ushort)(4 + 4 * reply[4]));
@@ -98,7 +123,7 @@ internal static class PackSdkClient
                 BinaryPrimitives.WriteUInt16LittleEndian(reply.AsSpan(offset), checked((ushort)row.X));
                 BinaryPrimitives.WriteUInt16LittleEndian(reply.AsSpan(offset + 2), checked((ushort)row.Y));
             }
-            Marshal.Copy(reply, 0, memory + Reply, reply.Length);
+            Marshal.Copy(reply, 0, memory + codec.Reply, reply.Length);
             return 0;
         }
         catch (InvalidDataException) { return 66; }
@@ -114,16 +139,16 @@ internal static class PackSdkClient
     [DllImport("kernel32.dll")]
     private static extern bool TerminateProcess(nint currentProcess, int code);
 
-    internal static void VerifyIsolation(byte[] data)
+    internal void VerifyIsolation(byte[] data)
     {
-        Reject<InvalidDataException>(() => Exchange(data, 2, ModelD, default), "sdk.rejected:64");
-        Reject<InvalidDataException>(() => Exchange(data, Version, 2, default), "sdk.rejected:65");
-        Reject<InvalidDataException>(() => Exchange(data[..^1], Version, ModelD, default), "sdk.rejected:65");
-        Reject<InvalidDataException>(() => Exchange(new byte[Payload], Version, ModelD, default), "sdk.rejected:66");
+        Reject<InvalidDataException>(() => Exchange(data, 2, _command, default), "sdk.rejected:64");
+        Reject<InvalidDataException>(() => Exchange(data, Version, 0, default), "sdk.rejected:65");
+        Reject<InvalidDataException>(() => Exchange(data[..^1], Version, _command, default), "sdk.rejected:65");
+        Reject<InvalidDataException>(() => Exchange(new byte[Payload], Version, _command, default), "sdk.rejected:66");
         Reject<IOException>(() => Exchange(data, Version, 250, default), "sdk.worker:90");
         Reject<InvalidDataException>(() => Exchange(data, Version, 252, default), "sdk.reply");
         Reject<TimeoutException>(() => Exchange(data, Version, 251, default), "sdk.deadline");
-        Reject<InvalidDataException>(() => ParseReply([Version, ModelD, 8, 0, 1, 1, 0, 0, 1, 0, 1, 0]), "sdk.stages");
+        Reject<InvalidDataException>(() => ParseReply([Version, _command, 8, 0, 1, 1, 0, 0, 1, 0, 1, 0]), "sdk.stages");
 
         static void Reject<T>(Action operation, string reason) where T : Exception
         {

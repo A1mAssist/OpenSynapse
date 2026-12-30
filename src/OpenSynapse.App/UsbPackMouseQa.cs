@@ -21,9 +21,10 @@ internal static class UsbPackMouseQa
         public Task<PackMouseState> ReadAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            GloriousModelDProtocol.ValidateFirmware([5, 1, 86, 49, 48, 50]);
+            var profile = UsbFeatureProfile.Find(pack, pack.Matches.Single())!;
+            profile.Identify((_, _) => [5, 1, 86, 49, 48, 50]);
             var step = 0;
-            return Task.FromResult(GloriousModelDProtocol.ReadState(pack.Capabilities, (request, reportId) =>
+            return Task.FromResult(profile.ReadState(pack.Capabilities, (request, reportId) =>
                 (++step, reportId, request) switch
                 {
                     (1, 5, [5, 2, 0, 0, 0, 0]) => [5, 2, 1, 0, 0, 0],
@@ -36,9 +37,9 @@ internal static class UsbPackMouseQa
 
     internal static void Run()
     {
-        var target = GloriousModelDProtocol.Target;
+        var target = GloriousModelDProtocolQa.Target;
         var pack = new DevicePack("qa", "Model D", new(1, 0, 0), "sinowealth.model-d", 1, [target],
-            new(PackBatteryUnit.None, GloriousModelDProtocol.DpiRange, PackStageSwitch.None, true, []));
+            new(PackBatteryUnit.None, GloriousModelDProtocolQa.DpiRange, PackStageSwitch.None, true, []));
         var command = Collection("A", 5, 6);
         var data = Collection("A", 4, 520);
         var second = Collection("B", 4, 520);
@@ -47,6 +48,7 @@ internal static class UsbPackMouseQa
         Check(pair.Count == 2 && pair[0].EndpointKey != pair[1].EndpointKey && pair[0].Device.Id != pair[1].Device.Id);
         foreach (var endpoint in pair)
         {
+            Check(endpoint.ReadConstraint == "required-slot=1");
             using var reader = endpoint.Open(); // No native handles until the session explicitly reads.
             Check(reader is not (IPackTableWriter or IPackStageSelector or IPackPollingWriter) && endpoint.Device.InstanceId is null &&
                 endpoint.Device.ProtocolFamily == DeviceProtocolFamilies.DevicePack &&
@@ -55,6 +57,9 @@ internal static class UsbPackMouseQa
         Check(Match(command, data with { RequiresRestart = true }).Single().Device.Access == DeviceAccessState.BusyOrUnavailable);
         Check(Match(command, data, data with { DevicePath = data.DevicePath + "-ambiguous" }).Count == 0);
         Check(Match(command, second).Count == 0);
+        Check(Match(command, data with { DevicePath = command.DevicePath }).Count == 0);
+        Check(Match(command with { FeatureReportByteLength = 5 }, data).Count == 0);
+        Check(Match(command, data with { UsbParentDeviceId = @"USB\VID_258A&PID_0036\A" }).Count == 0);
         Check(Match(inputs, data).Count == 0);
         foreach (var wrong in new[] { data with { Usage = 2 }, data with { VendorId = 0x1532 },
                      data with { DevicePath = "qa#VID_258A&PID_0033&MI_00#A" }, data with { FeatureReportIds = null },

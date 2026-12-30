@@ -7,8 +7,8 @@ internal sealed class HidSparseDpiTable(HidByteField count, HidByteField active,
 {
     internal HidByteField ActiveField => active;
 
-    internal static HidSparseDpiTable Parse(PackJson json, int length, HashSet<int>? occupied = null,
-        HidByteField? polling = null, int maxCount = 1)
+    internal static HidSparseDpiTable Parse(PackJson json, int length, HashSet<int> occupied,
+        HidByteField? polling, int maxCount)
     {
         json.Object("count", "active", "xy", "disabledOffset", "offset", "slots", "scale", "bias");
         HidByteField Field(string key) => HidByteField.Parse(json[key].Object("offset", "mask"), length);
@@ -22,8 +22,8 @@ internal sealed class HidSparseDpiTable(HidByteField count, HidByteField active,
         if (maxCount > slots || (count.Mask >> count.Shift) < maxCount || (active.Mask >> active.Shift) < maxCount)
             throw json.Error("stage-capacity");
         HidByteField[] fields = polling is { } rate ? [count, active, xy, rate] : [count, active, xy];
-        if (occupied is not null && (fields.Any(f => occupied.Contains(f.Offset)) || occupied.Contains(disabled) ||
-            Enumerable.Range(offset, 2 * slots).Any(occupied.Contains))) throw json.Error("overlap");
+        if (fields.Any(f => occupied.Contains(f.Offset)) || occupied.Contains(disabled) ||
+            Enumerable.Range(offset, 2 * slots).Any(occupied.Contains)) throw json.Error("overlap");
         for (var i = 1; i < fields.Length; i++)
             if (fields.Take(i).Any(f => f.Offset == fields[i].Offset && (f.Mask & fields[i].Mask) != 0))
                 throw json.Error("overlap");

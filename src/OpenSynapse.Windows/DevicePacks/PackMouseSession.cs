@@ -72,7 +72,7 @@ internal sealed class PackMouseSession : IDisposable
 
     private void WriteLog(string text) => _log($"{Pack.Id}@{Pack.Version} {Pack.ProtocolId}/{Pack.ProtocolMajor} " +
         $"{Device.VendorId:X4}:{Device.ProductId:X4} session={Generation} " +
-        (Pack.ProtocolId == "sinowealth.model-d" ? "required-slot=1 " : "") + text);
+        (Endpoint.ReadConstraint is { } constraint ? constraint + " " : "") + text);
 
     private async Task<PackMouseState> ReadCoreAsync(CancellationToken token, CancellationToken? deadline = null)
     {

@@ -29,4 +29,7 @@ internal interface IPackDpiWriter : IPackMouseReader
     Task<bool> SetDpiAsync(int x, int y, CancellationToken cancellationToken);
 }
 
-internal sealed record PackEndpoint(DeviceDescriptor Device, string EndpointKey, Func<IPackMouseReader> Open);
+internal sealed record PackEndpoint(DeviceDescriptor Device, string EndpointKey, Func<IPackMouseReader> Open)
+{
+    internal string? ReadConstraint { get; init; }
+}

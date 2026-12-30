@@ -14,7 +14,7 @@ internal sealed class HidFeatureSnapshot
     internal HidByteField? ActiveField => _stages?.ActiveField;
     internal int ResultLength => _result.Length;
     internal byte ResultId => _result.ResponseReportId;
-    internal Dictionary<byte, (ushort Length, bool Query)> Collections { get; } = [];
+    internal IReadOnlyDictionary<byte, (ushort Length, bool Query)> Collections { get; }
 
     internal static DeclarativeHidProtocol Compile(PackJson definition, PackCapabilities caps)
     {
@@ -29,6 +29,7 @@ internal sealed class HidFeatureSnapshot
             caps.CanSwitchStage || caps.PollingRates.Count > 0 || !caps.PollingRate && caps.Stages is null ||
             caps.PollingRate != definition.Has("polling") || (caps.Stages is not null) != definition.Has("stages"))
             throw definition.Error("capability-mismatch");
+        var collections = new Dictionary<byte, (ushort Length, bool Query)>();
         var occupied = new HashSet<int>();
         HidReportExchange Parse(PackJson step)
         {
@@ -45,9 +46,9 @@ internal sealed class HidFeatureSnapshot
         }
         void Bind(byte id, int length, bool query)
         {
-            if (Collections.TryGetValue(id, out var existing) && existing.Length != length)
+            if (collections.TryGetValue(id, out var existing) && existing.Length != length)
                 throw definition.Error("inconsistent-report-length");
-            Collections[id] = (checked((ushort)length), query || existing.Query);
+            collections[id] = (checked((ushort)length), query || existing.Query);
         }
         static HidReportSequence Sequence(IEnumerable<HidReportExchange> reports) =>
             HidReportSequence.Join([.. reports.Select(report => HidReportSequence.Single(report))]);
@@ -56,6 +57,7 @@ internal sealed class HidFeatureSnapshot
         var reads = definition["steps"].Array(1, 12).Select(Parse).ToArray();
         _read = Sequence(reads);
         _result = reads[^1];
+        Collections = collections.AsReadOnly();
         if (caps.PollingRate)
         {
             var rate = definition["polling"];

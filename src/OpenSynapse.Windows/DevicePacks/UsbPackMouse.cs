@@ -9,7 +9,7 @@ namespace OpenSynapse.Windows.DevicePacks;
 
 internal static class UsbPackMouse
 {
-    public static bool Supports(DevicePack pack, PackMatch match) => GloriousModelDProtocol.Supports(pack, match);
+    public static bool Supports(DevicePack pack, PackMatch match) => UsbFeatureProfile.Find(pack, match) is not null;
 
     public static async Task<IReadOnlyList<PackEndpoint>> DiscoverAsync(
         DevicePack pack, PackMatch match, CancellationToken cancellationToken)
@@ -24,44 +24,47 @@ internal static class UsbPackMouse
     internal static IReadOnlyList<PackEndpoint> MatchEndpoints(
         DevicePack pack, PackMatch match, IReadOnlyList<HidCollection> collections)
     {
-        if (!Supports(pack, match)) return [];
+        if (UsbFeatureProfile.Find(pack, match) is not { } profile) return [];
+        var parent = $@"USB\VID_{match.VendorId:X4}&PID_{match.ProductId:X4}\";
+        var mi = $"MI_{match.InterfaceNumber:X2}";
         var endpoints = new List<PackEndpoint>();
-        foreach (var group in collections.Where(IsModelD).GroupBy(c => c.UsbParentDeviceId, StringComparer.OrdinalIgnoreCase))
+        foreach (var group in collections.Where(Matches).GroupBy(c => c.UsbParentDeviceId, StringComparer.OrdinalIgnoreCase))
         {
-            // Windows splits interface 1 into separate top-level collections, including input-only ID 7.
-            var commands = group.Where(c => c.FeatureReportByteLength == 6 && c.FeatureReportIds?.SetEquals([5]) == true).ToArray();
-            var configs = group.Where(c => c.FeatureReportByteLength == match.FeatureReportLength &&
-                c.FeatureReportIds?.SetEquals([match.ReportId]) == true).ToArray();
-            if (commands.Length != 1 || configs.Length != 1) continue;
-            var command = commands[0];
-            var config = configs[0];
-            if (!StringComparer.OrdinalIgnoreCase.Equals(command.PhysicalDeviceKey, config.PhysicalDeviceKey) ||
-                StringComparer.OrdinalIgnoreCase.Equals(command.DevicePath, config.DevicePath)) continue;
-            var ready = command.Access == DeviceAccessState.Available && config.Access == DeviceAccessState.Available &&
-                !command.RequiresRestart && !config.RequiresRestart;
-            // No iSerial on this revision. The USB parent is a live routing key, not persistent identity.
+            // Require one unambiguous top-level collection for each report ID in the trusted sequence.
+            var routes = new Dictionary<byte, HidCollection>();
+            foreach (var (id, route) in profile.Snapshot.Collections)
+            {
+                var candidates = group.Where(c => c.FeatureReportByteLength == route.Length &&
+                    c.FeatureReportIds?.SetEquals([id]) == true).Take(2).ToArray();
+                if (candidates is not [var endpoint]) break;
+                routes.Add(id, endpoint);
+            }
+            if (routes.Count != profile.Snapshot.Collections.Count ||
+                routes.Values.DistinctBy(c => c.PhysicalDeviceKey, StringComparer.OrdinalIgnoreCase).Count() != 1 ||
+                routes.Values.DistinctBy(c => c.DevicePath, StringComparer.OrdinalIgnoreCase).Count() != routes.Count) continue;
+            var ready = routes.Values.All(c => c.Access == DeviceAccessState.Available && !c.RequiresRestart);
+            // The USB parent is a live routing key, not persistent identity.
             var descriptor = new DeviceDescriptor($"pack:{Guid.NewGuid():N}", pack.Name, match.VendorId, match.ProductId,
                 ready ? DeviceAccessState.Available : DeviceAccessState.BusyOrUnavailable,
                 DeviceCapabilityState.PendingValidation, match.FeatureReportLength, match.UsagePage, match.Usage,
                 DeviceProtocolFamilies.DevicePack, DeviceCategory.Mouse);
-            endpoints.Add(new(descriptor, $"{command.DevicePath}|{config.DevicePath}",
-                () => new ModelDReader(command, config, pack.Capabilities, ready)));
+            endpoints.Add(new(descriptor, string.Join('|', routes.Values.Select(c => c.DevicePath)),
+                () => new FeatureReader(profile, routes, pack.Capabilities, ready)) { ReadConstraint = profile.ReadConstraint });
         }
         return endpoints;
 
-        bool IsModelD(HidCollection item) => item.VendorId == match.VendorId && item.ProductId == match.ProductId &&
+        bool Matches(HidCollection item) => item.VendorId == match.VendorId && item.ProductId == match.ProductId &&
             item.UsagePage == match.UsagePage && item.Usage == match.Usage &&
-            item.UsbParentDeviceId?.StartsWith(@"USB\VID_258A&PID_0033\", StringComparison.OrdinalIgnoreCase) == true &&
+            item.UsbParentDeviceId?.StartsWith(parent, StringComparison.OrdinalIgnoreCase) == true &&
             !WindowsHidDiscovery.IsBluetoothHidPath(item.DevicePath) &&
             item.DevicePath.Split('#', 3) is [_, var hardwareId, _] &&
-            hardwareId.Split('&').Contains("MI_01", StringComparer.OrdinalIgnoreCase);
+            hardwareId.Split('&').Contains(mi, StringComparer.OrdinalIgnoreCase);
     }
 
-    private sealed class ModelDReader(HidCollection command, HidCollection config, PackCapabilities caps, bool ready)
-        : IPackMouseReader
+    private sealed class FeatureReader(UsbFeatureProfile profile, Dictionary<byte, HidCollection> routes,
+        PackCapabilities caps, bool ready) : IPackMouseReader
     {
-        private SafeFileHandle? _command;
-        private SafeFileHandle? _config;
+        private readonly Dictionary<byte, SafeFileHandle> _handles = [];
         private bool _disposed;
 
         // The session owns the deadline and defers Dispose until this task (including any late native I/O) finishes.
@@ -72,14 +75,17 @@ internal static class UsbPackMouse
             var worker = CancellableNativeCall.CurrentThreadId;
             using var interrupt = cancellationToken.Register(() => CancellableNativeCall.CancelSynchronousIo(worker));
             cancellationToken.ThrowIfCancellationRequested();
-            if (_command is null)
+            if (_handles.Count == 0)
             {
                 try
                 {
-                    _command = WindowsHidDiscovery.OpenPackFeature(command, 0x0108, sendQuery: true);
-                    _config = WindowsHidDiscovery.OpenPackFeature(config, 0x0108, sendQuery: false);
-                    ModelDReports.Identify.Run((request, id) => Exchange(_command, request, _command,
-                        command.FeatureReportByteLength, id, cancellationToken));
+                    foreach (var (id, collection) in routes)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        _handles.Add(id, WindowsHidDiscovery.OpenPackFeature(collection, profile.Revision,
+                            sendQuery: profile.Snapshot.Collections[id].Query));
+                    }
+                    profile.Identify(Exchange);
                 }
                 catch
                 {
@@ -87,25 +93,22 @@ internal static class UsbPackMouse
                     throw;
                 }
             }
-            return GloriousModelDProtocol.ReadState(caps, (request, id) => id == GloriousModelDProtocol.Target.ReportId
-                ? Exchange(_command!, request, _config!, config.FeatureReportByteLength, id, cancellationToken)
-                : Exchange(_command!, request, _command!, command.FeatureReportByteLength, id, cancellationToken));
-        }, cancellationToken);
+            return profile.ReadState(caps, Exchange);
 
-        private static byte[] Exchange(SafeFileHandle command, byte[] request,
-            SafeFileHandle reply, ushort replyLength, byte replyReportId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            HidFeatureIo.Write(command, request, "feature.query");
-            cancellationToken.ThrowIfCancellationRequested();
-            return HidFeatureIo.ReadSized(reply, replyLength, replyReportId, cancellationToken);
-        }
+            byte[] Exchange(byte[] request, byte replyId)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                HidFeatureIo.Write(_handles[request[0]], request, "feature.query");
+                cancellationToken.ThrowIfCancellationRequested();
+                return HidFeatureIo.ReadSized(_handles[replyId], routes[replyId].FeatureReportByteLength, replyId, cancellationToken);
+            }
+        }, cancellationToken);
 
         public void Dispose()
         {
             _disposed = true;
-            _config?.Dispose();
-            _command?.Dispose();
+            foreach (var handle in _handles.Values) handle.Dispose();
+            _handles.Clear();
         }
     }
 }

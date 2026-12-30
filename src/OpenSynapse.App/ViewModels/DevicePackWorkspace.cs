@@ -38,12 +38,12 @@ internal sealed class DevicePackWorkspace
 #if DEBUG
         if (FixtureMouse.Supports(pack)) return true;
 #endif
-        return pack.Matches is [var match] && GloriousModelDProtocol.Supports(pack, match);
+        return pack.Matches is [var match] && UsbPackMouse.Supports(pack, match);
     }
 
     internal PackAvailability Availability(DevicePack pack)
     {
-        if (pack.Matches.Any(match => match.VendorId == 0x1532)) return PackAvailability.Conflict;
+        if (pack.Matches.Any(match => DevicePackArchive.IsReservedVendor(match.VendorId))) return PackAvailability.Conflict;
         if (!Admitted(pack) || Installed.Any(item => item.Revoked && item.Pack.Id == pack.Id && item.Pack.Version == pack.Version))
             return PackAvailability.Offline;
         if (ConflictingId(pack) is not null) return PackAvailability.Conflict;
