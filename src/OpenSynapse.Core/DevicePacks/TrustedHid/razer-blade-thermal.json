@@ -1,0 +1,22 @@
+{
+  "transaction": 31,
+  "profile": 1,
+  "commands": {
+    "fanIds": { "size": 80, "class": 13, "id": 128 },
+    "currentSpeed": { "size": 3, "class": 13, "id": 136 },
+    "advancedMode": { "size": 3, "class": 13, "id": 135 },
+    "fanInformation": { "size": 12, "class": 13, "id": 131 },
+    "dutyCycle": { "size": 3, "class": 13, "id": 141 },
+    "thermalReading": { "size": 80, "class": 13, "id": 133 },
+    "fanTarget": { "size": 3, "class": 13, "id": 129 },
+    "setTarget": { "size": 3, "class": 13, "id": 1 },
+    "setTable": { "size": 80, "class": 13, "id": 4 },
+    "setDutyCycle": { "size": 3, "class": 13, "id": 13 },
+    "setMode": { "size": 4, "class": 13, "id": 2 },
+    "setAdvancedMode": { "size": 3, "class": 13, "id": 7 }
+  },
+  "scalar": { "object": 0, "fan": 1, "value": 2, "omittedProfile": 0, "rpmUnit": 100 },
+  "list": { "count": 0, "start": 1, "maxFanIds": 16 },
+  "info": { "classId": 0, "gpu": 1, "vram": 3, "fields": 5 },
+  "table": { "headerLength": 3, "stageLength": 3, "temperature": 0, "targetBe": 1, "terminator": 255 }
+}

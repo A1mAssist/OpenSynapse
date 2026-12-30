@@ -1,60 +1,51 @@
 using OpenSynapse.Core.Devices;
+using static OpenSynapse.Windows.Protocols.BladeThermalWire;
 
 namespace OpenSynapse.Windows.Protocols;
 
 public static class BladeThermalProtocol
 {
-    public const byte TransactionId = 0x1F;
-    public const byte ProfileId = 0x01;
+    public static readonly byte TransactionId = Transaction;
+    public static readonly byte ProfileId = Profile;
     public const byte CpuFanId = 0x01;
     public const byte GpuFanId = 0x02;
 
     public static byte[] CreateGetFanIdListRequest() =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x50, 0x0D, 0x80, ReadOnlySpan<byte>.Empty);
+        Request(FanIds, []);
 
     public static byte[] CreateGetCurrentSpeedRequest(byte fanId) =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x03, 0x0D, 0x88, new[] { ProfileId, ValidateFanId(fanId) });
+        ScalarRequest(CurrentSpeed, ProfileId, ValidateFanId(fanId));
 
     public static byte[] CreateGetAdvancedFanModeRequest(byte fanId) =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x03, 0x0D, 0x87, new[] { ProfileId, ValidateFanId(fanId) });
+        ScalarRequest(AdvancedMode, ProfileId, ValidateFanId(fanId));
 
     public static byte[] CreateGetFanInformationRequest() =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x0C, 0x0D, 0x83, new byte[0x0C]);
+        Request(FanInformation, []);
 
     public static BladeThermalFanInformation ParseFanInformation(ReadOnlySpan<byte> response)
     {
         ValidateResponse(
             response,
             CreateGetFanInformationRequest(),
-            expectedArguments: 0x0C,
+            expectedArguments: FanInformation.Size,
             allowFramingMismatch: true);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if (arguments[0] != 0x00)
+        if (arguments[0] != InfoClass)
         {
             throw new InvalidOperationException(
                 $"Blade returned an unexpected thermal class for fan information: 0x{arguments[0]:X2}.");
         }
 
+        var fields = arguments[FieldsOffset..];
         return new BladeThermalFanInformation(
             arguments[0],
-            ReadBigEndianUInt16(arguments, 1),
-            ReadBigEndianUInt16(arguments, 3),
-            arguments[5],
-            arguments[6],
-            arguments[7],
-            arguments[8],
-            arguments[9],
-            arguments[10],
-            arguments[11]);
+            ReadBigEndianUInt16(arguments, GpuOffset),
+            ReadBigEndianUInt16(arguments, VramOffset),
+            fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6]);
     }
 
     public static byte[] CreateGetFanDutyCycleRequest(byte classId, byte fanId) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            0x03,
-            0x0D,
-            0x8D,
-            new[] { classId, ValidateFanId(fanId) });
+        ScalarRequest(DutyCycle, classId, ValidateFanId(fanId));
 
     public static byte ParseFanDutyCycle(
         ReadOnlySpan<byte> response,
@@ -65,45 +56,46 @@ public static class BladeThermalProtocol
         ValidateResponse(
             response,
             CreateGetFanDutyCycleRequest(expectedClassId, expectedFanId),
-            expectedArguments: 3);
+            expectedArguments: DutyCycle.Size);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if (arguments[0] != expectedClassId || arguments[1] != expectedFanId)
+        if (arguments[ObjectOffset] != expectedClassId || arguments[FanOffset] != expectedFanId)
         {
             throw new InvalidOperationException(
-                $"Blade returned an incorrect duty-cycle object: 0x{arguments[0]:X2}/0x{arguments[1]:X2}; " +
+                $"Blade returned an incorrect duty-cycle object: 0x{arguments[ObjectOffset]:X2}/0x{arguments[FanOffset]:X2}; " +
                 $"expected 0x{expectedClassId:X2}/0x{expectedFanId:X2}.");
         }
 
-        return arguments[2];
+        return arguments[ValueOffset];
     }
 
     public static byte[] CreateGetThermalReadingRequest() =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x50, 0x0D, 0x85, new byte[0x50]);
+        Request(ThermalReading, []);
 
     public static BladeThermalReading ParseThermalReading(ReadOnlySpan<byte> response)
     {
-        ValidateResponse(response, CreateGetThermalReadingRequest(), expectedArguments: 0x50);
+        ValidateResponse(response, CreateGetThermalReadingRequest(), expectedArguments: ThermalReading.Size);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        var total = arguments[0];
-        if (total > 0x4F)
+        var total = arguments[CountOffset];
+        var maximum = ThermalReading.Size - ListStart;
+        if (total > maximum)
         {
             throw new InvalidOperationException(
-                $"Blade returned an invalid thermal reading count: {total} > 79.");
+                $"Blade returned an invalid thermal reading count: {total} > {maximum}.");
         }
 
-        return new BladeThermalReading(total, arguments.Slice(1, total).ToArray());
+        return new BladeThermalReading(total, arguments.Slice(ListStart, total).ToArray());
     }
 
     public static IReadOnlyList<byte> ParseFanIdList(ReadOnlySpan<byte> response)
     {
         ValidateResponse(response, CreateGetFanIdListRequest(), expectedArguments: 0);
-        var count = response[RazerFeatureReport.ArgumentsOffset];
-        if (count is 0 or > 16 || RazerFeatureReport.ArgumentsOffset + 1 + count > 89)
+        var count = response[RazerFeatureReport.ArgumentsOffset + CountOffset];
+        if (count == 0 || count > MaxFanIds)
         {
             throw new InvalidOperationException("Blade returned an invalid fan ID count.");
         }
 
-        return response.Slice(RazerFeatureReport.ArgumentsOffset + 1, count).ToArray();
+        return response.Slice(RazerFeatureReport.ArgumentsOffset + ListStart, count).ToArray();
     }
 
     public static int ParseCurrentSpeedRpm(ReadOnlySpan<byte> response, byte expectedFanId)
@@ -116,21 +108,21 @@ public static class BladeThermalProtocol
         int maximumTargetRpm = BladeFanCurve.MaximumPointFanSpeedRpm)
     {
         expectedFanId = ValidateFanId(expectedFanId);
-        ValidateResponse(response, request, expectedArguments: 3, allowFramingMismatch: true);
+        ValidateResponse(response, request, expectedArguments: CurrentSpeed.Size, allowFramingMismatch: true);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if ((arguments[0] != 0x00 && arguments[0] != ProfileId) || arguments[1] != expectedFanId)
+        if ((arguments[ObjectOffset] != OmittedProfile && arguments[ObjectOffset] != ProfileId) || arguments[FanOffset] != expectedFanId)
         {
             throw new InvalidOperationException(
                 "Blade returned an incorrect current-fan object; expected profile 1 or an omitted selector.");
         }
 
-        var rpm = arguments[2] * 100;
+        var rpm = arguments[ValueOffset] * RpmUnit;
         // Firmware boost and spin-down can exceed a writable setpoint. Use a broad
         // sanity guard for corrupt samples, never clamp a reading to the slider.
         if (rpm > 2 * maximumTargetRpm)
         {
             throw new InvalidOperationException(
-                $"Blade fan {expectedFanId} reported implausible speed 0x{arguments[2]:X2} ({rpm} RPM, model target ceiling {maximumTargetRpm} RPM).");
+                $"Blade fan {expectedFanId} reported implausible speed 0x{arguments[ValueOffset]:X2} ({rpm} RPM, model target ceiling {maximumTargetRpm} RPM).");
         }
 
         return rpm;
@@ -145,15 +137,15 @@ public static class BladeThermalProtocol
         ReadOnlySpan<byte> request)
     {
         expectedFanId = ValidateFanId(expectedFanId);
-        ValidateResponse(response, request, expectedArguments: 3, allowFramingMismatch: true);
+        ValidateResponse(response, request, expectedArguments: AdvancedMode.Size, allowFramingMismatch: true);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if ((arguments[0] != 0x00 && arguments[0] != ProfileId) || arguments[1] != expectedFanId)
+        if ((arguments[ObjectOffset] != OmittedProfile && arguments[ObjectOffset] != ProfileId) || arguments[FanOffset] != expectedFanId)
         {
             throw new InvalidOperationException(
                 "Blade returned an incorrect advanced-fan object; expected profile 1 or an omitted selector.");
         }
 
-        return arguments[2];
+        return arguments[ValueOffset];
     }
 
     private static void ValidateResponse(
@@ -205,11 +197,11 @@ public readonly record struct BladeThermalFanInformation(
 
     public ushort FanMaxDelta => (ushort)((B << 8) | C);
 
-    public int MinimumFanSpeedRpm => B * 100;
+    public int MinimumFanSpeedRpm => B * RpmUnit;
 
-    public int DefaultFanSpeedRpm => D * 100;
+    public int DefaultFanSpeedRpm => D * RpmUnit;
 
-    public int MaximumFanSpeedRpm => F * 100;
+    public int MaximumFanSpeedRpm => F * RpmUnit;
 }
 
 /// <summary>

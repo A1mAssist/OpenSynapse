@@ -290,8 +290,8 @@ internal sealed partial class BladeFanTelemetryReader
         CancellationToken cancellationToken)
     {
         var reports = await ReadThermalReportsCoreAsync(device, cancellationToken);
-        const int performance = RazerFeatureReport.ArgumentsOffset + 2;
-        const int fan = performance + 1;
+        var performance = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.ValueOffset;
+        var fan = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.SetMode.Size - 1;
         var mode = ParsePerformanceMode(reports[0][performance]);
         if (mode != ParsePerformanceMode(reports[1][performance]))
             throw new InvalidOperationException(BladeCapabilityErrors.FanZonesPerformanceMismatch);
@@ -317,13 +317,14 @@ internal sealed partial class BladeFanTelemetryReader
     {
         // The EC may expose one old zone just after a transition. Discard the
         // whole sample in that case, never combine zones from different polls.
-        const int offset = RazerFeatureReport.ArgumentsOffset + 2;
+        var offset = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.ValueOffset;
+        var fan = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.SetMode.Size - 1;
         for (var attempt = 0; ; attempt++)
         {
             var pair = await ReadThermalPairAsync(device, cancellationToken);
-            if (attempt >= 2 || pair[0].AsSpan(offset, 2).SequenceEqual(pair[1].AsSpan(offset, 2)) ||
+            if (attempt >= 2 || (pair[0][offset] == pair[1][offset] && pair[0][fan] == pair[1][fan]) ||
                 pair.Any(report => !Enum.IsDefined((BladePerformanceMode)report[offset]) ||
-                                   !BladeFanReading.IsReadable(report[offset + 1])))
+                                   !BladeFanReading.IsReadable(report[fan])))
             {
                 return pair;
             }
@@ -349,19 +350,19 @@ internal sealed partial class BladeFanTelemetryReader
             var response = await _client.QueryAsync(
                 device,
                 CapabilityIds.ThermalStateGet,
-                new byte[] { profileId, zone, 0x00, 0x00 },
+                BladeThermalWire.ModePayload(profileId, zone),
                 cancellationToken);
-            if (!RazerFeatureReport.IsSuccessfulResponse(request, response, 4, allowRemainingPacketsMismatch: true) ||
+            if (!RazerFeatureReport.IsSuccessfulResponse(request, response, BladeThermalWire.SetMode.Size, allowRemainingPacketsMismatch: true) ||
                 response[RazerFeatureReport.DataSizeOffset] > 80)
                 throw new InvalidOperationException("Blade returned an invalid performance and fan state report.");
 
             // Older firmware can leave selectors at 0 instead of echoing the request.
-            var profile = response[RazerFeatureReport.ArgumentsOffset];
-            if (profile != 0x00 && profile != profileId)
+            var profile = response[RazerFeatureReport.ArgumentsOffset + BladeThermalWire.ObjectOffset];
+            if (profile != BladeThermalWire.OmittedProfile && profile != profileId)
                 throw new InvalidOperationException($"Blade returned the wrong thermal profile: {profile}.");
 
-            var selector = response[RazerFeatureReport.ArgumentsOffset + 1];
-            if (selector != 0x00 && selector != zone)
+            var selector = response[RazerFeatureReport.ArgumentsOffset + BladeThermalWire.FanOffset];
+            if (selector != BladeThermalWire.OmittedProfile && selector != zone)
             {
                 throw new InvalidOperationException($"Blade returned the wrong fan zone: {selector}.");
             }
@@ -643,7 +644,7 @@ internal sealed partial class BladeFanTelemetryReader
         return _client.QueryAsync(
             device,
             CapabilityIds.ThermalStateSet,
-            new byte[] { 0x01, zone, rawPerformanceMode, (byte)fanMode },
+            BladeThermalWire.ModePayload(GetThermalProfileId(device), zone, rawPerformanceMode, (byte)fanMode),
             cancellationToken);
     }
 

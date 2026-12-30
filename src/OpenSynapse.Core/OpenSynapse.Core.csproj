@@ -10,6 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OpenSynapse.Core.Tests" />
     <InternalsVisibleTo Include="OpenSynapse.Windows" />
+    <InternalsVisibleTo Include="DiagnosticsReadoutQa" />
   </ItemGroup>
 
   <ItemGroup>

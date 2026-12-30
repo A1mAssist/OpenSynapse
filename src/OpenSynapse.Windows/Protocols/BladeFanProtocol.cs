@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Devices;
+using static OpenSynapse.Windows.Protocols.BladeThermalWire;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -17,25 +18,14 @@ public static class BladeFanProtocol
     public const int MaximumRpm = BladeFanLimits.MaximumRpm;
     public const int StepRpm = BladeFanLimits.StepRpm;
     internal const int MinimumCurveRpm = 1600;
-    internal const byte DefaultClassId = 0x01;
-    internal const byte ThermalProfileId = 0x01;
-
-    private const byte TransactionId = 0x1F;
-    private const byte DataSize = 0x03;
-    private const byte CommandClass = 0x0D;
-    private const byte SetTargetCommandId = 0x01;
-    private const byte GetTargetCommandId = 0x81;
+    internal static readonly byte DefaultClassId = Profile;
+    internal static readonly byte ThermalProfileId = Profile;
 
     public static byte[] CreateGetTargetRequest(byte zone) =>
         CreateGetTargetRequest(zone, DefaultClassId);
 
     internal static byte[] CreateGetTargetRequest(byte zone, byte classId) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            DataSize,
-            CommandClass,
-            GetTargetCommandId,
-            new byte[] { classId, ValidateZone(zone), 0x00 });
+        ScalarRequest(FanTarget, classId, ValidateZone(zone));
 
     public static byte[] CreateSetTargetRequest(byte zone, int rpm)
     {
@@ -81,12 +71,7 @@ public static class BladeFanProtocol
 
     private static byte[] CreateSetTargetRequestCore(byte zone, int rpm, byte classId)
     {
-        return RazerFeatureReport.CreateRequest(
-            TransactionId,
-            DataSize,
-            CommandClass,
-            SetTargetCommandId,
-            new byte[] { classId, ValidateZone(zone), checked((byte)(rpm / StepRpm)) });
+        return ScalarRequest(SetTarget, classId, ValidateZone(zone), checked((byte)(rpm / RpmUnit)));
     }
 
     public static int ParseTarget(ReadOnlySpan<byte> response, byte expectedZone) =>
@@ -143,7 +128,7 @@ public static class BladeFanProtocol
         byte expectedClassId)
     {
         if (!RazerFeatureReport.IsSuccessfulResponse(
-                request, response, DataSize, allowRemainingPacketsMismatch: true))
+                request, response, FanTarget.Size, allowRemainingPacketsMismatch: true))
         {
             throw new InvalidOperationException("Blade fan target returned an invalid or out-of-order feature report.");
         }
@@ -151,15 +136,15 @@ public static class BladeFanProtocol
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
         // The official middleware treats both selector bytes as payload, not as a
         // request echo. Older firmware returns 0 for one or both of them.
-        if ((arguments[0] != 0x00 && arguments[0] != expectedClassId) ||
-            (arguments[1] != 0x00 && arguments[1] != expectedZone))
+        if ((arguments[ObjectOffset] != OmittedProfile && arguments[ObjectOffset] != expectedClassId) ||
+            (arguments[FanOffset] != OmittedProfile && arguments[FanOffset] != expectedZone))
         {
             throw new InvalidOperationException(
-                $"Blade returned an incorrect fan object: 0x{arguments[0]:X2}/0x{arguments[1]:X2}; " +
+                $"Blade returned an incorrect fan object: 0x{arguments[ObjectOffset]:X2}/0x{arguments[FanOffset]:X2}; " +
                 $"expected 0x{expectedClassId:X2}/0x{expectedZone:X2} or an omitted selector.");
         }
 
-        var rpm = arguments[2] * StepRpm;
+        var rpm = arguments[ValueOffset] * RpmUnit;
         // 02C7 firmware reports its idle speed (1600 RPM) instead of zero when no
         // fixed target is stored. Below the model floor means automatic, not corrupt.
         if (rpm < minimumRpm)
