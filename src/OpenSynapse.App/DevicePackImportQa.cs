@@ -59,6 +59,7 @@ internal static class DevicePackImportQa
         VerifyReportTemplates();
         VerifyInlineSnapshot();
         VerifyIndexedRate();
+        VerifySharedPage();
         VerifyPresentation();
         VerifyInstallation();
     }
@@ -78,6 +79,32 @@ internal static class DevicePackImportQa
         Reject(() => Read(Manifest, caps, spec.Replace("\"link\":", "\"id\":\"fixture.mouse\",\"link\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("\"parameters\":", "\"operations\":{},\"parameters\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("fixture.mouse", "other.id")), "unsupported-value");
+    }
+
+    private static void VerifySharedPage()
+    {
+        const string caps = """{"dpi-stages.get":{"minCount":1,"maxCount":1,"minDpi":100,"maxDpi":2000,"stepDpi":100,"independentAxes":false},"polling-rate.get":{"unit":"Hz"}}""";
+        const string spec = """
+            {"schema":"hid-report-v1","id":"fixture.mouse","major":1,
+             "definition":{"paged":{"layout":{"type":"u16le","minCount":1,"maxCount":1,"maxSlots":1,"sharedRate":true,"reports":[[6,8]]},
+             "headers":{"command":2,"page":1,"read":3,"battery":3},"read":33,"rates":[300,600],"rateMasks":[3]}},
+             "parameters":{"length":8,"reportId":6,"operations":{
+             "dpi-stages.get":{"profile":{"request":{"bytes":[6,2,33]},"response":{"slot":3,"slots":1,"active":4}},
+               "request":{"bytes":[6,3,33]},"response":{"type":"u16le","offset":3,"scale":100,"bias":0}},
+             "polling-rate.get":{"request":{"bytes":[6,3,33]},"response":{"offset":5,"mask":3,"values":[300,600]}}}}}
+            """;
+        var pack = Read(Manifest, caps, spec, zip =>
+        {
+            using var file = zip.CreateEntry("fixtures/read.json").Open();
+            file.Write("""
+                {"steps":[{"request":"0602210000000000","response":"0602210001000000"},
+                          {"request":"0603210000000000","response":"0603210400010000"},
+                          {"request":"0602210000000000","response":"0602210001000000"}],
+                 "expect":{"active":1,"stages":[[400,400]],"hz":600}}
+                """u8);
+        });
+        Check(pack.Fixtures[0].State!.PollingRate == 600, "small read-only page with reversed selectors");
+        Reject(() => Read(Manifest, caps, spec.Replace("\"command\":2", "\"command\":1")), "overlap");
     }
 
     private static void VerifyIndexedRate()
@@ -179,7 +206,12 @@ internal static class DevicePackImportQa
     {
         var manifest = Manifest.Replace("fixture.mouse", "fixture.battery");
         var pack = Read(manifest, Battery, Protocol);
-        var codec = (OfflineBatteryProtocol)pack.OfflineProtocol!;
+        var codec = pack.OfflineProtocol!;
+        (int?, bool?) Decode(byte[] response)
+        {
+            var sample = codec.Replay(request => request is [0, 1, 0, 0] ? response : throw new InvalidOperationException("battery request"));
+            return (sample.BatteryPercent, sample.Charging);
+        }
         var changed = Read(manifest, Battery, Protocol.Replace("[0,1,0,0]", "[0,2,0,0]"));
         Check(changed.ChangesFrom(pack).Single().EndsWith("request.bytes[1]: 1 → 2"), "same-major template diff");
         DevicePack Vector(string request, int percent) => Read(manifest, Battery, Protocol, zip =>
@@ -196,13 +228,13 @@ internal static class DevicePackImportQa
             file.Write("""{"steps":[],"encode":{"hz":500},"expect":["0001"]}"""u8);
         }), "unsupported-operation");
         Reject(() => Read(manifest, Battery.Replace("percent", "level"), Protocol), "battery-only");
-        Check(pack.IsOfflineProtocol && codec.EncodeRequest() is [0, 1, 0, 0] &&
-            codec.DecodeResponse([0, 129, 73, 1]) == (73, true) && codec.DecodeResponse([0, 129, 0, 0]) == (0, false), "battery.get");
-        Reject(() => codec.DecodeResponse([0, 129, 101, 1]), "percent");
-        Reject(() => codec.DecodeResponse([0, 128, 73, 1]), "equals");
-        Reject(() => codec.DecodeResponse([1, 129, 73, 1]), "equals");
-        Reject(() => codec.DecodeResponse([0, 129, 73]), "length");
-        Reject(() => codec.DecodeResponse([0, 129, 73, 2]), "charging");
+        Check(pack.IsOfflineProtocol &&
+            Decode([0, 129, 73, 1]) == (73, true) && Decode([0, 129, 0, 0]) == (0, false), "battery.get");
+        Reject(() => Decode([0, 129, 101, 1]), "percent");
+        Reject(() => Decode([0, 128, 73, 1]), "equals");
+        Reject(() => Decode([1, 129, 73, 1]), "equals");
+        Reject(() => Decode([0, 129, 73]), "length");
+        Reject(() => Decode([0, 129, 73, 2]), "charging");
         Reject(() => Read(manifest, Battery, Protocol.Replace("offset\":2", "offset\":4")), "offset");
         Reject(() => Read(manifest, Battery, Protocol.Replace("offset\":2", "offset\":1")), "overlap");
         Reject(() => Read(manifest, Battery, Protocol.Replace("\"bytes\"", "\"script\":0,\"bytes\"")), "unknown-field");

@@ -43,7 +43,7 @@ internal static class AsusScalarProtocolQa
         {
             var sample = "asus-" + name;
             var pack = await qa.ImportAsync(sample);
-            var codec = (AsusRogProtocol)pack.OfflineProtocol!;
+            var codec = (DeclarativeHidProtocol)pack.OfflineProtocol!;
             var zero = name == "tuf-m3-gen2";
             var carry = name == "rog-strix-carry";
             var length = name == "harpe-mini-core" ? 64 : 65;

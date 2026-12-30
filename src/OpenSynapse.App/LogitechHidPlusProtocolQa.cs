@@ -65,13 +65,13 @@ internal static class LogitechHidPlusProtocolQa
         var shifted = cable.Replay(Frames(("10FF0008220100", "10FF00080A0001"), ("10FF0A29", "11FF0A29001B580320"),
             ("10FF000A806000", "11FF000A0D"), ("10FF0D1B", "10FF0D1B010000")));
         Check(shifted is { CurrentDpi: (7000, 7000), PollingRate: 1000, Stages: null }, "C332 moved indices");
-        Check(cable.EncodeCurrentDpi(Cable(), 1250, 1250).SequenceEqual(Frame("10FF12390004E2")), "x2201 set");
-        Check(cable.EncodePolling(Frames(("10FF00088060", "11FF000813")), 250).SequenceEqual(Frame("10FF132904")), "x8060 set");
+        Check(cable.EncodeDpi(Cable(), 1250, 1250).Single().SequenceEqual(Frame("10FF12390004E2")), "x2201 set");
+        Check(cable.EncodeRate(Frames(("10FF00088060", "11FF000813")), 250).Single().SequenceEqual(Frame("10FF132904")), "x8060 set");
         Check(cable.Replay(Alter(Cable(), 3, 4, 5)).PollingRate == 200, "x8060 5 ms interval");
-        Reject(() => cable.EncodePolling(Cable(), 200), "hz"); // Readable on the wire, not advertised by this pack.
-        Reject(() => cable.EncodeCurrentDpi(Cable(), 1250, 1200), "x");
-        Reject(() => cable.EncodeCurrentDpi(Cable(), 1251, 1251), "x");
-        Reject(() => cable.EncodePolling(Cable(), 2000), "hz");
+        Reject(() => cable.EncodeRate(Cable(), 200), "hz"); // Readable on the wire, not advertised by this pack.
+        Reject(() => cable.EncodeDpi(Cable(), 1250, 1200), "x");
+        Reject(() => cable.EncodeDpi(Cable(), 1251, 1251), "x");
+        Reject(() => cable.EncodeRate(Cable(), 2000), "hz");
         Reject(() => cable.ReplayAt(1, Cable()), "address");
         Reject(() => cable.Replay(_ => [0x11, 255, 0, 8]), "hidpp.length");
         Reject(() => cable.Replay(_ => new byte[20]), "hidpp.report");
@@ -148,11 +148,11 @@ internal static class LogitechHidPlusProtocolQa
             { CurrentDpi: (1600, 1600), PollingRate: 1000, BatteryPercent: 69, Charging: false });
         var xy = (DeclarativeHidProtocol)extended.OfflineProtocol!;
         Check(xy.Replay(Alter(Extended(), 1, 10, 0x72)).CurrentDpi == (1600, 1650), "x2202 Y offset");
-        Check(xy.EncodeCurrentDpi(Alter(Extended(), 1, 13, 3), 800, 1200).SequenceEqual(Frame("1101076A00032004B003")),
+        Check(xy.EncodeDpi(Alter(Extended(), 1, 13, 3), 800, 1200).Single().SequenceEqual(Frame("1101076A00032004B003")),
             "x2202 long DPI command lost lift-off");
-        Check(xy.EncodePolling(Frames(("100100088061", "110100080C")), 500).SequenceEqual(Frame("10010C3902")), "x8061 set");
+        Check(xy.EncodeRate(Frames(("100100088061", "110100080C")), 500).Single().SequenceEqual(Frame("10010C3902")), "x8061 set");
         Reject(() => xy.Replay(Frames(("100100082202", "1101000807"), ("10010759", "10010759000640"))), "hidpp.extended-dpi");
-        Reject(() => xy.EncodeCurrentDpi(Alter(Extended(), 1, 13, 4), 800, 1200), "hidpp.extended-dpi");
+        Reject(() => xy.EncodeDpi(Alter(Extended(), 1, 13, 4), 800, 1200), "hidpp.extended-dpi");
         Check(xy.Replay(Alter(Extended(), 3, 4, 6)).PollingRate == 8000, "x8061 rate index");
         Check(xy.Replay(Alter(Extended(), 5, 6, 3)) is { BatteryPercent: 69, Charging: false }, "x1004 keeps percent");
         DevicePackImportQa.RejectProtocol("logitech-g-extended", "\"y\": 9", "\"y\": 7", "integer-range");

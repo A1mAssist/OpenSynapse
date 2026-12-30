@@ -22,7 +22,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
             {
                 var definition = spec["definition"];
                 if (keyboard) definition.Object("keyboard");
-                else definition.Object("snapshot", "indexed");
+                else definition.Object("snapshot", "indexed", "paged");
                 if (definition.Element.EnumerateObject().Count() != 1) throw definition.Error("one-layout-required");
                 var kind = definition.Element.EnumerateObject().Single().Name;
                 return new(kind, definition[kind], parameters);
@@ -55,11 +55,11 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
         return Kind switch
         {
             "keyboard" => HidKeyboardOperations.Compile(Data, Parameters, caps),
-            "power" => ReceiverPowerProtocol.Parse(Parameters, Layout!, caps),
+            "power" => HidBatteryFields.Compile(Parameters, Data[Layout!], caps),
             "linked" => MchoseMouseProtocol.Parse(Parameters, declarations, Layout!),
-            "paged" => AsusRogProtocol.Parse(Parameters, Layout!, declarations),
+            "paged" => HidStagePages.Compile(Data, Parameters, declarations, Layout),
             "indexed" => HidIndexedOperations.Compile(Data, Parameters, declarations),
-            "legacy-battery" => OfflineBatteryProtocol.Parse(Parameters, declarations),
+            "legacy-battery" => new(HidBatteryFields.Parse(Parameters, declarations).Read),
             _ => throw Parameters.Error("unsupported-template"),
         };
     }

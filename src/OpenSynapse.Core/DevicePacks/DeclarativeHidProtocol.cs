@@ -3,10 +3,10 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.Core.DevicePacks;
 
 // Pack grammars compile to the same immutable sequence. Only the caller can supply a transport.
-public class DeclarativeHidProtocol : IOfflineMouseProtocol
+public sealed class DeclarativeHidProtocol : IOfflineMouseProtocol
 {
     internal (int Offset, Func<byte, bool> Accepts)? Address { get; init; }
-    internal HidReportSequence Read { get; init; } = null!;
+    internal HidReportSequence Read { get; }
     internal Func<string, string>? ResponseError { get; init; }
     internal Func<PackJson, HidReportEncoding>? KeyboardWrite { get; init; }
     internal HidReportEncoding? DpiEncoding { get; init; }
@@ -18,7 +18,6 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol
     private HidScalarDpi? Dpi { get; init; }
     internal bool CanReplayDpiWrite => Dpi?.CanWrite == true;
 
-    private protected DeclarativeHidProtocol() { }
     internal DeclarativeHidProtocol(HidReportSequence read) => Read = read;
 
     internal static DeclarativeHidProtocol Compile(PackJson operations, PackCapabilities caps)
@@ -34,7 +33,7 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol
             operations.Has(CapabilityIds.PollingRateSet) != (caps.PollingRates.Count > 0) ||
             operations.Has(CapabilityIds.PollingRateGet) != (caps.PollingRate && !sharedPolling))
             throw operations.Error("capability-mismatch");
-        var battery = caps.Battery ? OfflineBatteryProtocol.ParseOperation(operations[CapabilityIds.BatteryGet]) : null;
+        var battery = caps.Battery ? HidBatteryFields.ParseOperation(operations[CapabilityIds.BatteryGet]) : null;
         var dpi = caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null;
         var stages = caps.Stages is { } range ? HidDenseDpiTable.Parse(operations[CapabilityIds.DpiStagesGet], range, sharedPolling) : null;
         var polling = caps.PollingRate && !sharedPolling ? Polling(operations[CapabilityIds.PollingRateGet]) : null;
@@ -64,9 +63,6 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol
         if (Address is not { } slot || !slot.Accepts(address)) throw new ArgumentOutOfRangeException(nameof(address));
         return Read.Run(reply, responseError: ResponseError, address: (slot.Offset, address)).Mouse;
     }
-
-    public byte[] EncodeCurrentDpi(Func<byte[], byte[]> reply, int x, int y) => EncodeDpi(reply, x, y).Single();
-    public byte[] EncodePolling(Func<byte[], byte[]> reply, int hz) => EncodeRate(reply, hz).Single();
 
     /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>
     public void ReplayDpiWrite(Func<byte[], byte[]> exchange, int x, int y) =>
@@ -99,16 +95,16 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol
         throw action.Error("unsupported-operation");
     }
 
-    internal byte[][] EncodeDpi(Func<byte[], byte[]> exchange, int x, int y)
+    public byte[][] EncodeDpi(Func<byte[], byte[]> exchange, int x, int y)
     {
         if (DpiEncoding is null || !DpiRange!.Accepts(x, y)) throw new ArgumentOutOfRangeException(nameof(x));
         return DpiEncoding.Encode(exchange, checked((ushort)x), checked((ushort)y));
     }
 
-    internal byte[][] EncodeRate(Func<byte[], byte[]> exchange, int hz) =>
+    public byte[][] EncodeRate(Func<byte[], byte[]> exchange, int hz) =>
         (PollingEncoding ?? throw new ArgumentOutOfRangeException(nameof(hz))).EncodeRate(exchange, hz);
 
-    internal byte[][] EncodeStage(PackStageTable table, byte stage, Func<byte[], byte[]> exchange)
+    public byte[][] EncodeStage(PackStageTable table, byte stage, Func<byte[], byte[]> exchange)
     {
         if (StageEncoding is null || !table.Fits(StageRange!) || stage < 1 || stage > table.Stages.Length)
             throw new ArgumentOutOfRangeException(nameof(stage));

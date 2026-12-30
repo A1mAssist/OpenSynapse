@@ -2,16 +2,16 @@ using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Core.DevicePacks;
 
-/// <summary>In-memory L2 vectors only. The HID host never consumes a package's template.</summary>
-public sealed class OfflineBatteryProtocol : DeclarativeHidProtocol
+internal sealed class HidBatteryFields
 {
+    internal HidReportSequence Read { get; }
     private readonly HidReportExchange _report;
     private readonly HidByteField _charging;
     private readonly int _minimum, _scale;
     internal int PercentOffset { get; }
     internal int StatusOffset => _charging.Offset;
 
-    internal OfflineBatteryProtocol(HidReportExchange report, int percent, HidByteField charging, int minimum, int scale)
+    internal HidBatteryFields(HidReportExchange report, int percent, HidByteField charging, int minimum, int scale)
     {
         (_report, PercentOffset, _charging, _minimum, _scale) = (report, percent, charging, minimum, scale);
         Read = HidReportSequence.Single(report, (state, frame) =>
@@ -22,7 +22,7 @@ public sealed class OfflineBatteryProtocol : DeclarativeHidProtocol
         });
     }
 
-    internal static OfflineBatteryProtocol Parse(PackJson definition, PackCapabilities capabilities)
+    internal static HidBatteryFields Parse(PackJson definition, PackCapabilities capabilities)
     {
         definition.Object("id", "major", "operations");
         if (capabilities.BatteryUnit != PackBatteryUnit.Percent || capabilities.Stages is not null ||
@@ -32,7 +32,7 @@ public sealed class OfflineBatteryProtocol : DeclarativeHidProtocol
         return ParseOperation(operation, legacy: true);
     }
 
-    internal static OfflineBatteryProtocol ParseOperation(PackJson operation, bool legacy = false)
+    internal static HidBatteryFields ParseOperation(PackJson operation, bool legacy = false)
     {
         operation.Object("request", "response");
         var response = operation["response"].Object("length", "equals", "checksum", "fields");
@@ -80,12 +80,24 @@ public sealed class OfflineBatteryProtocol : DeclarativeHidProtocol
         return new(report, percent!.Value, charging!.Value, minimum, scale);
     }
 
-    public byte[] EncodeRequest() => _report.EncodeRequest();
-
-    public (int Percent, bool Charging) DecodeResponse(ReadOnlySpan<byte> response)
+    internal static DeclarativeHidProtocol Compile(PackJson spec, PackJson data, PackJson caps)
     {
-        _report.Validate(response);
-        return Fields(response);
+        spec.Object("id", "major", "request", "percentOffset", "statusOffset", "checksum");
+        caps.Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet].Object("unit")["unit"].Require("percent");
+        var profile = data.Object("checksum", "operation");
+        var battery = ParseOperation(profile["operation"]);
+        var request = battery._report.EncodeRequest();
+        if (!spec["request"].Array(request.Length, request.Length).Select(b => b.Byte()).SequenceEqual(request))
+            throw spec.Error("power-request");
+        spec["checksum"].Require(profile["checksum"].Text());
+        if (spec["percentOffset"].Byte() != battery.PercentOffset || spec["statusOffset"].Byte() != battery.StatusOffset)
+            throw spec.Error("power-layout");
+        return new(battery.Read) { ResponseError = reason => reason switch
+        {
+            "response.checksum" => "power.checksum",
+            "response.percent" or "response.charging" => "power.value",
+            _ => "power.header",
+        } };
     }
 
     private (int Percent, bool Charging) Fields(ReadOnlySpan<byte> response)

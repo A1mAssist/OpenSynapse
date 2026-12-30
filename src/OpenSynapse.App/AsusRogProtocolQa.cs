@@ -6,6 +6,22 @@ namespace OpenSynapse.App;
 
 internal static class AsusRogProtocolQa
 {
+    internal static (byte[] Change, byte[] Commit) EncodeSelection(this DeclarativeHidProtocol codec, PackStageTable baseline, byte stage)
+    {
+        var frames = codec.EncodeStage(baseline, stage, NoQuery);
+        if (frames.Length != 2) throw new InvalidOperationException("expected a change and commit");
+        return (frames[0], frames[1]);
+    }
+
+    internal static (byte[] Change, byte[] Commit) EncodePolling(this DeclarativeHidProtocol codec, int hz)
+    {
+        var frames = codec.EncodeRate(NoQuery, hz);
+        if (frames.Length != 2) throw new InvalidOperationException("expected a change and commit");
+        return (frames[0], frames[1]);
+    }
+
+    private static byte[] NoQuery(byte[] _) => throw new InvalidOperationException("Unexpected preparation query");
+
     private const string Harpe = "asus-harpe-ii-ace";
 
     // Only the fields needed to reconstruct the published Harpe II Ace cable example.
@@ -30,7 +46,7 @@ internal static class AsusRogProtocolQa
     internal static async Task RunAsync(OfflineMouseQa qa)
     {
         var pack = await qa.ImportAsync(Harpe);
-        var codec = (AsusRogProtocol)pack.OfflineProtocol!;
+        var codec = (DeclarativeHidProtocol)pack.OfflineProtocol!;
         PackMouseState Read(int changeAt = -1, int offset = 0, byte value = 0)
         {
             var step = 0;
@@ -124,7 +140,7 @@ internal static class AsusRogProtocolQa
         foreach (var length in new[] { 64, 65 })
         {
             var variant = await qa.ImportAsync("asus-rog-xy-" + length);
-            var other = (AsusRogProtocol)variant.OfflineProtocol!;
+            var other = (DeclarativeHidProtocol)variant.OfflineProtocol!;
             var sample = other.Replay(request =>
             {
                 if (request.Length != length) throw new InvalidOperationException("ROG variant length");
@@ -159,7 +175,7 @@ internal static class AsusRogProtocolQa
         {
             var sample = "asus-" + slug;
             var pack = await qa.ImportAsync(sample);
-            var codec = (AsusRogProtocol)pack.OfflineProtocol!;
+            var codec = (DeclarativeHidProtocol)pack.OfflineProtocol!;
             var extreme = slug == "harpe-ii-extreme";
             var length = report == 3 ? 64 : 65;
             byte[] Read(byte[] request)
