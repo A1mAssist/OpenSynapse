@@ -192,7 +192,6 @@ internal sealed partial class MacroRuntime
         var stopRequested = false;
         var stopPlayback = false;
         var startPlayback = false;
-        var playbackShortcutHandled = false;
         CancellationTokenSource? holdCancellation = null;
         MacroInput? holdInput = null;
         MacroInput? unhandledRazerKey = null;
@@ -207,47 +206,20 @@ internal sealed partial class MacroRuntime
                 _stepCapture is null &&
                 _triggerCapture is null &&
                 !_recordingPending;
-            var matchesStart = canUsePlaybackShortcuts && _playbackStartShortcut?.Matches(value.Input) == true;
-            var matchesStop = canUsePlaybackShortcuts && _playbackStopShortcut.Matches(value.Input);
-            var canStop = _isPlaying || _playbackCountdown is not null;
-            // A new shortcut or recording must not inherit a press from the old profile.
-            if ((!value.IsDown || !canUsePlaybackShortcuts || matchesStart || matchesStop && canStop) &&
+            stopPlayback = canUsePlaybackShortcuts && value.IsDown && (_isPlaying || _playbackCountdown is not null) &&
+                _playbackStopShortcut.Matches(value.Input);
+            // Pair shortcuts by input and instance, even across a profile or recording change.
+            if ((!value.IsDown || !canUsePlaybackShortcuts || stopPlayback || _playbackStartShortcut?.Matches(value.Input) == true) &&
                 TryConsumeSuppressedInputLocked(key, value, ref refreshHooks))
                 return true;
 
-            var heldStart = matchesStart && _playbackStartHotkeyHeld;
-            var heldStop = matchesStop && _playbackStopHotkeyHeld;
-            if (heldStart || heldStop)
-            {
-                if (!value.IsDown)
-                {
-                    if (heldStart) _playbackStartHotkeyHeld = false;
-                    if (heldStop) _playbackStopHotkeyHeld = false;
-                    refreshHooks = true;
-                }
-                return true;
-            }
-            if (value.IsDown && (matchesStart || matchesStop && canStop))
-            {
-                stopPlayback = matchesStop && canStop;
-                if (stopPlayback) _playbackStopHotkeyHeld = true;
-                else _playbackStartHotkeyHeld = true;
+            if (stopPlayback)
                 _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, null);
-                startPlayback = !stopPlayback && !_isPlaying;
-                playbackShortcutHandled = true;
-            }
         }
 
-        if (playbackShortcutHandled)
+        if (stopPlayback)
         {
-            if (stopPlayback)
-            {
-                StopPlayback("stop-shortcut");
-            }
-            if (startPlayback)
-            {
-                PlaybackStartRequested?.Invoke();
-            }
+            StopPlayback("stop-shortcut");
             return true;
         }
 
@@ -513,6 +485,14 @@ internal sealed partial class MacroRuntime
                     };
                 }
             }
+            else if (value.IsDown && _playbackStartShortcut?.Matches(value.Input) == true)
+            {
+                // Existing profiles and device-specific rules can overlap the global play shortcut.
+                // An explicit binding plays its own macro, never the editor selection.
+                _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, null);
+                startPlayback = !_isPlaying;
+                suppress = true;
+            }
 
             if (!suppress &&
                 value.HyperShiftLayer is null &&
@@ -551,6 +531,7 @@ internal sealed partial class MacroRuntime
         }
 
     InputHandled:
+        if (startPlayback) PlaybackStartRequested?.Invoke();
         if (profileSwitch is not null)
             _ = Task.Run(() => ObserveProfileSwitchAsync(profileSwitch));
         if (stopRequested)
@@ -598,12 +579,7 @@ internal sealed partial class MacroRuntime
                 return true;
             }
         }
-        else
-        {
-            _pendingProfileKeys.Remove(key);
-            if (_playbackStartShortcut?.Matches(value.Input) == true) _playbackStartHotkeyHeld = false;
-            if (_playbackStopShortcut.Matches(value.Input)) _playbackStopHotkeyHeld = false;
-        }
+        else _pendingProfileKeys.Remove(key);
 
         _suppressedInputs.Remove(key);
         refreshHooks = true;

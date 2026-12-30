@@ -258,6 +258,12 @@ public sealed partial class MacroWorkspace
         {
             foreach (var trigger in macro.AllTriggers)
             {
+                if (PlaybackShortcutConflict(trigger.Input) is { } shortcutError)
+                {
+                    StatusText = shortcutError;
+                    RollbackImportedMacros(profile, importedIds, importedRows);
+                    return;
+                }
                 if (FindTriggerConflict(macro, trigger) is { } conflict)
                 {
                     StatusText = AppStrings.FormatText("MacroTriggerConflict", conflict.Name);

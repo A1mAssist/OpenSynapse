@@ -2723,7 +2723,7 @@
   <data name="MacroRenameNameLabel" xml:space="preserve"><value>Nom</value></data>
   <data name="MacroRenameNamePlaceholder" xml:space="preserve"><value>Nom de la macro</value></data>
   <data name="MacroRenameSave" xml:space="preserve"><value>Enregistrer</value></data>
-  <data name="MacroHint.Text" xml:space="preserve"><value>Les macros fonctionnent tant qu’OpenSynapse est en cours d’exécution. L’interrupteur de la liste contrôle uniquement les touches déclencheuses ; la lecture manuelle n’est pas affectée. Appuyez sur F9 pour arrêter l’enregistrement et enregistrer ; définissez les raccourcis de lecture dans l’éditeur de macros. Maintenez HyperShift en appuyant sur la touche cible pour lier le déclencheur à la couche HyperShift (l’appareil doit signaler HyperShift).</value></data>
+  <data name="MacroHint.Text" xml:space="preserve"><value>Les macros fonctionnent quand OpenSynapse est ouvert. L’interrupteur ne contrôle que les touches liées à cette macro. Le raccourci défini dans l’éditeur lance immédiatement la macro sélectionnée. Le bouton de lecture lance un compte à rebours de 3 secondes. F9 arrête et sauvegarde l’enregistrement. Si l’appareil signale HyperShift, maintenez cette touche et appuyez sur la touche cible pour l’affecter à cette couche.</value></data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve"><value>Clavier</value></data>
   <data name="MacroKeyPickerMouse.Text" xml:space="preserve"><value>Souris</value></data>
   <data name="MacroMediaKeysTitle.Text" xml:space="preserve"><value>Touches multimédia</value></data>

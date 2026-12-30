@@ -2723,7 +2723,7 @@
   <data name="MacroRenameNameLabel" xml:space="preserve"><value>名前</value></data>
   <data name="MacroRenameNamePlaceholder" xml:space="preserve"><value>マクロ名</value></data>
   <data name="MacroRenameSave" xml:space="preserve"><value>保存</value></data>
-  <data name="MacroHint.Text" xml:space="preserve"><value>マクロは OpenSynapse の実行中に動作します。一覧のスイッチはトリガー キーのみを制御し、手動再生には影響しません。記録を停止して保存するには F9 を押します。再生ショートカットはマクロ エディターで設定します。トリガーを HyperShift レイヤーに割り当てるには、対象キーを押しながら HyperShift を押します（デバイスが HyperShift を報告する必要があります）。</value></data>
+  <data name="MacroHint.Text" xml:space="preserve"><value>マクロは OpenSynapse の実行中のみ動作します。一覧のスイッチは各マクロのトリガーキーだけを制御します。エディターで設定したショートカットは選択中のマクロをすぐに再生します。「再生」をクリックすると 3 秒後に始まります。F9 で記録を停止して保存します。デバイスが HyperShift の状態を通知できる場合は、HyperShift を押しながら対象のキーを押すと、そのレイヤーに割り当てられます。</value></data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve"><value>キーボード</value></data>
   <data name="MacroKeyPickerMouse.Text" xml:space="preserve"><value>マウス</value></data>
   <data name="MacroMediaKeysTitle.Text" xml:space="preserve"><value>メディア キー</value></data>

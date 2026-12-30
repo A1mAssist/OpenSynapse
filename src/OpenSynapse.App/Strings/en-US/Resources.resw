@@ -2737,7 +2737,7 @@
   <data name="MacroRenameNameLabel" xml:space="preserve"><value>Name</value></data>
   <data name="MacroRenameNamePlaceholder" xml:space="preserve"><value>Macro name</value></data>
   <data name="MacroRenameSave" xml:space="preserve"><value>Save</value></data>
-  <data name="MacroHint.Text" xml:space="preserve"><value>Macros work while OpenSynapse is running. The list switch controls only trigger keys; manual playback is unaffected. Press F9 to stop recording and save; set playback shortcuts in the macro editor. Hold HyperShift while pressing the target key to bind the trigger to the HyperShift layer (the device must report HyperShift).</value></data>
+  <data name="MacroHint.Text" xml:space="preserve"><value>Macros work while OpenSynapse is running. The list switch controls only the keys bound to that macro. The shortcut set in the editor plays the selected macro immediately. Clicking Play starts a 3-second countdown. Press F9 to stop recording and save. If your device reports HyperShift, hold it and press the target key to bind it on that layer.</value></data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve"><value>Keyboard</value></data>
   <data name="MacroKeyPickerMouse.Text" xml:space="preserve"><value>Mouse</value></data>
   <data name="MacroMediaKeysTitle.Text" xml:space="preserve"><value>Media keys</value></data>

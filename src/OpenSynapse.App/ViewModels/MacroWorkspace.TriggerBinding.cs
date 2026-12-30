@@ -14,14 +14,6 @@ public sealed partial class MacroWorkspace
     {
         if (!CanEditMacro || SelectedMacro is not { } row) return;
 
-        var shortcuts = _getActiveProfile().Shortcuts;
-        if (enabled && (shortcuts.MacroPlaybackStart?.Matches(key.Input) == true ||
-            shortcuts.MacroPlaybackStop?.Matches(key.Input) == true))
-        {
-            StatusText = AppStrings.Text("MacroVirtualTriggerShortcutConflict");
-            return;
-        }
-
         var error = enabled
             ? await TryApplyMacroBindingAsync(row.Id, key.Input,
                 _executionDraft.Trigger, _executionDraft.Playback, _executionDraft.Repeat,
@@ -29,6 +21,13 @@ public sealed partial class MacroWorkspace
             : await TryClearMacroTriggerAsync(row.Id, key.Input, hyperShiftLayer: false, cancellationToken);
         if (error is not null) StatusText = error;
         else if (!enabled) StatusText = string.Empty;
+    }
+
+    private string? PlaybackShortcutConflict(MacroInput input, ProfileDefinition? scoped = null)
+    {
+        var shortcuts = (scoped ?? _getActiveProfile()).Shortcuts;
+        return shortcuts.MacroPlaybackStart?.Matches(input) == true || shortcuts.MacroPlaybackStop?.Matches(input) == true
+            ? AppStrings.Text("MacroVirtualTriggerShortcutConflict") : null;
     }
 
     /// <summary>
@@ -44,6 +43,7 @@ public sealed partial class MacroWorkspace
     {
         if (!RazerSoftwareMacroAssignmentPolicy.CanAssign(input))
             return AppStrings.Text("RazerMappingMacroSoftwareUnavailable");
+        if (PlaybackShortcutConflict(input) is { } shortcutError) return StatusText = shortcutError;
 
         var row = Items.FirstOrDefault(item =>
             StringComparer.Ordinal.Equals(item.Id, macroId));
@@ -144,6 +144,7 @@ public sealed partial class MacroWorkspace
         bool deferSave, ProfileDefinition? scoped = null)
     {
         if (!deferSave && _macroSaveGate.CurrentCount == 0) return AppStrings.Text("MacroLibraryBusy");
+        if (PlaybackShortcutConflict(input, scoped) is { } shortcutError) return StatusText = shortcutError;
         var row = BindingRow(macroId, scoped);
         if (row is null)
         {

@@ -2723,7 +2723,7 @@
   <data name="MacroRenameNameLabel" xml:space="preserve"><value>Name</value></data>
   <data name="MacroRenameNamePlaceholder" xml:space="preserve"><value>Makroname</value></data>
   <data name="MacroRenameSave" xml:space="preserve"><value>Speichern</value></data>
-  <data name="MacroHint.Text" xml:space="preserve"><value>Makros funktionieren, solange OpenSynapse ausgeführt wird. Der Schalter in der Liste steuert nur Auslösertasten; die manuelle Wiedergabe ist nicht betroffen. Drücken Sie F9, um die Aufnahme zu beenden und zu speichern; legen Sie Wiedergabe-Tastenkürzel im Makro-Editor fest. Halten Sie HyperShift gedrückt, während Sie die Ziel-Taste drücken, um den Auslöser an die HyperShift-Ebene zu binden (das Gerät muss HyperShift melden).</value></data>
+  <data name="MacroHint.Text" xml:space="preserve"><value>Makros funktionieren, solange OpenSynapse läuft. Der Schalter gilt nur für die Auslöser des jeweiligen Makros. Das im Editor festgelegte Tastenkürzel startet das ausgewählte Makro sofort. Die Wiedergabetaste im Editor startet einen Countdown von 3 Sekunden. F9 beendet und speichert die Aufnahme. Meldet das Gerät HyperShift, halten Sie HyperShift gedrückt und drücken Sie die gewünschte Taste, um sie auf dieser Ebene zu belegen.</value></data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve"><value>Tastatur</value></data>
   <data name="MacroKeyPickerMouse.Text" xml:space="preserve"><value>Maus</value></data>
   <data name="MacroMediaKeysTitle.Text" xml:space="preserve"><value>Medientasten</value></data>

@@ -50,6 +50,16 @@ public partial class App
         {
             workspace.SetMacroDispatcher(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
             workspace.InitializeMacroRuntime();
+            var bound = profile.Macros[1];
+            var conflict = AppStrings.Text("MacroVirtualTriggerShortcutConflict");
+            Check(await workspace.TryApplyMacroBindingAsync(bound.Id, side, MacroTriggerMode.Press,
+                MacroPlaybackMode.Once, 1, false, null) == conflict && bound.AllTriggers.Count() == 1,
+                "Device page bound the play shortcut to another macro.");
+            var capture = workspace.CaptureMacroPlaybackStartShortcutAsync();
+            Check(Key(other, true) && Key(other, false), "Side shortcut capture failed.");
+            await capture.WaitAsync(timeout);
+            Check(profile.Shortcuts.MacroPlaybackStart?.Matches(side) == true && workspace.StatusText.Contains(bound.Name),
+                "Shortcut capture stole a device trigger.");
             Check(!Key(f13, true) && !Key(f13, false), "A disabled trigger ran.");
             Check(Key(side, true) && Key(side, true) && Key(side, false), "Side shortcut not consumed.");
             Check(!workspace.IsMacroPlaybackCountdown, "Side shortcut entered the editor countdown.");
@@ -75,12 +85,27 @@ public partial class App
             Check(!workspace.IsMacroPlaybackCountdown && workspace.StatusText == AppStrings.Text("MacroPlayed"),
                 "A stale preview overwrote shortcut playback.");
 
+            Check(Key(side, true), "Global side shortcut was lost.");
+            await ExpectAsync("selected");
             preview = workspace.PlaySelectedMacroAsync();
             other.InstanceId = "macro-side-qa";
             other.DeviceId = 0x009C;
+            // A rule can still put a specific device binding on the global shortcut.
+            workspace.SetDeviceMacroResolver(_ => [new MacroDefinition { Name = "Rule", Trigger = new() { Input = side },
+                Steps = [new() { Kind = MacroStepKind.Text, Text = "rule" }] }]);
+            var mapped = side.Clone();
+            mapped.InstanceId = other.InstanceId;
+            mapped.DeviceId = other.DeviceId;
+            Check(workspace.TryHandleDeviceMacroInput(mapped, true, false) && workspace.TryHandleDeviceMacroInput(mapped, false, false),
+                "Rule side trigger not consumed.");
+            await preview.WaitAsync(timeout);
+            await ExpectAsync("rule");
+            Check(Key(side, false), "Device rule swallowed the other mouse's release.");
+            workspace.SetDeviceMacroResolver(null);
+            profile.Shortcuts.MacroPlaybackStart = other;
+            workspace.RefreshMacroState();
             Check(workspace.TryHandleDeviceMacroInput(other, true, false) && workspace.TryHandleDeviceMacroInput(other, false, false),
                 "Device side trigger not consumed.");
-            await preview.WaitAsync(timeout);
             await ExpectAsync("bound");
             Check(!output.Reader.TryPeek(out _), "Device trigger left a duplicate preview.");
 

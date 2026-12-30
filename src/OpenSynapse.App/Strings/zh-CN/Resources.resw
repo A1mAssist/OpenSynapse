@@ -3178,7 +3178,7 @@
   <data name="MacroRenameNameLabel" xml:space="preserve"><value>名称</value></data>
   <data name="MacroRenameNamePlaceholder" xml:space="preserve"><value>宏名称</value></data>
   <data name="MacroRenameSave" xml:space="preserve"><value>保存</value></data>
-  <data name="MacroHint.Text" xml:space="preserve"><value>宏仅在 OpenSynapse 运行时生效。列表开关只控制触发键是否执行，手动播放不受影响。F9 停止录制并保存；播放快捷键可在宏编辑器中设置。按住 HyperShift 再按目标键，可把触发绑定到 HyperShift 层（需要设备上报 HyperShift）。</value></data>
+  <data name="MacroHint.Text" xml:space="preserve"><value>宏仅在 OpenSynapse 运行时生效。列表开关只控制绑定到该宏的触发键。在编辑器里设置的播放快捷键会立即播放当前选中的宏，点击“播放”则倒计时 3 秒。按 F9 停止录制并保存。若设备支持上报 HyperShift，按住它再按目标键即可绑定到 HyperShift 层。</value></data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve"><value>键盘</value></data>
   <data name="MacroKeyPickerMouse.Text" xml:space="preserve"><value>鼠标</value></data>
   <data name="MacroMediaKeysTitle.Text" xml:space="preserve"><value>媒体键</value></data>
