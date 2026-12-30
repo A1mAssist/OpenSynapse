@@ -111,9 +111,9 @@ public static class DevicePackArchive
         var matches = manifest["match"].Array(1, 32).Select(ParseMatch).ToArray();
         if (matches.Distinct().Count() != matches.Length || matches.Any(m => m.Transport != matches[0].Transport))
             throw manifest["match"].Error("duplicate-or-mixed-transport");
-        DevicePack Pack(PackCapabilities caps, IOfflineMouseProtocol? mouse = null, IOfflineKeyboardProtocol? keys = null) =>
+        DevicePack Pack(PackCapabilities caps, DeclarativeHidProtocol? program = null) =>
             new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
-                Array.AsReadOnly(matches), caps, mouse) { Keyboard = keys };
+                Array.AsReadOnly(matches), caps, keyboard ? null : program) { Keyboard = keyboard ? program : null };
 
         if (offline is not { } spec)
         {
@@ -135,20 +135,17 @@ public static class DevicePackArchive
                 var caps = ParseCapabilities(capabilities, allowOfflineDpiEncoder: true, fixture: false);
                 if (caps.Battery && caps.BatteryUnit != PackBatteryUnit.Percent)
                     throw capabilities[CapabilityIds.BatteryGet]["unit"].Error("unsupported-value");
-                var reader = DeclarativeHidProtocol.Parse(spec["operations"], caps);
-                return keyboard ? Pack(caps, keys: reader) : Pack(caps, reader);
+                return Pack(caps, DeclarativeHidProtocol.Compile(spec["operations"], caps));
             }
         }
         if (keyboard && (matches[0].Transport != "fixture" || major != 1))
             throw protocol.Error("offline-keyboard-required");
         var template = HidReportTemplate.Resolve(spec, protocolId, major, keyboard);
-        if (keyboard)
-        {
-            var unit = capabilities.Has(CapabilityIds.BatteryGet) ? PackBatteryUnit.Percent : PackBatteryUnit.None;
-            return Pack(new(unit, null, PackStageSwitch.None, false, []), keys: template.Keyboard(capabilities));
-        }
-        var declarations = ParseCapabilities(capabilities, template.EncodesDpi, fixture: false);
-        return Pack(declarations, template.Mouse(capabilities, declarations));
+        var declarations = keyboard
+            ? new PackCapabilities(capabilities.Has(CapabilityIds.BatteryGet) ? PackBatteryUnit.Percent : PackBatteryUnit.None,
+                null, PackStageSwitch.None, false, [])
+            : ParseCapabilities(capabilities, template.EncodesDpi, fixture: false);
+        return Pack(declarations, template.Compile(capabilities, declarations));
     }
 
     private static PackMatch ParseMatch(PackJson match)

@@ -11,7 +11,8 @@ public sealed record DevicePack(
     PackCapabilities Capabilities,
     IOfflineMouseProtocol? OfflineProtocol = null)
 {
-    internal IOfflineKeyboardProtocol? Keyboard { get; init; }
+    internal DeclarativeHidProtocol? Keyboard { get; init; }
+    internal DeclarativeHidProtocol? Program => Keyboard ?? OfflineProtocol as DeclarativeHidProtocol;
     public Devices.DeviceCategory Category => Keyboard is null ? Devices.DeviceCategory.Mouse : Devices.DeviceCategory.Keyboard;
     public bool IsOfflineProtocol => OfflineProtocol is not null || Keyboard is not null;
     public bool FromCatalog { get; internal init; }
@@ -46,21 +47,12 @@ public enum PackChargeLevel { Critical, Low, Medium, High, Full }
 public interface IOfflineMouseProtocol
 {
     PackMouseState Replay(Func<byte[], byte[]> reply);
-
-    internal byte[][] Encode(PackJson action, Func<byte[], byte[]> reply) => throw action.Error("unsupported-operation");
-    internal void VerifyDpiWrite(PackJson dpi, Func<byte[], byte[]> reply) => throw dpi.Error("unsupported-operation");
 }
 
 public sealed record PackKeyboardState(int? Profile = null, int? Percent = null, bool? Charging = null,
     int? ViaVersion = null, int? Layers = null, PackKeyReading[]? Keys = null);
 
 public sealed record PackKeyReading(byte Layer, byte Row, byte Column, ushort Code);
-
-internal interface IOfflineKeyboardProtocol
-{
-    PackKeyboardState Replay(Func<byte[], byte[]> reply);
-    byte[] Encode(PackJson action, Func<byte[], byte[]> reply);
-}
 
 public sealed record PackMouseState(
     int? BatteryPercent = null,

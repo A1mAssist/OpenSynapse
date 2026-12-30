@@ -164,7 +164,7 @@ public sealed class AsusRogProtocol : DeclarativeHidProtocol
 
     public (byte[] Change, byte[] Commit) EncodePolling(int hz)
     {
-        var frames = EncodePolling(NoQuery, hz);
+        var frames = EncodeRate(NoQuery, hz);
         return (frames[0], frames[1]);
     }
 

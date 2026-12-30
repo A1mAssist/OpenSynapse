@@ -13,7 +13,7 @@ public sealed class LogitechHidPlusProtocol : DeclarativeHidProtocol
     private readonly byte _address;
     private readonly PackBatteryUnit _unit;
 
-    internal new static LogitechHidPlusProtocol Parse(PackJson json, PackCapabilities caps) => new(json, caps);
+    internal static LogitechHidPlusProtocol Parse(PackJson json, PackCapabilities caps) => new(json, caps);
 
     private LogitechHidPlusProtocol(PackJson json, PackCapabilities caps)
     {
@@ -207,5 +207,5 @@ public sealed class LogitechHidPlusProtocol : DeclarativeHidProtocol
     }
 
     public byte[] EncodeCurrentDpi(Func<byte[], byte[]> reply, int x, int y) => EncodeDpi(reply, x, y).Single();
-    public new byte[] EncodePolling(Func<byte[], byte[]> reply, int hz) => base.EncodePolling(reply, hz).Single();
+    public byte[] EncodePolling(Func<byte[], byte[]> reply, int hz) => EncodeRate(reply, hz).Single();
 }

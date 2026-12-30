@@ -23,8 +23,8 @@ public sealed record PackFixture(string Id, PackMouseState? State)
 
     internal static PackFixture Verify(PackJson test, DevicePack pack)
     {
-        if (!pack.IsOfflineProtocol) throw test.Error("offline-protocol-required");
-        var codec = pack.OfflineProtocol;
+        var codec = pack.Program ?? throw test.Error("offline-protocol-required");
+        var isKeyboard = pack.Keyboard is not null;
         test.Object("steps", "expect", "reject", "encode", "writeDpi");
         // An encoder may need zero or more preparation queries. Every supplied step must be consumed.
         var steps = test["steps"].Array(test.Has("encode") ? 0 : 1, 16);
@@ -38,46 +38,31 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         }
         var id = test.Path[9..^5];
         if (test.Has("reject") == test.Has("expect") || test.Has("reject") && test.Has("encode")) throw test.Error("expected-outcome");
-        if (test.Has("writeDpi") && (test.Has("encode") || !pack.Capabilities.EncodeCurrentDpi || codec is null))
+        if (test.Has("writeDpi") && (test.Has("encode") || !pack.Capabilities.EncodeCurrentDpi || !codec.CanReplayDpiWrite))
             throw test["writeDpi"].Error("unsupported-operation");
         PackMouseState? state = null;
         PackKeyboardState? keyboard = null;
         try
         {
-            if (pack.Keyboard is { } keys)
+            if (test.Has("encode"))
             {
-                if (test.Has("encode"))
-                {
-                    var frame = keys.Encode(test["encode"], Reply);
-                    if (!Packet(test["expect"].Array(1, 1)[0]).SequenceEqual(frame)) throw test.Error("wrong-encoding");
-                }
-                else
-                {
-                    keyboard = keys.Replay(Reply);
-                    if (test.Has("reject")) throw test.Error("unexpected-success");
-                    var actual = JsonSerializer.SerializeToElement(keyboard, Options);
-                    if (!JsonElement.DeepEquals(actual, test["expect"].Element)) throw test["expect"].Error("state-mismatch");
-                }
-            }
-            else if (test.Has("encode"))
-            {
-                var action = test["encode"].Object("dpi", "hz", "stage");
-                if (action.Element.EnumerateObject().Count() != 1) throw action.Error("one-operation");
-                var frames = codec!.Encode(action, Reply);
+                var frames = codec.Encode(test["encode"], Reply, isKeyboard);
                 var expected = test["expect"].Array(frames.Length, frames.Length);
                 for (int i = 0; i < frames.Length; i++)
                     if (!Packet(expected[i]).SequenceEqual(frames[i])) throw expected[i].Error("wrong-encoding");
             }
             else if (test.Has("writeDpi"))
             {
-                codec!.VerifyDpiWrite(test["writeDpi"], Reply);
+                codec.VerifyDpiWrite(test["writeDpi"], Reply);
                 if (test.Has("reject") || !test["expect"].Boolean()) throw test.Error("unexpected-success");
             }
             else
             {
-                state = codec!.Replay(Reply);
+                var reading = codec.Execute(Reply);
                 if (test.Has("reject")) throw test.Error("unexpected-success");
-                var actual = JsonSerializer.SerializeToElement(new
+                if (isKeyboard) keyboard = reading.Keyboard;
+                else state = reading.Mouse;
+                var actual = state is null ? JsonSerializer.SerializeToElement(keyboard, Options) : JsonSerializer.SerializeToElement(new
                 {
                     percent = state.BatteryPercent, charging = state.Charging, level = state.ChargeLevel?.ToString(),
                     hz = state.PollingRate, dpi = state.CurrentDpi is { } xy ? new[] { xy.X, xy.Y } : null,

@@ -33,21 +33,15 @@ internal readonly record struct HidReportTemplate(string Name, string Kind, stri
 
     internal bool EncodesDpi => Kind == "indexed";
 
-    internal IOfflineKeyboardProtocol Keyboard(PackJson caps) => Kind switch
+    internal DeclarativeHidProtocol Compile(PackJson caps, PackCapabilities declarations) => Kind switch
     {
         "profile" => AsusKeyboardProtocol.Parse(Parameters, caps),
         "key-grid" => ViaKeyboardProtocol.Parse(Parameters, caps),
-        "power" => ReceiverPowerProtocol.Parse(Parameters, Name, caps),
-        _ => throw Parameters.Error("unsupported-keyboard"),
-    };
-
-    internal IOfflineMouseProtocol Mouse(PackJson caps, PackCapabilities declarations) => Kind switch
-    {
         "power" => ReceiverPowerProtocol.Parse(Parameters, Name, caps),
         "linked" => MchoseMouseProtocol.Parse(Parameters, declarations, Layout!),
         "paged" => AsusRogProtocol.Parse(Parameters, Name, declarations),
         "indexed" => LogitechHidPlusProtocol.Parse(Parameters, declarations),
         "legacy-battery" => OfflineBatteryProtocol.Parse(Parameters, declarations),
-        _ => throw Parameters.Error("unsupported-mouse"),
+        _ => throw Parameters.Error("unsupported-template"),
     };
 }

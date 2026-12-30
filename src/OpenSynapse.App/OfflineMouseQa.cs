@@ -29,6 +29,8 @@ internal sealed class OfflineMouseQa(DevicePackSettings settings, DevicePackWork
     {
         await settings.PreviewAsync(path);
         var pack = settings.Preview ?? throw new InvalidOperationException(sample + " preview");
+        if (pack.Category == Core.Devices.DeviceCategory.Mouse && pack.OfflineProtocol is not DeclarativeHidProtocol)
+            throw new InvalidOperationException(sample + " did not compile to a shared HID program");
         if (!pack.IsOfflineProtocol || registry.Availability(pack) != PackAvailability.Offline ||
             new DevicePackRow(registry, pack).CanToggle || UsbPackMouse.Supports(pack, pack.Matches[0]))
             throw new InvalidOperationException(sample + " escaped offline mode");

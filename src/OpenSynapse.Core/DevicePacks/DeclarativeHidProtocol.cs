@@ -3,7 +3,7 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.Core.DevicePacks;
 
 // Pack grammars compile to the same immutable sequence. Only the caller can supply a transport.
-public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardProtocol
+public class DeclarativeHidProtocol : IOfflineMouseProtocol
 {
     internal HidReportSequence Read { get; init; } = null!;
     internal Func<string, string>? ResponseError { get; init; }
@@ -20,7 +20,7 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
     private protected DeclarativeHidProtocol() { }
     internal DeclarativeHidProtocol(HidReportSequence read) => Read = read;
 
-    internal static DeclarativeHidProtocol Parse(PackJson operations, PackCapabilities caps)
+    internal static DeclarativeHidProtocol Compile(PackJson operations, PackCapabilities caps)
     {
         operations.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet,
             CapabilityIds.DpiStagesGet, CapabilityIds.DpiStagesSet, CapabilityIds.PollingRateGet, CapabilityIds.PollingRateSet);
@@ -55,7 +55,8 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
         });
     }
 
-    public PackMouseState Replay(Func<byte[], byte[]> exchange) => Read.Run(exchange, responseError: ResponseError).Mouse;
+    internal HidReportState Execute(Func<byte[], byte[]> exchange) => Read.Run(exchange, responseError: ResponseError);
+    public PackMouseState Replay(Func<byte[], byte[]> exchange) => Execute(exchange).Mouse;
 
     /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>
     public void ReplayDpiWrite(Func<byte[], byte[]> exchange, int x, int y) =>
@@ -63,7 +64,7 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
 
     internal (int X, int Y)? ReplayDpiRead(Func<byte[], byte[]> exchange) => Dpi?.Read.Run(exchange).Mouse.CurrentDpi;
 
-    void IOfflineMouseProtocol.VerifyDpiWrite(PackJson dpi, Func<byte[], byte[]> reply)
+    internal void VerifyDpiWrite(PackJson dpi, Func<byte[], byte[]> reply)
     {
         if (!CanReplayDpiWrite) throw dpi.Error("unsupported-operation");
         var xy = dpi.Array(2, 2);
@@ -73,14 +74,17 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
         if (ReplayDpiRead(reply) != (x, y)) throw new InvalidDataException("response.dpi-readback");
     }
 
-    byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply)
+    internal byte[][] Encode(PackJson action, Func<byte[], byte[]> reply, bool keyboard)
     {
+        if (keyboard) return (KeyboardWrite ?? throw action.Error("read-only"))(action).Encode(reply, 0);
+        action.Object("dpi", "hz", "stage");
+        if (action.Element.EnumerateObject().Count() != 1) throw action.Error("one-operation");
         if (action.Has("dpi") && DpiEncoding is not null)
         {
             var xy = action["dpi"].Array(2, 2);
             return EncodeDpi(reply, xy[0].Integer(1, 65535), xy[1].Integer(1, 65535));
         }
-        if (action.Has("hz") && PollingEncoding is not null) return EncodePolling(reply, action["hz"].Integer(1, 8000));
+        if (action.Has("hz") && PollingEncoding is not null) return EncodeRate(reply, action["hz"].Integer(1, 8000));
         if (action.Has("stage") && StageEncoding is not null) return EncodeStage(Replay(reply).Stages!, action["stage"].Byte(), reply);
         throw action.Error("unsupported-operation");
     }
@@ -91,7 +95,7 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
         return DpiEncoding.Encode(exchange, checked((ushort)x), checked((ushort)y));
     }
 
-    internal byte[][] EncodePolling(Func<byte[], byte[]> exchange, int hz) =>
+    internal byte[][] EncodeRate(Func<byte[], byte[]> exchange, int hz) =>
         (PollingEncoding ?? throw new ArgumentOutOfRangeException(nameof(hz))).EncodeRate(exchange, hz);
 
     internal byte[][] EncodeStage(PackStageTable table, byte stage, Func<byte[], byte[]> exchange)
@@ -100,10 +104,4 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
             throw new ArgumentOutOfRangeException(nameof(stage));
         return StageEncoding.Encode(exchange, Stages!.EncodeStage(stage));
     }
-
-    PackKeyboardState IOfflineKeyboardProtocol.Replay(Func<byte[], byte[]> exchange) =>
-        Read.Run(exchange, responseError: ResponseError).Keyboard;
-
-    byte[] IOfflineKeyboardProtocol.Encode(PackJson action, Func<byte[], byte[]> exchange) =>
-        (KeyboardWrite ?? throw action.Error("read-only"))(action).Encode(exchange, 0).Single();
 }

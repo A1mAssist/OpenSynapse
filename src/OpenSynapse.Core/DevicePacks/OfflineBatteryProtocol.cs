@@ -22,7 +22,7 @@ public sealed class OfflineBatteryProtocol : DeclarativeHidProtocol
         });
     }
 
-    internal new static OfflineBatteryProtocol Parse(PackJson definition, PackCapabilities capabilities)
+    internal static OfflineBatteryProtocol Parse(PackJson definition, PackCapabilities capabilities)
     {
         definition.Object("id", "major", "operations");
         if (capabilities.BatteryUnit != PackBatteryUnit.Percent || capabilities.Stages is not null ||
