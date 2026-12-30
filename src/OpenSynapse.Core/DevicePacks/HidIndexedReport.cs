@@ -51,6 +51,32 @@ internal sealed class HidIndexedReport
     internal bool Receiver(byte address) => address >= 1 && address <= _slots;
     internal byte Function(PackJson value) => (byte)value.Integer(0, byte.MaxValue >> _softwareBits);
 
+    internal HidReportSequence Resolve(HidReportRequest report, byte address, int software, ushort feature, byte maxVersion)
+    {
+        var bytes = Encode(report, address, RootIndex, RootFunction, software, feature);
+        return HidReportSequence.Single(Query(new(bytes, null, null, false)), (state, response) =>
+        {
+            var index = response[ResolvedIndex];
+            if (index == RootIndex || index == ErrorIndex || !state.ReserveIndex(index))
+                throw new InvalidDataException("hidpp.feature-index");
+            if (response[Version] > maxVersion) throw new InvalidDataException("hidpp.feature-version");
+        });
+    }
+
+    internal HidReportExchange Query(HidReportRequest request) => new(request, Short.Length,
+        new Dictionary<int, byte>(), null, Long.Length, null, validateHeader: Check);
+
+    private void Check(byte[] request, byte[] response)
+    {
+        var id = response.Length == Short.Length ? ShortId :
+            response.Length == Long.Length ? LongId : throw new InvalidDataException("hidpp.length");
+        if (response[0] != id || response.Length < request.Length) throw new InvalidDataException("hidpp.report");
+        if (response[Address] != request[Address]) throw new InvalidDataException("hidpp.address");
+        if (response[Index] == ErrorIndex) throw new InvalidDataException("hidpp.error");
+        if (response[Index] != request[Index] || response[Transaction] != request[Transaction])
+            throw new InvalidDataException("hidpp.transaction");
+    }
+
     internal byte[] Encode(HidReportRequest report, byte address, byte index, byte function, int software, ushort feature)
     {
         if (software >= (1 << _softwareBits)) throw new ArgumentOutOfRangeException(nameof(software));

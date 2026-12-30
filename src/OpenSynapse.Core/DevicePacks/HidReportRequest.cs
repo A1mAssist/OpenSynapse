@@ -3,12 +3,12 @@ using System.Buffers.Binary;
 namespace OpenSynapse.Core.DevicePacks;
 
 internal sealed class HidReportRequest(byte[] template, (int Target, int Source)[]? copy, int? input, bool wide,
-    int? invertFrom = null, (int Target, HidByteField Source)[]? fields = null)
+    int? invertFrom = null, (int Target, HidByteField Source)[]? fields = null, int? secondInput = null)
 {
     internal int Length => template.Length;
     internal bool HasInput => input.HasValue;
 
-    internal byte[] Encode(ReadOnlySpan<byte> previous = default, ushort value = 0)
+    internal byte[] Encode(ReadOnlySpan<byte> previous = default, ushort value = 0, ushort second = 0)
     {
         byte[] frame = [.. template];
         if (copy is not null)
@@ -20,6 +20,7 @@ internal sealed class HidReportRequest(byte[] template, (int Target, int Source)
             if (wide) BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(offset), value);
             else frame[offset] = checked((byte)value);
         }
+        if (secondInput is int y) BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(y), second);
         return Transform(frame);
     }
 

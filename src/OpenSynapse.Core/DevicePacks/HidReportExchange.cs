@@ -3,7 +3,8 @@ namespace OpenSynapse.Core.DevicePacks;
 // The caller owns transport and permission. A report definition only encodes and validates bytes.
 internal sealed class HidReportExchange(
     HidReportRequest request, int length, IReadOnlyDictionary<int, byte> equals, byte? sum8, int? paddedLength,
-    (int Target, int Source)[]? echo, bool tailSum = false, string? headerError = null)
+    (int Target, int Source)[]? echo, bool tailSum = false, string? headerError = null,
+    Action<byte[], byte[]>? validateHeader = null)
 {
     internal byte[] EncodeRequest() => request.Encode();
     internal int Length => length;
@@ -12,12 +13,13 @@ internal sealed class HidReportExchange(
     internal bool HasInput => request.HasInput;
 
     internal HidReportRequest Request => request;
-    internal bool EchoesRequest => echo is not null;
+    internal bool EchoesRequest => echo is not null || validateHeader is not null;
 
     internal byte[] Check(byte[] response, byte[] frame)
     {
         try
         {
+            validateHeader?.Invoke(frame, response);
             if (response.Length == length || response.Length == paddedLength) response = request.Decode(response);
             Validate(response);
             if (echo is not null && MismatchedEcho(response, request.Decode(frame), echo) is int target)

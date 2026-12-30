@@ -110,6 +110,22 @@ internal static class LogitechHidPlusProtocolQa
         DevicePackImportQa.RejectProtocol("logitech-g305", "\"1000\"", "\"1004\"", "unsupported-feature");
         Reject(() => g305.ReplayAt(2, _ => Frame("110100081A0001")), "hidpp.address");
         Reject(() => g305.ReplayAt(0xff, G305()), "address");
+        var slotOne = G305();
+        var nested = false;
+        var slotTwo = g305.ReplayAt(2, request =>
+        {
+            Check(request[1] == 2, "receiver slot leaked between overlapping plans");
+            if (!nested)
+            {
+                nested = true;
+                Check(g305.Replay(G305()).CurrentDpi == (3200, 3200), "nested replay");
+            }
+            request[1] = 1;
+            var response = slotOne(request);
+            response[1] = 2;
+            return response;
+        });
+        Check(nested && slotTwo.ChargeLevel == PackChargeLevel.Full, "slot-local feature indices");
         var g604 = await qa.ImportAsync("logitech-g604");
         Check(g604.OfflineProtocol!.Replay(Frames(
             ("100100082201", "110100080C0001"), ("10010C29", "11010C29000CB20320"),

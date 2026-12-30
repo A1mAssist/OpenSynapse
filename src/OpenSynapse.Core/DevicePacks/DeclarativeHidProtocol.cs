@@ -8,6 +8,8 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
     internal HidReportSequence Read { get; init; } = null!;
     internal Func<string, string>? ResponseError { get; init; }
     internal Func<PackJson, HidReportEncoding>? KeyboardWrite { get; init; }
+    internal HidReportEncoding? DpiEncoding { get; init; }
+    internal PackDpiLimits? DpiRange { get; init; }
     internal HidReportEncoding? StageEncoding { get; init; }
     internal HidReportEncoding? PollingEncoding { get; init; }
     internal HidDenseDpiTable? Stages { get; init; }
@@ -63,6 +65,7 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
 
     void IOfflineMouseProtocol.VerifyDpiWrite(PackJson dpi, Func<byte[], byte[]> reply)
     {
+        if (!CanReplayDpiWrite) throw dpi.Error("unsupported-operation");
         var xy = dpi.Array(2, 2);
         var x = xy[0].Integer(1, 65535);
         var y = xy[1].Integer(1, 65535);
@@ -72,9 +75,20 @@ public class DeclarativeHidProtocol : IOfflineMouseProtocol, IOfflineKeyboardPro
 
     byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply)
     {
+        if (action.Has("dpi") && DpiEncoding is not null)
+        {
+            var xy = action["dpi"].Array(2, 2);
+            return EncodeDpi(reply, xy[0].Integer(1, 65535), xy[1].Integer(1, 65535));
+        }
         if (action.Has("hz") && PollingEncoding is not null) return EncodePolling(reply, action["hz"].Integer(1, 8000));
         if (action.Has("stage") && StageEncoding is not null) return EncodeStage(Replay(reply).Stages!, action["stage"].Byte(), reply);
         throw action.Error("unsupported-operation");
+    }
+
+    internal byte[][] EncodeDpi(Func<byte[], byte[]> exchange, int x, int y)
+    {
+        if (DpiEncoding is null || !DpiRange!.Accepts(x, y)) throw new ArgumentOutOfRangeException(nameof(x));
+        return DpiEncoding.Encode(exchange, checked((ushort)x), checked((ushort)y));
     }
 
     internal byte[][] EncodePolling(Func<byte[], byte[]> exchange, int hz) =>

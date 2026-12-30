@@ -7,6 +7,8 @@ internal sealed class HidReportState
     internal PackKeyboardState Keyboard { get; set; } = new();
     internal (int Slot, int Active, int Count) Profile { get; set; }
     internal System.Collections.Immutable.ImmutableArray<(byte R, byte G, byte B)> Colors { get; set; } = [];
+    private HashSet<byte>? _indices;
+    internal bool ReserveIndex(byte index) => (_indices ??= []).Add(index);
     internal byte[] Reply { get; set; } = [];
 }
 
@@ -70,13 +72,15 @@ internal sealed class HidReportSequence(HidReportSequence.Step[] steps)
         return new(output);
     }
 
-    internal HidReportState Run(Func<byte[], byte[]> exchange, ushort input = 0, Func<string, string>? responseError = null)
+    internal HidReportState Run(Func<byte[], byte[]> exchange, ushort input = 0, Func<string, string>? responseError = null,
+        (int Offset, byte Value)? address = null)
     {
         var state = new HidReportState();
         foreach (var step in _steps)
         {
             var report = step.Report;
             var frame = report.Request.Encode(state.Reply, input);
+            if (address is { } slot) frame[slot.Offset] = slot.Value;
             // A transport may reuse the request buffer. Retain the original bytes for echo checks only.
             var reply = exchange(report.EchoesRequest ? [.. frame] : frame);
             try
