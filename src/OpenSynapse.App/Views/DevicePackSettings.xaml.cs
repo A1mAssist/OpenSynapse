@@ -105,12 +105,12 @@ public sealed partial class DevicePackSettings : UserControl
     private static string KeyboardReading(PackKeyboardState keys)
     {
         var fields = new List<string> { AppStrings.Text("Text_7D4E2D8B") };
-        if (keys.Profile is { } slot) fields.Add($"{AppStrings.Text("ProfileSummary_Item_OnboardProfile")}  {slot} / 6");
+        if (keys.Profile is { } slot) fields.Add($"{AppStrings.Text("ProfileSummary_Item_OnboardProfile")}  {slot}");
         if (keys.Percent is { } percent) fields.Add($"{AppStrings.Text("RazerHidBatteryLabel")}  {percent}%");
         if (keys.Charging == true) fields.Add(AppStrings.Text("Text_8FF04F66"));
         if (keys.Keys is { } cells)
         {
-            fields.Add($"VIA v{keys.ViaVersion}");
+            if (keys.Version is { } version) fields.Add($"v{version}");
             fields.Add($"{AppStrings.Text("Loc_38C9EAF77D")}  {keys.Layers}");
             return string.Join("   ·   ", fields) + "\n" + string.Join("    ", cells.Select(key =>
                 $"L{key.Layer} [{key.Row},{key.Column}] → 0x{key.Code:X4}"));

@@ -14,10 +14,13 @@ internal static class TrustedHidData
         return products;
     }
 
-    internal static PackJson Load(string name)
+    internal static PackJson Load(string name) => TryLoad(name) ?? throw new PackFormatException("catalog: missing-definition");
+
+    internal static PackJson? TryLoad(string name)
     {
         using var resource = typeof(TrustedHidData).Assembly
-            .GetManifestResourceStream($"OpenSynapse.Core.DevicePacks.TrustedHid.{name}.json")!;
+            .GetManifestResourceStream($"OpenSynapse.Core.DevicePacks.TrustedHid.{name}.json");
+        if (resource is null) return null;
         var data = new byte[resource.Length];
         resource.ReadExactly(data);
         return PackJson.Read(name + ".json", data);

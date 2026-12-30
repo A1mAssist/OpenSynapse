@@ -6,6 +6,6 @@
   "asus.rog-xy": { "mouse": "paged" },
   "asus.rog-scalar": { "mouse": "paged" },
   "logitech.hidpp": { "mouse": "indexed" },
-  "asus.rog-keyboard": { "keyboard": "profile" },
-  "qmk.via": { "keyboard": "key-grid" }
+  "asus.rog-keyboard": { "keyboard": "keyboard", "source": "asus-keyboard" },
+  "qmk.via": { "keyboard": "keyboard", "source": "via-keyboard", "versionField": "viaVersion" }
 }

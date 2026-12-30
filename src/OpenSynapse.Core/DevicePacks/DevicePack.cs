@@ -16,6 +16,8 @@ public sealed record DevicePack(
     public Devices.DeviceCategory Category => Keyboard is null ? Devices.DeviceCategory.Mouse : Devices.DeviceCategory.Keyboard;
     public bool IsOfflineProtocol => OfflineProtocol is not null || Keyboard is not null;
     public bool FromCatalog { get; internal init; }
+    internal string? FixtureVersionField { get; init; }
+    internal int FixtureReportLimit { get; init; } = 65;
     internal byte[]? Archive { get; init; }
     public PackPresentation Presentation { get; internal init; } = new();
     public string DisplayName(string language) => Presentation.Translate(language, "name", Name);
@@ -50,7 +52,7 @@ public interface IOfflineMouseProtocol
 }
 
 public sealed record PackKeyboardState(int? Profile = null, int? Percent = null, bool? Charging = null,
-    int? ViaVersion = null, int? Layers = null, PackKeyReading[]? Keys = null);
+    int? Version = null, int? Layers = null, PackKeyReading[]? Keys = null);
 
 public sealed record PackKeyReading(byte Layer, byte Row, byte Column, ushort Code);
 

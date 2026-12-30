@@ -57,6 +57,7 @@ internal static class DevicePackImportQa
             Reject(() => Read(extra: zip => zip.CreateEntry(name)), "unsupported-entry");
         VerifyBatteryCodec();
         VerifyReportTemplates();
+        VerifyInlineSnapshot();
         VerifyPresentation();
         VerifyInstallation();
     }
@@ -76,6 +77,29 @@ internal static class DevicePackImportQa
         Reject(() => Read(Manifest, caps, spec.Replace("\"link\":", "\"id\":\"fixture.mouse\",\"link\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("\"parameters\":", "\"operations\":{},\"parameters\":")), "unknown-field");
         Reject(() => Read(Manifest, caps, spec.Replace("fixture.mouse", "other.id")), "unsupported-value");
+    }
+
+    private static void VerifyInlineSnapshot()
+    {
+        const string caps = """{"polling-rate.get":{"unit":"Hz"}}""";
+        const string definition = """
+            {"schema":"hid-report-v1","id":"fixture.mouse","major":1,"definition":{"snapshot":{
+              "steps":[{"request":{"bytes":[7,17]},"response":{"length":96,"equals":[{"offset":0,"value":9}]}}],
+              "polling":{"offset":94,"mask":15,"values":[{"code":3,"value":500},{"code":4,"value":1000}]}}}}
+            """;
+        DevicePack Load(string json, int hz) => Read(Manifest, caps, json, zip =>
+        {
+            using var file = zip.CreateEntry("fixtures/state.json").Open();
+            var response = "09" + new string('0', 186) + "0304";
+            System.Text.Json.JsonSerializer.Serialize(file, new { steps = new[] { new { request = "0711", response } }, expect = new { hz } });
+        });
+        var first = Load(definition, 500);
+        var moved = Load(definition.Replace("94", "95"), 1000);
+        Check(first.IsOfflineProtocol && moved.IsOfflineProtocol && first.Fixtures[0].State!.PollingRate == 500 &&
+            moved.Fixtures[0].State!.PollingRate == 1000, "inline field offset, no endpoint permission");
+        Reject(() => Load(definition.Replace("94", "96"), 500), "integer-range");
+        Reject(() => Load(definition.Replace("94", "0"), 500), "overlap");
+        Reject(() => Load(definition.Replace("snapshot", "source"), 500), "unknown-field");
     }
 
     private static void VerifyInstallation()
@@ -160,7 +184,7 @@ internal static class DevicePackImportQa
         Check(forged.IsOfflineProtocol, "L2 must stay offline even when claiming a host protocol ID");
     }
 
-    private static DevicePack Read(string manifest = Manifest, string? capabilities = Capabilities,
+    internal static DevicePack Read(string manifest = Manifest, string? capabilities = Capabilities,
         string? protocol = null, Action<ZipArchive>? extra = null)
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.osdevice");
@@ -238,7 +262,7 @@ internal static class DevicePackImportQa
         extra?.Invoke(zip);
     }
 
-    private static void Reject(Action action, string code)
+    internal static void Reject(Action action, string code)
     {
         try { action(); }
         catch (InvalidDataException ex) when (ex.Message.Contains(code, StringComparison.Ordinal)) { return; }

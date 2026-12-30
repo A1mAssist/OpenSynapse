@@ -1,31 +1,41 @@
 {
-  "reports": [ { "bytes": [0], "length": 65 }, { "bytes": [2], "length": 64 } ],
-  "commandOffset": 1,
-  "read": {
-    "command": { "bytes": [18, 0], "input": { "offset": 1, "type": "u8" } },
-    "echo": [0, 1, 2]
+  "frame": {
+    "reports": [ { "bytes": [0], "length": 65 }, { "bytes": [2], "length": 64 } ],
+    "commandOffset": 1
   },
-  "profile": {
-    "page": 0,
-    "slots": { "offset": 11, "mask": 255, "values": [
-      { "code": 6, "value": 1 }, { "code": 1, "value": 2 }, { "code": 2, "value": 3 },
-      { "code": 3, "value": 4 }, { "code": 4, "value": 5 }, { "code": 5, "value": 6 }
-    ] },
-    "set": { "bytes": [81, 0], "length": 5, "input": { "offset": 4, "type": "u8" } },
-    "writeBase": 0
-  },
-  "power": {
-    "page": 1, "percentOffsets": [6, 11],
-    "charging": { "offset": 9, "mask": 255, "values": [ { "code": 0, "value": 0 }, { "code": 1, "value": 1 } ] }
-  },
-  "static": {
-    "speeds": [8, 30], "maxBrightness": 100, "blackSelectsRandom": true,
-    "set": {
-      "bytes": [81, 44, 0, 0, 0, 0, 0, 0, 2], "length": 12,
-      "copy": [
-        { "offset": 4, "fromOffset": 0 }, { "offset": 5, "fromOffset": 1 },
-        { "offset": 9, "fromOffset": 2 }, { "offset": 10, "fromOffset": 3 }, { "offset": 11, "fromOffset": 4 }
-      ]
+  "read": [
+    {
+      "target": "profile", "request": { "bytes": [18, 0] },
+      "echo": [0, 1, 2], "echoError": "keyboard.page", "error": "keyboard.profile",
+      "result": { "offset": 11, "mask": 255, "values": [
+        { "code": 6, "value": 1 }, { "code": 1, "value": 2 }, { "code": 2, "value": 3 },
+        { "code": 3, "value": 4 }, { "code": 4, "value": 5 }, { "code": 5, "value": 6 }
+      ] }
+    },
+    {
+      "target": "power", "request": { "bytes": [18, 1] },
+      "echo": [0, 1, 2], "echoError": "keyboard.page", "error": "keyboard.power",
+      "result": {
+        "optional": true, "percentOffsets": [6, 11],
+        "charging": { "offset": 9, "mask": 255, "values": [ { "code": 0, "value": 0 }, { "code": 1, "value": 1 } ] }
+      }
+    }
+  ],
+  "write": {
+    "profile.set": {
+      "codes": [0, 1, 2, 3, 4, 5],
+      "request": { "bytes": [81, 0], "length": 5, "copy": [ { "offset": 4, "fromOffset": 0 } ] }
+    },
+    "keyboard-effect.set": {
+      "speeds": [8, 30], "maxBrightness": 100,
+      "reservedColor": { "rgb": [0, 0, 0], "error": "black-selects-random" },
+      "request": {
+        "bytes": [81, 44, 0, 0, 0, 0, 0, 0, 2], "length": 12,
+        "copy": [
+          { "offset": 4, "fromOffset": 0 }, { "offset": 5, "fromOffset": 1 },
+          { "offset": 9, "fromOffset": 2 }, { "offset": 10, "fromOffset": 3 }, { "offset": 11, "fromOffset": 4 }
+        ]
+      }
     }
   }
 }

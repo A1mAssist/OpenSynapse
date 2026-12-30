@@ -134,7 +134,7 @@ public static class DevicePackArchive
         {
             spec["schema"].Require("hid-report-v1");
             if (major != 1) throw spec["major"].Error("unsupported-version");
-            if (!spec.Has("template"))
+            if (!spec.Has("template") && !spec.Has("definition"))
             {
                 spec.Object("schema", "id", "major", "operations");
                 if (keyboard) capabilities.Object(CapabilityIds.BatteryGet);
@@ -151,7 +151,11 @@ public static class DevicePackArchive
             ? new PackCapabilities(capabilities.Has(CapabilityIds.BatteryGet) ? PackBatteryUnit.Percent : PackBatteryUnit.None,
                 null, PackStageSwitch.None, false, [])
             : ParseCapabilities(capabilities, template.EncodesDpi, fixture: false);
-        return Pack(declarations, template.Compile(capabilities, declarations));
+        return Pack(declarations, template.Compile(capabilities, declarations)) with
+        {
+            FixtureVersionField = template.VersionField,
+            FixtureReportLimit = template.Kind == "snapshot" ? 1024 : 65,
+        };
     }
 
     internal static PackMatch ParseMatch(PackJson match)

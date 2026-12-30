@@ -1,9 +1,10 @@
 namespace OpenSynapse.Core.DevicePacks;
 
-// An offline template selects a bounded report grammar, never a native transport or a resource path.
-internal readonly record struct HidReportTemplate(string Name, string Kind, string? Layout, PackJson Parameters)
+// A resource name can come only from the host catalog. Inline definitions contain data, never paths.
+internal readonly record struct HidReportTemplate(string Kind, PackJson Data, PackJson Parameters,
+    string? Layout = null, string? VersionField = null)
 {
-    private static readonly PackJson Templates = TrustedHidData.Load("offline-templates");
+    private static readonly Lazy<PackJson?> Templates = new(() => TrustedHidData.TryLoad("offline-templates"));
 
     internal static HidReportTemplate Resolve(PackJson spec, string id, int major, bool keyboard)
     {
@@ -12,36 +13,54 @@ internal readonly record struct HidReportTemplate(string Name, string Kind, stri
         var parameters = spec;
         if (declared)
         {
-            spec.Object("schema", "id", "major", "template", "parameters");
-            name = spec["template"].Identifier();
-            parameters = spec["parameters"];
+            var inline = spec.Has("definition");
+            spec.Object("schema", "id", "major", inline ? "definition" : "template", "parameters");
+            parameters = inline && !spec.Has("parameters") ? PackJson.Read("parameters", "{}"u8.ToArray()) : spec["parameters"];
             if (parameters.Element.ValueKind != System.Text.Json.JsonValueKind.Object) throw parameters.Error("object-required");
             if (parameters.Has("id") || parameters.Has("major")) throw parameters.Error("unknown-field");
+            if (inline)
+            {
+                var definition = spec["definition"];
+                if (keyboard) definition.Object("keyboard");
+                else definition.Object("snapshot");
+                if (definition.Element.EnumerateObject().Count() != 1) throw definition.Error("one-layout-required");
+                var kind = definition.Element.EnumerateObject().Single().Name;
+                return new(kind, definition[kind], parameters);
+            }
+            name = spec["template"].Identifier();
         }
         var category = keyboard ? "keyboard" : "mouse";
-        if (!Templates.Has(name) || !Templates[name].Has(category))
+        if (Templates.Value is not { } templates || !templates.Has(name) || !templates[name].Has(category))
         {
             if (declared) throw spec["template"].Error("unsupported-template");
             if (keyboard) throw spec.Error("unsupported-keyboard");
-            // Before templates, arbitrary mouse IDs could only describe a fully constrained battery reply.
-            return new(name, "legacy-battery", null, parameters);
+            return new("legacy-battery", default, parameters);
         }
         if (major != 1) throw spec["major"].Error("unsupported-version");
-        var entry = Templates[name].Object("mouse", "keyboard", "layout");
-        return new(name, entry[category].Identifier(), entry.Has("layout") ? entry["layout"].Identifier() : null, parameters);
+        var entry = templates[name].Object("mouse", "keyboard", "layout", "source", "versionField");
+        var data = entry.Has("source") ? TrustedHidData.Load(entry["source"].Identifier()) : default;
+        return new(entry[category].Identifier(), data, parameters, entry.Has("layout") ? entry["layout"].Identifier() : name,
+            entry.Has("versionField") ? entry["versionField"].Text() : null);
     }
 
     internal bool EncodesDpi => Kind == "indexed";
 
-    internal DeclarativeHidProtocol Compile(PackJson caps, PackCapabilities declarations) => Kind switch
+    internal DeclarativeHidProtocol Compile(PackJson caps, PackCapabilities declarations)
     {
-        "profile" => AsusKeyboardProtocol.Parse(Parameters, caps),
-        "key-grid" => ViaKeyboardProtocol.Parse(Parameters, caps),
-        "power" => ReceiverPowerProtocol.Parse(Parameters, Name, caps),
-        "linked" => MchoseMouseProtocol.Parse(Parameters, declarations, Layout!),
-        "paged" => AsusRogProtocol.Parse(Parameters, Name, declarations),
-        "indexed" => LogitechHidPlusProtocol.Parse(Parameters, declarations),
-        "legacy-battery" => OfflineBatteryProtocol.Parse(Parameters, declarations),
-        _ => throw Parameters.Error("unsupported-template"),
-    };
+        if (Kind == "snapshot")
+        {
+            Parameters.Object();
+            return HidFeatureSnapshot.Compile(Data, declarations);
+        }
+        return Kind switch
+        {
+            "keyboard" => HidKeyboardOperations.Compile(Data, Parameters, caps),
+            "power" => ReceiverPowerProtocol.Parse(Parameters, Layout!, caps),
+            "linked" => MchoseMouseProtocol.Parse(Parameters, declarations, Layout!),
+            "paged" => AsusRogProtocol.Parse(Parameters, Layout!, declarations),
+            "indexed" => LogitechHidPlusProtocol.Parse(Parameters, declarations),
+            "legacy-battery" => OfflineBatteryProtocol.Parse(Parameters, declarations),
+            _ => throw Parameters.Error("unsupported-template"),
+        };
+    }
 }

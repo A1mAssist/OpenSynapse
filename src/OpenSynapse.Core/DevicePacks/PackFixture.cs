@@ -14,9 +14,9 @@ public sealed record PackFixture(string Id, PackMouseState? State)
     internal static bool IsPath(string name) => name.Length is > 14 and <= 64 && name.StartsWith("fixtures/", StringComparison.Ordinal) &&
         name.EndsWith(".json", StringComparison.Ordinal) && name[9..^5].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
-    private static byte[] Packet(PackJson json)
+    private static byte[] Packet(PackJson json, int maxBytes = 65)
     {
-        if (json.Element.ValueKind != JsonValueKind.String || json.Element.GetString() is not { Length: >= 2 and <= 130 } text ||
+        if (json.Element.ValueKind != JsonValueKind.String || json.Element.GetString() is not { Length: >= 2 } text || text.Length > 2 * maxBytes ||
             text.Length % 2 != 0 || !text.All(char.IsAsciiHexDigit)) throw json.Error("report-hex");
         return Convert.FromHexString(text);
     }
@@ -33,8 +33,8 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         {
             if (index >= steps.Length) throw test.Error("missing-step");
             var step = steps[index++].Object("request", "response");
-            if (!request.SequenceEqual(Packet(step["request"]))) throw step.Error("wrong-request");
-            return Packet(step["response"]);
+            if (!request.SequenceEqual(Packet(step["request"], pack.FixtureReportLimit))) throw step.Error("wrong-request");
+            return Packet(step["response"], pack.FixtureReportLimit);
         }
         var id = test.Path[9..^5];
         if (test.Has("reject") == test.Has("expect") || test.Has("reject") && test.Has("encode")) throw test.Error("expected-outcome");
@@ -62,7 +62,7 @@ public sealed record PackFixture(string Id, PackMouseState? State)
                 if (test.Has("reject")) throw test.Error("unexpected-success");
                 if (isKeyboard) keyboard = reading.Keyboard;
                 else state = reading.Mouse;
-                var actual = state is null ? JsonSerializer.SerializeToElement(keyboard, Options) : JsonSerializer.SerializeToElement(new
+                var actual = state is null ? KeyboardFields(keyboard!, pack.FixtureVersionField) : JsonSerializer.SerializeToElement(new
                 {
                     percent = state.BatteryPercent, charging = state.Charging, level = state.ChargeLevel?.ToString(),
                     hz = state.PollingRate, dpi = state.CurrentDpi is { } xy ? new[] { xy.X, xy.Y } : null,
@@ -78,6 +78,13 @@ public sealed record PackFixture(string Id, PackMouseState? State)
         catch (ArgumentOutOfRangeException) { throw test.Error("unsupported-value"); }
         if (index != steps.Length) throw test.Error("unused-step");
         return new(id, state) { Keyboard = keyboard };
+    }
+
+    private static JsonElement KeyboardFields(PackKeyboardState state, string? versionField)
+    {
+        var fields = JsonSerializer.SerializeToNode(state, Options)!.AsObject();
+        if (versionField is not null && fields.Remove("version", out var version)) fields.Add(versionField, version);
+        return JsonSerializer.SerializeToElement(fields);
     }
 
     internal static Dictionary<string, string> Fields(PackJson source)
