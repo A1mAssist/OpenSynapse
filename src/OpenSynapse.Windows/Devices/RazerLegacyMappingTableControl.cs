@@ -10,7 +10,7 @@ internal sealed class RazerLegacyMappingTableControl(RazerRzUddTransport transpo
     internal void Set(IReadOnlyList<byte[]> records)
     {
         if (records.Count == 0) return;
-        _ = transport.Control(RazerLegacyMappingTableProtocol.SetMappingsRequest(records), 16, "Legacy mapping");
+        _ = transport.Control(RazerLegacyMappingTableProtocol.SetMappingsRequest(records), RazerLegacyMappingTableProtocol.SetReplyLength, "Legacy mapping");
         protocol.VerifyReadback(records, Read());
     }
 

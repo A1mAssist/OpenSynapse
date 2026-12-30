@@ -92,7 +92,7 @@ internal sealed class RazerLegacyMouseHardwareControl
     {
         var request = RazerLegacyMouseHardwareProtocol.CreateP2WriteFrame(snapshot);
         // Match CRzIoctl::SetFeatureP2's firmware settling interval before each set.
-        Thread.Sleep(500);
+        Thread.Sleep(RazerLegacyMouseHardwareProtocol.SettleMs);
         _ = RazerLegacyMouseHardwareProtocol.ParseP2Response(
             _transfer(_identity.Path, request, request.Length, RazerLegacyMouseHardwareProtocol.WriteP2Ioctl), request);
     }

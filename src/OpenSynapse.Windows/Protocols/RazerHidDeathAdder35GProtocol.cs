@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 [Flags]
@@ -14,72 +16,70 @@ internal readonly record struct RazerHidDeathAdder35GState(
     byte Profile,
     RazerHidDeathAdder35GLeds Leds)
 {
-    internal static RazerHidDeathAdder35GState Default => new(1, 1, 1,
-        RazerHidDeathAdder35GLeds.Logo | RazerHidDeathAdder35GLeds.ScrollWheel);
-
-    internal int PollingRate => Poll switch
-    {
-        1 => 1000,
-        2 => 500,
-        3 => 125,
-        _ => 0,
-    };
-
-    internal int DpiValue => Dpi switch
-    {
-        1 => 3500,
-        2 => 1800,
-        3 => 900,
-        4 => 450,
-        _ => 0,
-    };
+    internal static RazerHidDeathAdder35GState Default => RazerHidDeathAdder35GProtocol.Default;
+    internal int PollingRate => RazerHidDeathAdder35GProtocol.PollingRate(Poll);
+    internal int DpiValue => RazerHidDeathAdder35GProtocol.DpiValue(Dpi);
 }
 
 internal static class RazerHidDeathAdder35GProtocol
 {
-    internal const int ReportLength = 4;
-    internal const byte RequestType = 0x21;
-    internal const byte Request = 0x09;
-    internal const ushort Value = 0x0010;
-    internal const ushort Index = 0x0000;
+    private static readonly PackJson Layout = RazerLegacyMouseWire.Data["deathAdder35g"].Object("requestType", "request", "value",
+        "index", "length", "profile", "leds", "default", "poll", "dpi", "fallbackPoll", "fallbackDpi");
+    internal static readonly int ReportLength = Layout["length"].Integer(4, 4);
+    internal static readonly byte RequestType = Layout["requestType"].Byte(), Request = Layout["request"].Byte();
+    internal static readonly ushort Value = (ushort)Layout["value"].Integer(0, ushort.MaxValue),
+        Index = (ushort)Layout["index"].Integer(0, ushort.MaxValue);
+    private static readonly int Poll = Layout["poll"]["offset"].Integer(0, ReportLength - 1),
+        Dpi = Layout["dpi"]["offset"].Integer(0, ReportLength - 1), Profile = Layout["profile"].Integer(0, ReportLength - 1),
+        Leds = Layout["leds"].Integer(0, ReportLength - 1);
+    private static readonly HidByteLookup Rates = HidByteLookup.Parse(Layout["poll"], ReportLength, 1, 1000),
+        Resolutions = HidByteLookup.Parse(Layout["dpi"], ReportLength, 1, 3500);
+    private static readonly Dictionary<int, byte> RateCodes = Encodings("poll", Rates), DpiCodes = Encodings("dpi", Resolutions);
+    private static readonly byte DefaultRate = RateCodes[Layout["fallbackPoll"].Integer(1, 1000)],
+        DefaultDpi = DpiCodes[Layout["fallbackDpi"].Integer(1, 3500)];
+    internal static readonly RazerHidDeathAdder35GState Default = Decode(Layout["default"].Array(ReportLength, ReportLength).Select(x => x.Byte()).ToArray());
 
-    internal static byte[] Encode(RazerHidDeathAdder35GState state) =>
-        [state.Poll, state.Dpi, state.Profile, (byte)state.Leds];
+    static RazerHidDeathAdder35GProtocol()
+    {
+        if (new[] { Poll, Dpi, Profile, Leds }.Distinct().Count() != ReportLength || Default.PollingRate == 0 || Default.DpiValue == 0)
+            throw Layout.Error("invalid-deathadder-state");
+    }
+
+    private static Dictionary<int, byte> Encodings(string name, HidByteLookup lookup) => Layout[name]["values"].Array(1, 16)
+        .Select(entry => entry["value"].Integer(1, ushort.MaxValue)).ToDictionary(value => value, lookup.Encode);
+
+    private static int Read(HidByteLookup lookup, int offset, byte code)
+    {
+        Span<byte> report = stackalloc byte[ReportLength];
+        report[offset] = code;
+        return lookup.Read(report) ?? 0;
+    }
+
+    internal static int PollingRate(byte code) => Read(Rates, Poll, code);
+    internal static int DpiValue(byte code) => Read(Resolutions, Dpi, code);
+
+    internal static byte[] Encode(RazerHidDeathAdder35GState state)
+    {
+        var report = new byte[ReportLength];
+        report[Poll] = state.Poll;
+        report[Dpi] = state.Dpi;
+        report[Profile] = state.Profile;
+        report[Leds] = (byte)state.Leds;
+        return report;
+    }
 
     internal static RazerHidDeathAdder35GState Decode(ReadOnlySpan<byte> report)
     {
         if (report.Length != ReportLength)
-        {
             throw new ArgumentException("DeathAdder 3.5G state must contain exactly four bytes.", nameof(report));
-        }
-        return new(report[0], report[1], report[2], (RazerHidDeathAdder35GLeds)report[3]);
+        return new(report[Poll], report[Dpi], report[Profile], (RazerHidDeathAdder35GLeds)report[Leds]);
     }
 
-    internal static RazerHidDeathAdder35GState WithPollingRate(
-        RazerHidDeathAdder35GState state,
-        int pollingRate) => state with
-        {
-            Poll = pollingRate switch
-            {
-                1000 => 1,
-                500 => 2,
-                125 => 3,
-                _ => 2,
-            },
-        };
+    internal static RazerHidDeathAdder35GState WithPollingRate(RazerHidDeathAdder35GState state, int pollingRate) =>
+        state with { Poll = RateCodes.GetValueOrDefault(pollingRate, DefaultRate) };
 
-    internal static RazerHidDeathAdder35GState WithDpi(
-        RazerHidDeathAdder35GState state,
-        int dpi) => state with
-        {
-            Dpi = dpi switch
-            {
-                450 => 4,
-                900 => 3,
-                1800 => 2,
-                _ => 1,
-            },
-        };
+    internal static RazerHidDeathAdder35GState WithDpi(RazerHidDeathAdder35GState state, int dpi) =>
+        state with { Dpi = DpiCodes.GetValueOrDefault(dpi, DefaultDpi) };
 
     internal static RazerHidDeathAdder35GState WithLed(
         RazerHidDeathAdder35GState state,

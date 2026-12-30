@@ -1,3 +1,4 @@
+using static OpenSynapse.Windows.Protocols.RazerLegacyMouseWire;
 using System.Buffers.Binary;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Macros;
@@ -8,8 +9,8 @@ namespace OpenSynapse.Windows.Protocols;
 public sealed class RazerLegacyMouseMappingProtocol
 {
     public const byte PreservedNativeFunction = 0xFE;
-    internal const int RecordLength = RazerLegacyMappingTableProtocol.RecordLength;
-    internal const uint Notify = 0x18000000;
+    internal static int RecordLength => RazerLegacyMappingTableProtocol.RecordLength;
+    internal static uint Notify => Record.Notify;
     private static readonly IReadOnlyDictionary<ushort, RazerLegacyMouseMappingProtocol> Protocols =
         RazerLegacyMouseMappingCatalog.Products.ToDictionary(product => product.ProductId, product => new RazerLegacyMouseMappingProtocol(product));
     public RazerLegacyMouseMappingProduct Product { get; }
@@ -70,42 +71,39 @@ public sealed class RazerLegacyMouseMappingProtocol
     {
         var record = data.ToArray();
         if (!TryGetButton(record, out var button)) return null;
-        var action = Read(record, 32);
-        switch (Read(record, 8))
+        var action = Read(record, Record.Action);
+        var type = Read(record, Record.Type);
+        if (type == Record.Default) return DefaultAssignment(button);
+        if (type == Record.Disabled || (type == Record.Button && action == Record.ButtonOff))
+            return new(button, 0, RazerHidMappingFunctions.Off, []);
+        if (type == Record.Button)
         {
-            case 15: return DefaultAssignment(button);
-            case 0: return new(button, 0, RazerHidMappingFunctions.Off, []);
-            case 1:
-                if (action == 0) return new(button, 0, RazerHidMappingFunctions.Off, []);
-                if (action is 9 or 10) return new(button, 0, RazerHidMappingFunctions.Dpi, [(byte)(action == 9 ? 1 : 2)]);
-                if (action == 11) return new(button, 0, RazerHidMappingFunctions.DoubleClick, [1]);
-                if (action is >= 1 and <= 7) return new(button, 0, RazerHidMappingFunctions.ButtonCode,
-                    [(byte)(action switch { 4 => 5u, 5 => 4u, 6 => 9u, 7 => 10u, _ => action })]);
-                break;
-            case 4:
-                if (action is 1 or 2 or 11 or 12) return new(button, 0, RazerHidMappingFunctions.Dpi,
-                    [(byte)(action switch { 11 => 6u, 12 => 7u, _ => action })]);
-                break;
-            case 5:
-                var scan = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(32));
-                var flags = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(34));
-                var modifiers = Read(record, 36);
-                if (flags is 0 or 2 && modifiers <= byte.MaxValue &&
-                    RazerHidUsageMapping.TryGetUsage(scan | (flags == 2 ? 0xE000 : 0), out var usage))
-                    return new(button, 0, RazerHidMappingFunctions.KeyCode, [(byte)modifiers, usage]);
-                break;
+            if (Record.ButtonDpi.TryGetValue(action, out var dpi)) return new(button, 0, RazerHidMappingFunctions.Dpi, [dpi]);
+            if (action == Record.DoubleClick) return new(button, 0, RazerHidMappingFunctions.DoubleClick, [1]);
+            if (Record.Buttons.TryGetValue(action, out var code)) return new(button, 0, RazerHidMappingFunctions.ButtonCode, [code]);
+        }
+        else if (type == Record.Dpi && Record.DpiActions.TryGetValue(action, out var mode))
+            return new(button, 0, RazerHidMappingFunctions.Dpi, [mode]);
+        else if (type == Record.Keyboard)
+        {
+            var scan = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(Record.Scan));
+            var flags = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(Record.Flags));
+            var modifiers = Read(record, Record.Modifiers);
+            if ((flags == 0 || flags == Record.ExtendedFlag) && modifiers <= byte.MaxValue &&
+                RazerHidUsageMapping.TryGetUsage(scan | (flags == Record.ExtendedFlag ? Record.ExtendedPrefix : 0), out var usage))
+                return new(button, 0, RazerHidMappingFunctions.KeyCode, [(byte)modifiers, usage]);
         }
         return null;
     }
 
-    internal byte[] Source(byte button, uint mappingType = 15, uint modifier = 0)
+    internal byte[] Source(byte button, uint? mappingType = null, uint modifier = 0)
     {
         ValidateInput(button, 0);
         var input = Product.Inputs.Single(input => input.ButtonId == button);
-        return RazerLegacyMappingTableProtocol.CreateRecord(ProductId, input.InputType, input.InputCode, mappingType, modifier);
+        return RazerLegacyMappingTableProtocol.CreateRecord(ProductId, input.InputType, input.InputCode, mappingType ?? Record.Default, modifier);
     }
 
-    internal byte[] Armed(byte button) => Source(button, 0, Notify);
+    internal byte[] Armed(byte button) => Source(button, Record.Disabled, Notify);
 
     internal bool UsesNativeDpi(RazerHidButtonAssignment assignment) =>
         assignment.FunctionId == RazerHidMappingFunctions.Dpi && assignment.Data.Count == 1;
@@ -114,15 +112,15 @@ public sealed class RazerLegacyMouseMappingProtocol
     {
         ValidateAssignment(assignment);
         if (!UsesNativeDpi(assignment)) return Armed(assignment.ButtonId);
-        var record = Source(assignment.ButtonId, 4, Notify);
-        Write(record, 32, assignment.Data[0] switch { 6 => 11u, 7 => 12u, var action => action });
+        var record = Source(assignment.ButtonId, Record.Dpi, Notify);
+        Write(record, Record.Action, Record.NativeDpi[assignment.Data[0]]);
         return record;
     }
 
     internal bool IsManagedRecord(byte[] record, byte button)
     {
         if (record.AsSpan().SequenceEqual(Armed(button))) return true;
-        foreach (var action in new byte[] { 1, 2, 6, 7 })
+        foreach (var action in Record.NativeDpi.Keys)
             if (record.AsSpan().SequenceEqual(ManagedRecord(new(button, 0, RazerHidMappingFunctions.Dpi, [action])))) return true;
         return false;
     }
@@ -130,12 +128,12 @@ public sealed class RazerLegacyMouseMappingProtocol
     internal bool TryGetButton(ReadOnlySpan<byte> record, out byte button)
     {
         button = 0;
-        if (record.Length != RecordLength || (Read(record, 0) != 0 && Read(record, 0) != ProductId)) return false;
-        var type = Read(record, 4);
-        var code = Read(record, 12);
+        if (record.Length != RecordLength || (Read(record, Record.Product) != 0 && Read(record, Record.Product) != ProductId)) return false;
+        var type = Read(record, Record.Input);
+        var code = Read(record, Record.Code);
         var input = Product.Inputs.FirstOrDefault(input => input.InputType == type && input.InputCode == code);
         button = input?.ButtonId ?? 0;
-        return button != 0 && (Read(record, 16) & 0x07FFFFFF) == 0;
+        return button != 0 && (Read(record, Record.Modifier) & Record.LayerMask) == 0;
     }
 
     internal IReadOnlyList<BladeMappingInputEvent> ParseInput(ReadOnlyMemory<byte> memory)
@@ -143,17 +141,18 @@ public sealed class RazerLegacyMouseMappingProtocol
         var frame = memory.Span;
         if (frame.Length != RecordLength) throw new InvalidDataException(
             "A legacy mouse input notification must be 64 bytes.");
-        if (Read(frame, 8) != 0x8000000D) return [];
+        if (Read(frame, Record.Type) != Record.Event) return [];
         Span<byte> source = stackalloc byte[RecordLength];
         frame.CopyTo(source);
         // rzudd adds the break flag to Keyboard/DKM notifications, never to stored mapping sources.
-        if (Read(frame, 4) is 2 or 5) Write(source, 12, Read(frame, 12) & ~0x00010000u);
+        if (Record.BreakInputs.Contains(Read(frame, Record.Input)))
+            Write(source, Record.Code, Read(frame, Record.Code) & ~Record.Break);
         if (!TryGetButton(source, out var button)) return [];
-        var state = Read(frame, 16) & 0xC0000000;
+        var state = Read(frame, Record.Modifier) & (Record.Down | Record.Up);
         return state switch
         {
-            0x40000000 => [new(BladeMappingInputKind.MouseButton, button, true)],
-            0x80000000 => [new(BladeMappingInputKind.MouseButton, button, false)],
+            var value when value == Record.Down => [new(BladeMappingInputKind.MouseButton, button, true)],
+            var value when value == Record.Up => [new(BladeMappingInputKind.MouseButton, button, false)],
             _ => [],
         };
     }
@@ -179,7 +178,4 @@ public sealed class RazerLegacyMouseMappingProtocol
 
     internal void CheckStatus(ReadOnlySpan<byte> reply)
         => RazerRzUddProtocol.CheckStatus(reply, Product.Name);
-
-    private static uint Read(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
-    private static void Write(Span<byte> data, int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(data[offset..], value);
 }
