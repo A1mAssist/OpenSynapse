@@ -350,7 +350,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         RazerHidDeviceCatalog.IsLeviathanV2X(productId);
 
     internal static byte NextTransactionId(ref int sequence) =>
-        unchecked((byte)(Interlocked.Increment(ref sequence) & RazerAccessoryProtocol.TransactionMask));
+        Routing.Next(ref sequence);
 
     internal static byte NextLeviathanTransactionId(ref int sequence) =>
         NextTransactionId(ref sequence);
@@ -468,7 +468,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             if (!Lighting.Row(candidate) || Lighting.Row(request)) return false;
         }
 
-        return candidate[0] == request[0] && candidate[Frame.StatusOffset] == Reply.Success && transaction < Routing.Count &&
+        return candidate[0] == request[0] && candidate[Frame.StatusOffset] == Reply.Success && Routing.IsSessionValue(transaction) &&
             Frame.ValidChecksum(candidate) && Lighting.RollingPrefix(candidate);
     }
 

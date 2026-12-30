@@ -27,6 +27,27 @@ public sealed partial class DevicesPage
             Next(0x025C, 0x80, 7, 0x1F) == 0x9F && Next(0x025C, 0x84, 7, 0x1F) == 0x9F &&
             Next(0x0086, requested: 0) == 0x1F && Next(0x0086) == 0xFF, "physical receiver and pinned battery banks");
 
+        sequence = 30;
+        Check(Next(0x0A57) == 0 && Next(0x02C7) == 1 && Next(0x00BE) == 0xFF && Next(0xFFFF) == 0xFF && sequence == 32,
+            "controller and laptop skip reserved 1F; unverified wildcards do not advance the counter");
+
+        var receiver = $"VID_1532&PID_00A8#{Guid.NewGuid():N}";
+        var childRequest = GoldenFeature(0xFF, "020780");
+        int local = -1;
+        PrepareStandardTransaction(receiver, childRequest, 0x025C, freshDockHandle: true);
+        Check(childRequest[2] == 0x80, "linked keyboard uses a high bank before pinned physical battery overrides");
+        PrepareSessionTransaction(receiver, 0x025C, childRequest, ref local);
+        Check(childRequest[2] == 0x81 && local == -1, "child session shares the single-command sequence across opens");
+        PrepareStandardTransaction(receiver, childRequest, 0x00A7, freshDockHandle: true);
+        Check(childRequest[2] == 0, "child did not consume the parent counter");
+        PrepareStandardTransaction(receiver, childRequest, freshDockHandle: true);
+        Check(childRequest[2] == 1, "canonical aliases use the same parent counter");
+        PrepareSessionTransaction("VID_1532&PID_00A4", null, childRequest, ref local);
+        Check(childRequest[2] == 0xE0, "dock session starts a handle-local counter");
+        PrepareSessionTransaction("VID_1532&PID_00A4", null, childRequest, ref local);
+        PrepareSessionTransaction("VID_1234&PID_00A4", null, childRequest, ref local);
+        Check(childRequest[2] == 0xE1 && local == 1, "other vendors preserve the caller transaction and handle counter");
+
         var request = GoldenFeature(0x12, "020780");
         RazerResponseMatch Match(byte[] candidate, bool dock = false, bool leviathan = false) =>
             ClassifyResponse(request, candidate, 0, leviathan, false, dock);

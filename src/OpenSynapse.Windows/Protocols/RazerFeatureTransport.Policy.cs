@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using OpenSynapse.Core.DevicePacks;
 using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
@@ -9,46 +8,8 @@ public sealed partial class RazerFeatureTransport
     private static readonly PackJson Policy = TrustedHidData.Load("razer-feature-transport")
         .Object("transactions", "status", "retry", "foreignLighting");
 
-    private static class Routing
-    {
-        private static readonly PackJson Data = Policy["transactions"].Object("dualLinkPrefix", "linkerStatus", "linkers",
-            "rollingKeyboards", "rollingPanels", "pinnedProducts", "pinnedBanks", "zeroBank", "wireless", "rollingMice", "dualLinkMice");
-        private static readonly PackJson Dock = RazerAccessoryWire.Data["dock"];
-        internal static readonly uint Count = (uint)Dock["transactionCount"].Integer(1, RazerAccessoryProtocol.TransactionMask);
-        internal static readonly byte DockPrefix = Dock["transactionPrefix"].Byte(), DualPrefix = Data["dualLinkPrefix"].Byte();
-        internal static readonly FrozenSet<ushort> Linkers = Products("linkers"), RollingKeyboards = Products("rollingKeyboards"),
-            RollingPanels = Products("rollingPanels"), Pinned = Products("pinnedProducts");
-        // Only product mains with a verified rzDevice25/Legacy counter in razer-mw-full-cdn/bundles/<PID>/.
-        // Missing implementations (00BE/BF, B005/B007, B00A/B00B) keep their FF wildcard.
-        internal static readonly FrozenSet<ushort> RollingMice = Products("rollingMice"), DualLinkMice = Products("dualLinkMice");
-        internal static readonly FrozenSet<byte> PinnedBanks = Data["pinnedBanks"].Array(1, 16).Select(v => v.Byte()).ToFrozenSet();
-        internal static readonly byte ZeroBank = Data["zeroBank"].Byte();
-        internal static readonly FrozenDictionary<(ushort Product, byte Class, byte Id), byte> Wireless = Data["wireless"].Array(1, 32)
-            .Select(item => item.Object("product", "command", "transaction")).ToFrozenDictionary(item =>
-            {
-                var command = RazerHidMouseProtocol.Misc[item["command"].Text()];
-                return (item["product"].HexId(), command.Class, command.Id);
-            }, item => item["transaction"].Byte());
-
-        private static readonly PackJson Pairing = TrustedHidData.Load("razer-pairing");
-        private static readonly PackJson LinkerStatus = Data["linkerStatus"].Object("class", "id");
-        private static readonly FrozenSet<(byte, byte)> PairingCommands = new[] { Key("pair"), Key("scan") }.ToFrozenSet();
-        private static readonly FrozenSet<(byte, byte)> LinkerCommands = new[] { Key("links"), Key("activeGet"), Key("activeSet"),
-            (LinkerStatus["class"].Byte(), LinkerStatus["id"].Byte()) }.ToFrozenSet();
-
-        static Routing()
-        {
-            if (((DockPrefix | DualPrefix) & RazerAccessoryProtocol.TransactionMask) != 0 ||
-                !DualLinkMice.IsSubsetOf(RollingMice) || !PinnedBanks.Contains(ZeroBank) ||
-                Wireless.Any(entry => !Pinned.Contains(entry.Key.Product) || !PinnedBanks.Contains(entry.Value)))
-                throw Data.Error("invalid-transaction-banks");
-        }
-
-        private static FrozenSet<ushort> Products(string name) => Data[name].Array(1, 256).Select(id => id.HexId()).ToFrozenSet();
-        private static (byte, byte) Key(string name) => (Pairing[name]["class"].Byte(), Pairing[name]["id"].Byte());
-        internal static bool IsPairing(byte commandClass, byte id) => PairingCommands.Contains((commandClass, id));
-        internal static bool IsLinker(byte commandClass, byte id) => LinkerCommands.Contains((commandClass, id));
-    }
+    private static readonly HidTransactionRules Routing = new(Policy["transactions"],
+        Enum.GetValues<CatalogFact>().ToDictionary(fact => fact.ToString().ToLowerInvariant(), fact => (ulong)fact));
 
     private static class Reply
     {

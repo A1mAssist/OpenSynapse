@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using Microsoft.Win32.SafeHandles;
-using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Devices;
 using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
 
@@ -37,9 +37,8 @@ public sealed partial class RazerFeatureTransport
         FeatureIo? featureIo = null,
         Action<byte[], string>? diagnostic = null) : IRazerFeatureSession
     {
-        private readonly object _transactionSync = new();
-        private byte _transactionId;
-        private int _dockTransactionSequence = -1;
+        private int _transactionId = -1;
+        private int _handleSequence = -1;
         private int _disposed;
         private Task? _pendingCall;
         private bool _needsReopen;
@@ -55,7 +54,7 @@ public sealed partial class RazerFeatureTransport
                 ? OpenHandleAsync(devicePath, cancellationToken)
                 : openHandle(cancellationToken)).ConfigureAwait(false);
             _pendingCall = null;
-            _dockTransactionSequence = -1;
+            _handleSequence = -1;
             _needsReopen = false;
         }
 
@@ -75,12 +74,7 @@ public sealed partial class RazerFeatureTransport
         public byte NextTransactionId()
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            lock (_transactionSync)
-            {
-                var current = _transactionId;
-                _transactionId = current + 1 == Routing.Count ? (byte)0 : (byte)(current + 1);
-                return current;
-            }
+            return Routing.NextSession(ref _transactionId);
         }
 
         public async Task SendAsync(
@@ -99,7 +93,7 @@ public sealed partial class RazerFeatureTransport
             try
             {
                 await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
-                PrepareSessionTransaction(devicePath, logicalProductId, report, ref _dockTransactionSequence);
+                PrepareSessionTransaction(devicePath, logicalProductId, report, ref _handleSequence);
                 var transfer = featureIo ?? HidFeatureIo.Transfer;
                 var result = await CancellableNativeCall.RunAsync(() => transfer(handle, report, true),
                     NativeCallTimeout, cancellationToken, OnPending).ConfigureAwait(false);
@@ -236,7 +230,7 @@ public sealed partial class RazerFeatureTransport
                 for (var index = 0; index < requests.Count - 1; index++)
                 {
                     var request = requests[index];
-                    PrepareSessionTransaction(devicePath, logicalProductId, request, ref _dockTransactionSequence);
+                    PrepareSessionTransaction(devicePath, logicalProductId, request, ref _handleSequence);
                     var result = await TransferFeatureAsync(handle, request, write: true, directIo: true, frameToken, featureIo: featureIo)
                         .ConfigureAwait(false);
                     if (!result.Success)
@@ -249,7 +243,7 @@ public sealed partial class RazerFeatureTransport
                 }
 
                 var last = requests[^1];
-                PrepareSessionTransaction(devicePath, logicalProductId, last, ref _dockTransactionSequence);
+                PrepareSessionTransaction(devicePath, logicalProductId, last, ref _handleSequence);
                 await ExecuteOnHandleAsync(
                     handle,
                     last,
@@ -277,7 +271,7 @@ public sealed partial class RazerFeatureTransport
             try
             {
                 await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
-                PrepareSessionTransaction(devicePath, logicalProductId, request, ref _dockTransactionSequence);
+                PrepareSessionTransaction(devicePath, logicalProductId, request, ref _handleSequence);
                 if (directIo)
                     return await CancellableNativeCall.RunAsync(token => ExecuteOnHandleAsync(
                         handle, request, deviceWait, responseReportId, token,
@@ -322,33 +316,10 @@ public sealed partial class RazerFeatureTransport
     internal static void PrepareSessionTransaction(
         string devicePath, ushort? logicalProductId, byte[] request, ref int sequence)
     {
-        if (!DeviceIdParser.TryParse(devicePath, out var vendorId, out var productId) ||
-            vendorId != RazerHidDeviceDefinition.VendorId)
-        {
-            return;
-        }
-
-        var isHost = RazerDualDongleCatalog.CanHost(productId);
-        var transactionProductId = RazerProductAliases.Canonical(logicalProductId ?? productId);
-        var definition = RazerHidDeviceCatalog.BuiltIn.Find(vendorId, transactionProductId);
-        if (UsesRzDevice25KeyboardCounter(transactionProductId, request[CommandClassOffset]) ||
-            definition?.UsesDynamicTransactions == true ||
-            definition?.Category == DeviceCategory.Mouse ||
-            RazerGamepadService.IsSupported(transactionProductId))
-        {
-            // Keep batch frames on the same rolling sequence as single-command writes.
-            PrepareStandardTransaction(devicePath, request, logicalProductId ?? transactionProductId);
-        }
-        else if (isHost && logicalProductId is { } childProductId && childProductId != productId)
-        {
-            // Linked children share their rolling counter with single queries across HID opens.
-            PrepareStandardTransaction(devicePath, request, childProductId);
-        }
-        else if (productId == RazerDockPowerProtocol.ProductId || Routing.Linkers.Contains(productId) ||
-            Routing.RollingKeyboards.Contains(productId) || isHost && Routing.IsLinker(request[CommandClassOffset], request[CommandIdOffset]))
-        {
-            request[Frame.TransactionOffset] = PrepareTransactionId(
-                devicePath, request[Frame.TransactionOffset], request[CommandClassOffset], request[CommandIdOffset], ref sequence, logicalProductId);
-        }
+        var route = Route(devicePath, logicalProductId, request);
+        if (route.Scope == HidTransactionRules.SessionScope.Shared)
+            ApplyShared(devicePath, logicalProductId, request, route, fresh: false);
+        else if (route.Scope == HidTransactionRules.SessionScope.Handle)
+            request[Frame.TransactionOffset] = route.Apply(request[Frame.TransactionOffset], ref sequence);
     }
 }
