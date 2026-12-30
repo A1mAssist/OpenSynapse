@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -7,62 +9,49 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 internal static class RazerWirelessArgbProtocol
 {
-    internal const int ReportLength = 381;
-    internal const int FeatureReportLength = 91;
+    internal const int FeatureReportLength = RazerFeatureReport.Length;
     internal const int PortCount = 3;
     // The 381-byte report has room for 125 RGB triples, but 0F2C runtimeData
     // declares maxLedSupported:120 and that is the controller's LED ceiling.
     internal const int MaxColorsPerPort = 120;
-    internal const byte FirstRegionId = 26;
-    internal const byte CustomFrameEffectId = 8;
-    internal const byte GetLedCountCommand = 0x88;
-    internal const byte SetLedCountCommand = 0x08;
+    private static readonly HidRgbRowFrame Frame = ReadFrame();
+    private static readonly PackJson CountDefinition = RazerArgbWireData.Wireless["counts"].Object("get", "set");
+    private static readonly HidFeatureCommand GetLedCounts = ReadCountCommand("get");
+    private static readonly HidFeatureCommand SetLedCounts = ReadCountCommand("set");
 
-    internal static byte RegionId(int port)
+    internal static int ReportLength => Frame.Length;
+    internal static byte CustomFrameEffectId => RazerArgbWireData.CustomFrameEffectId;
+
+    private static HidRgbRowFrame ReadFrame()
     {
-        if ((uint)port >= PortCount)
-        {
-            throw new ArgumentOutOfRangeException(nameof(port), "Wireless ARGB port must be 0..2.");
-        }
-
-        return (byte)(FirstRegionId + port);
-    }
-
-    internal static byte[] Create(int port, IReadOnlyList<RazerHidColor> colors)
-    {
-        ArgumentNullException.ThrowIfNull(colors);
-        var regionId = RegionId(port);
-        if (colors.Count is 0 or > MaxColorsPerPort)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(colors),
-                $"Wireless ARGB frames need 1..{MaxColorsPerPort} colors.");
-        }
-
-        var frame = new byte[ReportLength];
-        frame[0] = regionId;
-        frame[1] = port == PortCount - 1 ? (byte)0x84 : (byte)0x04;
-        frame[2] = (byte)port;
-        frame[3] = (byte)port;
-        frame[4] = 0;
-        frame[5] = (byte)(colors.Count - 1);
-        for (var index = 0; index < colors.Count; index++)
-        {
-            frame[6 + (index * 3)] = colors[index].Red;
-            frame[7 + (index * 3)] = colors[index].Green;
-            frame[8 + (index * 3)] = colors[index].Blue;
-        }
-
+        var definition = RazerArgbWireData.Wireless["rows"];
+        var frame = new HidRgbRowFrame(definition, MaxColorsPerPort);
+        if (frame.PortCount != PortCount)
+            throw definition.Error("port-count-mismatch");
         return frame;
     }
 
-    internal static byte[] CreateGetLedCounts(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            1 + (PortCount * 2),
-            RazerLegacyChromaProtocol.CommandClass,
-            GetLedCountCommand,
-            [PortCount, 0, 0, 0, 0, 0, 0]);
+    private static HidFeatureCommand ReadCountCommand(string name)
+    {
+        var definition = CountDefinition[name];
+        var command = HidFeatureCommand.Parse(definition);
+        if (command.Size != 1 + (PortCount * 2))
+            throw definition.Error("port-count-size-mismatch");
+        return command;
+    }
+
+    // This dialect uses the same value as its row report ID and its control-payload region ID.
+    private static byte RegionId(int port) => Frame.ReportId(port);
+
+    internal static byte[] Create(int port, IReadOnlyList<RazerHidColor> colors) =>
+        RazerArgbWireData.EncodeRow(Frame, port, colors);
+
+    internal static byte[] CreateGetLedCounts(byte transactionId)
+    {
+        var payload = new byte[GetLedCounts.Size];
+        payload[0] = PortCount;
+        return RazerArgbWireData.CreateRequest(transactionId, GetLedCounts, payload);
+    }
 
     internal static byte[] CreateSetLedCounts(
         byte transactionId,
@@ -75,7 +64,7 @@ internal static class RazerWirelessArgbProtocol
                 $"Wireless ARGB needs exactly {PortCount} LED counts.", nameof(counts));
         }
 
-        var payload = new byte[1 + (PortCount * 2)];
+        var payload = new byte[SetLedCounts.Size];
         payload[0] = PortCount;
         for (var port = 0; port < PortCount; port++)
         {
@@ -92,12 +81,7 @@ internal static class RazerWirelessArgbProtocol
             payload[2 + (port * 2)] = (byte)count;
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)payload.Length,
-            RazerLegacyChromaProtocol.CommandClass,
-            SetLedCountCommand,
-            payload);
+        return RazerArgbWireData.CreateRequest(transactionId, SetLedCounts, payload);
     }
 
     internal static int[] ReadLedCounts(byte[] response) => ReadLedCounts(response.AsSpan());
@@ -105,7 +89,7 @@ internal static class RazerWirelessArgbProtocol
     internal static int[] ReadLedCounts(ReadOnlySpan<byte> response)
     {
         var data = RazerAccessoryProtocol.Arguments(response);
-        if (data.Length != 1 + (PortCount * 2) || data[0] != PortCount)
+        if (data.Length != GetLedCounts.Size || data[0] != PortCount)
         {
             throw new InvalidDataException(
                 "Wireless ARGB LED count response must describe exactly three ports.");

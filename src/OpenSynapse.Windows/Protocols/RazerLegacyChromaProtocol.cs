@@ -34,7 +34,7 @@ public static class RazerLegacyChromaProtocol
     /// writing frames. It uses transaction 0x3F on this device.
     /// </summary>
     public static byte[] SetCustomFrameMode(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(transactionId, 12, CommandClass, 0x02, [0, 0, 0x08]);
+        RazerArgbWireData.CreateModeRequest(transactionId);
 
     public static byte[] GetEffect(byte transactionId) =>
         RazerFeatureReport.CreateRequest(
