@@ -48,7 +48,7 @@ public sealed record RazerHidMacroStorageInfo(
 
 internal static partial class RazerHidMouseProtocol
 {
-    internal static readonly MouseCommandSet Misc = new(TrustedHidData.Load("razer-misc"));
+    internal static readonly HidCommandSet Misc = new(TrustedHidData.Load("razer-misc"));
 
     internal enum FrameSize { Command, Catalog, Payload }
 

@@ -212,6 +212,7 @@ public sealed partial class DevicesPage
         VerifyMiscWireData();
         VerifyViperWireData();
         VerifyLegacyMouseWireData();
+        VerifyKeyboardWireData();
         VerifyP2WireData();
         VerifyArgbWireData();
         VerifyMatrixWireData();

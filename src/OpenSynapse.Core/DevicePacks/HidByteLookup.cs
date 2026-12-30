@@ -2,6 +2,7 @@ namespace OpenSynapse.Core.DevicePacks;
 
 internal sealed class HidByteLookup(HidByteField field, IReadOnlyDictionary<int, int> values)
 {
+    internal (byte Code, int Value)[] Entries => values.Select(pair => ((byte)(pair.Key << @field.Shift), pair.Value)).ToArray();
     internal int Code(ReadOnlySpan<byte> report) => field.Read(report);
     internal int? Read(ReadOnlySpan<byte> report) => values.TryGetValue(Code(report), out var value) ? value : null;
 

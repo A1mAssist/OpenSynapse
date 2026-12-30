@@ -6,7 +6,7 @@ namespace OpenSynapse.Windows.Protocols;
 
 internal static partial class RazerHidMouseProtocol
 {
-    private static class PollingData
+    internal static class PollingData
     {
         private static readonly PackJson Data = TrustedHidData.Load("razer-polling").Object("legacy", "viper184", "high");
         internal static readonly HidByteLookup Legacy = HidByteLookup.Parse(Data["legacy"], 1, 1, 8000);

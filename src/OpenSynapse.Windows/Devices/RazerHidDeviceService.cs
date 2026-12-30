@@ -770,23 +770,15 @@ public sealed partial class RazerHidDeviceService
             cancellationToken);
 
     public Task SetFnPrimaryAsync(RazerHidDeviceConnection connection, bool fnFunctionsArePrimary, CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_fn_key_toggle", 0x02, 0x02, 0x06,
-            [0x00, fnFunctionsArePrimary ? (byte)1 : (byte)0]), cancellationToken);
+        ExecuteWithoutResultAsync(connection, RazerKeyboardProtocol.FnPrimary(connection.Definition, fnFunctionsArePrimary), cancellationToken);
 
     public async Task<RazerHidKeyswitchOptimization> GetKeyswitchOptimizationAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
-        var response = await ExecuteAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_get_keyswitch_optimization", 0x04, 0x02, 0x82, []), cancellationToken).ConfigureAwait(false);
-        var arguments = RazerHidStandardProtocol.Arguments(response, 4);
-        return (arguments[1], arguments[3]) switch
-        {
-            (0x14, 0x28) => RazerHidKeyswitchOptimization.Typing,
-            (0x00, 0x00) => RazerHidKeyswitchOptimization.Gaming,
-            _ => throw new InvalidDataException("Device returned an unknown keyswitch optimization state."),
-        };
+        var response = await ExecuteAsync(connection, RazerKeyboardProtocol.GetOptimization(connection.Definition),
+            cancellationToken).ConfigureAwait(false);
+        return RazerKeyboardProtocol.ReadOptimization(response);
     }
 
     public async Task SetKeyswitchOptimizationAsync(
@@ -794,19 +786,7 @@ public sealed partial class RazerHidDeviceService
         RazerHidKeyswitchOptimization optimization,
         CancellationToken cancellationToken = default)
     {
-        if (!Enum.IsDefined(optimization))
-        {
-            throw new ArgumentOutOfRangeException(nameof(optimization));
-        }
-        var typing = optimization == RazerHidKeyswitchOptimization.Typing;
-        var command1 = RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_set_keyswitch_optimization_command1", 0x04, 0x02, 0x02,
-            typing ? [0x00, 0x14, 0x00, 0x28, 0x00] : [0x00, 0x00, 0x00, 0x00],
-            allowArgumentsBeyondDeclaredSize: typing);
-        var command2 = RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_set_keyswitch_optimization_command2", 0x05, 0x02, 0x15,
-            typing ? [0x01, 0x00, 0x14, 0x00, 0x28, 0x00] : [0x01, 0x00, 0x00, 0x00, 0x00],
-            allowArgumentsBeyondDeclaredSize: typing);
+        var (command1, command2) = RazerKeyboardProtocol.SetOptimization(connection.Definition, optimization);
         await ExecuteWithoutResultAsync(connection, command1, cancellationToken).ConfigureAwait(false);
         await ExecuteWithoutResultAsync(connection, command2, cancellationToken).ConfigureAwait(false);
     }

@@ -1,0 +1,31 @@
+{
+  "dualLink": ["02C9", "02D2", "02C2", "02F5", "0271", "0290", "0296", "02BA", "02D5"],
+  "polling": {
+    "profile1k": ["02B3"],
+    "high1k": ["02CC", "02D4", "02D7", "02C4", "02C2", "02F5", "0293"],
+    "high4k": ["02B4", "02C9", "02D2", "02D5"],
+    "high8k": ["026B", "026C", "0287", "028D", "02A5", "02CF", "02D0", "02D1", "02D8", "02E4", "02E5", "02EA", "02E6", "02EB", "02F0", "02F4"]
+  },
+  "profileRates": { "offset": 1, "mask": 255, "values": [
+    { "code": 1, "value": 1000 }, { "code": 2, "value": 500 }, { "code": 4, "value": 250 }, { "code": 8, "value": 125 }
+  ] },
+  "commands": {
+    "serial-alt": { "size": 0, "class": 1, "id": 131 },
+    "get-game": { "size": 4, "class": 0, "id": 136 },
+    "set-game": { "size": 4, "class": 0, "id": 8 },
+    "get-selection": { "size": 3, "class": 0, "id": 218 },
+    "set-selection": { "size": 3, "class": 0, "id": 90 },
+    "get-shortcuts": { "size": 10, "class": 0, "id": 221 },
+    "set-shortcuts": { "size": 10, "class": 0, "id": 93 },
+    "get-profile-rate": { "size": 2, "class": 0, "id": 142 },
+    "set-profile-rate": { "size": 2, "class": 0, "id": 14 },
+    "fn_key_toggle": { "size": 2, "class": 2, "id": 6 },
+    "get_keyswitch_optimization": { "size": 4, "class": 2, "id": 130 },
+    "set_keyswitch_optimization_command1": { "size": 4, "class": 2, "id": 2 },
+    "set_keyswitch_optimization_command2": { "size": 5, "class": 2, "id": 21 }
+  },
+  "layout": { "state": [0,1,2], "selection": [0,1,2], "shortcut": [0,1,2], "led": [0,1,2], "power": [0,1] },
+  "gameLed": 8,
+  "keyswitch": { "typing": [0,20,0,40,0], "gaming": [0,0,0,0], "compare": [1,3], "profile": 1 },
+  "mute": { "products": ["025A", "025C"], "led": 24, "rgb": [255,0,0], "effect": 0 }
+}
