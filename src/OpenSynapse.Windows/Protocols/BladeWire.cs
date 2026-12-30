@@ -1,4 +1,5 @@
 using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -6,7 +7,7 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class BladeWire
 {
     private static readonly PackJson Data = TrustedHidData.Load("razer-blade").Object(
-        "transactions", "sessionReportId", "commands", "adapterWatts", "powerBits", "selectors", "display");
+        "transactions", "sessionReportId", "matrix", "commands", "adapterWatts", "powerBits", "selectors", "display");
     private static readonly PackJson Transactions = Data["transactions"].Object("default", "policy", "logo", "lighting");
     private static readonly PackJson Extra = Data["commands"].Object("layout", "powerSupply", "panelUi", "audioMute");
     internal static readonly byte Transaction = Transactions["default"].Byte(), Policy = Transactions["policy"].Byte(),
@@ -25,6 +26,35 @@ internal static class BladeWire
 
     internal static HidFeatureCommand Command(string capability) => RazerDeviceRegistry.Command("blade-710", capability);
     internal static HidFeatureCommand Chroma(string capability) => RazerDeviceRegistry.Command("blade-671", capability);
+
+    internal static class Matrix
+    {
+        internal const string Starlight = "blade-starlight";
+        private static readonly PackJson Settings = Data["matrix"].Object("waitMs", "replayDelayMs");
+        private static readonly HidFeatureFrame Frame = RazerFeatureReport.Frame;
+        private static readonly RazerMatrixWire.Packet Prepared = RazerMatrixWire.Standard.Encode(Starlight);
+        private static readonly byte MinimumBrightness = Command(CapabilityIds.KeyboardBrightnessGet).Size;
+        internal static readonly byte Transaction = Frame.WildcardTransaction ?? throw Settings.Error("missing-wildcard");
+        internal static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(Settings["waitMs"].Integer(1, 100));
+        internal static readonly TimeSpan ReplayDelay = TimeSpan.FromMilliseconds(Settings["replayDelayMs"].Integer(1, 1000));
+
+        // This is a path probe, not a brightness decoder. Longer replies are valid on other dialects.
+        internal static bool HasBrightness(ReadOnlySpan<byte> response) => response[Frame.SizeOffset] >= MinimumBrightness;
+
+        internal readonly record struct Request(byte Transaction, HidFeatureCommand Command,
+            ReadOnlyMemory<byte> Arguments, bool Prepared, bool ReplayOnMismatch);
+
+        internal static Request Describe(byte[] report)
+        {
+            var command = new HidFeatureCommand(report[Frame.SizeOffset], report[Frame.ClassOffset], report[Frame.IdOffset]);
+            var arguments = report.AsMemory(Frame.PayloadOffset, command.Size);
+            var prepared = command == Prepared.Command && arguments.Span[0] == Prepared.Payload[0];
+            // The controller may reopen only for standard effects and rows, never the engine gate or mode writes.
+            bool Matches(HidFeatureCommand operation) => command.Class == operation.Class && command.Id == operation.Id;
+            return new(report[Frame.TransactionOffset], command, arguments, prepared,
+                Matches(Prepared.Command) || Matches(RazerMatrixWire.StandardRow.Command));
+        }
+    }
 
     internal static byte[] DisplayPayload(byte value = 0)
     {

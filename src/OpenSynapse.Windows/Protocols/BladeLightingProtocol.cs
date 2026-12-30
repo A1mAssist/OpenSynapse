@@ -18,7 +18,7 @@ public static class BladeLightingProtocol
     public const int Rows = 6;
     public const int Columns = 17;
 
-    private const byte TransactionId = 0xFF;
+    private static byte TransactionId => BladeWire.Matrix.Transaction;
 
     public static byte[] CreateLightingEngineGateRequest(byte transactionId) =>
         RazerMatrixWire.Extended.Encode("custom-short").Create(transactionId);
@@ -145,7 +145,7 @@ public static class BladeLightingProtocol
         RazerMatrixWire.Standard.Encode(effect, fields).Create(TransactionId);
 
     private static byte ValidateMatrixTransactionId(byte transactionId) =>
-        transactionId <= 30
+        RazerFeatureTransport.Routing.IsSessionValue(transactionId)
             ? transactionId
             : throw new ArgumentOutOfRangeException(nameof(transactionId));
 
@@ -169,7 +169,7 @@ public static class BladeLightingProtocol
         }
 
         // 0233/02C6 rzDevice25 03:0A StarlightField declares nine data bytes.
-        return RazerMatrixWire.Standard.Encode("blade-starlight",
+        return RazerMatrixWire.Standard.Encode(BladeWire.Matrix.Starlight,
             new(Mode: colorMode, Speed: speed, Primary: first, Secondary: second)).Create(TransactionId);
     }
 }

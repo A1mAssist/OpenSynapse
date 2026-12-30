@@ -53,13 +53,13 @@ internal static class RazerMatrixWire
 
     internal sealed class RowFormat
     {
-        private readonly HidFeatureCommand _command;
+        internal HidFeatureCommand Command { get; }
         private readonly PayloadTemplate _header;
 
         internal RowFormat(PackJson section)
         {
             section.Object("command", "header");
-            _command = HidFeatureCommand.Parse(section["command"]);
+            Command = HidFeatureCommand.Parse(section["command"]);
             _header = new(section["header"]);
         }
 
@@ -81,7 +81,7 @@ internal static class RazerMatrixWire
         private Packet Encode(bool actualSize, Fields fields, ReadOnlySpan<byte> rgb)
         {
             var arguments = _header.Encode(fields, rgb);
-            return new(actualSize ? _command with { Size = checked((byte)arguments.Length) } : _command, arguments);
+            return new(actualSize ? Command with { Size = checked((byte)arguments.Length) } : Command, arguments);
         }
     }
 

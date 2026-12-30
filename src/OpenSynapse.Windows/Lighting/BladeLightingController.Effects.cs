@@ -312,7 +312,7 @@ public sealed partial class BladeLightingController
             return;
         }
 
-        if (response[6] < 2)
+        if (!BladeWire.Matrix.HasBrightness(response))
         {
             throw new InvalidOperationException("Keyboard brightness readback is too short; matrix lighting will not start.");
         }
@@ -353,39 +353,22 @@ public sealed partial class BladeLightingController
         CancellationToken cancellationToken,
         bool allowRemainingPacketsMismatch = false)
     {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                if (request[6] == 0x09 && request[7] == 0x03 && request[8] == 0x0A &&
-                    request[RazerFeatureReport.ArgumentsOffset] == 0x19)
-                {
-                    return await _transport.QueryPreparedAsync(
-                        devicePath,
-                        request,
-                        MatrixWait,
-                        cancellationToken,
-                        allowRemainingPacketsMismatch).ConfigureAwait(false);
-                }
+        var route = BladeWire.Matrix.Describe(request);
+        Task<byte[]> Query() => route.Prepared
+            ? _transport.QueryPreparedAsync(devicePath, request, BladeWire.Matrix.Wait, cancellationToken,
+                allowRemainingPacketsMismatch)
+            : _transport.QueryAsync(devicePath, route.Transaction, route.Command.Size, route.Command.Class,
+                route.Command.Id, route.Arguments, BladeWire.Matrix.Wait, cancellationToken, allowRemainingPacketsMismatch);
 
-                return await _transport.QueryAsync(
-                    devicePath,
-                    request[2],
-                    request[6],
-                    request[7],
-                    request[8],
-                    request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
-                    MatrixWait,
-                    cancellationToken,
-                    allowRemainingPacketsMismatch).ConfigureAwait(false);
-            }
-            catch (RazerReportMismatchException) when (attempt == 0 &&
-                !cancellationToken.IsCancellationRequested &&
-                request[7] == 0x03 && request[8] is 0x0A or 0x0B)
-            {
-                // Each non-session query opens a fresh handle; only lighting writes are safe to replay.
-                await Task.Delay(TimeSpan.FromMilliseconds(25), cancellationToken).ConfigureAwait(false);
-            }
+        try
+        {
+            return await Query().ConfigureAwait(false);
+        }
+        catch (RazerReportMismatchException) when (route.ReplayOnMismatch && !cancellationToken.IsCancellationRequested)
+        {
+            // A non-session query reopens the handle. Replay the identical write at most once.
+            await Task.Delay(BladeWire.Matrix.ReplayDelay, cancellationToken).ConfigureAwait(false);
+            return await Query().ConfigureAwait(false);
         }
     }
 
@@ -406,12 +389,7 @@ public sealed partial class BladeLightingController
             cancellationToken).ConfigureAwait(false);
     }
 
-    private byte NextTransactionId()
-    {
-        var current = _transactionId;
-        _transactionId = current == 30 ? (byte)0 : (byte)(current + 1);
-        return current;
-    }
+    private byte NextTransactionId() => RazerFeatureTransport.Routing.NextSession(ref _transactionSequence);
 
     private static void Validate(BladeLightingEffect effect)
     {

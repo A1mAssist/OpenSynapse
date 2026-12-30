@@ -44,8 +44,8 @@ public static class BladeLightingLedMatrixBladeProtocol
 
     public static byte[][] CreateMatrixFrameRequests(IReadOnlyList<RazerRgb> frame)
     {
-        byte transactionId = 0;
-        return CreateMatrixFrameRequests(frame, Rows, Columns, () => transactionId++);
+        int sequence = -1;
+        return CreateMatrixFrameRequests(frame, Rows, Columns, () => RazerFeatureTransport.Routing.NextSession(ref sequence));
     }
 
     public static byte[][] CreateMatrixFrameRequests(

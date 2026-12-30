@@ -82,7 +82,7 @@ public sealed partial class BladeLightingController
             await StopCoreAsync().ConfigureAwait(false);
             if (effect.Mode == BladeLightingMode.Ambient && DisplayCaptureLifecycle.Shared.SkipAutomatic)
                 return;
-            _transactionId = 0;
+            _transactionSequence = -1;
             if (_lightingDialect is not (BladeLightingDialect.LedMatrixBlade or BladeLightingDialect.LedMatrixBlade2))
             {
                 _modeLease = await _modeCoordinator.AcquireAsync(
@@ -246,7 +246,7 @@ public sealed partial class BladeLightingController
         var (device, manifest) = FindReadyBlade(devices);
         await ValidateCurrentPathAsync(device.Id, manifest, cancellationToken).ConfigureAwait(false);
         await StopCoreAsync().ConfigureAwait(false);
-        _transactionId = 0;
+        _transactionSequence = -1;
         if (_lightingDialect is not (BladeLightingDialect.LedMatrixBlade or BladeLightingDialect.LedMatrixBlade2))
         {
             _modeLease = await _modeCoordinator.AcquireAsync(

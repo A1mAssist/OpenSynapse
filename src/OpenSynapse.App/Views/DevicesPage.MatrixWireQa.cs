@@ -95,6 +95,20 @@ public sealed partial class DevicesPage
         var starlight = BladeLightingProtocol.CreateStarlightSingleRequest(2, pixels[0]);
         Verify(starlight, 0xFF, "09030A190102010203000000");
         RazerFeatureReport.ValidatePreparedStarlightRequest(starlight);
+        var route = BladeWire.Matrix.Describe(starlight);
+        Check(route is { Transaction: 255, Prepared: true, ReplayOnMismatch: true } &&
+            route.Arguments.Span.SequenceEqual(starlight.AsSpan(9, 9)) &&
+            BladeWire.Matrix.Wait == TimeSpan.FromMilliseconds(1) && BladeWire.Matrix.ReplayDelay == TimeSpan.FromMilliseconds(25),
+            "Blade prepared effect and replay timing");
+        Check(reports.All(frame => BladeWire.Matrix.Describe(frame) is { Prepared: false, ReplayOnMismatch: true }) &&
+            BladeWire.Matrix.Describe(RazerFeatureReport.CreateRequest(1, 1, 3, 10, [25])) is { Prepared: false, ReplayOnMismatch: true } &&
+            BladeWire.Matrix.Describe(RazerFeatureReport.CreateRequest(1, 9, 3, 10, [24])) is { Prepared: false, ReplayOnMismatch: true } &&
+            !BladeWire.Matrix.Describe(BladeLightingProtocol.CreateLightingEngineGateRequest(1)).ReplayOnMismatch &&
+            !BladeWire.Matrix.Describe(BladeDeviceModeProtocol.CreateSetSoftwareRequest(1)).ReplayOnMismatch,
+            "Blade reopens only for matrix rows or effects; only full Starlight uses a prepared request");
+        Check(BladeLightingProtocol.CreateCustomFrameEffectRequest(30)[2] == 30, "Blade last valid transaction");
+        Check(!BladeWire.Matrix.HasBrightness([0, 0, 0, 0, 0, 0, 1]) && BladeWire.Matrix.HasBrightness([0, 0, 0, 0, 0, 0, 2]),
+            "Blade path probe brightness minimum");
         Reject(() => RazerHidLightingProtocol.SetCustomRow(full, 3, 0, colors));
         Reject(() => RazerHidLightingProtocol.SetCustomRow(full, 0, 24, colors));
         Reject(() => RazerHidLightingProtocol.SetCustomRow(full, 0, 0, new RazerHidColor[26]));

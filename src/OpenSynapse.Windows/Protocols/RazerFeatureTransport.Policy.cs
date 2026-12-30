@@ -21,7 +21,7 @@ public sealed partial class RazerFeatureTransport
                 yield return Frame.Encode(InitialTransaction, new(0, cls, (byte)id), []);
     }
 
-    private static readonly HidTransactionRules Routing = new(Policy["transactions"],
+    internal static readonly HidTransactionRules Routing = new(Policy["transactions"],
         Enum.GetValues<CatalogFact>().ToDictionary(fact => fact.ToString().ToLowerInvariant(), fact => (ulong)fact));
 
     internal static readonly HidFeatureReplyRules Replies = new(Frame, Policy["replies"]);
