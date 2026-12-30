@@ -194,7 +194,7 @@ public sealed partial class RazerHeadsetAudioService
     private readonly ushort _productId;
     private readonly ushort _outputReportLength;
     private readonly IRazerProtocol25FeatureTransport? _protocol25Transport;
-    private readonly RazerHidHidReportTransport _hidReports = new();
+    private readonly HidOutputTransport _hidReports = new(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation);
     private byte _transactionId = 0x1F;
 
     internal RazerHeadsetAudioService(

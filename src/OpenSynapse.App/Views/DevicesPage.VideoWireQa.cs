@@ -11,7 +11,8 @@ public sealed partial class DevicesPage
 {
     private static void VerifyVideoWireData()
     {
-        Check(Camy.Attempts == 5 && Camy.PollDelay.TotalMilliseconds == 30 && Camy.Timeout.TotalMilliseconds == 600 &&
+        VerifyOutputTransport();
+        Check(Camy.Transport.Reads == 5 && Camy.Transport.Delay.TotalMilliseconds == 30 && Camy.Transport.Timeout?.TotalMilliseconds == 600 &&
             Camy.CommandOffset == 2 && Camy.ReportId == 0xF0, "CamyT1 input selector and timing");
         var commands = new[] { Camy.MicVolume, Camy.MicMute, Camy.MicHighPassFilter, Camy.MicLimiter };
         for (var i = 0; i < commands.Length; i++)

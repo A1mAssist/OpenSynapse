@@ -73,11 +73,10 @@ public sealed partial class RazerHeadsetAudioService
 
     private async Task<byte> QueryCamyT1Async(byte command, CancellationToken cancellationToken)
     {
-        var response = await _hidReports.QueryInputReportAsync(
+        var response = await _hidReports.QueryAsync(
                 _devicePath,
                 RazerCamyT1Protocol.CreateReadRequest(command),
-                command,
-                RazerCamyT1Protocol.Timeout,
+                RazerCamyT1Protocol.Transport,
                 cancellationToken)
             .ConfigureAwait(false);
         return RazerCamyT1Protocol.ParseValue(response, command);
@@ -89,10 +88,10 @@ public sealed partial class RazerHeadsetAudioService
         string label,
         CancellationToken cancellationToken)
     {
-        await _hidReports.SendOutputReportAsync(
+        await _hidReports.SendAsync(
                 _devicePath,
                 RazerCamyT1Protocol.CreateWriteRequest(command, value),
-                RazerCamyT1Protocol.Timeout,
+                RazerCamyT1Protocol.Transport,
                 cancellationToken)
             .ConfigureAwait(false);
         var readBack = await QueryCamyT1Async(command, cancellationToken).ConfigureAwait(false);

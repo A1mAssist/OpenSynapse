@@ -44,7 +44,6 @@ public sealed partial class RazerHeadsetAudioService
                 haptics = RazerKrakenBaseProtocol.ParseHapticsControl(
                     await QueryKrakenBaseHapticsAsync(
                             RazerKrakenBaseProtocol.CreateHapticsControlRequest(),
-                            RazerKrakenBaseProtocol.GetHapticsCommand,
                             cancellationToken)
                         .ConfigureAwait(false));
             }
@@ -93,14 +92,12 @@ public sealed partial class RazerHeadsetAudioService
             RazerKrakenBaseProtocol.HapticsMaximumIntensity);
         await QueryKrakenBaseHapticsAsync(
                 RazerKrakenBaseProtocol.CreateSetHapticsControlRequest(enabled, intensity),
-                RazerKrakenBaseProtocol.SetHapticsCommand,
                 cancellationToken)
             .ConfigureAwait(false);
 
         var state = RazerKrakenBaseProtocol.ParseHapticsControl(
             await QueryKrakenBaseHapticsAsync(
                     RazerKrakenBaseProtocol.CreateHapticsControlRequest(),
-                    RazerKrakenBaseProtocol.GetHapticsCommand,
                     cancellationToken)
                 .ConfigureAwait(false));
         if (state != new RazerHapticsControlState(enabled, intensity))
@@ -110,34 +107,10 @@ public sealed partial class RazerHeadsetAudioService
         }
     }
 
-    private async Task<byte[]> QueryKrakenBaseHapticsAsync(
-        byte[] request,
-        byte expectedCommand,
-        CancellationToken cancellationToken)
-    {
-        // The bundle retries the whole transaction and polls for the 0x61/command
-        // response; a single HID read can otherwise consume an unrelated event.
-        for (var attempt = 0; attempt < RazerKrakenBaseProtocol.Attempts; attempt++)
-        {
-            var response = await QueryKrakenBaseAsync(request, cancellationToken)
-                .ConfigureAwait(false);
-            if (RazerKrakenBaseProtocol.MatchesHaptics(response, expectedCommand))
-            {
-                return response;
-            }
-        }
+    private Task<byte[]> QueryKrakenBaseHapticsAsync(byte[] request, CancellationToken cancellationToken) =>
+        QueryKrakenBaseAsync(request, cancellationToken, RazerKrakenBaseProtocol.HapticsQuery);
 
-        throw new InvalidDataException(
-            $"KrakenBase did not answer the haptics command 0x{expectedCommand:X2}.");
-    }
-
-    private Task<byte[]> QueryKrakenBaseAsync(
-        byte[] request,
-        CancellationToken cancellationToken) =>
-        _hidReports.QueryAsync(
-            _devicePath,
-            RazerKrakenBaseProtocol.PadOutputReport(request, _outputReportLength),
-            _deviceWait,
-            cancellationToken);
-
+    private Task<byte[]> QueryKrakenBaseAsync(byte[] request, CancellationToken cancellationToken, HidOutputPlan? plan = null) =>
+        _hidReports.QueryAsync(_devicePath, RazerKrakenBaseProtocol.PadOutputReport(request, _outputReportLength),
+            plan ?? RazerKrakenBaseProtocol.Query, cancellationToken, _deviceWait);
 }

@@ -85,7 +85,7 @@ public sealed partial class RazerHidDeviceService
         _keyboardModeStore = keyboardModeStore;
         _mappingInputFallback = mappingInputFallback;
         AnalogHosts = new(this, mappingInputFallback);
-        _frameSender = frameSender ?? new RazerHidHidReportTransport().SendFeatureAsync;
+        _frameSender = frameSender ?? new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendFeatureAsync;
         _executor = new RazerHidRequestExecutor(transport, _endpointCache, WriteDiagnostic);
     }
 

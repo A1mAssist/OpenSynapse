@@ -8,6 +8,7 @@
   },
   "base": {
     "length": 37,
+    "query": { "method": "stream", "input": { "length": 64 } },
     "firmware": { "length": 37, "bytes": [4, 32, 2, 0, 48] },
     "serial": { "length": 37, "bytes": [4, 32, 22, 127, 0] },
     "serial0520": { "length": 37, "bytes": [4, 32, 22, 63, 176] },
@@ -16,7 +17,11 @@
     "serialStart": 1, "serialLength": 22, "hardware": 1,
     "haptics": {
       "read": [96, 139], "write": [96, 138, 1], "enabled": 3, "intensity": 4,
-      "sumStart": 1, "sumEnd": 36, "successPrefix": 97, "replyEnabled": 4, "replyIntensity": 5, "attempts": 3
+      "sumStart": 1, "sumEnd": 36, "replyEnabled": 4, "replyIntensity": 5,
+      "query": {
+        "method": "stream", "sends": 3,
+        "input": { "length": 64, "reportId": 97, "echo": [{ "offset": 1, "fromOffset": 1 }] }
+      }
     }
   },
   "lighting40": {

@@ -251,7 +251,7 @@ public sealed partial class RazerHidSpecialLightingService
     private readonly Action<string>? _diagnostic;
 
     public RazerHidSpecialLightingService(Action<string>? diagnostic = null)
-        : this(new RazerHidHidReportTransport().SendOutputAsync, null, null, diagnostic) { }
+        : this(new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendOutputAsync, null, null, diagnostic) { }
 
     internal RazerHidSpecialLightingService(
         Func<string, ReadOnlyMemory<byte>, CancellationToken, Task> sendOutput, Action<string>? diagnostic = null)
@@ -280,7 +280,7 @@ public sealed partial class RazerHidSpecialLightingService
         Action<string>? diagnostic)
     {
         _sendOutput = sendOutput;
-        _sendFeature = sendFeature ?? new RazerHidHidReportTransport().SendFeatureAsync;
+        _sendFeature = sendFeature ?? new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendFeatureAsync;
         _sendKrakenV4 = sendKrakenV4 ?? SendKrakenV4Async;
         _diagnostic = diagnostic;
     }

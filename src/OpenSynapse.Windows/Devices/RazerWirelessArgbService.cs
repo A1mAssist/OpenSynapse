@@ -34,7 +34,7 @@ internal sealed class RazerWirelessArgbService
     internal RazerWirelessArgbService(Action<string>? diagnostic = null)
         : this(
             new RazerFeatureTransport(),
-            new RazerHidHidReportTransport().SendFeatureAsync,
+            new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendFeatureAsync,
             diagnostic)
     {
     }

@@ -13,7 +13,7 @@ internal static class RazerKrakenBaseProtocol
     internal const int ReportLength = 37;
     internal const byte HapticsMinimumIntensity = 0;
     internal const byte HapticsMaximumIntensity = 6;
-    private static readonly PackJson Layout = RazerKrakenWire.Data["base"].Object("length", "firmware", "serial", "serial0520", "hardwareId",
+    private static readonly PackJson Layout = RazerKrakenWire.Data["base"].Object("length", "query", "firmware", "serial", "serial0520", "hardwareId",
         "firmwareBytes", "version", "serialStart", "serialLength", "hardware", "haptics");
     private static readonly int Length = Layout["length"].Integer(ReportLength, ReportLength), Hardware = Layout["hardware"].Integer(0, Length - 1),
         SerialStart = Layout["serialStart"].Integer(0, Length - 1), SerialLength = Layout["serialLength"].Integer(1, Length - SerialStart);
@@ -22,22 +22,20 @@ internal static class RazerKrakenBaseProtocol
     private static readonly HidReportRequest Firmware = Request("firmware"), Serial = Request("serial"),
         Serial0520 = Request("serial0520"), HardwareId = Request("hardwareId");
     private static readonly PackJson Haptics = Layout["haptics"].Object("read", "write", "enabled", "intensity", "sumStart", "sumEnd",
-        "successPrefix", "replyEnabled", "replyIntensity", "attempts");
+        "query", "replyEnabled", "replyIntensity");
     private static readonly byte[] Read = RazerKrakenWire.Bytes(Haptics["read"], 2, 2), Write = RazerKrakenWire.Bytes(Haptics["write"], 3, 3);
     private static readonly int SumEnd = Haptics["sumEnd"].Integer(5, Length - 1), Enabled = Haptics["enabled"].Integer(Write.Length, SumEnd - 1),
         Intensity = Haptics["intensity"].Integer(Write.Length, SumEnd - 1), ReplyEnabled = Haptics["replyEnabled"].Integer(2, Length - 1),
         ReplyIntensity = Haptics["replyIntensity"].Integer(2, Length - 1);
     private static readonly HidReportChecksum Sum = new(false, Haptics["sumStart"].Integer(0, SumEnd - 1), SumEnd);
-    internal static readonly int Attempts = Haptics["attempts"].Integer(1, 5);
-    internal static byte HapticsTransaction => Read[0];
+    internal static readonly HidOutputPlan Query = new(Layout["query"], Length),
+        HapticsQuery = new(Haptics["query"], Length, allowResend: true);
     internal static byte GetHapticsCommand => Read[1];
-    internal static byte SetHapticsCommand => Write[1];
-    internal static readonly byte HapticsResponsePrefix = Haptics["successPrefix"].Byte();
 
     static RazerKrakenBaseProtocol()
     {
         if (Enabled == Intensity || ReplyEnabled == ReplyIntensity || Read[0] != Write[0] || Read[1] == Write[1] ||
-            VersionFields[0] == VersionFields[1]) throw Layout.Error("invalid-kraken-base-layout");
+            VersionFields[0] == VersionFields[1] || !HapticsQuery.Echoes(1)) throw Layout.Error("invalid-kraken-base-layout");
     }
 
     private static HidReportRequest Request(string key)
@@ -66,7 +64,7 @@ internal static class RazerKrakenBaseProtocol
     }
 
     internal static bool MatchesHaptics(ReadOnlySpan<byte> response, byte command) =>
-        response.Length >= Read.Length && response[0] == HapticsResponsePrefix && response[1] == command;
+        HapticsQuery.Matches(response, RazerKrakenWire.Frame(Length, [Read[0], command]));
 
     internal static RazerHapticsControlState ParseHapticsControl(ReadOnlySpan<byte> response)
     {
