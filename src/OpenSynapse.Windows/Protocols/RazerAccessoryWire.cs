@@ -5,7 +5,7 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerAccessoryWire
 {
     internal static readonly PackJson Data = TrustedHidData.Load("razer-accessories")
-        .Object("accessory", "dock", "dimming", "knob", "sensor");
+        .Object("accessory", "dock", "powerDock", "dimming", "knob", "sensor");
 
     // Field positions follow the semantic order of each public record, not the byte order on the wire.
     internal static int[] Fields(PackJson layout, int count, int size, int start = 0, int width = 1)

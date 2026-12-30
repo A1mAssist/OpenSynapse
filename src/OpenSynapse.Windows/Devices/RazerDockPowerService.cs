@@ -14,7 +14,7 @@ internal sealed class RazerDockPowerService : IAsyncDisposable
     {
         var connection = await RazerAccessoryDiscovery.FindAsync(
             RazerDockPowerProtocol.ProductId,
-            91,
+            RazerAccessoryProtocol.ReportLength91,
             diagnostic,
             cancellationToken).ConfigureAwait(false);
         return connection is null
@@ -35,8 +35,8 @@ internal sealed class RazerDockPowerService : IAsyncDisposable
         try
         {
             var response = await _client.QueryAsync(
-                RazerDockPowerProtocol.CommandClass,
-                RazerDockPowerProtocol.GetChargeLimiter,
+                RazerDockPowerProtocol.GetChargeLimiter.Class,
+                RazerDockPowerProtocol.GetChargeLimiter.Id,
                 ReadOnlyMemory<byte>.Empty,
                 cancellationToken).ConfigureAwait(false);
             if (!RazerDockPowerProtocol.TryReadChargeLimiter(
@@ -54,9 +54,9 @@ internal sealed class RazerDockPowerService : IAsyncDisposable
         try
         {
             var response = await _client.QueryAsync(
-                RazerDockPowerProtocol.CommandClass,
-                RazerDockPowerProtocol.GetAutoSleep,
-                new byte[] { 0 },
+                RazerDockPowerProtocol.GetAutoSleep.Class,
+                RazerDockPowerProtocol.GetAutoSleep.Id,
+                new byte[] { RazerDockPowerProtocol.Profile },
                 cancellationToken).ConfigureAwait(false);
             if (!RazerDockPowerProtocol.TryReadAutoSleep(response, out autoSleepEnabled))
             {
@@ -89,9 +89,9 @@ internal sealed class RazerDockPowerService : IAsyncDisposable
         }
 
         return _client.QueryAsync(
-            RazerDockPowerProtocol.CommandClass,
-            RazerDockPowerProtocol.SetChargeLimiter,
-            new byte[] { (byte)((enabled ? 0x80 : 0) | value) },
+            RazerDockPowerProtocol.SetChargeLimiter.Class,
+            RazerDockPowerProtocol.SetChargeLimiter.Id,
+            RazerMouseExtrasWire.ChargePayload((byte)value, enabled),
             cancellationToken);
     }
 
@@ -99,9 +99,9 @@ internal sealed class RazerDockPowerService : IAsyncDisposable
         bool enabled,
         CancellationToken cancellationToken = default) =>
         _client.QueryAsync(
-            RazerDockPowerProtocol.CommandClass,
-            RazerDockPowerProtocol.SetAutoSleep,
-            new byte[] { 0, (byte)(enabled ? 1 : 0) },
+            RazerDockPowerProtocol.SetAutoSleep.Class,
+            RazerDockPowerProtocol.SetAutoSleep.Id,
+            RazerMouseExtrasWire.Pair.Payload(RazerDockPowerProtocol.Profile, enabled ? (byte)1 : (byte)0),
             cancellationToken);
 
     public ValueTask DisposeAsync() => _client.DisposeAsync();

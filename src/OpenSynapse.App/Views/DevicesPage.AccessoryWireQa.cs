@@ -142,6 +142,25 @@ public sealed partial class DevicesPage
         Reject<InvalidOperationException>(() => dock.SetChargingEffectAsync(false).GetAwaiter().GetResult());
         Check(operations.Count == 0, "dock failed readback rejected");
 
+        // The dock declares only the bytes sent, even for a read with a longer reply.
+        operations.Enqueue(("000792", "010792D0"));
+        operations.Enqueue(("01078800", "0207880001"));
+        operations.Enqueue(("01071250", "01071250"));
+        operations.Enqueue(("0207080000", "0207080000"));
+        next = 0;
+        var power = new RazerDockPowerService(new(new(0x00A4, "offline-power-qa", 91, 0), exchange: (request, matches, validate, _) =>
+        {
+            var (send, receive) = operations.Dequeue();
+            var response = Frame(receive, 2, next);
+            Check(request.SequenceEqual(Frame(send, transaction: next++)) && matches(response) && validate, "power dock transaction");
+            return Task.FromResult(response);
+        }));
+        Check(power.ReadAsync().GetAwaiter().GetResult() == new RazerDockPowerState(true, true, 80, true, true, null), "power dock flags");
+        power.SetChargeLimiterAsync(false, 80).GetAwaiter().GetResult();
+        power.SetAutoSleepAsync(false).GetAwaiter().GetResult();
+        Reject<ArgumentOutOfRangeException>(() => power.SetChargeLimiterAsync(true, 49));
+        Check(operations.Count == 0 && !RazerDockPowerProtocol.TryReadAutoSleep(Frame("010788"), out _), "power dock short reply");
+
         static byte[] Frame(string wire, byte status = 0, byte transaction = tx, int length = 91, byte id = 0)
         {
             var result = new byte[length];

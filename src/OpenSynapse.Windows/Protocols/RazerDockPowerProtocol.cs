@@ -1,3 +1,6 @@
+using OpenSynapse.Core.DevicePacks;
+using Wire = OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal sealed record RazerDockPowerState(
@@ -15,12 +18,12 @@ internal sealed record RazerDockPowerState(
 /// </summary>
 internal static class RazerDockPowerProtocol
 {
-    internal const ushort ProductId = 0x00A4;
-    internal const byte CommandClass = 0x07;
-    internal const byte GetChargeLimiter = 0x92;
-    internal const byte SetChargeLimiter = 0x12;
-    internal const byte GetAutoSleep = 0x88;
-    internal const byte SetAutoSleep = 0x08;
+    private static readonly PackJson Layout = RazerAccessoryWire.Data["powerDock"].Object("product", "profile");
+    internal static readonly ushort ProductId = Layout["product"].HexId();
+    internal static readonly byte Profile = Layout["profile"].Byte();
+    internal static readonly HidFeatureCommand GetChargeLimiter = RazerHidMouseProtocol.Misc["get_battery_charge_limiter"],
+        SetChargeLimiter = RazerHidMouseProtocol.Misc["set_battery_charge_limiter"],
+        GetAutoSleep = RazerHidMouseProtocol.Misc["get_auto_sleep"], SetAutoSleep = RazerHidMouseProtocol.Misc["set_auto_sleep"];
 
     internal static bool TryReadChargeLimiter(
         byte[] response,
@@ -30,15 +33,12 @@ internal static class RazerDockPowerProtocol
         enabled = false;
         value = 0;
         var data = RazerAccessoryProtocol.Arguments(response);
-        if (data.Length < 1)
+        if (data.Length < Wire.Single.Length)
         {
             return false;
         }
 
-        // The middleware packs the flag into bit 7: value = data[0] & 0x7F,
-        // enabled = (data[0] & 0x80) >> 7.
-        enabled = (data[0] & 0x80) != 0;
-        value = data[0] & 0x7F;
+        (value, enabled) = Wire.ReadCharge(data);
         return true;
     }
 
@@ -46,12 +46,12 @@ internal static class RazerDockPowerProtocol
     {
         enabled = false;
         var data = RazerAccessoryProtocol.Arguments(response);
-        if (data.Length < 2)
+        if (data.Length < Wire.Pair.Length)
         {
             return false;
         }
 
-        enabled = data[1] != 0;
+        enabled = data[Wire.Pair[1]] != 0;
         return true;
     }
 }

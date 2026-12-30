@@ -2,6 +2,7 @@
   "accessory": {
     "profile": 3, "led": 4, "transactionMask": 31, "longReportId": 0, "shortRequestLimit": 55
   },
+  "powerDock": { "product": "00A4", "profile": 0 },
   "dock": {
     "transactionPrefix": 224, "transactionCount": 31, "profile": 0, "led": 0,
     "syncFields": [0, 1, 2], "chargingField": 0,
