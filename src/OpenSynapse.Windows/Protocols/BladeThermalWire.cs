@@ -83,5 +83,5 @@ internal static class BladeThermalWire
         return payload;
     }
 
-    private static HidFeatureCommand Read(string name) => HidFeatureCommand.Parse(Commands[name]);
+    internal static HidFeatureCommand Read(string name) => HidFeatureCommand.Parse(Commands[name]);
 }
