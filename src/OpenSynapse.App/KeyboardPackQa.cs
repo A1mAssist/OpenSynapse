@@ -29,12 +29,15 @@ internal static class KeyboardPackQa
         foreach (var folder in Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "DevicePackQa"), "via-*"))
         {
             var pack = await qa.ImportAsync(Path.GetFileName(folder));
-            if (pack.Fixtures.Single(f => f.Id == "read").Keyboard is not { Layers: 4, Keys: [{ Code: 41 }, { Code: 0x1234 }, { Code: 0 }] } ||
+            if (pack.Fixtures.Single(f => f.Id == "read").Keyboard is not { Layers: 4, Keys: [{ Code: 41 }, { Code: 0x1234 }, { Code: 0 }] } read ||
                 !pack.Fixtures.Any(f => f.Id == "set-key") || pack.Matches.Any(m => !targets.Add(m.Model!)))
                 throw new InvalidOperationException(pack.Id + " matrix");
-            if (Path.GetFileName(folder) == "via-akko" && pack.Fixtures.Single(f => f.Id == "v12").Keyboard is not
-                { ViaVersion: 12, Layers: 4, Keys: [_, { Column: 2, Code: 0x1234 }, { Column: 3, Code: 0 }] })
-                throw new InvalidOperationException("VIA v12 address and word order");
+            if (Path.GetFileName(folder) == "via-akko")
+            {
+                var earlier = pack.Fixtures.Single(f => f.Id == "v12").Keyboard;
+                if (earlier is not { ViaVersion: 12, Layers: 4, Keys: [_, { Column: 2, Code: 0x1234 }, { Column: 3, Code: 0 }] } ||
+                    ReferenceEquals(read.Keys, earlier.Keys)) throw new InvalidOperationException("VIA v12 address, word order or snapshot isolation");
+            }
         }
         if (targets.Count != 224) throw new InvalidOperationException("VIA target coverage");
     }

@@ -2,7 +2,7 @@ using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Core.DevicePacks;
 
-internal sealed class AsusKeyboardProtocol(HidReportRequest envelope, int? percent, byte speed) : IOfflineKeyboardProtocol
+internal static class AsusKeyboardProtocol
 {
     private static readonly PackJson Data = TrustedHidData.Load("asus-keyboard").Object("reports", "commandOffset", "read",
         "profile", "power", "static");
@@ -32,7 +32,7 @@ internal sealed class AsusKeyboardProtocol(HidReportRequest envelope, int? perce
     private static readonly bool BlackSelectsRandom = Light["blackSelectsRandom"].Boolean();
     private static readonly HidReportRequest SetStatic = HidReportRequest.Parse(Light["set"], Capacity, 5, null);
 
-    internal static AsusKeyboardProtocol Parse(PackJson spec, PackJson caps)
+    internal static DeclarativeHidProtocol Parse(PackJson spec, PackJson caps)
     {
         spec.Object("id", "major", "reportId", "length", "percentOffset", "staticSpeed");
         caps.Object("profile.get", "profile.set", CapabilityIds.BatteryGet, CapabilityIds.KeyboardEffectSet);
@@ -44,53 +44,44 @@ internal sealed class AsusKeyboardProtocol(HidReportRequest envelope, int? perce
         var speed = spec["staticSpeed"].Byte();
         var frame = Reports.SingleOrDefault(r => r.Length == length && r.Encode()[0] == report);
         if (frame is null || !Speeds.Contains(speed)) throw spec.Error("keyboard-layout");
-        int? percent = null;
+        // Command offsets are payload-relative; response offsets include the report ID.
+        HidReportRequest Packet(byte[] command)
+        {
+            var packet = frame.Encode();
+            command.CopyTo(packet, CommandOffset);
+            return new(packet, null, null, false);
+        }
+        HidReportExchange Query(byte page) => new(Packet(Page.Encode(value: page)), length,
+            new Dictionary<int, byte> { [0] = report }, null, null, Echo, headerError: "keyboard.page");
+
+        var read = HidReportSequence.Single(Query(ProfilePage), (state, data) =>
+            state.Keyboard = new(Profile: Slots.Read(data) ?? throw new InvalidDataException("keyboard.profile")));
         if (spec.Has("percentOffset"))
         {
-            percent = spec["percentOffset"].Byte();
-            if (!PercentOffsets.Contains(percent.Value)) throw spec.Error("battery-offset");
+            var offset = spec["percentOffset"].Byte();
+            if (!PercentOffsets.Contains(offset)) throw spec.Error("battery-offset");
             caps[CapabilityIds.BatteryGet].Object("unit")["unit"].Require("percent");
+            read = HidReportSequence.Join(read, HidReportSequence.Single(Query(PowerPage), (state, data) =>
+            {
+                if (data[offset] > 100 || Charging.Read(data) is not { } charging) throw new InvalidDataException("keyboard.power");
+                state.Keyboard = state.Keyboard with { Percent = data[offset], Charging = charging == 1 };
+            }));
         }
         else if (caps.Has(CapabilityIds.BatteryGet)) throw spec.Error("missing-battery-offset");
-        return new(frame, percent, speed);
+        return new(read) { KeyboardWrite = action => new(null, [Packet(Command(action, speed))], null) };
     }
 
-    // Command offsets are relative to the payload. Readback fields include the report-ID prefix.
-    private byte[] Packet(byte[] command)
-    {
-        var packet = envelope.Encode();
-        command.CopyTo(packet, CommandOffset);
-        return packet;
-    }
-
-    public PackKeyboardState Replay(Func<byte[], byte[]> reply)
-    {
-        byte[] Query(byte page)
-        {
-            var request = Packet(Page.Encode(value: page));
-            var response = reply([.. request]);
-            if (response.Length != envelope.Length || HidReportExchange.MismatchedEcho(response, request, Echo) is not null)
-                throw new InvalidDataException("keyboard.page");
-            return response;
-        }
-        var profile = Slots.Read(Query(ProfilePage)) ?? throw new InvalidDataException("keyboard.profile");
-        if (percent is not { } offset) return new(profile);
-        var power = Query(PowerPage);
-        if (power[offset] > 100 || Charging.Read(power) is not { } charging) throw new InvalidDataException("keyboard.power");
-        return new(profile, power[offset], charging == 1);
-    }
-
-    public byte[] Encode(PackJson action, Func<byte[], byte[]> reply)
+    private static byte[] Command(PackJson action, byte speed)
     {
         action.Object("profile", "rgb", "brightness");
         if (action.Has("profile"))
         {
             var slot = action.Object("profile")["profile"].Integer(1, SlotCount);
-            return Packet(SetProfile.Encode(value: (byte)(slot - 1 + WriteBase)));
+            return SetProfile.Encode(value: (byte)(slot - 1 + WriteBase));
         }
         var rgb = action["rgb"].Array(3, 3).Select(c => c.Byte()).ToArray();
         if (BlackSelectsRandom && rgb is [0, 0, 0]) throw action.Error("black-selects-random");
         var brightness = (byte)action["brightness"].Integer(0, MaxBrightness);
-        return Packet(SetStatic.Encode([speed, brightness, .. rgb]));
+        return SetStatic.Encode([speed, brightness, .. rgb]);
     }
 }

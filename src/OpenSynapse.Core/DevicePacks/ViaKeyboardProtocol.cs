@@ -4,7 +4,7 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.Core.DevicePacks;
 
 // Raw HID payloads exclude the Windows report-ID prefix. Only cell coordinates come from a pack.
-internal sealed class ViaKeyboardProtocol((byte Layer, byte Row, byte Column)[] cells) : IOfflineKeyboardProtocol
+internal static class ViaKeyboardProtocol
 {
     private static readonly PackJson Data = TrustedHidData.Load("via-keyboard").Object("type", "versions", "limits",
         "version", "layerCount", "readKey", "writeKey");
@@ -19,7 +19,7 @@ internal sealed class ViaKeyboardProtocol((byte Layer, byte Row, byte Column)[] 
     private static readonly Query ReadKey = new(Data["readKey"], 3);
     private static readonly HidReportRequest WriteKey = HidReportRequest.Parse(Data["writeKey"], 65, 3, "u16be");
 
-    internal static ViaKeyboardProtocol Parse(PackJson spec, PackJson caps)
+    internal static DeclarativeHidProtocol Parse(PackJson spec, PackJson caps)
     {
         spec.Object("id", "major", "cells");
         caps.Object(CapabilityIds.ObmAssignmentGet, CapabilityIds.ObmAssignmentSet);
@@ -28,10 +28,35 @@ internal sealed class ViaKeyboardProtocol((byte Layer, byte Row, byte Column)[] 
         var cells = spec["cells"].Array(1, MaxCells).Select(cell =>
         {
             var xyz = cell.Array(3, 3);
-            return ((byte)xyz[0].Integer(0, Layers - 1), (byte)xyz[1].Integer(0, Rows - 1), (byte)xyz[2].Integer(0, Columns - 1));
+            return (Layer: (byte)xyz[0].Integer(0, Layers - 1), Row: (byte)xyz[1].Integer(0, Rows - 1),
+                Column: (byte)xyz[2].Integer(0, Columns - 1));
         }).ToArray();
         if (cells.Distinct().Count() != cells.Length) throw spec.Error("duplicate-cell");
-        return new(cells);
+
+        var version = Version.Bind((state, value) =>
+        {
+            if (!Versions.Contains(value)) throw new InvalidDataException("via.version");
+            state.Keyboard = new(ViaVersion: value);
+        });
+        var layers = LayerCount.Bind((state, value) =>
+        {
+            if (value == 0 || value > Layers || cells.Any(cell => cell.Layer >= value)) throw new InvalidDataException("via.layer");
+            state.Keyboard = state.Keyboard with { Layers = value, Keys = new PackKeyReading[cells.Length] };
+        });
+        var keys = cells.Select((cell, i) => ReadKey.Bind((state, code) =>
+            state.Keyboard.Keys![i] = new(cell.Layer, cell.Row, cell.Column, code), [cell.Layer, cell.Row, cell.Column]));
+        var read = HidReportSequence.Join([version, layers, .. keys]);
+        return new(read)
+        {
+            KeyboardWrite = action =>
+            {
+                action.Object("cell", "code");
+                var cell = cells[action["cell"].Integer(0, cells.Length - 1)];
+                var code = (ushort)action["code"].Integer(0, ushort.MaxValue);
+                var packet = WriteKey.Encode([cell.Layer, cell.Row, cell.Column], code);
+                return new(read, [new(packet, null, null, false)], null);
+            },
+        };
     }
 
     private sealed class Query
@@ -54,33 +79,13 @@ internal sealed class ViaKeyboardProtocol((byte Layer, byte Row, byte Column)[] 
             if (!_echo.Contains((0, 0)) || _echo.Distinct().Count() != _echo.Length) throw layout["echo"].Error("invalid-echo-offsets");
         }
 
-        internal ushort Read(Func<byte[], byte[]> reply, ReadOnlySpan<byte> address = default)
+        internal HidReportSequence Bind(Action<HidReportState, ushort> decode, ReadOnlySpan<byte> address = default)
         {
             var request = _request.Encode(address);
-            var response = reply([.. request]);
-            if (response.Length != request.Length || HidReportExchange.MismatchedEcho(response, request, _echo) is not null)
-                throw new InvalidDataException("via.echo");
-            return _wide ? BinaryPrimitives.ReadUInt16BigEndian(response.AsSpan(_offset)) : response[_offset];
+            var report = new HidReportExchange(new(request, null, null, false), request.Length,
+                new Dictionary<int, byte> { [0] = request[0] }, null, null, _echo, headerError: "via.echo");
+            return HidReportSequence.Single(report, (state, data) => decode(state,
+                _wide ? BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(_offset)) : data[_offset]));
         }
-    }
-
-    public PackKeyboardState Replay(Func<byte[], byte[]> reply)
-    {
-        var version = Version.Read(reply);
-        if (!Versions.Contains(version)) throw new InvalidDataException("via.version");
-        var layers = LayerCount.Read(reply);
-        if (layers == 0 || layers > Layers || cells.Any(cell => cell.Layer >= layers)) throw new InvalidDataException("via.layer");
-        var keys = cells.Select(cell => new PackKeyReading(cell.Layer, cell.Row, cell.Column,
-            ReadKey.Read(reply, [cell.Layer, cell.Row, cell.Column]))).ToArray();
-        return new(ViaVersion: version, Layers: layers, Keys: keys);
-    }
-
-    public byte[] Encode(PackJson action, Func<byte[], byte[]> reply)
-    {
-        action.Object("cell", "code");
-        var index = action["cell"].Integer(0, cells.Length - 1);
-        var code = (ushort)action["code"].Integer(0, ushort.MaxValue);
-        var key = Replay(reply).Keys![index];
-        return WriteKey.Encode([key.Layer, key.Row, key.Column], code);
     }
 }
