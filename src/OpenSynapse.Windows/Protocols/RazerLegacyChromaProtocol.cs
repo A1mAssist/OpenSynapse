@@ -19,10 +19,6 @@ public static class RazerLegacyChromaProtocol
     // [effectId, flags, colours...]; ids come from the middleware UE enum.
     public const byte MatrixCommandClass = 0x03;
     public const byte MatrixSetEffectCommandId = 0x0A;
-    private const byte MatrixEffectOff = 0x00;
-    private const byte MatrixEffectBreathing = 0x03;
-    private const byte MatrixEffectSpectrum = 0x04;
-    private const byte MatrixEffectStatic = 0x06;
 
     // The middleware only ever reads profile 1, region 0 (6737.*.js, BLE effect read).
     public const byte ReadProfileId = 1;
@@ -155,24 +151,24 @@ public static class RazerLegacyChromaProtocol
             throw new ArgumentException("Chroma effects take one or two RGB colors.", nameof(colors));
         }
 
-        var payload = effect switch
+        var wire = RazerMatrixWire.Standard;
+        var packet = effect switch
         {
-            RazerChromaEffect.Off => new byte[] { MatrixEffectOff },
-            RazerChromaEffect.Spectrum => new byte[] { MatrixEffectSpectrum },
+            RazerChromaEffect.Off => wire.Encode(RazerHidLightingEffect.Off),
+            RazerChromaEffect.Spectrum => wire.Encode(RazerHidLightingEffect.Spectrum),
             RazerChromaEffect.Static when colors.Length == 3 =>
-                [MatrixEffectStatic, colors[0], colors[1], colors[2]],
-            RazerChromaEffect.Breathing when colors.Length is 3 or 6 =>
-                [MatrixEffectBreathing, flags == 0 ? (byte)(colors.Length / 3) : flags, .. colors],
+                wire.Encode(RazerHidLightingEffect.Static, new(Primary: new(colors[0], colors[1], colors[2]))),
+            RazerChromaEffect.Breathing when colors.Length == 3 =>
+                wire.Encode("legacy-breathing-single", new(Mode: flags == 0 ? (byte)1 : flags,
+                    Primary: new(colors[0], colors[1], colors[2]))),
+            RazerChromaEffect.Breathing when colors.Length == 6 =>
+                wire.Encode("legacy-breathing-dual", new(Mode: flags == 0 ? (byte)2 : flags,
+                    Primary: new(colors[0], colors[1], colors[2]), Secondary: new(colors[3], colors[4], colors[5]))),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(effect), "The matrix dialect only defines Off, Static, Breathing and Spectrum."),
         };
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)payload.Length,
-            MatrixCommandClass,
-            MatrixSetEffectCommandId,
-            payload);
+        return packet.Create(transactionId);
     }
 
     public static (byte EffectId, byte Flags, byte Rate, byte[] Colors) ReadEffect(

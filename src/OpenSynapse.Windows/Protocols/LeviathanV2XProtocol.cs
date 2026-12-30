@@ -161,15 +161,9 @@ public static class LeviathanV2XProtocol
             throw new ArgumentException("Chroma effect colors must be RGB triples.", nameof(colors));
         }
 
-        var arguments = new byte[6 + colors.Length];
-        arguments[0] = profileId;
-        arguments[1] = regionId;
-        arguments[2] = effectId;
-        arguments[3] = flags;
-        arguments[4] = rate;
-        arguments[5] = checked((byte)(colors.Length / 3));
-        colors.CopyTo(arguments.AsSpan(6));
-        return Create(checked((byte)arguments.Length), 0x0F, 0x02, arguments);
+        return RazerMatrixWire.Extended.Encode("regional-effect", new(Storage: profileId, Zone: regionId,
+            Mode: flags, Speed: rate, Effect: effectId, Count: checked((byte)(colors.Length / 3))), colors)
+            .Create(TransportTransactionId);
     }
 
     public static byte[] CreateSetCustomFrame(
@@ -188,15 +182,8 @@ public static class LeviathanV2XProtocol
             throw new ArgumentOutOfRangeException(nameof(startColumn));
         }
 
-        var endColumn = checked((byte)(startColumn + rgb.Length / 3 - 1));
-        var arguments = new byte[5 + rgb.Length];
-        arguments[0] = profileId;
-        arguments[1] = regionId;
-        arguments[2] = row;
-        arguments[3] = startColumn;
-        arguments[4] = endColumn;
-        rgb.CopyTo(arguments.AsSpan(5));
-        return Create(checked((byte)arguments.Length), 0x0F, 0x03, arguments);
+        return RazerMatrixWire.ExtendedRow.Encode(true, row, startColumn, rgb, profileId, regionId)
+            .Create(TransportTransactionId);
     }
 
     /// <summary>
@@ -209,20 +196,21 @@ public static class LeviathanV2XProtocol
         RazerHidLightingEffect effect,
         byte direction,
         RazerHidColor primary,
-        RazerHidColor secondary) => effect switch
+        RazerHidColor secondary)
     {
-        RazerHidLightingEffect.Off => CreateSetEffect(LightingProfile, regionId, 0x00, 0, 0, []),
-        RazerHidLightingEffect.Static => CreateSetEffect(LightingProfile, regionId, 0x01, 0, 0,
-            [primary.Red, primary.Green, primary.Blue]),
-        RazerHidLightingEffect.BreathingDual => CreateSetEffect(LightingProfile, regionId, 0x02, 2, 0,
-            [primary.Red, primary.Green, primary.Blue, secondary.Red, secondary.Green, secondary.Blue]),
-        RazerHidLightingEffect.Spectrum => CreateSetEffect(LightingProfile, regionId, 0x03, 0, 0, []),
-        RazerHidLightingEffect.Wave => CreateSetEffect(LightingProfile, regionId, 0x04,
-            direction == 1 ? (byte)2 : (byte)1, 40, []),
-        RazerHidLightingEffect.Custom => CreateSetEffect(LightingProfile, regionId, 0x08, 0, 0, []),
-        _ => throw new NotSupportedException(
-            $"The Leviathan V2 X does not expose the {effect} lighting effect."),
-    };
+        if (effect is not (RazerHidLightingEffect.Off or RazerHidLightingEffect.Static or
+            RazerHidLightingEffect.BreathingDual or RazerHidLightingEffect.Spectrum or
+            RazerHidLightingEffect.Wave or RazerHidLightingEffect.Custom))
+            throw new NotSupportedException($"The Leviathan V2 X does not expose the {effect} lighting effect.");
+
+        var fields = new RazerMatrixWire.Fields(Storage: LightingProfile, Zone: regionId,
+            Direction: direction == 1 ? (byte)2 : (byte)1,
+            Primary: new(primary.Red, primary.Green, primary.Blue),
+            Secondary: new(secondary.Red, secondary.Green, secondary.Blue));
+        return (effect == RazerHidLightingEffect.Custom
+            ? RazerMatrixWire.Extended.Encode("custom-regional", fields)
+            : RazerMatrixWire.Extended.Encode(effect, fields)).Create(TransportTransactionId);
+    }
 
     public static byte[] CreateGetFirmware() =>
         Create(0x02, 0x00, 0x81, []);

@@ -19,26 +19,13 @@ public static class BladeLightingProtocol
     public const int Columns = 17;
 
     private const byte TransactionId = 0xFF;
-    private const byte CommandClass = 0x03;
-    private const byte EffectCommandId = 0x0A;
-    private const byte MatrixCommandClass = 0x03;
-    private const byte MatrixCommandId = 0x0B;
 
     public static byte[] CreateLightingEngineGateRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            0x06,
-            0x0F,
-            0x02,
-            new byte[] { 0x00, 0x00, 0x08, 0x00, 0x00, 0x00 });
+        RazerMatrixWire.Extended.Encode("custom-short").Create(transactionId);
 
     public static byte[] CreateCustomFrameEffectRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            ValidateMatrixTransactionId(transactionId),
-            0x02,
-            CommandClass,
-            EffectCommandId,
-            new byte[] { 0x05, 0x00 });
+        RazerMatrixWire.Standard.Encode(RazerHidLightingEffect.Custom)
+            .Create(ValidateMatrixTransactionId(transactionId));
 
     public static byte[][] CreateMatrixFrameRequests(IReadOnlyList<RazerRgb> frame) =>
         CreateMatrixFrameRequests(frame, Rows, Columns);
@@ -74,7 +61,7 @@ public static class BladeLightingProtocol
     }
 
     public static byte[] CreateOffRequest() =>
-        CreateEffectRequest(0x01, new byte[] { 0x00 });
+        CreateEffectRequest(RazerHidLightingEffect.Off);
 
     public static byte[] CreateWaveRequest(BladeWaveDirection direction)
     {
@@ -83,11 +70,11 @@ public static class BladeLightingProtocol
             throw new ArgumentOutOfRangeException(nameof(direction));
         }
 
-        return CreateEffectRequest(0x02, new byte[] { 0x01, (byte)direction });
+        return CreateEffectRequest(RazerHidLightingEffect.Wave, new(Direction: (byte)direction));
     }
 
     public static byte[] CreateSpectrumRequest() =>
-        CreateEffectRequest(0x01, new byte[] { 0x04 });
+        CreateEffectRequest(RazerHidLightingEffect.Spectrum);
 
     public static byte[] CreateReactiveRequest(byte speed, RazerRgb color)
     {
@@ -96,33 +83,20 @@ public static class BladeLightingProtocol
             throw new ArgumentOutOfRangeException(nameof(speed));
         }
 
-        return CreateEffectRequest(
-            0x05,
-            new byte[] { 0x02, speed, color.Red, color.Green, color.Blue });
+        return RazerMatrixWire.Standard.Encode("blade-reactive", new(Speed: speed, Primary: color)).Create(TransactionId);
     }
 
     public static byte[] CreateStaticRequest(RazerRgb color) =>
-        CreateEffectRequest(
-            0x04,
-            new byte[] { 0x06, color.Red, color.Green, color.Blue });
+        CreateEffectRequest(RazerHidLightingEffect.Static, new(Primary: color));
 
     public static byte[] CreateBreathingRandomRequest() =>
-        CreateEffectRequest(0x02, new byte[] { 0x03, 0x03 });
+        CreateEffectRequest(RazerHidLightingEffect.BreathingRandom);
 
     public static byte[] CreateBreathingSingleRequest(RazerRgb color) =>
-        CreateEffectRequest(
-            0x05,
-            new byte[] { 0x03, 0x01, color.Red, color.Green, color.Blue });
+        CreateEffectRequest(RazerHidLightingEffect.BreathingSingle, new(Primary: color));
 
     public static byte[] CreateBreathingDualRequest(RazerRgb first, RazerRgb second) =>
-        CreateEffectRequest(
-            0x08,
-            new byte[]
-            {
-                0x03, 0x02,
-                first.Red, first.Green, first.Blue,
-                second.Red, second.Green, second.Blue,
-            });
+        CreateEffectRequest(RazerHidLightingEffect.BreathingDual, new(Primary: first, Secondary: second));
 
     public static byte[] CreateStarlightRandomRequest(byte speed) =>
         CreateStarlightRequest(speed, 0x03, default, default);
@@ -163,38 +137,12 @@ public static class BladeLightingProtocol
             throw new ArgumentOutOfRangeException(nameof(colors));
         }
 
-        var arguments = new byte[4 + colors.Count * 3];
-        if (arguments.Length > 80)
-        {
-            throw new ArgumentOutOfRangeException(nameof(colors), "A matrix row cannot exceed the 80-byte HID payload.");
-        }
-        arguments[0] = 0xFF;
-        arguments[1] = row;
-        arguments[2] = startColumn;
-        arguments[3] = checked((byte)(startColumn + colors.Count - 1));
-        for (var index = 0; index < colors.Count; index++)
-        {
-            var offset = 4 + index * 3;
-            arguments[offset] = colors[index].Red;
-            arguments[offset + 1] = colors[index].Green;
-            arguments[offset + 2] = colors[index].Blue;
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            checked((byte)arguments.Length),
-            MatrixCommandClass,
-            MatrixCommandId,
-            arguments);
+        return RazerMatrixWire.StandardRow.Encode(true, row, startColumn, colors, static color => color)
+            .Create(transactionId);
     }
 
-    private static byte[] CreateEffectRequest(byte dataSize, byte[] arguments) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            dataSize,
-            CommandClass,
-            EffectCommandId,
-            arguments);
+    private static byte[] CreateEffectRequest(RazerHidLightingEffect effect, RazerMatrixWire.Fields fields = default) =>
+        RazerMatrixWire.Standard.Encode(effect, fields).Create(TransactionId);
 
     private static byte ValidateMatrixTransactionId(byte transactionId) =>
         transactionId <= 30
@@ -221,16 +169,7 @@ public static class BladeLightingProtocol
         }
 
         // 0233/02C6 rzDevice25 03:0A StarlightField declares nine data bytes.
-        return RazerFeatureReport.CreateRequest(
-            TransactionId,
-            0x09,
-            CommandClass,
-            EffectCommandId,
-            new byte[]
-            {
-                0x19, colorMode, speed,
-                first.Red, first.Green, first.Blue,
-                second.Red, second.Green, second.Blue,
-            });
+        return RazerMatrixWire.Standard.Encode("blade-starlight",
+            new(Mode: colorMode, Speed: speed, Primary: first, Secondary: second)).Create(TransactionId);
     }
 }

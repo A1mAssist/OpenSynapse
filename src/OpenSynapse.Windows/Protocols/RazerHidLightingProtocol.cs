@@ -129,10 +129,8 @@ internal static class RazerHidLightingProtocol
             // addresses the region the soundbar reports rather than the All placeholder.
             return new RazerHidRequest(
                 "razer_chroma_extended_matrix_effect_leviathan",
-                LeviathanV2XProtocol.CreateSetEffect(
-                    LeviathanV2XProtocol.LightingProfile,
-                    LeviathanV2XProtocol.LightingRegionId,
-                    0x08, 0, 0, []));
+                LeviathanV2XProtocol.CreateEffect(LeviathanV2XProtocol.LightingRegionId,
+                    RazerHidLightingEffect.Custom, 0, default, default));
         }
         if (!device.HasSourceCapability("set_custom_effect")) return null;
         if (connection.LightingZones.Count > 0 &&
@@ -171,18 +169,16 @@ internal static class RazerHidLightingProtocol
         var builder = SelectBuilder(device, candidates, actualStorage, actualZone);
         if (builder == "razer_chroma_extended_matrix_get_brightness")
         {
-            return RazerHidStandardProtocol.Create(device,
-                builder, 0x03, 0x0F, 0x84, [(byte)actualStorage, (byte)actualZone]);
+            return RazerMatrixWire.Control("get-brightness", new(Storage: (byte)actualStorage, Zone: (byte)actualZone))
+                .Create(device, builder);
         }
         if (builder == "razer_chroma_misc_get_blade_brightness")
         {
-            return RazerHidStandardProtocol.Create(device,
-                builder, 0x02, 0x0E, 0x84, [0x01]);
+            return RazerMatrixWire.Control("get-blade-brightness").Create(device, builder);
         }
         if (builder == "razer_chroma_misc_get_dock_brightness")
         {
-            return RazerHidStandardProtocol.Create(device,
-                builder, 0x01, 0x07, 0x82, []);
+            return RazerMatrixWire.Control("get-dock-brightness").Create(device, builder);
         }
         return RazerHidStandardProtocol.GetLedBrightness(device, (byte)actualStorage, (byte)actualZone);
     }
@@ -205,19 +201,16 @@ internal static class RazerHidLightingProtocol
         var builder = SelectBuilder(device, candidates, actualStorage, actualZone);
         if (builder == "razer_chroma_extended_matrix_brightness")
         {
-            return RazerHidStandardProtocol.Create(device,
-                builder, 0x03, 0x0F, 0x04,
-                [(byte)actualStorage, WriteRegion(device, actualZone), brightness]);
+            return RazerMatrixWire.Control("set-brightness", new(Storage: (byte)actualStorage,
+                Zone: WriteRegion(device, actualZone), Brightness: brightness)).Create(device, builder);
         }
         if (builder == "razer_chroma_misc_set_blade_brightness")
         {
-            return RazerHidStandardProtocol.Create(device,
-                builder, 0x02, 0x0E, 0x04, [0x01, brightness]);
+            return RazerMatrixWire.Control("set-blade-brightness", new(Brightness: brightness)).Create(device, builder);
         }
         if (builder == "razer_chroma_misc_set_dock_brightness")
         {
-            return RazerHidStandardProtocol.Create(device,
-                builder, 0x01, 0x07, 0x02, [brightness]);
+            return RazerMatrixWire.Control("set-dock-brightness", new(Brightness: brightness)).Create(device, builder);
         }
         return RazerHidStandardProtocol.SetLedBrightness(device, (byte)actualStorage, (byte)actualZone, brightness);
     }
@@ -239,25 +232,20 @@ internal static class RazerHidLightingProtocol
             throw new ArgumentOutOfRangeException(nameof(colors), "Custom row exceeds the declared device matrix.");
         }
 
-        var stopColumn = checked((byte)(startColumn + colors.Count - 1));
-        var rgb = colors.SelectMany(color => new[] { color.Red, color.Green, color.Blue }).ToArray();
         if (device.Transactions.ContainsKey("razer_chroma_standard_matrix_set_custom_frame"))
         {
-            return RazerHidStandardProtocol.Create(device,
-                "razer_chroma_standard_matrix_set_custom_frame", 0x46, 0x03, 0x0B,
-                new byte[] { 0xFF, row, startColumn, stopColumn }.Concat(rgb).ToArray(),
-                allowArgumentsBeyondDeclaredSize: true);
+            return RazerMatrixWire.StandardRow.Encode(false, row, startColumn, colors, ToRgb)
+                .Create(device, "razer_chroma_standard_matrix_set_custom_frame");
         }
 
         var builder = device.Transactions.ContainsKey("razer_chroma_extended_matrix_set_custom_frame2")
             ? "razer_chroma_extended_matrix_set_custom_frame2"
             : "razer_chroma_extended_matrix_set_custom_frame";
-        var arguments = new byte[] { 0x00, 0x00, row, startColumn, stopColumn }.Concat(rgb).ToArray();
-        var dataSize = builder.EndsWith('2') || UsesSizedMatrixPackets(device.ProductId)
-            ? checked((byte)arguments.Length) : (byte)0x47;
-        return RazerHidStandardProtocol.Create(device, builder, dataSize, 0x0F, 0x03, arguments,
-            allowArgumentsBeyondDeclaredSize: arguments.Length > dataSize);
+        return RazerMatrixWire.ExtendedRow.Encode(builder.EndsWith('2') || UsesSizedMatrixPackets(device.ProductId),
+            row, startColumn, colors, ToRgb).Create(device, builder);
     }
+
+    private static RazerRgb ToRgb(RazerHidColor color) => new(color.Red, color.Green, color.Blue);
 
     /// <summary>
     /// The first UI option is the forward one. The wire ids follow the device's bundled
@@ -275,38 +263,10 @@ internal static class RazerHidLightingProtocol
         RazerHidDeviceDefinition device,
         string builder,
         RazerHidLightingSettings value,
-        RazerHidStorage storage)
-    {
-        var speed = Math.Clamp(value.Speed, (byte)1, (byte)4);
-        var arguments = value.Effect switch
-        {
-            RazerHidLightingEffect.Off => new byte[] { 0x00 },
-            RazerHidLightingEffect.Wave => [0x01, WaveWireDirection(device, value.Direction)],
-            RazerHidLightingEffect.Spectrum => [0x04],
-            // The middleware keeps the flags byte at zero for reactive and puts the colour
-            // straight after it; the speed byte it would overwrite is not part of the frame.
-            RazerHidLightingEffect.Reactive => [0x02, 0, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.Static => [0x06, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.StarlightRandom => [0x19, 0x03, Math.Clamp(value.Speed, (byte)1, (byte)3)],
-            RazerHidLightingEffect.StarlightSingle =>
-                [0x19, 0x01, Math.Clamp(value.Speed, (byte)1, (byte)3), value.Primary.Red, value.Primary.Green, value.Primary.Blue, 0, 0, 0],
-            RazerHidLightingEffect.StarlightDual =>
-                [0x19, 0x02, Math.Clamp(value.Speed, (byte)1, (byte)3), value.Primary.Red, value.Primary.Green, value.Primary.Blue, value.Secondary.Red, value.Secondary.Green, value.Secondary.Blue],
-            RazerHidLightingEffect.BreathingRandom => [0x03, 0x03],
-            RazerHidLightingEffect.BreathingSingle =>
-                [0x03, 0x01, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.BreathingDual =>
-                [0x03, 0x02, value.Primary.Red, value.Primary.Green, value.Primary.Blue, value.Secondary.Red, value.Secondary.Green, value.Secondary.Blue],
-            RazerHidLightingEffect.Custom => [0x05, (byte)storage],
-            _ => throw new NotSupportedException($"Standard lighting does not support {value.Effect}."),
-        };
-        var declaredSize = value.Effect is RazerHidLightingEffect.StarlightRandom or
-            RazerHidLightingEffect.StarlightSingle or RazerHidLightingEffect.StarlightDual
-            ? (byte)1
-            : checked((byte)arguments.Length);
-        return RazerHidStandardProtocol.Create(device, builder, declaredSize, 0x03, 0x0A, arguments,
-            allowArgumentsBeyondDeclaredSize: arguments.Length > declaredSize);
-    }
+        RazerHidStorage storage) => RazerMatrixWire.Standard.Encode(value.Effect,
+            new(Storage: (byte)storage, Direction: WaveWireDirection(device, value.Direction),
+                Speed: Math.Clamp(value.Speed, (byte)1, (byte)3),
+                Primary: ToRgb(value.Primary), Secondary: ToRgb(value.Secondary))).Create(device, builder);
 
     private static RazerHidRequest CreateExtended(
         RazerHidDeviceDefinition device,
@@ -315,38 +275,17 @@ internal static class RazerHidLightingProtocol
         RazerHidStorage storage,
         RazerHidLedZone zone)
     {
-        var prefix = new byte[] { (byte)storage, WriteRegion(device, zone) };
-        byte[] tail = value.Effect switch
-        {
-            RazerHidLightingEffect.Off => [0x00, 0, 0, 0],
-            RazerHidLightingEffect.Static => [0x01, 0, 0, 1, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.Wave => [0x04, WaveWireDirection(device, value.Direction), 0x28, 0],
-            RazerHidLightingEffect.Spectrum => [0x03, 0, 0, 0],
-            // Wheel is effect 12 in the middleware's Kw table; 10 is AudioMeter, and the
-            // middleware pins the rate byte to zero for this effect.
-            RazerHidLightingEffect.Wheel => [0x0C, Math.Clamp(value.Direction, (byte)1, (byte)2), 0, 0],
-            RazerHidLightingEffect.Reactive =>
-                [0x05, 0, Math.Clamp(value.Speed, (byte)1, (byte)4), 1, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.BreathingRandom => [0x02, 0, 0, 0],
-            RazerHidLightingEffect.BreathingSingle =>
-                [0x02, 1, 0, 1, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.BreathingDual =>
-                [0x02, 2, 0, 2, value.Primary.Red, value.Primary.Green, value.Primary.Blue, value.Secondary.Red, value.Secondary.Green, value.Secondary.Blue],
-            RazerHidLightingEffect.StarlightRandom =>
-                [0x07, 0, Math.Clamp(value.Speed, (byte)1, (byte)3), 0],
-            RazerHidLightingEffect.StarlightSingle =>
-                [0x07, 1, Math.Clamp(value.Speed, (byte)1, (byte)3), 1, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.StarlightDual =>
-                [0x07, 2, Math.Clamp(value.Speed, (byte)1, (byte)3), 2, value.Primary.Red, value.Primary.Green, value.Primary.Blue, value.Secondary.Red, value.Secondary.Green, value.Secondary.Blue],
-            // rzDevice25 sends six bytes including profile/region when there are no colours.
-            RazerHidLightingEffect.Custom when UsesSizedMatrixPackets(device.ProductId) => [0x08, 0, 0, 0],
-            RazerHidLightingEffect.Custom => [0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            _ => throw new NotSupportedException($"Extended lighting does not support {value.Effect}."),
-        };
-        var arguments = value.Effect == RazerHidLightingEffect.Custom
-            ? new byte[] { 0x00, 0x00 }.Concat(tail).ToArray()
-            : prefix.Concat(tail).ToArray();
-        return RazerHidStandardProtocol.Create(device, builder, checked((byte)arguments.Length), 0x0F, 0x02, arguments);
+        // rzDevice25 sends only six bytes including profile/region when entering custom mode.
+        if (value.Effect == RazerHidLightingEffect.Custom && UsesSizedMatrixPackets(device.ProductId))
+            return RazerMatrixWire.Extended.Encode("custom-short").Create(device, builder);
+
+        var direction = value.Effect == RazerHidLightingEffect.Wheel
+            ? Math.Clamp(value.Direction, (byte)1, (byte)2) : WaveWireDirection(device, value.Direction);
+        var maxSpeed = value.Effect == RazerHidLightingEffect.Reactive ? (byte)4 : (byte)3;
+        return RazerMatrixWire.Extended.Encode(value.Effect,
+            new(Storage: (byte)storage, Zone: WriteRegion(device, zone), Direction: direction,
+                Speed: Math.Clamp(value.Speed, (byte)1, maxSpeed),
+                Primary: ToRgb(value.Primary), Secondary: ToRgb(value.Secondary))).Create(device, builder);
     }
 
     private static RazerHidRequest CreateMouse(
@@ -354,25 +293,9 @@ internal static class RazerHidLightingProtocol
         string builder,
         RazerHidLightingSettings value,
         RazerHidStorage storage,
-        RazerHidLedZone zone)
-    {
-        byte[] tail = value.Effect switch
-        {
-            RazerHidLightingEffect.Off => [0x00],
-            RazerHidLightingEffect.Static => [0x06, value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.Spectrum => [0x04],
-            RazerHidLightingEffect.Reactive =>
-                [0x02, Math.Clamp(value.Speed, (byte)1, (byte)4), value.Primary.Red, value.Primary.Green, value.Primary.Blue],
-            RazerHidLightingEffect.BreathingRandom => [0x03, 0x03, 0, 0, 0, 0, 0, 0],
-            RazerHidLightingEffect.BreathingSingle =>
-                [0x03, 0x01, value.Primary.Red, value.Primary.Green, value.Primary.Blue, 0, 0, 0],
-            RazerHidLightingEffect.BreathingDual =>
-                [0x03, 0x02, value.Primary.Red, value.Primary.Green, value.Primary.Blue, value.Secondary.Red, value.Secondary.Green, value.Secondary.Blue],
-            _ => throw new NotSupportedException($"Mouse lighting does not support {value.Effect}."),
-        };
-        var arguments = new byte[] { (byte)storage, (byte)zone }.Concat(tail).ToArray();
-        return RazerHidStandardProtocol.Create(device, builder, checked((byte)arguments.Length), 0x03, 0x0D, arguments);
-    }
+        RazerHidLedZone zone) => RazerMatrixWire.Mouse.Encode(value.Effect,
+            new(Storage: (byte)storage, Zone: (byte)zone, Speed: Math.Clamp(value.Speed, (byte)1, (byte)4),
+                Primary: ToRgb(value.Primary), Secondary: ToRgb(value.Secondary))).Create(device, builder);
 
     private static string SelectBuilder(
         RazerHidDeviceDefinition device,
