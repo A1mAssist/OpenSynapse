@@ -1,0 +1,10 @@
+{
+  "layouts": {
+    "asus.rog-scalar": { "type": "u16le", "reports": [[0, 64], [0, 65]] },
+    "asus.rog-xy": { "type": "u16le-xy", "reports": [[0, 64], [0, 65], [3, 64]] }
+  },
+  "read": 18, "write": 81, "commit": 80,
+  "rates": [125, 250, 500, 1000, 2000, 4000, 8000],
+  "rateMasks": [7, 255], "quarterScale": 25,
+  "booster": { "bytes": [3, 125, 32, 2], "offset": 5, "value": 1 }
+}

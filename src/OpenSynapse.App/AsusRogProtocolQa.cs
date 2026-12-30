@@ -190,6 +190,11 @@ internal static class AsusRogProtocolQa
             if (change.Length != length || change[0] != report || change[5] != (fast ? 6 : 3) ||
                 commit[0] != report || codec.EncodeSelection(table, 1).Change[0] != report)
                 throw new InvalidOperationException(sample + " inconsistent report ID or rate");
+            Array.Clear(change);
+            Array.Clear(commit);
+            var fresh = codec.EncodePolling(1000);
+            if (fresh.Change[5] != 3 || fresh.Commit[1] != 0x50)
+                throw new InvalidOperationException(sample + " leaked mutated report templates");
             if (!fast) Reject(() => codec.EncodePolling(2000), "hz");
             if (slug.StartsWith("rog-chakram")) Reject(() => codec.EncodePolling(125), "hz");
             Reject(() => codec.Replay(request =>

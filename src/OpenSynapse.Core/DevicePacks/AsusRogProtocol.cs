@@ -1,21 +1,20 @@
-using System.Buffers.Binary;
-using System.Collections.Immutable;
 using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Core.DevicePacks;
 
-/// <summary>ASUS mouse pages. Frames include the leading HID report ID, even when it is zero.</summary>
+/// <summary>Compiles legacy ASUS pages into the same report, battery and DPI layouts as hid-report-v1.</summary>
 public sealed class AsusRogProtocol : IOfflineMouseProtocol
 {
-    private static readonly int[] RateCodes = [125, 250, 500, 1000, 2000, 4000, 8000];
-    private readonly int _length, _power, _charging, _slot, _slots, _active, _count, _offset, _scale, _bias, _rate, _mask;
-    private readonly bool _xy, _quarters, _zeroBased;
-    private readonly byte _reportId;
-    private readonly byte[] _profile, _rows, _polling, _setRate, _commit;
-    private readonly byte[]? _battery, _colors, _select, _booster;
-    private readonly int _rgb;
-    private readonly int[] _rates;
-    private readonly PackDpiRange _range;
+    private static readonly PackJson Data = TrustedHidData.Load("rog-mouse").Object("layouts", "read", "write",
+        "commit", "rates", "rateMasks", "quarterScale", "booster");
+    private static readonly int[] RateCodes = Data["rates"].Array(1, 16).Select(v => v.Integer(1, 8000)).ToArray();
+    private readonly PackCapabilities _caps;
+    private readonly (HidReportExchange Report, int Offset, byte Expected)? _booster;
+    private readonly OfflineBatteryProtocol? _power;
+    private readonly HidDenseDpiTable _table;
+    private readonly HidByteLookup _rates;
+    private readonly HidReportRequest? _select;
+    private readonly HidReportRequest _setRate, _commit;
 
     internal static AsusRogProtocol Parse(PackJson json, string id, int major, PackCapabilities caps) => new(json, id, major, caps);
 
@@ -23,166 +22,149 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
     {
         json.Object("id", "major", "length", "reportId", "operations", "commit", "booster");
         json["id"].Require(id);
-        _xy = id == "asus.rog-xy";
         if (major != 1) throw json["major"].Error("unsupported-version");
         json["major"].Integer(1, 1);
-        _length = json["length"].Integer(64, 65);
-        if (json.Has("reportId"))
-        {
-            _reportId = json["reportId"].Byte();
-            if (_reportId != 0 && !(_reportId == 3 && _length == 64 && _xy)) throw json["reportId"].Error("report-id");
-        }
+        var layout = Data["layouts"][id].Object("type", "reports");
+        var xy = layout["type"].Text() == "u16le-xy";
+        var length = json["length"].Integer(64, 65);
+        var reportId = json.Has("reportId") ? json["reportId"].Byte() : (byte)0;
+        if (!layout["reports"].Array(1, 16).Any(item => item.Array(2, 2) is [var report, var size] &&
+            report.Byte() == reportId && size.Byte() == length)) throw json.Error("report-id");
         if (caps is not { BatteryUnit: PackBatteryUnit.Percent or PackBatteryUnit.None, CurrentDpi: null, PollingRate: true,
             StageSwitch: PackStageSwitch.DedicatedCommand or PackStageSwitch.None,
             Stages: { MinCount: >= 2, MaxCount: <= 4, IndependentAxes: false } range })
             throw json.Error("rog-capabilities");
-        _range = range;
+        _caps = caps;
         var ops = json["operations"].Object(CapabilityIds.BatteryGet, CapabilityIds.DpiStagesGet,
             CapabilityIds.PollingRateGet, CapabilityIds.DpiStagesSet, CapabilityIds.PollingRateSet);
         if (caps.Battery != ops.Has(CapabilityIds.BatteryGet) || caps.CanSwitchStage != ops.Has(CapabilityIds.DpiStagesSet))
             throw ops.Error("capability-mismatch");
+
+        int Offset(PackJson field) => field.Integer(4, length - 1);
+        byte[] Header(PackJson request, int size, byte command)
+        {
+            var bytes = request.Object("bytes")["bytes"].Array(size, size).Select(b => b.Byte()).ToArray();
+            if (bytes[0] != reportId || bytes[1] != command) throw request.Error("report-or-command");
+            return bytes;
+        }
+        HidReportRequest Frame(byte[] header, bool input = false)
+        {
+            var template = new byte[length];
+            header.CopyTo(template, 0);
+            return new(template, null, input ? header.Length : null, false);
+        }
+        HidReportExchange Query(byte[] header) => new(Frame(header), length,
+            Enumerable.Range(0, header.Length).ToDictionary(i => i, i => header[i]), null, null, null);
+        var read = Data["read"].Byte();
+        byte[]? batteryHeader = null;
         if (caps.Battery)
         {
             var power = ops[CapabilityIds.BatteryGet].Object("request", "response");
-            _battery = Header(power["request"], 3, 0x12);
+            batteryHeader = Header(power["request"], 3, read);
             var battery = power["response"].Object("percent", "quarters", "charging");
-            _quarters = battery.Has("quarters");
-            if (_quarters == battery.Has("percent")) throw battery.Error("battery-unit");
-            _power = Offset(battery[_quarters ? "quarters" : "percent"]);
-            _charging = Offset(battery["charging"]);
-            if (_charging == _power) throw battery.Error("overlap");
+            var quarters = battery.Has("quarters");
+            if (quarters == battery.Has("percent")) throw battery.Error("battery-unit");
+            var percent = Offset(battery[quarters ? "quarters" : "percent"]);
+            var charging = Offset(battery["charging"]);
+            if (charging == percent) throw battery.Error("overlap");
+            _power = new(Query(batteryHeader), percent, new(charging, 255, 0), 0,
+                quarters ? Data["quarterScale"].Integer(1, 100) : 1);
         }
 
+        var pages = new List<byte[]>();
+        int Page(byte[] header)
+        {
+            if (header[2] == batteryHeader?[2] || pages.Any(page => page.SequenceEqual(header)))
+                throw ops.Error("ambiguous-headers");
+            pages.Add(header);
+            return pages.Count - 1;
+        }
         var table = ops[CapabilityIds.DpiStagesGet].Object("profile", "colors", "request", "response");
         var profile = table["profile"].Object("request", "response");
-        _profile = Header(profile["request"], 4, 0x12);
         var status = profile["response"].Object("slot", "slots", "active", "activeBase", "count");
-        _slot = Offset(status["slot"]);
-        _slots = status["slots"].Integer(1, 5);
-        _active = Offset(status["active"]);
-        _zeroBased = status.Has("activeBase") && status["activeBase"].Integer(0, 1) == 0;
-        _count = range.MinCount == range.MaxCount && !status.Has("count") ? -1 : Offset(status["count"]);
-        if (_slot == _active || _slot == _count || _active == _count) throw status.Error("overlap");
-        _rows = Header(table["request"], 4, 0x12);
+        var activeBase = status.Has("activeBase") ? status["activeBase"].Integer(0, 1) : 1;
+        var fields = new HidDenseDpiTable.ProfileField(Page(Header(profile["request"], 4, read)), Offset(status["slot"]),
+            status["slots"].Integer(1, 5), Offset(status["active"]), activeBase,
+            range.MinCount == range.MaxCount && !status.Has("count") ? null : Offset(status["count"]));
+        if (fields.Slot == fields.Active || fields.Slot == fields.Count || fields.Active == fields.Count) throw status.Error("overlap");
         var rows = table["response"].Object("type", "offset", "scale", "bias");
-        rows["type"].Require(_xy ? "u16le-xy" : "u16le");
-        var rowBytes = (_xy ? 4 : 2) * range.MaxCount;
-        _offset = rows["offset"].Integer(4, _length - rowBytes);
-        _scale = rows["scale"].Integer(1, 100);
-        _bias = rows["bias"].Integer(0, 1);
-        if (range.StepDpi % _scale != 0 || range.MinDpi % _scale != 0) throw rows.Error("dpi-scale");
+        rows["type"].Require(layout["type"].Text());
+        var rowBytes = (xy ? 4 : 2) * range.MaxCount;
+        var offset = rows["offset"].Integer(4, length - rowBytes);
+        var rowStep = Page(Header(table["request"], 4, read));
+        var data = new HidDenseDpiTable.RowsField(new(rowStep, offset), xy ? 2 : 1,
+            rows["scale"].Integer(1, 100), rows["bias"].Integer(0, 1));
+        if (range.StepDpi % data.Scale != 0 || range.MinDpi % data.Scale != 0) throw rows.Error("dpi-scale");
+        HidDenseDpiTable.PageField? rgb = null;
         if (table.Has("colors"))
         {
             var colors = table["colors"].Object("request", "response");
-            _colors = Header(colors["request"], 4, 0x12);
-            var rgb = colors["response"].Object("offset", "type");
-            rgb["type"].Require("rgb8");
-            _rgb = rgb["offset"].Integer(4, _length - 3 * range.MaxCount);
+            var color = colors["response"].Object("offset", "type");
+            color["type"].Require("rgb8");
+            rgb = new(Page(Header(colors["request"], 4, read)), color["offset"].Integer(4, length - 3 * range.MaxCount));
         }
 
         var polling = ops[CapabilityIds.PollingRateGet].Object("request", "response");
-        _polling = Header(polling["request"], 4, 0x12);
+        var header = Header(polling["request"], 4, read);
         var rate = polling["response"].Object("offset", "mask", "values");
-        _rate = Offset(rate["offset"]);
-        _mask = rate["mask"].Byte();
-        if (_mask is not (7 or 255)) throw rate["mask"].Error("polling-mask");
-        // Scalar devices put both fields on 12 04 00. Read it once, with disjoint byte ranges.
-        if (!_xy && (!_rows.SequenceEqual(_polling) || _rate >= _offset && _rate < _offset + rowBytes))
+        var rateOffset = Offset(rate["offset"]);
+        var mask = rate["mask"].Byte();
+        if (!Data["rateMasks"].Array(1, 8).Any(m => m.Byte() == mask)) throw rate["mask"].Error("polling-mask");
+        // Scalar devices place the non-overlapping rate and stages on a single page.
+        if (!xy && (!pages[rowStep].SequenceEqual(header) || rateOffset >= offset && rateOffset < offset + rowBytes))
             throw rate.Error("scalar-page");
-        _rates = rate["values"].Array(1, 7).Select(v => v.Integer(125, 8000)).ToArray();
-        if (!_rates.SequenceEqual(caps.PollingRates) || !_rates.SequenceEqual(RateCodes.Intersect(_rates)))
+        var rates = rate["values"].Array(1, RateCodes.Length).Select(v => v.Integer(125, 8000)).ToArray();
+        if (!rates.SequenceEqual(caps.PollingRates) || !rates.SequenceEqual(RateCodes.Intersect(rates)))
             throw rate.Error("polling-values");
+        _rates = new(HidByteField.Parse(rate, length), rates.ToDictionary(hz => Array.IndexOf(RateCodes, hz)));
+        var rateStep = xy ? Page(header) : rowStep;
+        pages.Add(pages[fields.Step]);
+        _table = new(new([.. pages.Select(h => new HidReportSequence.Step(Query(h), [], []))]),
+            range, fields, data, rgb, pages.Count - 1, new(rateStep, _rates));
+
         if (json.Has("booster"))
         {
-            _booster = Header(json["booster"], 4, 0x7D);
-            if (_booster is not [3, 0x7D, 0x20, 2] || !_rates.SequenceEqual(RateCodes)) throw json.Error("booster-layout");
+            var booster = Data["booster"].Object("bytes", "offset", "value");
+            var expected = booster["bytes"].Array(4, 4).Select(b => b.Byte()).ToArray();
+            var request = Header(json["booster"], expected.Length, expected[1]);
+            if (!request.SequenceEqual(expected) || !rates.SequenceEqual(RateCodes)) throw json.Error("booster-layout");
+            _booster = (Query(request), Offset(booster["offset"]), booster["value"].Byte());
         }
-        if (caps.CanSwitchStage) _select = SetHeader(ops[CapabilityIds.DpiStagesSet], _zeroBased ? "stage0" : "stage1");
-        _setRate = SetHeader(ops[CapabilityIds.PollingRateSet], "rateIndex");
-        _commit = Header(json["commit"], 3, 0x50);
-        var pages = new List<byte[]> { _profile, _rows };
-        if (_xy) pages.Add(_polling);
-        if (_colors is not null) pages.Add(_colors);
-        if (pages.DistinctBy(h => (h[2], h[3])).Count() != pages.Count ||
-            pages.Any(h => h[2] == _battery?[2]) || _select?.SequenceEqual(_setRate) == true)
-            throw ops.Error("ambiguous-headers");
-    }
-
-    private int Offset(PackJson field) => field.Integer(4, _length - 1);
-
-    private byte[] Header(PackJson request, int size, byte command)
-    {
-        var bytes = request.Object("bytes")["bytes"].Array(size, size).Select(b => b.Byte()).ToArray();
-        if (bytes[0] != _reportId || bytes[1] != command) throw request.Error("report-or-command");
-        return bytes;
-    }
-
-    private byte[] SetHeader(PackJson op, string field)
-    {
-        op.Object("request", "field")["field"].Require(field);
-        return Header(op["request"], 5, 0x51);
-    }
-
-    private byte[] Frame(byte[] header, byte value = 0)
-    {
-        var frame = new byte[_length];
-        header.CopyTo(frame, 0);
-        frame[header.Length] = value;
-        return frame;
+        byte[] Set(PackJson op, string field)
+        {
+            op.Object("request", "field")["field"].Require(field);
+            return Header(op["request"], 5, Data["write"].Byte());
+        }
+        var setRate = Set(ops[CapabilityIds.PollingRateSet], "rateIndex");
+        if (caps.CanSwitchStage)
+        {
+            var select = Set(ops[CapabilityIds.DpiStagesSet], activeBase == 0 ? "stage0" : "stage1");
+            if (select.SequenceEqual(setRate)) throw ops.Error("ambiguous-headers");
+            _select = Frame(select, input: true);
+        }
+        _setRate = Frame(setRate, input: true);
+        _commit = Frame(Header(json["commit"], 3, Data["commit"].Byte()));
     }
 
     public PackMouseState Replay(Func<byte[], byte[]> reply)
     {
-        byte[] Query(byte[] header)
+        try
         {
-            var data = reply(Frame(header));
-            if (data.Length != _length) throw new InvalidDataException("rog.length");
-            if (!data.AsSpan().StartsWith(header)) throw new InvalidDataException("rog.header");
-            return data;
+            if (_booster is { } check && check.Report.Run(reply)[check.Offset] != check.Expected)
+                throw new InvalidDataException("rog.booster");
+            var power = _power?.Read(reply);
+            var (table, hz) = _table.Read(reply);
+            return new(power?.Percent, power?.Charging, table, hz);
         }
-        (byte Slot, byte Active, int Count) Profile()
+        catch (InvalidDataException error) when (error.Message.StartsWith("response.", StringComparison.Ordinal))
         {
-            var page = Query(_profile);
-            var count = _count < 0 ? _range.MaxCount : page[_count];
-            var active = page[_active] + (_zeroBased ? 1 : 0);
-            if (page[_slot] >= _slots || count < _range.MinCount || count > _range.MaxCount ||
-                active < 1 || active > count) throw new InvalidDataException("rog.profile");
-            return (page[_slot], (byte)active, count);
+            var reason = error.Message[9..];
+            if (reason.StartsWith("equals[", StringComparison.Ordinal)) reason = "header";
+            throw new InvalidDataException("rog." + (reason switch
+            {
+                "percent" or "charging" => "battery", "hz" => "rate", _ => reason,
+            }), error);
         }
-
-        if (_booster is not null && Query(_booster)[5] != 1) throw new InvalidDataException("rog.booster");
-        int? percent = null;
-        bool? charging = null;
-        if (_battery is not null)
-        {
-            var battery = Query(_battery);
-            percent = battery[_power] * (_quarters ? 25 : 1);
-            if (percent > 100 || battery[_charging] > 1) throw new InvalidDataException("rog.battery");
-            charging = battery[_charging] == 1;
-        }
-        var profile = Profile();
-        var data = Query(_rows);
-        int Dpi(int i) => (BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(i)) + _bias) * _scale;
-        var rows = ImmutableArray.CreateBuilder<PackDpiStage>(profile.Count);
-        for (byte n = 1; n <= profile.Count; n++)
-        {
-            var i = _offset + (n - 1) * (_xy ? 4 : 2);
-            var x = Dpi(i);
-            rows.Add(new(n, x, _xy ? Dpi(i + 2) : x));
-        }
-        var table = new PackStageTable(profile.Active, rows.MoveToImmutable());
-        if (!table.Fits(_range)) throw new InvalidDataException("rog.dpi");
-        if (_colors is not null)
-        {
-            var rgb = Query(_colors);
-            table = table with { Colors = [.. Enumerable.Range(0, profile.Count).Select(i => _rgb + 3 * i)
-                .Select(i => (rgb[i], rgb[i + 1], rgb[i + 2]))] };
-        }
-        var rate = (_xy ? Query(_polling) : data)[_rate] & _mask;
-        if (rate >= RateCodes.Length || !_rates.Contains(RateCodes[rate])) throw new InvalidDataException("rog.rate");
-        // Never combine pages captured across a profile or stage switch.
-        if (profile != Profile()) throw new InvalidDataException("rog.profile-changed");
-        return new(percent, charging, table, RateCodes[rate]);
     }
 
     byte[][] IOfflineMouseProtocol.Encode(PackJson action, Func<byte[], byte[]> reply)
@@ -194,14 +176,14 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
 
     public (byte[] Change, byte[] Commit) EncodeSelection(PackStageTable baseline, byte stage)
     {
-        if (_select is null || !baseline.Fits(_range) || stage < 1 || stage > baseline.Stages.Length)
+        if (_select is null || !baseline.Fits(_caps.Stages!) || stage < 1 || stage > baseline.Stages.Length)
             throw new ArgumentOutOfRangeException(nameof(stage));
-        return (Frame(_select, _zeroBased ? (byte)(stage - 1) : stage), Frame(_commit));
+        return (_select.Encode(value: _table.EncodeStage(stage)), _commit.Encode());
     }
 
     public (byte[] Change, byte[] Commit) EncodePolling(int hz)
     {
-        if (!_rates.Contains(hz)) throw new ArgumentOutOfRangeException(nameof(hz));
-        return (Frame(_setRate, (byte)Array.IndexOf(RateCodes, hz)), Frame(_commit));
+        if (!_caps.PollingRates.Contains(hz)) throw new ArgumentOutOfRangeException(nameof(hz));
+        return (_setRate.Encode(value: _rates.Encode(hz)), _commit.Encode());
     }
 }
