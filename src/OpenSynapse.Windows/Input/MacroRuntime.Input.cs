@@ -209,55 +209,32 @@ internal sealed partial class MacroRuntime
                 !_recordingPending;
             var matchesStart = canUsePlaybackShortcuts && _playbackStartShortcut?.Matches(value.Input) == true;
             var matchesStop = canUsePlaybackShortcuts && _playbackStopShortcut.Matches(value.Input);
+            var canStop = _isPlaying || _playbackCountdown is not null;
             // A new shortcut or recording must not inherit a press from the old profile.
-            if ((!value.IsDown || !canUsePlaybackShortcuts || matchesStart || matchesStop && _isPlaying) &&
+            if ((!value.IsDown || !canUsePlaybackShortcuts || matchesStart || matchesStop && canStop) &&
                 TryConsumeSuppressedInputLocked(key, value, ref refreshHooks))
                 return true;
 
-            if (matchesStart || matchesStop)
+            var heldStart = matchesStart && _playbackStartHotkeyHeld;
+            var heldStop = matchesStop && _playbackStopHotkeyHeld;
+            if (heldStart || heldStop)
             {
-                if (value.IsDown)
+                if (!value.IsDown)
                 {
-                    if (matchesStart && _playbackStartHotkeyHeld)
-                    {
-                        playbackShortcutHandled = true;
-                    }
-                    else if (matchesStop && _playbackStopHotkeyHeld)
-                    {
-                        playbackShortcutHandled = true;
-                    }
-                    else if (matchesStop && _isPlaying)
-                    {
-                        _playbackStopHotkeyHeld = true;
-                        _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, null);
-                        stopPlayback = true;
-                        playbackShortcutHandled = true;
-                    }
-                    else if (matchesStart)
-                    {
-                        _playbackStartHotkeyHeld = true;
-                        _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, null);
-                        startPlayback = !_isPlaying;
-                        playbackShortcutHandled = true;
-                    }
+                    if (heldStart) _playbackStartHotkeyHeld = false;
+                    if (heldStop) _playbackStopHotkeyHeld = false;
+                    refreshHooks = true;
                 }
-                else
-                {
-                    if (matchesStart && _playbackStartHotkeyHeld)
-                    {
-                        _playbackStartHotkeyHeld = false;
-                        _suppressedInputs.Remove(key);
-                        refreshHooks = true;
-                        playbackShortcutHandled = true;
-                    }
-                    if (matchesStop && _playbackStopHotkeyHeld)
-                    {
-                        _playbackStopHotkeyHeld = false;
-                        _suppressedInputs.Remove(key);
-                        refreshHooks = true;
-                        playbackShortcutHandled = true;
-                    }
-                }
+                return true;
+            }
+            if (value.IsDown && (matchesStart || matchesStop && canStop))
+            {
+                stopPlayback = matchesStop && canStop;
+                if (stopPlayback) _playbackStopHotkeyHeld = true;
+                else _playbackStartHotkeyHeld = true;
+                _suppressedInputs[key] = new SuppressedInput(MacroTriggerMode.Press, null);
+                startPlayback = !stopPlayback && !_isPlaying;
+                playbackShortcutHandled = true;
             }
         }
 

@@ -1,4 +1,6 @@
 #if DEBUG
+using System.Reflection;
+using System.Threading.Channels;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Macros;
@@ -11,6 +13,95 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
+    private static async Task VerifyMacroPlaybackShortcutsAsync()
+    {
+        static void Check(bool ok, string message)
+        {
+            if (!ok) throw new InvalidOperationException(message);
+        }
+        var profile = ProfileDocument.CreateDefault().Profiles.Values.First();
+        var side = RazerMouseMacroTriggerResolver.Resolve(0x009C, 4, false)!;
+        var other = RazerMouseMacroTriggerResolver.Resolve(0x009C, 5, false)!;
+        var f13 = MacroKeyCatalog.ExtendedFunctionKeys[0].Input;
+        var stop = new MacroInput { Kind = MacroInputKind.Keyboard, VirtualKey = 0x79 };
+        profile.Shortcuts.MacroPlaybackStart = side;
+        profile.Macros.Add(new() { Name = "Selected", Enabled = false, Trigger = new() { Input = f13 },
+            Steps = [new() { Kind = MacroStepKind.Text, Text = "selected" }] });
+        profile.Macros.Add(new() { Name = "Bound", Trigger = new() { Input = other },
+            Steps = [new() { Kind = MacroStepKind.Text, Text = "bound" }] });
+        var output = Channel.CreateUnbounded<string>();
+        var workspace = new MacroWorkspace(() => profile, _ => Task.FromResult(true), new LocalDiagnosticLog(),
+            new KeypadQaSink(text => output.Writer.TryWrite(text)));
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var runtime = (MacroRuntime)typeof(MacroWorkspace).GetField("_macroRuntime", flags)!.GetValue(workspace)!;
+        // Drive the real matcher without listening to or sending any OS input.
+        typeof(MacroRuntime).GetField("_installInputHooks", flags)!.SetValue(runtime, false);
+        var handle = typeof(MacroRuntime).GetMethod("HandleInput", flags)!.CreateDelegate<Func<MacroInputEvent, bool>>(runtime);
+        bool Key(MacroInput input, bool down) => handle(new(input, down, Environment.TickCount64));
+        var timeout = TimeSpan.FromSeconds(1);
+        async Task ExpectAsync(string text)
+        {
+            var actual = await output.Reader.ReadAsync().AsTask().WaitAsync(timeout);
+            using var finished = new CancellationTokenSource(timeout);
+            while (runtime.IsPlaying || workspace.IsMacroPlaying) await Task.Delay(1, finished.Token);
+            Check(actual == text && !workspace.IsMacroPlaybackCountdown, $"Expected {text}, received {actual}.");
+        }
+        try
+        {
+            workspace.SetMacroDispatcher(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
+            workspace.InitializeMacroRuntime();
+            Check(!Key(f13, true) && !Key(f13, false), "A disabled trigger ran.");
+            Check(Key(side, true) && Key(side, true) && Key(side, false), "Side shortcut not consumed.");
+            Check(!workspace.IsMacroPlaybackCountdown, "Side shortcut entered the editor countdown.");
+            await ExpectAsync("selected");
+            Check(!output.Reader.TryPeek(out _), "Key repeat restarted playback.");
+
+            // Change selection before the queued input callback can run.
+            Check(Task.Run(() => { Key(side, true); Key(side, false); }).Wait(timeout), "Shortcut blocked the input thread.");
+            workspace.SelectedMacro = workspace.Items[1];
+            await Task.Yield();
+            Check(!output.Reader.TryPeek(out _) && !workspace.IsMacroPlaybackCountdown, "Queued shortcut crossed selection.");
+            workspace.SelectedMacro = workspace.Items[0];
+
+            var preview = workspace.PlaySelectedMacroAsync();
+            Check(workspace.IsMacroPlaybackCountdown && Key(stop, true) && Key(stop, false), "F10 did not stop the countdown.");
+            await preview.WaitAsync(timeout);
+            Check(!output.Reader.TryPeek(out _), "Cancelled preview sent input.");
+
+            preview = workspace.PlaySelectedMacroAsync();
+            await Task.Run(() => { Key(side, true); Key(side, false); });
+            await ExpectAsync("selected");
+            await preview.WaitAsync(timeout);
+            Check(!workspace.IsMacroPlaybackCountdown && workspace.StatusText == AppStrings.Text("MacroPlayed"),
+                "A stale preview overwrote shortcut playback.");
+
+            preview = workspace.PlaySelectedMacroAsync();
+            other.InstanceId = "macro-side-qa";
+            other.DeviceId = 0x009C;
+            Check(workspace.TryHandleDeviceMacroInput(other, true, false) && workspace.TryHandleDeviceMacroInput(other, false, false),
+                "Device side trigger not consumed.");
+            await preview.WaitAsync(timeout);
+            await ExpectAsync("bound");
+            Check(!output.Reader.TryPeek(out _), "Device trigger left a duplicate preview.");
+
+            profile.Macros[0].Enabled = true;
+            workspace.RefreshMacroState();
+            workspace.SelectedMacro = workspace.Items[1];
+            Check(Key(f13, true) && Key(f13, false), "Enabled F13 not consumed.");
+            await ExpectAsync("selected");
+
+            profile.Shortcuts.MacroPlaybackStart = MacroKeyCatalog.ExtendedFunctionKeys[1].Input;
+            profile.Macros[1].Steps[0].DelayMilliseconds = 100;
+            workspace.RefreshMacroState();
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            Check(Key(profile.Shortcuts.MacroPlaybackStart, true) && Key(profile.Shortcuts.MacroPlaybackStart, false),
+                "Keyboard shortcut not consumed.");
+            await ExpectAsync("bound");
+            Check(started.ElapsedMilliseconds >= 80, "Shortcut discarded the first step's own delay.");
+        }
+        finally { workspace.Dispose(); }
+    }
+
     private static async Task VerifyVirtualFunctionTriggersAsync()
     {
         static void Require(bool valid, string message)
@@ -86,6 +177,7 @@ public partial class App
 
     private static async Task VerifySoftwareMacroBindingRegressionAsync()
     {
+        await VerifyMacroPlaybackShortcutsAsync();
         static void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidOperationException(message);

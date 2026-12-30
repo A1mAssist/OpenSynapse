@@ -194,6 +194,8 @@ internal sealed partial class MacroRuntime
                 _systemShortcutPlaybackGeneration++;
             }
 
+            // A device trigger supersedes an editor preview that has not started yet.
+            _playbackCountdown?.Cancel();
             if (_playback is { } replaced)
             {
                 replaced.StopReason ??= "replaced";
@@ -423,6 +425,7 @@ internal sealed partial class MacroRuntime
         lock (_gate)
         {
             _systemShortcutPlaybackGeneration++;
+            _playbackCountdown?.Cancel();
             playback = _playback;
             if (playback is not null) playback.StopReason ??= reason;
             pendingReleases = _hasPendingOutputReleases;

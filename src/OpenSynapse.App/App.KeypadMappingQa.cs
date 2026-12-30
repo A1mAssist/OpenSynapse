@@ -185,10 +185,14 @@ public partial class App
         }
     }
 
-    private sealed class KeypadQaSink : IMacroInputSink
+    private sealed class KeypadQaSink(Action<string>? onText = null) : IMacroInputSink
     {
         public Task SendAsync(MacroStep step, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task SendTextAsync(string text, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SendTextAsync(string text, CancellationToken cancellationToken = default)
+        {
+            onText?.Invoke(text);
+            return Task.CompletedTask;
+        }
         public Task SendMouseMoveAsync(MacroMouseMoveMode mode, int x, int y,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
     }

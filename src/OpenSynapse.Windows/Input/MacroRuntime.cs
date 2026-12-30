@@ -47,6 +47,7 @@ internal sealed partial class MacroRuntime : IDisposable
     private string? _activePlaybackMacroId;
     private bool _disposed;
     private bool _recordingPending;
+    private CancellationTokenSource? _playbackCountdown;
     private MacroInput? _playbackStartShortcut;
     private MacroInput _playbackStopShortcut = CreateDefaultStopShortcut();
     private bool _playbackStartHotkeyHeld;
@@ -209,6 +210,12 @@ internal sealed partial class MacroRuntime : IDisposable
         {
             _recordingPending = pending;
         }
+        RefreshHookDemand();
+    }
+
+    internal void SetPlaybackCountdown(CancellationTokenSource? countdown)
+    {
+        lock (_gate) _playbackCountdown = countdown;
         RefreshHookDemand();
     }
 
