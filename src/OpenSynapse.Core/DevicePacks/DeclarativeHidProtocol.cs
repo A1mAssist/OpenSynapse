@@ -7,18 +7,34 @@ public sealed class DeclarativeHidProtocol
 {
     private readonly BatteryFields? _battery;
     private readonly HidScalarDpi? _dpi;
+    private readonly PollingField? _polling;
 
-    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi) => (_battery, _dpi) = (battery, dpi);
+    private DeclarativeHidProtocol(BatteryFields? battery, HidScalarDpi? dpi, PollingField? polling) =>
+        (_battery, _dpi, _polling) = (battery, dpi, polling);
 
     internal static DeclarativeHidProtocol Parse(PackJson operations, PackCapabilities caps)
     {
-        operations.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet);
+        operations.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet, CapabilityIds.PollingRateGet);
         if (operations.Has(CapabilityIds.BatteryGet) != caps.Battery ||
             operations.Has(CapabilityIds.CurrentDpiGet) != (caps.CurrentDpi is not null) ||
-            operations.Has(CapabilityIds.CurrentDpiSet) != caps.EncodeCurrentDpi)
+            operations.Has(CapabilityIds.CurrentDpiSet) != caps.EncodeCurrentDpi ||
+            operations.Has(CapabilityIds.PollingRateGet) != caps.PollingRate)
             throw operations.Error("capability-mismatch");
         var battery = caps.Battery ? ParseBattery(operations[CapabilityIds.BatteryGet]) : null;
-        return new(battery, caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null);
+        return new(battery, caps.CurrentDpi is not null ? HidScalarDpi.Parse(operations, caps) : null,
+            caps.PollingRate ? PollingField.Parse(operations[CapabilityIds.PollingRateGet]) : null);
+    }
+
+    private sealed record PollingField(HidReportSequence Reports, HidByteLookup Field)
+    {
+        internal static PollingField Parse(PackJson operation)
+        {
+            var reports = HidReportSequence.Parse(operation.Object("steps", "result")["steps"], false, out var length, out var occupied);
+            return new(reports, HidByteLookup.Parse(operation["result"], length, 1, 8000, occupied));
+        }
+
+        internal int Read(Func<byte[], byte[]> exchange) =>
+            Field.Read(Reports.Run(exchange)) ?? throw new InvalidDataException("response.hz");
     }
 
     private sealed record BatteryFields(HidReportExchange Report, int Percent, int Charging)
@@ -70,7 +86,8 @@ public sealed class DeclarativeHidProtocol
     public PackMouseState Replay(Func<byte[], byte[]> exchange)
     {
         var battery = _battery?.Read(exchange);
-        return new(battery?.Percent, battery?.Charging, CurrentDpi: _dpi?.Read(exchange));
+        var dpi = _dpi?.Read(exchange);
+        return new(battery?.Percent, battery?.Charging, PollingRate: _polling?.Read(exchange), CurrentDpi: dpi);
     }
 
     /// <summary>Replays a declared DPI command against in-memory replies; the ACK is not a DPI reading.</summary>

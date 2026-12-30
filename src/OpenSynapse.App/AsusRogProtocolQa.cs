@@ -87,6 +87,22 @@ internal static class AsusRogProtocolQa
             m.DpiStages.Count == 4 && m.DpiStages[1].StageBrush.Color is { R: 255, G: 0, B: 255 } &&
             m.SummaryText.Contains("1200 × 1200") && m.PollingRateText == "1000 Hz");
 
+        const string report = "asus-harpe-hid-report";
+        var declared = await qa.ImportAsync(report);
+        if (declared.OfflineProtocol is not DeclarativeHidProtocol hid ||
+            hid.Replay(Reply) is not { BatteryPercent: 47, Charging: true, PollingRate: 1000 })
+            throw new InvalidOperationException("Harpe read replay must use the shared HID engine");
+        Reject(() => hid.Replay(request =>
+        {
+            var data = Reply(request);
+            if (request[2] == 4) data[13] = 0x67;
+            return data;
+        }), "response.hz");
+        DevicePackImportQa.RejectProtocol(report, "\"offset\": 13", "\"offset\": 3", "overlap");
+        DevicePackImportQa.RejectProtocol(report, "\"code\": 4", "\"code\": 3", "duplicate");
+        await qa.ShowAsync(declared, Reply, report, m => m.BatteryPercent == 47 && m.ChargingText.Length != 0 &&
+            m.PollingRateText == "1000 Hz");
+
         foreach (var length in new[] { 64, 65 })
         {
             var variant = await qa.ImportAsync("asus-rog-xy-" + length);
