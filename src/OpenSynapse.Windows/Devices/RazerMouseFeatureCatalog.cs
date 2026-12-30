@@ -7,32 +7,29 @@ public static class RazerMouseFeatureCatalog
 {
     // Products using a shared Chroma lighting surface instead of native HID zones.
     public static bool HasSharedLighting(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is 0x00DD or 0x00E2 or 0x00E7 or 0x00EB;
+        RazerDeviceTraits.SharedLighting.Contains(RazerProductAliases.Canonical(productId));
 
     // These products declare a smartDimming setting and select the protocol-25
     // implementation. Discovery still requires a valid 07:93 answer before exposing it.
     public static bool SupportsSmartDimming(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is
-            0x00AF or 0x00C7 or 0x00CC or 0x00D0 or 0x00D3 or 0x00D6 or
-            0x00DA or 0x00DD or 0x00E2 or 0x00E7 or 0x00EB or 0xB00A;
+        RazerDeviceTraits.SmartDimming.Contains(RazerProductAliases.Canonical(productId));
 
     // ScrollModeV2Feature is explicitly enabled in these two product main bundles.
     // The presence of module 62716 in another product's shared chunk is insufficient.
     public static bool SupportsThreeWayScroll(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is 0x00E2 or 0x00E7;
+        RazerDeviceTraits.ThreeWayScroll.Contains(RazerProductAliases.Canonical(productId));
 
     // The V4 HyperSpeed main config has no scrollWheel feature. Its inherited
     // V3 Pro builders must not advertise a motorized wheel the product does not own.
     internal static bool DeclaresNoScrollControls(ushort productId) =>
-        RazerProductAliases.Canonical(productId) == 0x00EB;
+        RazerDeviceTraits.NoScrollControls.Contains(RazerProductAliases.Canonical(productId));
 
     public static bool UsesProfiledScroll(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is
-            0x0099 or 0x00AA or 0x00CB or 0x00CC or 0x00D6 or 0x00E2 or 0x00E7 or 0xB00A;
+        RazerDeviceTraits.ProfiledScroll.Contains(RazerProductAliases.Canonical(productId));
 
     public static bool SupportsScrollLevels(ushort productId) =>
-        UsesProfiledScroll(productId) && RazerProductAliases.Canonical(productId) is not (0x0099 or 0x00AA);
+        UsesProfiledScroll(productId) && !RazerDeviceTraits.NoScrollLevels.Contains(RazerProductAliases.Canonical(productId));
 
     internal static bool UsesLiveOnlySmartDimming(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is 0x00D3 or 0x00DD or 0x00E2 or 0x00EB;
+        RazerDeviceTraits.LiveDimming.Contains(RazerProductAliases.Canonical(productId));
 }

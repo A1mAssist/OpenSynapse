@@ -1,0 +1,20 @@
+{
+  "links": {
+    "receiverIndicator": ["005A", "0072", "007D", "0083", "0090", "0094", "009C", "00AB", "00B0", "00B7",
+                          "00B8", "00B9", "00C1", "00C3", "00C5", "00C8", "00CD", "00D1", "00D4", "00DB"],
+    "replaceableBattery": ["0013", "0039", "0048", "0062", "0083", "0094", "0095", "009A", "009C", "00B4", "00B8", "00B9", "00E0"],
+    "protocol25Mode": ["00BE", "00BF"]
+  },
+  "models": {
+    "extendedFirmware": ["00B8", "00C4", "00C7", "00D0"],
+    "defaultDpiStep": 100,
+    "dpiSteps": [{ "model": "00C0", "step": 50 }, { "model": "00DE", "step": 1 }],
+    "sharedLighting": ["00DD", "00E2", "00E7", "00EB"],
+    "smartDimming": ["00AF", "00C7", "00CC", "00D0", "00D3", "00D6", "00DA", "00DD", "00E2", "00E7", "00EB", "B00A"],
+    "liveDimming": ["00D3", "00DD", "00E2", "00EB"],
+    "threeWayScroll": ["00E2", "00E7"],
+    "noScrollControls": ["00EB"],
+    "profiledScroll": ["0099", "00AA", "00CB", "00CC", "00D6", "00E2", "00E7", "B00A"],
+    "noScrollLevels": ["0099", "00AA"]
+  }
+}

@@ -18,6 +18,17 @@ public sealed partial class DevicesPage
             "BLE keyboard route is not a generic wireless route");
         Check(RazerProductAliases.Canonical(0xFFFF) == 0xFFFF && !RazerProductAliases.IsWirelessAlias(0xFFFF),
             "unknown identity remains independent");
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        RazerHidDeviceDefinition Product(ushort id) => catalog.Find(0x1532, id)!;
+        Check(Product(0x00C1).HasReceiverIndicator && !Product(0x00C0).HasReceiverIndicator &&
+            Product(0x00C1).DpiStep == 50 && Product(0x00DF).DpiStep == 1 && Product(0x00AB).DpiStep == 100 &&
+            RazerDeviceTraits.UsesReplaceableBattery(0x00B4) && !RazerDeviceTraits.UsesReplaceableBattery(0x00B5),
+            "model DPI steps vs physical battery and receiver indicators");
+        Check(RazerMouseFeatureCatalog.SupportsThreeWayScroll(0x00E3) && RazerMouseFeatureCatalog.SupportsScrollLevels(0x00E8) &&
+            RazerMouseFeatureCatalog.UsesProfiledScroll(0x00AB) && !RazerMouseFeatureCatalog.SupportsScrollLevels(0x00AB) &&
+            RazerMouseFeatureCatalog.DeclaresNoScrollControls(0x00EA) && RazerMouseFeatureCatalog.HasSharedLighting(0x00EA) &&
+            RazerMouseFeatureCatalog.SupportsSmartDimming(0x00EA) && RazerMouseFeatureCatalog.UsesLiveOnlySmartDimming(0x00EA),
+            "receiver inherits only the declared scroll and dimming model");
         var registry = RazerDeviceRegistry.BuiltIn;
         foreach (var (name, allowed, required) in new[]
         {

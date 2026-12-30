@@ -1,5 +1,6 @@
 using System.Text;
 using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -98,7 +99,7 @@ internal static class RazerHidStandardProtocol
     // bundle and keep the standard 00:84/00:04 pair; 00BE/00BF answer only
     // the class-01 pair.
     internal static bool UsesProtocol25DeviceMode(RazerHidDeviceDefinition device) =>
-        device.ProductId is 0x00BE or 0x00BF;
+        RazerDeviceTraits.Protocol25Mode.Contains(device.ProductId);
 
     internal static RazerHidRequest GetDeviceMode(RazerHidDeviceDefinition device) =>
         GetDeviceMode(device, UsesProtocol25DeviceMode(device));

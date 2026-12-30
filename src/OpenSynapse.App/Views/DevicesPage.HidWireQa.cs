@@ -175,6 +175,12 @@ public sealed partial class DevicesPage
             "known and unknown P1 DPI limits");
         CheckProbe(0x00A6, "0200810000", "0200870000", "160082");
         CheckProbe(0x00C4, "0200810000", "04008700000000", "160082");
+        Check(RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(0x00C5) &&
+            !RazerHidDeviceCatalog.UsesExtendedFirmwareVersion(0x00C1) &&
+            RazerHidStandardProtocol.UsesProtocol25DeviceMode(catalog.Find(0x1532, 0x00BE)!) &&
+            RazerHidStandardProtocol.UsesProtocol25DeviceMode(catalog.Find(0x1532, 0x00BF)!) &&
+            !RazerHidStandardProtocol.UsesProtocol25DeviceMode(catalog.Find(0x1532, 0x00AB)!),
+            "extended firmware is model-specific, mode commands are link-specific");
 
         var device = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00A6)!;
         var transactions = new Dictionary<string, byte> { [mode] = 0x42, [setMode] = 0x42 };

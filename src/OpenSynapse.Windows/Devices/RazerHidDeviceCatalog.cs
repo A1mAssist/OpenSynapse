@@ -76,18 +76,10 @@ public sealed class RazerHidDeviceDefinition
     public DeviceCategory Category { get; }
     public bool UsesReceiverIndicatorModes => Category == DeviceCategory.Mouse;
     // These are the dongleId values declared by the mouse middleware, not the wired siblings.
-    public bool HasReceiverIndicator => ProductId is
-        0x005A or 0x0072 or 0x007D or 0x0083 or 0x0090 or 0x0094 or 0x009C or
-        0x00AB or 0x00B0 or 0x00B7 or 0x00B8 or 0x00B9 or 0x00C1 or 0x00C3 or
-        0x00C5 or 0x00C8 or 0x00CD or 0x00D1 or 0x00D4 or 0x00DB;
+    public bool HasReceiverIndicator => RazerDeviceTraits.ReceiverIndicator.Contains(ProductId);
     internal IReadOnlySet<string> SourceCapabilities { get; }
     public int? MaximumDpi { get; }
-    public int DpiStep => RazerProductAliases.Canonical(ProductId) switch
-    {
-        0x00C0 => 50,
-        0x00DE => 1,
-        _ => 100,
-    };
+    public int DpiStep => RazerDeviceTraits.DpiStep(ProductId);
     public IReadOnlyList<int> PollingRates { get; }
     public RazerHidMatrixDimensions? MatrixDimensions { get; }
     public RazerHidLayoutSupport LayoutSupport { get; }
@@ -201,7 +193,7 @@ public sealed partial class RazerHidDeviceCatalog
     // Viper V3 HyperSpeed also returns the patch here (2.0.2.0 vs 2.0 on 00:81).
     // Both Pro Click V2 bundles use the same four-byte mouse query (module 12844).
     internal static bool UsesExtendedFirmwareVersion(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is 0x00B8 or 0x00C4 or 0x00C7 or 0x00D0;
+        RazerDeviceTraits.ExtendedFirmware.Contains(RazerProductAliases.Canonical(productId));
 
     /// <summary>
     /// Known middleware mapping products. This is a hint for diagnostics and tests; the
