@@ -1,4 +1,4 @@
-using System;
+using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -21,60 +21,43 @@ public static class RazerMixer053EProtocol
     public const int MicEqMinLevel = -12;
     public const int MicEqMaxLevel = 12;
 
-    public static readonly byte[] AllLightingRegions = [4, 5, 6, 7, 8, 9, 16, 10, 33, 32];
+    private static readonly PackJson Data = TrustedHidData.Load("razer-mixer-053e").Object(
+        "features", "arguments", "regions", "success", "output", "status");
+    private static readonly PackJson Features = Data["features"].Object("firmware", "serial", "mode", "mute", "brightness", "setBrightness");
+    private static readonly byte[] FirmwareRequest = Header("firmware"), SerialRequest = Header("serial"),
+        DeviceModeRequest = Header("mode"), BrightnessRequest = Header("brightness"), ChannelMuteRequest = Header("mute"),
+        BrightnessSetRequest = Header("setBrightness");
+    private static readonly byte Success = Data["success"].Byte();
+    private static readonly HidFieldLayout Fields = new(Data["arguments"], 1, 1, 1);
+    public static readonly byte[] AllLightingRegions = Bytes(Data["regions"], 10);
+    private static readonly PackJson Output = Data["output"].Object("connect", "muteOn", "muteOff", "eqOn", "eqOff",
+        "eqPrefix", "gainOffset", "negativeBase", "bands");
+    private static readonly byte[] ConnectRequest = Bytes(Output["connect"], 5), MicMuteOnCompanion = Bytes(Output["muteOn"], 7),
+        MicMuteOffCompanion = Bytes(Output["muteOff"], 7), MicEqOn = Bytes(Output["eqOn"], 9), MicEqOff = Bytes(Output["eqOff"], 9),
+        EqPrefix = Bytes(Output["eqPrefix"], 4);
+    private static readonly byte[][] Bands = Output["bands"].Array(MicEqBandCount, MicEqBandCount).Select(row => Bytes(row, 4)).ToArray();
+    private static readonly int GainOffset = Output["gainOffset"].Integer(5, 6), NegativeBase = Output["negativeBase"].Integer(13, 255);
+    private static readonly PackJson Status = Data["status"].Object("buttons", "flags", "sliders", "muteBits", "flagBits");
+    private static readonly int Buttons = Status["buttons"].Integer(1, StatusReportLength - 1),
+        Flags = Status["flags"].Integer(1, StatusReportLength - 1);
+    private static readonly byte[] MuteBits = Bytes(Status["muteBits"], 6), FlagBits = Bytes(Status["flagBits"], 3);
+    private static readonly HidFieldLayout Sliders = new(Status["sliders"], 1, 1, 1, 1);
 
-    private static readonly byte[] FirmwareRequest =
-        [7, 0, 0, 0, 0, 0, 2, 0, 129, 0, 0, 0, 0, 0];
+    static RazerMixer053EProtocol()
+    {
+        if (Fields.Length != 12 || Enumerable.Range(0, 3).Any(i => Fields[i] < 9) || Sliders.Length > StatusReportLength ||
+            MicMuteOnCompanion[0] != CompanionReportId || MicMuteOffCompanion[0] != CompanionReportId ||
+            AllLightingRegions.Contains((byte)0) || AllLightingRegions.Distinct().Count() != AllLightingRegions.Length)
+            throw Data.Error("invalid mixer layout");
+    }
 
-    private static readonly byte[] SerialRequest =
-        [7, 0, 31, 0, 0, 0, 22, 0, 130, 0, 0, 0, 0, 0];
-
-    private static readonly byte[] DeviceModeRequest =
-        [7, 0, 0, 0, 0, 0, 2, 0, 132, 0, 0, 0];
-
-    private static readonly byte[] BrightnessRequest =
-        [7, 0, 31, 0, 0, 0, 3, 15, 132, 0, 0, 0];
-
-    private static readonly byte[] ChannelMuteRequest =
-        [7, 0, 31, 0, 0, 0, 3, 8, 16, 0, 0, 0];
-
-    private static readonly byte[] BrightnessSetRequest =
-        [7, 0, 31, 0, 0, 0, 3, 15, 4, 0, 0, 0];
-
-    private static readonly byte[] ConnectRequest = [4, 95, 252, 0, 28];
-    private static readonly byte[] MicMuteOnCompanion = [3, 24, 0, 192, 148, 196, 192];
-    private static readonly byte[] MicMuteOffCompanion = [3, 24, 0, 192, 148, 68, 64];
-    private static readonly byte[] MicEqOn = [19, 95, 252, 0, 52, 64, 0, 0, 145];
-    private static readonly byte[] MicEqOff = [19, 95, 252, 0, 52, 64, 0, 0, 144];
-    // AudioMixer's sn() chooses K when encoded == 0 and P otherwise. Each band's
-    // K/P pair also carries band-specific fixed bytes at indexes 7 and 8, not just
-    // a trailer byte; copying the exact bundle frames avoids corrupting bands 3..9.
-    private static readonly byte[][] MicEqBandZeroFrames =
-    [
-        [19, 95, 252, 0, 112, 0, 0, 0, 60],
-        [19, 95, 252, 0, 116, 0, 0, 0, 120],
-        [19, 95, 252, 0, 120, 0, 0, 0, 240],
-        [19, 95, 252, 0, 124, 0, 0, 1, 244],
-        [19, 95, 252, 0, 128, 0, 0, 3, 232],
-        [19, 95, 252, 0, 132, 0, 0, 7, 208],
-        [19, 95, 252, 0, 136, 0, 0, 15, 160],
-        [19, 95, 252, 0, 140, 0, 0, 31, 64],
-        [19, 95, 252, 0, 144, 0, 0, 62, 128],
-        [19, 95, 252, 0, 148, 0, 0, 125, 0],
-    ];
-    private static readonly byte[][] MicEqBandNonZeroFrames =
-    [
-        [19, 95, 252, 0, 112, 0, 0, 0, 61],
-        [19, 95, 252, 0, 116, 0, 0, 0, 121],
-        [19, 95, 252, 0, 120, 0, 0, 0, 241],
-        [19, 95, 252, 0, 124, 0, 0, 1, 245],
-        [19, 95, 252, 0, 128, 0, 0, 3, 233],
-        [19, 95, 252, 0, 132, 0, 0, 7, 209],
-        [19, 95, 252, 0, 136, 0, 0, 15, 161],
-        [19, 95, 252, 0, 140, 0, 0, 31, 65],
-        [19, 95, 252, 0, 144, 0, 0, 62, 129],
-        [19, 95, 252, 0, 148, 0, 0, 125, 1],
-    ];
+    private static byte[] Bytes(PackJson field, int count) => field.Array(count, count).Select(value => value.Byte()).ToArray();
+    private static byte[] Header(string name)
+    {
+        var header = Bytes(Features[name], 9);
+        if (header[0] != FeatureReportId || header[6] > FeatureReportLength - header.Length) throw Features[name].Error("invalid header");
+        return header;
+    }
 
     /// <summary>Bundle-aligned connect handshake: 66-byte output report, report id 4.</summary>
     public static byte[] CreateConnectHandshake() => CreateOutput(ConnectRequest);
@@ -89,7 +72,15 @@ public static class RazerMixer053EProtocol
     public static byte[] CreateGetDeviceMode() => CreateFeature(DeviceModeRequest);
 
     /// <summary>Bundle-aligned Get Brightness request.</summary>
-    public static byte[] CreateGetBrightness() => CreateFeature(BrightnessRequest);
+    public static byte[] CreateGetBrightness() => CreateGetBrightness(0, 0);
+
+    internal static byte[] CreateGetBrightness(byte profileId, byte regionId)
+    {
+        var report = CreateFeature(BrightnessRequest);
+        report[Fields[0]] = profileId;
+        report[Fields[1]] = regionId;
+        return report;
+    }
 
     /// <summary>Bundle-aligned channel mute control. Channels 1..4 are faders; 5 is the microphone.</summary>
     public static byte[] CreateSetChannelMute(int channel, bool muted)
@@ -100,8 +91,8 @@ public static class RazerMixer053EProtocol
         }
 
         var report = CreateFeature(ChannelMuteRequest);
-        report[10] = (byte)channel;
-        report[11] = muted ? (byte)1 : (byte)0;
+        report[Fields[1]] = (byte)channel;
+        report[Fields[2]] = muted ? (byte)1 : (byte)0;
         return report;
     }
 
@@ -131,9 +122,9 @@ public static class RazerMixer053EProtocol
     public static byte[] CreateSetBrightnessFrame(byte profileId, byte regionId, byte brightness)
     {
         var report = CreateFeature(BrightnessSetRequest);
-        report[9] = profileId;
-        report[10] = regionId;
-        report[11] = brightness;
+        report[Fields[0]] = profileId;
+        report[Fields[1]] = regionId;
+        report[Fields[2]] = brightness;
         return report;
     }
 
@@ -171,37 +162,35 @@ public static class RazerMixer053EProtocol
                 "053E microphone EQ level must be between -12 and 12 dB.");
         }
 
-        var encoded = level < 0 ? (byte)(63 + level + 1) : (byte)level;
-        var template = encoded == 0
-            ? MicEqBandZeroFrames[bandIndex]
-            : MicEqBandNonZeroFrames[bandIndex];
-        var report = CreateOutput(template);
-        report[6] = encoded;
+        var band = Bands[bandIndex];
+        var report = CreateOutput(EqPrefix);
+        report[4] = band[0];
+        report[GainOffset] = (byte)(level < 0 ? NegativeBase + level : level);
+        report[7] = band[1];
+        report[8] = band[level == 0 ? 2 : 3];
         return report;
     }
 
     public static bool MatchesFirmwareResponse(ReadOnlySpan<byte> response) =>
-        MatchesResponse(response, 0x00, 0x81);
+        MatchesResponse(response, FirmwareRequest);
 
     public static bool MatchesSerialNumberResponse(ReadOnlySpan<byte> response) =>
-        MatchesResponse(response, 0x00, 0x82) &&
-        response.Length >= 9 &&
-        response[2] == 0x1F;
+        MatchesResponse(response, SerialRequest) && response[2] == SerialRequest[2];
 
     public static bool MatchesDeviceModeResponse(ReadOnlySpan<byte> response) =>
-        MatchesResponse(response, 0x00, 0x84);
+        MatchesResponse(response, DeviceModeRequest);
 
     public static bool MatchesBrightnessResponse(ReadOnlySpan<byte> response) =>
-        MatchesResponse(response, 0x0F, 0x84);
+        MatchesResponse(response, BrightnessRequest);
 
     public static Version ReadFirmware(ReadOnlySpan<byte> response)
     {
-        if (!MatchesFirmwareResponse(response) || response.Length < 11)
+        if (!MatchesFirmwareResponse(response) || response.Length <= Math.Max(Fields[0], Fields[1]))
         {
             throw new InvalidDataException("053E firmware response did not match the bundle header.");
         }
 
-        return new Version(response[9], response[10]);
+        return new Version(response[Fields[0]], response[Fields[1]]);
     }
 
     public static string ReadSerialNumber(ReadOnlySpan<byte> response)
@@ -233,22 +222,22 @@ public static class RazerMixer053EProtocol
 
     public static byte ReadDeviceMode(ReadOnlySpan<byte> response)
     {
-        if (!MatchesDeviceModeResponse(response) || response.Length < 10)
+        if (!MatchesDeviceModeResponse(response) || response.Length <= Fields[0])
         {
             throw new InvalidDataException("053E device-mode response did not match the bundle header.");
         }
 
-        return response[9];
+        return response[Fields[0]];
     }
 
     public static byte ReadBrightness(ReadOnlySpan<byte> response)
     {
-        if (!MatchesBrightnessResponse(response) || response.Length < 12)
+        if (!MatchesBrightnessResponse(response) || response.Length <= Fields[2])
         {
             throw new InvalidDataException("053E brightness response did not match the bundle header.");
         }
 
-        return response[11];
+        return response[Fields[2]];
     }
 
     public static bool TryReadHardwareStatus(
@@ -261,31 +250,31 @@ public static class RazerMixer053EProtocol
             return false;
         }
 
-        var buttons = report[2];
-        var flags = report[7];
+        var buttons = report[Buttons];
+        var flags = report[Flags];
         status = new RazerMixer053EHardwareStatus(
-            Mute1: (buttons & 0x01) != 0,
-            Mute2: (buttons & 0x02) != 0,
-            Mute3: (buttons & 0x04) != 0,
-            Mute4: (buttons & 0x08) != 0,
-            Beep: (buttons & 0x80) != 0,
-            MicMute: (buttons & 0x20) != 0,
-            PhantomPower48V: (flags & 0x01) != 0,
-            MicJack: (flags & 0x02) != 0,
-            LineIn: (flags & 0x08) != 0,
-            Slider1: report[3],
-            Slider2: report[4],
-            Slider3: report[5],
-            Slider4: report[6]);
+            Mute1: (buttons & MuteBits[0]) != 0,
+            Mute2: (buttons & MuteBits[1]) != 0,
+            Mute3: (buttons & MuteBits[2]) != 0,
+            Mute4: (buttons & MuteBits[3]) != 0,
+            Beep: (buttons & MuteBits[4]) != 0,
+            MicMute: (buttons & MuteBits[5]) != 0,
+            PhantomPower48V: (flags & FlagBits[0]) != 0,
+            MicJack: (flags & FlagBits[1]) != 0,
+            LineIn: (flags & FlagBits[2]) != 0,
+            Slider1: report[Sliders[0]],
+            Slider2: report[Sliders[1]],
+            Slider3: report[Sliders[2]],
+            Slider4: report[Sliders[3]]);
         return true;
     }
 
-    private static bool MatchesResponse(ReadOnlySpan<byte> response, byte commandClass, byte commandId) =>
+    private static bool MatchesResponse(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
         response.Length >= 9 &&
         response[0] == FeatureReportId &&
-        response[1] == 0x02 &&
-        response[7] == commandClass &&
-        response[8] == commandId;
+        response[1] == Success &&
+        response[7] == request[7] &&
+        response[8] == request[8];
 
     private static byte[] CreateFeature(ReadOnlySpan<byte> prefix)
     {

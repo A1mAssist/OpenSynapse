@@ -124,7 +124,7 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
         var brightness = await TryReadAsync(
             "brightness",
-            CreateGetBrightnessRequest(0, 0),
+            RazerMixer053EProtocol.CreateGetBrightness(0, 0),
             response => RazerMixer053EProtocol.MatchesBrightnessResponse(response),
             response => RazerMixer053EProtocol.ReadBrightness(response),
             errors,
@@ -345,7 +345,7 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var response = await QueryFeatureAsync(
-            CreateGetBrightnessRequest(profileId, regionId),
+            RazerMixer053EProtocol.CreateGetBrightness(profileId, regionId),
             response => RazerMixer053EProtocol.MatchesBrightnessResponse(response),
             cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("053E brightness query returned no matching response.");
@@ -577,14 +577,6 @@ public sealed partial class RazerMixer053EService : IAsyncDisposable
         {
             Diagnose("restore brightness", exception);
         }
-    }
-
-    private static byte[] CreateGetBrightnessRequest(byte profileId, byte regionId)
-    {
-        var request = RazerMixer053EProtocol.CreateGetBrightness();
-        request[9] = profileId;
-        request[10] = regionId;
-        return request;
     }
 
     private void Diagnose(string label, Exception exception) =>
