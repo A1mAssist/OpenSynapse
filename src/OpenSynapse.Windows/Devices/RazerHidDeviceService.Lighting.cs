@@ -225,10 +225,10 @@ public sealed partial class RazerHidDeviceService
             return;
         }
         var request = RazerHidLightingProtocol.SetCustomRow(connection.Definition, row, startColumn, colors);
-        var basilisk = RazerHidLightingProtocol.IsBasiliskV3Pro(connection.Definition.ProductId);
+        var singleRow = RazerChromaWire.Lighting.For(connection.Definition.ProductId).SingleRow;
         try
         {
-            if (basilisk)
+            if (singleRow)
             {
                 RequireReady(connection);
                 if (await TrySendMatrixReportsAsync(connection, [request.Report], cancellationToken).ConfigureAwait(false))
@@ -236,10 +236,10 @@ public sealed partial class RazerHidDeviceService
             }
             await ExecuteOnceWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (basilisk &&
+        catch (Exception exception) when (singleRow &&
             exception is not NotSupportedException && RazerHidLightingBaseline.IsDeviceFailure(exception))
         {
-            await RecoverBasiliskLightingAsync(connection, exception).ConfigureAwait(false);
+            await RecoverFrameLightingAsync(connection, exception).ConfigureAwait(false);
             throw;
         }
     }

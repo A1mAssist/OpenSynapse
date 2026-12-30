@@ -3,7 +3,7 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.Core.DevicePacks;
 
 internal sealed record HidLightingFamily(string Prefix, string Format, int Priority, bool DefaultZone,
-    int? FixedStorage, byte Speed, byte ReactiveSpeed, string? SizedSelector);
+    bool Redirect, int? FixedStorage, byte Speed, byte ReactiveSpeed, string? SizedSelector);
 
 internal sealed record HidLightingBuilder(string Name, HidLightingFamily? Family = null, bool Selector = false,
     string? Control = null, bool DefaultZone = false, DeviceCategory? Category = null);
@@ -93,9 +93,9 @@ internal sealed class HidLightingRoutes<TEffect, TZone, TClassic>
 
         _families = data["families"].Array(1, 16).Select(row =>
         {
-            row.Object("prefix", "format", "priority", "defaultZone", "fixedStorage", "speed", "reactiveSpeed", "sizedSelector");
+            row.Object("prefix", "format", "priority", "defaultZone", "redirect", "fixedStorage", "speed", "reactiveSpeed", "sizedSelector");
             return new HidLightingFamily(row["prefix"].Text(), row["format"].Identifier(), row["priority"].Integer(1, 16),
-                Flag(row, "defaultZone"), row.Has("fixedStorage") ? row["fixedStorage"].Integer(0, 79) : null,
+                Flag(row, "defaultZone"), Flag(row, "redirect"), row.Has("fixedStorage") ? row["fixedStorage"].Integer(0, 79) : null,
                 (byte)row["speed"].Integer(1, 255), (byte)row["reactiveSpeed"].Integer(1, 255),
                 row.Has("sizedSelector") ? row["sizedSelector"].Identifier() : null);
         }).ToArray();

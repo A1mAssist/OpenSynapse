@@ -72,9 +72,9 @@ public sealed partial class RazerHidDeviceService
             }
             return;
         }
-        if (RazerHidLightingProtocol.IsBasiliskV3Pro(connection.Definition.ProductId))
+        if (RazerChromaWire.Lighting.For(connection.Definition.ProductId).SingleRow)
         {
-            // The selector has a reply; the single 13-LED row is a write-only 0F:03.
+            // The selector has a reply; the row itself is write-only.
             if (prepareEffect)
                 await SetCustomFrameEffectAsync(connection, cancellationToken).ConfigureAwait(false);
             await SetCustomRowAsync(connection, 0, 0, frame, cancellationToken).ConfigureAwait(false);
@@ -147,7 +147,7 @@ public sealed partial class RazerHidDeviceService
                 sessionState.ProductId = connection.Definition.ProductId;
             }
             if (CapsLockOverlay.FnHeld(connection.InstanceId)) return true;
-            if (RazerHidLightingProtocol.IsBasiliskV3Pro(connection.Definition.ProductId))
+            if (RazerChromaWire.Lighting.For(connection.Definition.ProductId).SingleRow)
                 await session.SendAsync(reports.Single(), cancellationToken).ConfigureAwait(false);
             else
                 await session.SendBatchFastAsync(reports, connection.Definition.DeviceWait, cancellationToken)
@@ -228,12 +228,12 @@ public sealed partial class RazerHidDeviceService
         return succeeded;
     }
 
-    private async Task RecoverBasiliskLightingAsync(
+    private async Task RecoverFrameLightingAsync(
         RazerHidDeviceConnection connection,
         Exception exception)
     {
         WriteDiagnostic(connection.Definition.ProductId,
-            $"0F:03 lighting frame failed; restoring fallback effect: {exception.Message}");
+            $"Lighting frame failed; restoring fallback effect: {exception.Message}");
         try
         {
             if (!await RazerHidLightingBaseline.ApplyExitEffectAsync(

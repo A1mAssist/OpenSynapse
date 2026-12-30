@@ -7,23 +7,28 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerMatrixWire
 {
     private static readonly PackJson Definition = TrustedHidData.Load("razer-matrix").Object("rows", "effects", "controls");
-    private static readonly PackJson Controls = Definition["controls"].Object("get-brightness", "set-brightness",
-        "get-blade-brightness", "set-blade-brightness", "get-dock-brightness", "set-dock-brightness");
     private static readonly Dictionary<string, (HidFeatureCommand Command, PayloadTemplate Template)> ControlFormats =
-        Controls.Element.EnumerateObject().ToDictionary(property => property.Name, property =>
+        Formats(Definition["controls"], entry =>
         {
-            var entry = Controls[property.Name].Object("command", "bytes");
+            entry.Object("command", "bytes");
             var command = HidFeatureCommand.Parse(entry["command"]);
             return (command, new PayloadTemplate(entry["bytes"], 0, command.Size));
         });
-    private static readonly PackJson Rows = Definition["rows"].Object("standard", "extended");
-    private static readonly PackJson Effects = Definition["effects"].Object("standard", "extended", "mouse");
+    private static readonly Dictionary<string, RowFormat> Rows = Formats(Definition["rows"], entry => new RowFormat(entry));
+    private static readonly Dictionary<string, EffectsFormat> Effects = Formats(Definition["effects"], entry => new EffectsFormat(entry));
 
-    internal static readonly RowFormat StandardRow = new(Rows["standard"]);
-    internal static readonly RowFormat ExtendedRow = new(Rows["extended"]);
-    internal static readonly EffectsFormat Standard = new(Effects["standard"]);
-    internal static readonly EffectsFormat Extended = new(Effects["extended"]);
-    internal static readonly EffectsFormat Mouse = new(Effects["mouse"]);
+    private static Dictionary<string, T> Formats<T>(PackJson table, Func<PackJson, T> decode)
+    {
+        if (table.Element.ValueKind != JsonValueKind.Object) throw table.Error("object-required");
+        return table.Element.EnumerateObject().ToDictionary(item => item.Name, item => decode(table[item.Name]), StringComparer.Ordinal);
+    }
+
+    internal static RowFormat Row(string name) => Rows.TryGetValue(name, out var row) ? row : throw Definition.Error("unknown-row-format");
+    internal static EffectsFormat Effect(string name) => Effects.TryGetValue(name, out var effect) ? effect : throw Definition.Error("unknown-effect-format");
+    internal static RowFormat StandardRow => Row("standard");
+    internal static RowFormat ExtendedRow => Row("extended");
+    internal static EffectsFormat Standard => Effect("standard");
+    internal static EffectsFormat Extended => Effect("extended");
 
     internal readonly record struct Fields(byte Storage = 0, byte Zone = 0, byte Row = 0, byte Start = 0,
         byte Stop = 0, byte Mode = 0, byte Speed = 0, byte Direction = 0, byte Effect = 0, byte Count = 0,
@@ -31,8 +36,8 @@ internal static class RazerMatrixWire
 
     internal static Packet Control(string name, Fields fields = default)
     {
-        var (command, template) = ControlFormats[name];
-        return new(command, template.Encode(fields, []));
+        if (!ControlFormats.TryGetValue(name, out var format)) throw Definition.Error("unknown-control-format");
+        return new(format.Command, format.Template.Encode(fields, []));
     }
 
     internal readonly record struct Packet(HidFeatureCommand Command, byte[] Payload)

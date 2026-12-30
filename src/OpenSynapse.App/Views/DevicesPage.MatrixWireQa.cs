@@ -46,6 +46,29 @@ public sealed partial class DevicesPage
         Effect(mouseDevice, RazerHidLightingEffect.BreathingSingle, "0A030D01050301102030000000");
         Verify(RazerHidLightingProtocol.GetBrightness(sized, null, null).Report, 0x33, "030F840105");
         Verify(RazerHidLightingProtocol.SetBrightness(sized, null, null, 0x82).Report, 0x33, "030F04010082");
+        Check(RazerHidLightingProtocol.RequiresCustomFrameLatch(legacy) && !RazerHidLightingProtocol.RequiresCustomFrameLatch(full) &&
+            RazerHidLightingProtocol.UsesSoftwareBrightness(0x00AA) && !RazerHidLightingProtocol.UsesSoftwareBrightness(0x02A5),
+            "row precedence and independent software brightness policy");
+        var options = Matrix(1, standard + "static", extended + "static", mouse + "static");
+        var common = options.WithCapabilitiesAndTransactions(new HashSet<string> { "set_static_effect" }, options.Transactions);
+        var setting = new RazerHidLightingSettings(RazerHidLightingEffect.Static, Primary: colors[0]);
+        Check(RazerHidLightingProtocol.CreateEffect(common, setting).BuilderName == standard + "static", "default family priority");
+        var pair = common.WithCapabilitiesAndTransactions(common.SourceCapabilities,
+            common.Transactions.Where(x => x.Key != standard + "static").ToDictionary());
+        Check(RazerHidLightingProtocol.CreateEffect(pair, setting).BuilderName == mouse + "static", "second family priority");
+        Unsupported(() => RazerHidLightingProtocol.CreateEffect(pair, setting with { Zone = RazerHidLedZone.Backlight }));
+        Unsupported(() => RazerHidLightingProtocol.CreateEffect(options, setting));
+        Unsupported(() => RazerHidLightingProtocol.CreateEffect(full, new(RazerHidLightingEffect.Custom, Zone: RazerHidLedZone.Logo)));
+        Unsupported(() => RazerHidLightingProtocol.CreateEffect(legacy, new(RazerHidLightingEffect.Custom, Storage: RazerHidStorage.Temporary)));
+        const string led = "razer_chroma_standard_set_led_";
+        var classic = Matrix(1, led + "state", led + "rgb", led + "effect");
+        classic = classic.WithCapabilitiesAndTransactions(common.SourceCapabilities, classic.Transactions);
+        var steps = RazerHidLightingProtocol.CreateEffectRequests(classic, setting with { Brightness = 0 });
+        Check(steps.Count == 3, "classic state/color/effect sequence");
+        Verify(steps[0].Report, 0x33, "030300010501");
+        Verify(steps[1].Report, 0x33, "0503010105102030");
+        Verify(steps[2].Report, 0x33, "030302010500");
+        Unsupported(() => RazerHidLightingProtocol.CreateEffectRequests(classic, setting with { Zone = RazerHidLedZone.Logo }));
         Verify(LeviathanV2XProtocol.CreateSetCustomFrame(2, 10, 1, 4, [10, 20, 30]), 0, "080F03020A0104040A141E");
         Verify(LeviathanV2XProtocol.CreateEffect(10, RazerHidLightingEffect.Custom, 1, default, default), 0, "060F02000A08000000");
         Verify(LeviathanV2XProtocol.CreateSetEffect(2, 10, 5, 1, 3, [10, 20, 30]), 0, "090F02020A050103010A141E");
@@ -105,6 +128,13 @@ public sealed partial class DevicesPage
             Convert.FromHexString(wire).CopyTo(expected, 6);
             for (var i = 3; i < 89; i++) expected[89] ^= expected[i];
             Check(actual.SequenceEqual(expected), $"Matrix request {wire}, got {Convert.ToHexString(actual)}");
+        }
+
+        static void Unsupported(Action action)
+        {
+            try { action(); }
+            catch (NotSupportedException) { return; }
+            Check(false, "unsupported matrix route accepted");
         }
 
         static void Reject(Action action)

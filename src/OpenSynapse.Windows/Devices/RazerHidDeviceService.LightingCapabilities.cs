@@ -14,15 +14,11 @@ public sealed partial class RazerHidDeviceService
     internal static IReadOnlyDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities> GetLightingZoneCapabilities(
         RazerHidDeviceDefinition device)
     {
+        var routes = RazerChromaWire.Lighting;
         var zones = new HashSet<RazerHidLedZone> { device.DefaultLedZone };
         foreach (var (builder, prefixes) in device.BuilderArgumentPrefixes)
         {
-            if (!builder.Contains("matrix_effect", StringComparison.Ordinal) &&
-                !builder.Contains("brightness", StringComparison.Ordinal) &&
-                !builder.Contains("_led_", StringComparison.Ordinal))
-            {
-                continue;
-            }
+            if (!routes.HasZone(builder)) continue;
             foreach (var prefix in prefixes)
             {
                 if (prefix.Length >= 2 && Enum.IsDefined((RazerHidLedZone)prefix.Span[1]))
@@ -34,7 +30,7 @@ public sealed partial class RazerHidDeviceService
 
         foreach (var capability in device.SourceCapabilities)
         {
-            if (TryGetSourceZone(capability, out var zone))
+            if (routes.TryGetSource(capability, out var zone, out _))
             {
                 zones.Add(zone);
             }
@@ -55,26 +51,23 @@ public sealed partial class RazerHidDeviceService
                 (HasSourceBrightness(device, zone, write: true) ||
                     zone == RazerHidLedZone.All &&
                     effects.Any(effect => effect != RazerHidLightingEffect.Custom) &&
-                    HasAnyBrightnessWriter(device)) &&
+                    routes.Brightness(true).Any(b => device.Transactions.ContainsKey(b.Name))) &&
                 CanBuild(() => RazerHidLightingProtocol.SetBrightness(
                 device, device.DefaultStorage, zone, 0));
-            var canReadState = device.HasSourceCapability("get_logo_active") && zone == RazerHidLedZone.Logo &&
-                CanUseClassicBuilder(device, "razer_chroma_standard_get_led_state", zone);
-            var canWriteState = device.Transactions.ContainsKey("razer_chroma_standard_set_led_state") &&
-                HasSourceStateWrite(device, zone) &&
-                SupportsStorageAndZone(device, "razer_chroma_standard_set_led_state",
-                    device.DefaultStorage, zone);
-            var canReadEffect = zone == RazerHidLedZone.Macro &&
-                device.HasSourceCapability("get_macro_effect") &&
-                CanUseClassicBuilder(device, "razer_chroma_standard_get_led_effect", zone);
-            var canWriteEffect = effects.Count > 0 &&
-                CanUseClassicBuilder(device, "razer_chroma_standard_set_led_effect", zone);
+            var canReadState = zone == routes.ReadState.Zone && device.HasSourceCapability(routes.ReadState.Name) &&
+                CanUseClassicBuilder(device, routes.Led("get-led-state"), zone);
+            var writeState = routes.Led("set-led-state");
+            var canWriteState = device.Transactions.ContainsKey(writeState) &&
+                routes.HasStateWriter(device.SourceCapabilities, zone) &&
+                SupportsStorageAndZone(device, writeState, device.DefaultStorage, zone);
+            var canReadEffect = zone == routes.ReadEffect.Zone && device.HasSourceCapability(routes.ReadEffect.Name) &&
+                CanUseClassicBuilder(device, routes.Led("get-led-effect"), zone);
+            var canWriteEffect = effects.Count > 0 && CanUseClassicBuilder(device, routes.Led("set-led-effect"), zone);
             var canReadColor = false;
-            var canWriteColor = effects.Any(effect => effect is RazerHidLightingEffect.Static or
-                RazerHidLightingEffect.BreathingSingle or RazerHidLightingEffect.Blinking) &&
-                CanUseClassicBuilder(device, "razer_chroma_standard_set_led_rgb", zone);
+            var canWriteColor = effects.Any(effect => routes.ClassicEffect(effect)?.Color == true) &&
+                CanUseClassicBuilder(device, routes.Led("set-led-color"), zone);
             var canWriteBlinking = effects.Contains(RazerHidLightingEffect.Blinking) &&
-                CanUseClassicBuilder(device, "razer_chroma_standard_set_led_blinking", zone);
+                CanUseClassicBuilder(device, routes.Led("set-led-blinking"), zone);
             if (canReadBrightness || canWriteBrightness || canReadState || canWriteState ||
                 canReadEffect || canWriteEffect || canReadColor || canWriteColor || canWriteBlinking ||
                 effects.Count > 0)
@@ -110,8 +103,8 @@ public sealed partial class RazerHidDeviceService
 
         foreach (var capability in device.SourceCapabilities)
         {
-            if (!TryGetSourceZone(capability, out var zone) ||
-                !TryGetSourceEffect(capability, out var effect) ||
+            if (!RazerChromaWire.Lighting.TryGetSource(capability, out var zone, out var parsed) ||
+                parsed is not { } effect ||
                 !CanBuild(() => RazerHidLightingProtocol.CreateEffectRequests(device,
                     new RazerHidLightingSettings(effect, Zone: zone))))
             {
@@ -136,85 +129,10 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    private static bool TryGetSourceEffect(string capability, out RazerHidLightingEffect effect)
-    {
-        foreach (var sourceZone in SourceZones)
-        {
-            var prefix = $"set_{sourceZone.Name}_";
-            if (!capability.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                continue;
-            }
-            var suffix = capability[prefix.Length..];
-            var parsed = suffix switch
-            {
-                "none" => RazerHidLightingEffect.Off,
-                "static" => RazerHidLightingEffect.Static,
-                "spectrum" => RazerHidLightingEffect.Spectrum,
-                "wave" => RazerHidLightingEffect.Wave,
-                "reactive" => RazerHidLightingEffect.Reactive,
-                "breath_random" => RazerHidLightingEffect.BreathingRandom,
-                "breath_mono" or "breath_single" => RazerHidLightingEffect.BreathingSingle,
-                "breath_dual" => RazerHidLightingEffect.BreathingDual,
-                _ => (RazerHidLightingEffect?)null,
-            };
-            if (parsed is { } value)
-            {
-                effect = value;
-                return true;
-            }
-        }
-        effect = default;
-        return false;
-    }
-
-    private static bool TryGetSourceZone(string capability, out RazerHidLedZone zone)
-    {
-        foreach (var candidate in SourceZones)
-        {
-            if (capability.StartsWith($"get_{candidate.Name}_", StringComparison.Ordinal) ||
-                capability.StartsWith($"set_{candidate.Name}_", StringComparison.Ordinal))
-            {
-                zone = candidate.Zone;
-                return true;
-            }
-        }
-        zone = default;
-        return false;
-    }
-
-    private static bool HasSourceStateWrite(RazerHidDeviceDefinition device, RazerHidLedZone zone)
-    {
-        var name = SourceZones.SingleOrDefault(candidate => candidate.Zone == zone).Name;
-        if (name is null)
-        {
-            return false;
-        }
-        return device.HasSourceCapability($"set_{name}_active") ||
-            device.HasSourceCapability($"set_{name}_on");
-    }
-
-    private static bool HasSourceBrightness(RazerHidDeviceDefinition device, RazerHidLedZone zone, bool write)
-    {
-        var operation = write ? "set" : "get";
-        // RazerHid adds get/set_brightness at runtime and routes them to the backlight zone.
-        if (zone == device.DefaultLedZone &&
-            (device.HasSourceCapability($"{operation}_brightness") ||
-             device.Category == DeviceCategory.Keyboard && zone == RazerHidLedZone.Backlight))
-        {
-            // Keyboards get get/set_brightness injected at runtime; mice must not
-            // inherit a backlight zone they never declared.
-            return true;
-        }
-        var name = SourceZones.SingleOrDefault(candidate => candidate.Zone == zone).Name;
-        return name is not null && device.HasSourceCapability($"{operation}_{name}_brightness");
-    }
-
-    private static bool HasAnyBrightnessWriter(RazerHidDeviceDefinition device) =>
-        device.Transactions.ContainsKey("razer_chroma_extended_matrix_brightness") ||
-        device.Transactions.ContainsKey("razer_chroma_standard_set_led_brightness") ||
-        device.Transactions.ContainsKey("razer_chroma_misc_set_blade_brightness") ||
-        device.Transactions.ContainsKey("razer_chroma_misc_set_dock_brightness");
+    // Keyboards can expose the default backlight implicitly. Other categories must declare it.
+    private static bool HasSourceBrightness(RazerHidDeviceDefinition device, RazerHidLedZone zone, bool write) =>
+        device.Category == DeviceCategory.Keyboard && zone == RazerHidLedZone.Backlight && zone == device.DefaultLedZone ||
+        RazerChromaWire.Lighting.HasBrightness(device.SourceCapabilities, zone, write, zone == device.DefaultLedZone);
 
     private static bool SupportsStorageAndZone(
         RazerHidDeviceDefinition device,
@@ -248,16 +166,4 @@ public sealed partial class RazerHidDeviceService
             return false;
         }
     }
-
-    private static readonly (string Name, RazerHidLedZone Zone)[] SourceZones =
-    [
-        ("logo", RazerHidLedZone.Logo),
-        ("scroll", RazerHidLedZone.ScrollWheel),
-        ("backlight", RazerHidLedZone.Backlight),
-        ("left", RazerHidLedZone.LeftSide),
-        ("right", RazerHidLedZone.RightSide),
-        ("charging", RazerHidLedZone.Charging),
-        ("fast_charging", RazerHidLedZone.FastCharging),
-        ("fully_charged", RazerHidLedZone.FullyCharged),
-    ];
 }

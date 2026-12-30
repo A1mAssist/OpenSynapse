@@ -23,7 +23,7 @@
     { "prefix": "razer_chroma_standard_matrix_effect_", "format": "standard", "priority": 1, "defaultZone": true,
       "fixedStorage": 0, "speed": 3, "reactiveSpeed": 3 },
     { "prefix": "razer_chroma_extended_matrix_effect_", "format": "extended", "priority": 3,
-      "sizedSelector": "custom-short", "speed": 3, "reactiveSpeed": 4 },
+      "redirect": true, "sizedSelector": "custom-short", "speed": 3, "reactiveSpeed": 4 },
     { "prefix": "razer_chroma_mouse_extended_matrix_effect_", "format": "mouse", "priority": 2,
       "speed": 4, "reactiveSpeed": 4 }
   ],
