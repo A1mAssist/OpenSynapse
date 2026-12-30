@@ -37,6 +37,12 @@ internal static class GloriousModelDProtocolQa
         Check(FirmwareQuery().AsSpan().SequenceEqual(new byte[] { 5, 1, 0, 0, 0, 0 }));
         Check(ActiveProfileQuery().AsSpan().SequenceEqual(new byte[] { 5, 2, 0, 0, 0, 0 }));
         Check(ConfigurationQuery().AsSpan().SequenceEqual(new byte[] { 5, 0x11, 0, 0, 0, 0 }));
+        Check(ConfigurationReportId == Target.ReportId);
+        var changedRequest = ConfigurationQuery();
+        changedRequest[1] ^= 255;
+        Check(ConfigurationQuery()[1] == 0x11);
+        Reject(() => ReadState(caps, (request, _) => request[1] == 2
+            ? [5, 2, 2, 0, 0, 0] : throw new InvalidOperationException("Wrong slot must stop before configuration")));
         ValidateFirmware([5, 1, 86, 49, 48, 50]);
         Reject(() => ValidateFirmware([5, 1, 86, 49, 48, 51]));
         Reject(() => ValidateFirmware([5, 2, 86, 49, 48, 50]));

@@ -62,7 +62,6 @@ internal static class UsbPackMouse
     private sealed class ModelDReader(HidCollection command, HidCollection config, PackCapabilities caps, bool ready)
         : IPackMouseReader
     {
-        private enum QueryKind { Firmware, ActiveProfile, Configuration }
         private SafeFileHandle? _command;
         private SafeFileHandle? _config;
         private bool _disposed;
@@ -81,7 +80,7 @@ internal static class UsbPackMouse
                 {
                     _command = WindowsHidDiscovery.OpenPackFeature(command, 0x0108, sendQuery: true);
                     _config = WindowsHidDiscovery.OpenPackFeature(config, 0x0108, sendQuery: false);
-                    GloriousModelDProtocol.ValidateFirmware(Query(QueryKind.Firmware, cancellationToken));
+                    GloriousModelDProtocol.ValidateFirmware(QueryCommand(GloriousModelDProtocol.FirmwareQuery(), cancellationToken));
                 }
                 catch
                 {
@@ -89,32 +88,27 @@ internal static class UsbPackMouse
                     throw;
                 }
             }
-            GloriousModelDProtocol.ValidateActiveProfile(Query(QueryKind.ActiveProfile, cancellationToken));
-            var data = Query(QueryKind.Configuration, cancellationToken);
-            var (stages, hz) = GloriousModelDProtocol.DecodeConfiguration(data, caps);
-            return new PackMouseState(Stages: stages, PollingRate: hz);
+            return GloriousModelDProtocol.ReadState(caps, (request, id) => id == GloriousModelDProtocol.Target.ReportId
+                ? Exchange(_command!, request, _config!, config.FeatureReportByteLength, id, cancellationToken)
+                : Exchange(_command!, request, _command!, command.FeatureReportByteLength, id, cancellationToken));
         }, cancellationToken);
 
-        private byte[] Query(QueryKind kind, CancellationToken cancellationToken)
+        private byte[] QueryCommand(byte[] request, CancellationToken token) =>
+            Exchange(_command!, request, _command!, command.FeatureReportByteLength, request[0], token);
+
+        private static byte[] Exchange(SafeFileHandle command, byte[] request,
+            SafeFileHandle reply, ushort replyLength, byte replyReportId, CancellationToken cancellationToken)
         {
-            var request = kind switch
-            {
-                QueryKind.Firmware => GloriousModelDProtocol.FirmwareQuery(),
-                QueryKind.ActiveProfile => GloriousModelDProtocol.ActiveProfileQuery(),
-                QueryKind.Configuration => GloriousModelDProtocol.ConfigurationQuery(),
-                _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-            };
             cancellationToken.ThrowIfCancellationRequested();
-            if (!HidD_SetFeature(_command!, request, request.Length))
+            if (!HidD_SetFeature(command, request, request.Length))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "feature.query");
             cancellationToken.ThrowIfCancellationRequested();
 
-            var isConfig = kind == QueryKind.Configuration;
-            var response = new byte[isConfig ? config.FeatureReportByteLength : command.FeatureReportByteLength];
-            response[0] = isConfig ? GloriousModelDProtocol.Target.ReportId : (byte)5;
+            var response = new byte[replyLength];
+            response[0] = replyReportId;
             // hidclass.h: HID_OUT_CTL_CODE(100). Unlike HidD_GetFeature, this reports the actual length.
             const uint ioctlHidGetFeature = 0x000B0192;
-            if (!DeviceIoControl(isConfig ? _config! : _command!, ioctlHidGetFeature, response, response.Length,
+            if (!DeviceIoControl(reply, ioctlHidGetFeature, response, response.Length,
                     response, response.Length, out var length, IntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "feature.read");
             cancellationToken.ThrowIfCancellationRequested();

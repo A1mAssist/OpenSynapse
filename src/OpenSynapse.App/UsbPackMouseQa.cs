@@ -22,9 +22,14 @@ internal static class UsbPackMouseQa
         {
             token.ThrowIfCancellationRequested();
             GloriousModelDProtocol.ValidateFirmware([5, 1, 86, 49, 48, 50]);
-            GloriousModelDProtocol.ValidateActiveProfile([5, 2, 1, 0, 0, 0]);
-            var (stages, hz) = GloriousModelDProtocol.DecodeConfiguration(GloriousModelDProtocolQa.Baseline(), pack.Capabilities);
-            return Task.FromResult(new PackMouseState(Stages: stages, PollingRate: hz));
+            var step = 0;
+            return Task.FromResult(GloriousModelDProtocol.ReadState(pack.Capabilities, (request, reportId) =>
+                (++step, reportId, request) switch
+                {
+                    (1, 5, [5, 2, 0, 0, 0, 0]) => [5, 2, 1, 0, 0, 0],
+                    (2, 4, [5, 17, 0, 0, 0, 0]) => GloriousModelDProtocolQa.Baseline(),
+                    _ => throw new InvalidOperationException("Unexpected Model D feature exchange"),
+                }));
         }
         public void Dispose() { }
     }

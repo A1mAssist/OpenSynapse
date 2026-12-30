@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Lighting\Presets\*.oschroma" />
+    <EmbeddedResource Include="DevicePacks\TrustedHid\*.json" />
   </ItemGroup>
 
 </Project>

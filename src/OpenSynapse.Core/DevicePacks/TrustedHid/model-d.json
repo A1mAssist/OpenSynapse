@@ -1,0 +1,22 @@
+{
+  "firmware": {
+    "request": { "bytes": [5, 1, 0, 0, 0, 0] },
+    "response": { "length": 6, "equals": [
+      { "offset": 0, "value": 5 }, { "offset": 1, "value": 1 }, { "offset": 2, "value": 86 },
+      { "offset": 3, "value": 49 }, { "offset": 4, "value": 48 }, { "offset": 5, "value": 50 }
+    ] }
+  },
+  "profile": {
+    "request": { "bytes": [5, 2, 0, 0, 0, 0] },
+    "response": { "length": 6, "equals": [
+      { "offset": 0, "value": 5 }, { "offset": 1, "value": 2 }, { "offset": 2, "value": 1 }
+    ] }
+  },
+  "config": {
+    "request": { "bytes": [5, 17, 0, 0, 0, 0] },
+    "response": { "length": 131, "paddedLength": 520, "equals": [
+      { "offset": 0, "value": 4 }, { "offset": 1, "value": 17 }, { "offset": 3, "value": 0 },
+      { "offset": 9, "value": 6 }
+    ] }
+  }
+}

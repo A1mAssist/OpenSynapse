@@ -21,31 +21,26 @@ public static class GloriousModelDProtocol
             range.MinDpi % DpiRange.StepDpi == 0 && range.StepDpi > 0 && range.StepDpi % DpiRange.StepDpi == 0;
     }
 
-    public static byte[] FirmwareQuery() => [5, 1, 0, 0, 0, 0];
-    public static byte[] ActiveProfileQuery() => [5, 2, 0, 0, 0, 0];
-    public static byte[] ConfigurationQuery() => [5, 0x11, 0, 0, 0, 0];
+    public static byte[] FirmwareQuery() => ModelDReports.Firmware.EncodeRequest();
+    public static byte[] ActiveProfileQuery() => ModelDReports.Profile.EncodeRequest();
+    public static byte[] ConfigurationQuery() => ModelDReports.Config.EncodeRequest();
+    public static byte ConfigurationReportId => ModelDReports.Config.ResponseReportId;
 
-    public static void ValidateFirmware(ReadOnlySpan<byte> response)
-    {
-        if (response.Length != 6) throw new InvalidDataException("firmware.length");
-        if (response[0] != 5 || response[1] != 1) throw new InvalidDataException("firmware.header");
-        if (!response[2..].SequenceEqual("V102"u8)) throw new InvalidDataException("firmware.version");
-    }
+    public static void ValidateFirmware(ReadOnlySpan<byte> response) => ModelDReports.Validate(ModelDReports.Firmware, response, "firmware");
 
-    public static void ValidateActiveProfile(ReadOnlySpan<byte> response)
+    public static void ValidateActiveProfile(ReadOnlySpan<byte> response) => ModelDReports.Validate(ModelDReports.Profile, response, "profile");
+
+    public static PackMouseState ReadState(PackCapabilities caps, Func<byte[], byte, byte[]> exchange)
     {
-        if (response.Length != 6) throw new InvalidDataException("profile.length");
-        if (response[0] != 5 || response[1] != 2) throw new InvalidDataException("profile.header");
-        if (response[2] != 1) throw new InvalidDataException("profile.slot");
+        ValidateActiveProfile(exchange(ActiveProfileQuery(), ModelDReports.Profile.ResponseReportId));
+        var (stages, hz) = DecodeConfiguration(exchange(ConfigurationQuery(), ConfigurationReportId), caps);
+        return new(Stages: stages, PollingRate: hz);
     }
 
     public static (PackStageTable? Stages, int? PollingRate) DecodeConfiguration(
         ReadOnlySpan<byte> data, PackCapabilities caps)
     {
-        // Model D uses 131 configuration bytes; the HID class buffer can be padded to 520.
-        if (data.Length != 131 && data.Length != Target.FeatureReportLength) throw new InvalidDataException("config.length");
-        if (data[0] != Target.ReportId || data[1] != 0x11 || data[3] != 0) throw new InvalidDataException("config.header");
-        if (data[9] != 6) throw new InvalidDataException("config.sensor"); // PMW3360
+        ModelDReports.Validate(ModelDReports.Config, data, "config");
 
         int? rate = caps.PollingRate ? (data[10] & 15) switch
         {
