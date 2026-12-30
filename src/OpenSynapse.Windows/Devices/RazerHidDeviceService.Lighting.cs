@@ -25,12 +25,11 @@ public sealed partial class RazerHidDeviceService
         if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
         {
             var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
-            var leviathanRequest = RazerHidStandardProtocol.Create(connection.Definition,
-                "razer_chroma_extended_matrix_get_brightness", 0x03, 0x0F, 0x84,
-                [(byte)RazerHidStorage.Temporary, region]);
-            var leviathanArguments = RazerHidStandardProtocol.Arguments(await ExecuteAsync(connection,
-                leviathanRequest, cancellationToken).ConfigureAwait(false), 3);
-            return leviathanArguments[2];
+            var leviathanRequest = RazerMatrixWire.Control("get-brightness",
+                new(Storage: (byte)RazerHidStorage.Temporary, Zone: region))
+                .Create(connection.Definition, "razer_chroma_extended_matrix_get_brightness");
+            return RazerChromaWire.ReadLightingBrightness(leviathanRequest.BuilderName,
+                await ExecuteAsync(connection, leviathanRequest, cancellationToken).ConfigureAwait(false));
         }
 
         const string extendedBrightnessRead = "razer_chroma_extended_matrix_get_brightness";
@@ -63,20 +62,13 @@ public sealed partial class RazerHidDeviceService
                         RazerLegacyChromaProtocol.GetRegionIds(MiddlewareTransactionId)),
                     cancellationToken).ConfigureAwait(false);
                 if (RazerLegacyChromaProtocol.ReadFirstRegionId(regions) is not { } region || region == 0) throw;
-                request = RazerHidStandardProtocol.Create(connection.Definition,
-                    extendedBrightnessRead, 0x03, 0x0F, 0x84,
-                    [(byte)(storage ?? connection.Definition.DefaultStorage), region]);
+                request = RazerMatrixWire.Control("get-brightness",
+                    new(Storage: (byte)(storage ?? connection.Definition.DefaultStorage), Zone: region))
+                    .Create(connection.Definition, extendedBrightnessRead);
             }
             response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
         }
-        var arguments = RazerHidStandardProtocol.Arguments(response,
-            request.BuilderName == "razer_chroma_misc_get_dock_brightness" ? (byte)1 : (byte)2);
-        return request.BuilderName switch
-        {
-            "razer_chroma_misc_get_dock_brightness" => arguments[0],
-            "razer_chroma_misc_get_blade_brightness" => arguments[1],
-            _ => arguments[2],
-        };
+        return RazerChromaWire.ReadLightingBrightness(request.BuilderName, response);
     }
 
     public async Task SetBrightnessAsync(
@@ -98,9 +90,10 @@ public sealed partial class RazerHidDeviceService
         if (connection.Definition.ProductId == LeviathanV2XProtocol.ProductId)
         {
             var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
-            await ExecuteOnceWithoutResultAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
-                "razer_chroma_extended_matrix_brightness", 0x03, 0x0F, 0x04,
-                [(byte)RazerHidStorage.Temporary, region, brightness]), cancellationToken).ConfigureAwait(false);
+            var request = RazerMatrixWire.Control("set-brightness",
+                new(Storage: (byte)RazerHidStorage.Temporary, Zone: region, Brightness: brightness))
+                .Create(connection.Definition, "razer_chroma_extended_matrix_brightness");
+            await ExecuteOnceWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -217,20 +210,13 @@ public sealed partial class RazerHidDeviceService
         {
             RequireReady(connection);
             if (connection.Definition.MatrixDimensions is not { } matrix ||
-                colors.Count is < 1 or > 25 || row >= matrix.Rows ||
+                colors.Count < 1 || colors.Count > RazerChromaWire.RowLimit || row >= matrix.Rows ||
                 startColumn + colors.Count > matrix.Columns)
             {
                 throw new ArgumentOutOfRangeException(nameof(colors));
             }
             var region = await GetLeviathanRegionAsync(connection, cancellationToken).ConfigureAwait(false);
-            var rgb = new byte[colors.Count * 3];
-            for (var index = 0; index < colors.Count; index++)
-            {
-                var offset = index * 3;
-                rgb[offset] = colors[index].Red;
-                rgb[offset + 1] = colors[index].Green;
-                rgb[offset + 2] = colors[index].Blue;
-            }
+            var rgb = RazerChromaWire.RowColors(colors);
             await SendLeviathanFrameAsync(
                 connection,
                 LeviathanV2XProtocol.CreateSetCustomFrame(
@@ -365,16 +351,7 @@ public sealed partial class RazerHidDeviceService
                 new RazerHidRequest("razer_chroma_extended_matrix_effect_leviathan_read",
                     LeviathanV2XProtocol.CreateGetEffect(LeviathanV2XProtocol.ReadProfile, region)),
                 cancellationToken).ConfigureAwait(false), out _, out _);
-            return effect switch
-            {
-                0x00 => RazerHidLightingEffect.Off,
-                0x01 => RazerHidLightingEffect.Static,
-                0x02 => RazerHidLightingEffect.BreathingDual,
-                0x03 => RazerHidLightingEffect.Spectrum,
-                0x04 => RazerHidLightingEffect.Wave,
-                0x08 => RazerHidLightingEffect.Custom,
-                _ => null,
-            };
+            return RazerChromaWire.ReadLeviathanEffect(effect);
         }
 
         RequireClassicLedOperation(connection, storage, ledId,
@@ -486,9 +463,9 @@ public sealed partial class RazerHidDeviceService
     public Task TriggerReactiveAsync(RazerHidDeviceConnection connection, CancellationToken cancellationToken = default) =>
         LightingHardwareControlDisabled
             ? Task.CompletedTask
-            : ExecuteOnceWithoutResultAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
-                "razer_chroma_misc_matrix_reactive_trigger", 0x05, 0x03, 0x0A,
-                [0x02, 0x00, 0x00, 0x00, 0x00]), cancellationToken);
+            : ExecuteOnceWithoutResultAsync(connection,
+                RazerMatrixWire.Standard.Encode(RazerHidLightingEffect.Reactive)
+                    .Create(connection.Definition, "razer_chroma_misc_matrix_reactive_trigger"), cancellationToken);
 
     private static void RequireLightingZone(
         RazerHidDeviceConnection connection,
@@ -525,8 +502,7 @@ public sealed partial class RazerHidDeviceService
         {
             return cached;
         }
-        var request = RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_extended_matrix_get_region_ids", 0x50, 0x0F, 0x80, []);
+        var request = RazerChromaWire.Regions.Create(connection.Definition, "razer_chroma_extended_matrix_get_region_ids");
         var region = LeviathanV2XProtocol.ReadFirstRegion(
             await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false));
         if (region != 0)

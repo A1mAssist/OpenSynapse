@@ -1,3 +1,6 @@
+using OpenSynapse.Core.DevicePacks;
+using Wire = OpenSynapse.Windows.Protocols.RazerChromaWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -59,7 +62,7 @@ public readonly record struct RazerChromaStripeLedNumber(
 /// <c>Y=new Uint8Array([80,3,142])</c> / <c>Q=new Uint8Array([80,3,14])</c> for the
 /// color table, <c>j=new Uint8Array([6,3,136])</c> / <c>$=new Uint8Array([6,3,8])</c>
 /// for the RGB maxima, <c>yt=(new Uint8Array([4,3,161]),new Uint8Array([4,3,33]))</c>
-/// for sleep, and <c>I=new Uint8Array([1,15,144])</c> / <c>N=new Uint8Array([1,15,16])</c>
+/// for sleep, and <c>[1,15,136]</c> / <c>[1,15,8]</c>
 /// for the chroma stripe count.
 /// The same table also declares unused three-byte color-table pairs
 /// <c>X=[3,3,143]</c> and <c>tt=[3,3,15]</c>; the wrappers resolve their exports to
@@ -72,238 +75,115 @@ public readonly record struct RazerChromaStripeLedNumber(
 /// </remarks>
 public static class RazerLedTableProtocol
 {
-    public const byte LedCommandClass = 0x03;
-    public const byte ChromaCommandClass = 0x0F;
+    public static byte LedCommandClass => Wire.GetColorTable.Class;
+    public static byte ChromaCommandClass => GetStripe.Class;
+    public static int ColorTableArgumentSize => Wire.GetColorTable.Size;
+    public static int ColorTableHeaderSize => Wire.ColorTable.Size;
+    public static int ColorPayloadSize => ColorTableArgumentSize - ColorTableHeaderSize;
+    public static int RgbMaxArgumentSize => Wire.GetRgbMax.Size;
+    public static int SleepArgumentSize => Wire.SetSleep.Size;
 
-    public const int ColorTableArgumentSize = 80;
-    public const int ColorTableHeaderSize = 3;
-    public const int ColorPayloadSize = ColorTableArgumentSize - ColorTableHeaderSize;
+    // These are the ARGB count commands, not Force Chroma Control (0F:90/10).
+    // Unlike the fixed three-port controller, this path declares header + stride * count.
+    private static readonly PackJson Counts = RazerArgbWireData.Wireless["counts"].Object("get", "set");
+    private static readonly HidFeatureCommand GetStripe = HidFeatureCommand.Parse(Counts["get"]),
+        SetStripe = HidFeatureCommand.Parse(Counts["set"]);
+    private static readonly PackJson Stripes = Wire.Stripes.Object("header", "count", "stride", "ledNumber", "baseRegion", "limit");
+    public static int ChromaStripeCountSize { get; } = Stripes["header"].Integer(1, 79);
+    public static int ChromaStripePairSize { get; } = Stripes["stride"].Integer(1, 80 - ChromaStripeCountSize);
+    public static int ChromaStripeRegionIdBase { get; } = Stripes["baseRegion"].Byte();
+    public static int MaxChromaStripeCount { get; } = Stripes["limit"].Integer(1, (80 - ChromaStripeCountSize) / ChromaStripePairSize);
+    public static int MaxChromaStripeDataLength => ChromaStripePairSize * MaxChromaStripeCount;
+    private static readonly int Count = Stripes["count"].Integer(0, ChromaStripeCountSize - 1),
+        Number = Stripes["ledNumber"].Integer(0, ChromaStripePairSize - 1);
 
-    public const int RgbMaxArgumentSize = 6;
-    public const int SleepArgumentSize = 4;
-
-    public const int ChromaStripeCountSize = 1;
-    public const int ChromaStripePairSize = 2;
-    public const int ChromaStripeRegionIdBase = 26;
-    public const int MaxChromaStripeCount = 39;
-    public const int MaxChromaStripeDataLength = ChromaStripePairSize * MaxChromaStripeCount;
-
-    private const byte GetColorTableCommand = 0x8E;
-    private const byte SetColorTableCommand = 0x0E;
-    private const byte GetRgbMaxCommand = 0x88;
-    private const byte SetRgbMaxCommand = 0x08;
-    private const byte SetSleepLedStateCommand = 0x21;
-    // 0F:88 / 0F:08 are the stripe LED count. 0F:90 / 0F:10 are Force Chroma Ctrl on the
-    // same class; the earlier values here were those commands, not the stripe count.
-    private const byte GetChromaStripeCommand = 0x88;
-    private const byte SetChromaStripeCommand = 0x08;
-
-    public static byte[] CreateGetColorTableRequest(byte transactionId, byte ledClass, byte ledId)
+    static RazerLedTableProtocol()
     {
-        Span<byte> arguments = new byte[ColorTableArgumentSize];
-        arguments[0] = ledClass;
-        arguments[1] = ledId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ColorTableArgumentSize,
-            LedCommandClass,
-            GetColorTableCommand,
-            arguments);
+        if (Wire.GetColorTable.Size != Wire.SetColorTable.Size || ColorTableHeaderSize > ColorTableArgumentSize ||
+            Wire.GetRgbMax.Size != Wire.SetRgbMax.Size || RgbMaxArgumentSize != Wire.RgbMax.Size || SleepArgumentSize != Wire.Sleep.Size)
+            throw new InvalidDataException("LED table and payload sizes disagree.");
     }
+
+    public static byte[] CreateGetColorTableRequest(byte transactionId, byte ledClass, byte ledId) =>
+        RazerFeatureReport.CreateRequest(transactionId, Wire.GetColorTable, Wire.ColorTable.Encode(ledClass, ledId));
 
     public static byte[] CreateSetColorTableRequest(byte transactionId, RazerLedColorTable table)
     {
         if (table.ColorPayload.Length > ColorPayloadSize)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(table),
-                table.ColorPayload.Length,
+            throw new ArgumentOutOfRangeException(nameof(table), table.ColorPayload.Length,
                 $"The color table carries at most {ColorPayloadSize} payload bytes.");
-        }
-
-        Span<byte> arguments = new byte[ColorTableArgumentSize];
-        arguments[0] = table.LedClass;
-        arguments[1] = table.LedId;
-        arguments[2] = table.ColorCount;
-        table.ColorPayload.CopyTo(arguments[ColorTableHeaderSize..]);
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ColorTableArgumentSize,
-            LedCommandClass,
-            SetColorTableCommand,
-            arguments);
+        var header = Wire.ColorTable.Encode(table.LedClass, table.LedId, table.ColorCount);
+        return RazerFeatureReport.CreateRequest(transactionId, Wire.SetColorTable, [.. header, .. table.ColorPayload]);
     }
 
-    public static RazerLedColorTable ParseColorTable(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerLedColorTable ParseColorTable(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        var data = FixedArguments(response, request, ColorTableArgumentSize, "LED color table");
-        return new RazerLedColorTable(
-            data[0],
-            data[1],
-            data[2],
-            data[ColorTableHeaderSize..].ToArray());
+        var fields = Wire.ColorTable;
+        var data = FixedArguments(response, request, Wire.GetColorTable.Size, "LED color table");
+        return new(data[fields[0]], data[fields[1]], data[fields[2]], data[ColorTableHeaderSize..].ToArray());
     }
 
-    public static byte[] CreateGetRgbMaxRequest(byte transactionId, byte ledClass, byte ledId)
+    public static byte[] CreateGetRgbMaxRequest(byte transactionId, byte ledClass, byte ledId) =>
+        RazerFeatureReport.CreateRequest(transactionId, Wire.GetRgbMax, Wire.RgbMax.Encode(ledClass, ledId));
+
+    public static byte[] CreateSetRgbMaxRequest(byte transactionId, RazerLedRgbMaxValue value) =>
+        RazerFeatureReport.CreateRequest(transactionId, Wire.SetRgbMax,
+            Wire.RgbMax.Encode(value.LedClass, value.LedId, value.MaxRed, value.MaxGreen, value.MaxBlue, value.MaxBrightness));
+
+    public static RazerLedRgbMaxValue ParseRgbMax(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        Span<byte> arguments = new byte[RgbMaxArgumentSize];
-        arguments[0] = ledClass;
-        arguments[1] = ledId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            RgbMaxArgumentSize,
-            LedCommandClass,
-            GetRgbMaxCommand,
-            arguments);
+        var fields = Wire.RgbMax;
+        var data = FixedArguments(response, request, Wire.GetRgbMax.Size, "LED RGB maximum");
+        return new(data[fields[0]], data[fields[1]], data[fields[2]], data[fields[3]], data[fields[4]], data[fields[5]]);
     }
 
-    public static byte[] CreateSetRgbMaxRequest(byte transactionId, RazerLedRgbMaxValue value)
+    public static byte[] CreateSetSleepLedStateRequest(byte transactionId, RazerSleepLedState state) =>
+        RazerFeatureReport.CreateRequest(transactionId, Wire.SetSleep,
+            Wire.Sleep.Encode(state.LedClass, state.LedId, state.LedOn, state.LedOnDuration));
+
+    public static RazerSleepLedState ParseSleepLedState(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        Span<byte> arguments = new byte[RgbMaxArgumentSize];
-        arguments[0] = value.LedClass;
-        arguments[1] = value.LedId;
-        arguments[2] = value.MaxRed;
-        arguments[3] = value.MaxGreen;
-        arguments[4] = value.MaxBlue;
-        arguments[5] = value.MaxBrightness;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            RgbMaxArgumentSize,
-            LedCommandClass,
-            SetRgbMaxCommand,
-            arguments);
+        var fields = Wire.Sleep;
+        var data = FixedArguments(response, request, Wire.SetSleep.Size, "Sleep LED state");
+        return new(data[fields[0]], data[fields[1]], data[fields[2]], data[fields[3]]);
     }
 
-    public static RazerLedRgbMaxValue ParseRgbMax(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static byte[] CreateGetChromaStripeLedNumberRequest(byte transactionId, byte ledCount) =>
+        StripeRequest(transactionId, GetStripe, ledCount, []);
+
+    public static byte[] CreateSetChromaStripeLedNumberRequest(byte transactionId, byte ledCount, ReadOnlySpan<byte> stripeData) =>
+        StripeRequest(transactionId, SetStripe, ledCount, stripeData);
+
+    private static byte[] StripeRequest(byte transactionId, HidFeatureCommand command, byte ledCount, ReadOnlySpan<byte> stripeData)
     {
-        var data = FixedArguments(response, request, RgbMaxArgumentSize, "LED RGB maximum");
-        return new RazerLedRgbMaxValue(data[0], data[1], data[2], data[3], data[4], data[5]);
-    }
-
-    public static byte[] CreateSetSleepLedStateRequest(
-        byte transactionId,
-        RazerSleepLedState state)
-    {
-        Span<byte> arguments = new byte[SleepArgumentSize];
-        arguments[0] = state.LedClass;
-        arguments[1] = state.LedId;
-        arguments[2] = state.LedOn;
-        arguments[3] = state.LedOnDuration;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            SleepArgumentSize,
-            LedCommandClass,
-            SetSleepLedStateCommand,
-            arguments);
-    }
-
-    public static RazerSleepLedState ParseSleepLedState(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
-    {
-        var data = FixedArguments(response, request, SleepArgumentSize, "Sleep LED state");
-        return new RazerSleepLedState(data[0], data[1], data[2], data[3]);
-    }
-
-    /// <summary>
-    /// Builds the getter with the wrapper's packetSizeSet of <c>1+2*n</c>, which
-    /// becomes the report's data-size byte.
-    /// </summary>
-    public static byte[] CreateGetChromaStripeLedNumberRequest(
-        byte transactionId,
-        byte ledCount)
-    {
-        if (ledCount > MaxChromaStripeCount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(ledCount),
-                ledCount,
-                $"A chroma stripe request carries at most {MaxChromaStripeCount} entries.");
-        }
-
-        var size = ChromaStripeCountSize + (ChromaStripePairSize * ledCount);
-        Span<byte> arguments = new byte[size];
-        arguments[0] = ledCount;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)size,
-            ChromaCommandClass,
-            GetChromaStripeCommand,
-            arguments);
-    }
-
-    /// <summary>
-    /// Builds the setter. The middleware sizes its buffer from the supplied data but
-    /// <c>_createDataSend</c> copies only <c>1+2*n</c> bytes; this builder rejects
-    /// longer data instead of silently dropping it and zero-pads shorter data.
-    /// </summary>
-    public static byte[] CreateSetChromaStripeLedNumberRequest(
-        byte transactionId,
-        byte ledCount,
-        ReadOnlySpan<byte> stripeData)
-    {
-        if (ledCount > MaxChromaStripeCount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(ledCount),
-                ledCount,
-                $"A chroma stripe request carries at most {MaxChromaStripeCount} entries.");
-        }
-
+        if (ledCount > MaxChromaStripeCount) throw new ArgumentOutOfRangeException(nameof(ledCount));
         var dataSize = ChromaStripePairSize * ledCount;
-        if (stripeData.Length > dataSize)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(stripeData),
-                stripeData.Length,
-                $"A chroma stripe request with {ledCount} entries carries at most {dataSize} data bytes.");
-        }
-
-        Span<byte> arguments = new byte[ChromaStripeCountSize + dataSize];
-        arguments[0] = ledCount;
-        stripeData.CopyTo(arguments[1..]);
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            ChromaCommandClass,
-            SetChromaStripeCommand,
-            arguments);
+        if (stripeData.Length > dataSize) throw new ArgumentOutOfRangeException(nameof(stripeData));
+        var arguments = new byte[ChromaStripeCountSize + dataSize];
+        arguments[Count] = ledCount;
+        stripeData.CopyTo(arguments.AsSpan(ChromaStripeCountSize));
+        return RazerFeatureReport.CreateRequest(transactionId, command with { Size = (byte)arguments.Length }, arguments);
     }
 
     public static IReadOnlyList<RazerChromaStripeLedNumber> ParseChromaStripeLedNumbers(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
-        if (response.Length != RazerFeatureReport.Length ||
-            !RazerFeatureReport.IsAcceptedStatus(response[1]) ||
-            !RazerFeatureReport.Matches(request, response))
-        {
-            throw new InvalidOperationException(
-                "Chroma stripe LED numbers returned an invalid or out-of-order feature report.");
-        }
+        // Stripe reads match the exact transaction and normal CRC, unlike the fixed-size table parsers.
+        if (!RazerFeatureReport.Matches(request, response) || !RazerFeatureReport.IsAcceptedStatus(response[1]))
+            throw new InvalidOperationException("Chroma stripe LED numbers returned an invalid or out-of-order feature report.");
 
-        var data = response.Slice(RazerFeatureReport.ArgumentsOffset, 80);
-        var count = data[0];
-        if (count > MaxChromaStripeCount ||
-            response[6] != ChromaStripeCountSize + (ChromaStripePairSize * count))
-        {
-            throw new InvalidOperationException(
-                $"Chroma stripe response declares {count} entries.");
-        }
+        var data = response[RazerFeatureReport.ArgumentsOffset..];
+        var count = data[Count];
+        if (count > MaxChromaStripeCount || response[RazerFeatureReport.DataSizeOffset] != ChromaStripeCountSize + ChromaStripePairSize * count)
+            throw new InvalidOperationException($"Chroma stripe response declares {count} entries.");
 
         var entries = new RazerChromaStripeLedNumber[count];
         for (var index = 0; index < entries.Length; index++)
         {
-            entries[index] = new RazerChromaStripeLedNumber(
-                index,
-                ChromaStripeRegionIdBase + index,
-                data[2 + (2 * index)]);
+            var offset = ChromaStripeCountSize + index * ChromaStripePairSize;
+            entries[index] = new(index, ChromaStripeRegionIdBase + index, data[offset + Number]);
         }
-
         return entries;
     }
 

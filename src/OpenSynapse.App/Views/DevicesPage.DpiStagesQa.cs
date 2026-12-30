@@ -212,6 +212,7 @@ public sealed partial class DevicesPage
         VerifyP2WireData();
         VerifyArgbWireData();
         VerifyMatrixWireData();
+        VerifyChromaWireData();
         VerifyBladeThermalWireData();
         VerifyThermalAccessoryWireData();
         VerifyBladeWireData();
