@@ -1,0 +1,54 @@
+{
+  "frame": {
+    "short": { "bytes": [16], "length": 7, "input": { "offset": 4, "type": "u16be" } },
+    "long": { "bytes": [17], "length": 20, "input": { "offset": 4, "type": "u16be" } },
+    "directAddress": 255, "receiverSlots": 6, "softwareBits": 4, "softwareMax": 10,
+    "address": 1, "index": 2, "transaction": 3, "argument": 4,
+    "errorIndex": 255, "rootIndex": 0, "rootFunction": 0, "resolvedIndex": 4, "version": 6
+  },
+  "current-dpi.get": [
+    {
+      "feature": "2201", "version": 2, "function": 2, "argument": 0,
+      "type": "u16be", "offset": 5,
+      "set": { "type": "u16be", "function": 3, "offset": 5 }
+    },
+    {
+      "feature": "2202", "version": 0, "function": 5, "argument": 0,
+      "type": "u16be-xy", "offset": 5, "y": 9, "lod": 13, "maxLod": 3,
+      "set": { "type": "u16be-xy-lod", "function": 6, "offset": 5, "y": 7, "lod": 9 }
+    }
+  ],
+  "polling-rate.get": [
+    {
+      "feature": "8060", "version": 0, "function": 1, "argument": 0, "type": "interval-ms",
+      "rates": { "offset": 4, "mask": 255, "values": [
+        { "code": 8, "value": 125 }, { "code": 5, "value": 200 }, { "code": 4, "value": 250 },
+        { "code": 2, "value": 500 }, { "code": 1, "value": 1000 }
+      ] },
+      "set": { "type": "interval-ms", "function": 2, "offset": 4 }
+    },
+    {
+      "feature": "8061", "version": 0, "function": 2, "argument": 0, "receiverArgument": 1, "type": "rate-index",
+      "rates": { "offset": 4, "mask": 255, "values": [
+        { "code": 0, "value": 125 }, { "code": 1, "value": 250 }, { "code": 2, "value": 500 },
+        { "code": 3, "value": 1000 }, { "code": 4, "value": 2000 }, { "code": 5, "value": 4000 },
+        { "code": 6, "value": 8000 }
+      ] },
+      "set": { "type": "rate-index", "function": 3, "offset": 4 }
+    }
+  ],
+  "battery.get": [
+    {
+      "feature": "1000", "version": 1, "function": 0, "argument": 0,
+      "type": "mileage", "levelType": "coarse", "offset": 4, "status": 6,
+      "unknownWhenCharging": 0, "fullStatus": 3
+    },
+    {
+      "feature": "1004", "version": 5, "function": 1, "argument": 0,
+      "type": "unified", "offset": 4, "status": 6, "flagOffset": 5, "flags": [1, 2, 4, 8]
+    }
+  ],
+  "battery": {
+    "maxStatus": 4, "charging": [1, 2, 4], "criticalMax": 10, "lowMax": 29, "highMax": 80
+  }
+}

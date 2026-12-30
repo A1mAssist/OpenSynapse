@@ -6,10 +6,17 @@ namespace OpenSynapse.Core.DevicePacks;
 /// <summary>HID++ 2.0 offline reports. The example address is not an identity or a saved feature index.</summary>
 public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
 {
-    private readonly record struct Operation(ushort Feature, byte Function, byte Argument, int Offset, byte MaxVersion);
+    private static readonly PackJson Data = TrustedHidData.Load("logitech-hidpp").Object("frame", "battery",
+        CapabilityIds.CurrentDpiGet, CapabilityIds.PollingRateGet, CapabilityIds.BatteryGet);
+    private static readonly HidIndexedReport Wire = new(Data["frame"]);
+    private readonly record struct Operation(ushort Feature, byte Function, byte Argument, byte MaxVersion);
+    private sealed record Polling(Operation Query, HidByteLookup Rates, byte Function, int Offset);
     private readonly Operation _dpi;
-    private readonly Operation? _battery, _polling;
-    private readonly byte _report, _address, _software, _setDpi, _setRate;
+    private readonly DpiFields _readDpi, _writeDpi;
+    private readonly Polling? _polling;
+    private readonly Battery? _battery;
+    private readonly HidReportRequest _report;
+    private readonly byte _address, _software, _setDpi, _maxLod;
     private readonly PackCapabilities _caps;
 
     internal static LogitechHidPlusProtocol Parse(PackJson json, int major, PackCapabilities caps) => new(json, major, caps);
@@ -20,10 +27,11 @@ public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
         json["id"].Require("logitech.hidpp");
         json["major"].Integer(1, 1);
         if (major != 1) throw json["major"].Error("unsupported-version");
-        _report = (byte)json["reportId"].Integer(16, 17);
+        var id = json["reportId"].Byte();
+        _report = id == Wire.ShortId ? Wire.Short : id == Wire.LongId ? Wire.Long : throw json["reportId"].Error("integer-range");
         _address = json["deviceIndex"].Byte();
-        if (_address != 0xff && _address is not (>= 1 and <= 6)) throw json["deviceIndex"].Error("device-index");
-        _software = (byte)json["softwareId"].Integer(1, 10); // Six transactions, never the event id 0.
+        if (_address != Wire.DirectAddress && !Wire.Receiver(_address)) throw json["deviceIndex"].Error("device-index");
+        _software = (byte)json["softwareId"].Integer(1, Wire.SoftwareMax); // Reserve all six transactions; zero is an event.
         _caps = caps;
         if (caps is not { CurrentDpi: { } limits, Stages: null, StageSwitch: PackStageSwitch.None })
             throw json.Error("hidpp-capabilities");
@@ -33,51 +41,128 @@ public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
             caps.EncodeCurrentDpi != ops.Has(CapabilityIds.CurrentDpiSet) ||
             (caps.PollingRates.Count > 0) != ops.Has(CapabilityIds.PollingRateSet)) throw ops.Error("capability-mismatch");
 
-        _dpi = Get(ops[CapabilityIds.CurrentDpiGet], CapabilityIds.CurrentDpiGet);
-        var xy = _dpi.Feature == 0x2202;
-        if (limits.IndependentAxes != xy) throw ops.Error("dpi-axes");
-        if (caps.EncodeCurrentDpi) _setDpi = Set(ops[CapabilityIds.CurrentDpiSet], xy ? 6 : 3, xy ? "u16be-xy-lod" : "u16be");
-        if (caps.Battery) _battery = Get(ops[CapabilityIds.BatteryGet], CapabilityIds.BatteryGet);
-        if (caps.PollingRate) _polling = Get(ops[CapabilityIds.PollingRateGet], CapabilityIds.PollingRateGet);
-        if (caps.PollingRates.Count == 0) return;
-        var extended = _polling?.Feature == 0x8061;
-        _setRate = Set(ops[CapabilityIds.PollingRateSet], extended ? 3 : 2, extended ? "rate-index" : "interval-ms");
-        if (caps.PollingRates.Any(hz => RateCode(hz) < 0)) throw ops[CapabilityIds.PollingRateSet].Error("unsupported-rate");
-    }
-
-    private static byte Set(PackJson op, int function, string type)
-    {
-        op.Object("function", "type")["type"].Require(type);
-        return (byte)op["function"].Integer(function, function);
-    }
-
-    private Operation Get(PackJson op, string capability)
-    {
-        var request = op.Object("request", "response")["request"].Object("feature", "function", "argument");
-        var feature = request["feature"].HexId();
-        var (function, argument, type, offset, version) = (capability, feature) switch
+        var (dpi, layout) = Get(ops, CapabilityIds.CurrentDpiGet);
+        _dpi = dpi;
+        _readDpi = DpiFields.Parse(layout);
+        _writeDpi = DpiFields.Parse(layout["set"]);
+        if (_readDpi.Extended) _maxLod = layout["maxLod"].Byte();
+        if (limits.IndependentAxes != _readDpi.Extended || _readDpi.Extended != _writeDpi.Extended) throw ops.Error("dpi-axes");
+        if (caps.EncodeCurrentDpi) _setDpi = Set(ops[CapabilityIds.CurrentDpiSet], layout["set"]);
+        if (caps.Battery)
         {
-            (CapabilityIds.CurrentDpiGet, 0x2201) => (2, 0, "u16be", 5, 2),
-            (CapabilityIds.CurrentDpiGet, 0x2202) => (5, 0, "u16be-xy", 5, 0),
-            (CapabilityIds.PollingRateGet, 0x8060) => (1, 0, "interval-ms", 4, 0),
-            (CapabilityIds.PollingRateGet, 0x8061) => (2, _address == 0xff ? 0 : 1, "rate-index", 4, 0),
-            (CapabilityIds.BatteryGet, 0x1000) => (0, 0, _caps.BatteryUnit == PackBatteryUnit.Level ? "coarse" : "mileage", 4, 1),
-            (CapabilityIds.BatteryGet, 0x1004) when _caps.BatteryUnit == PackBatteryUnit.Percent => (1, 0, "unified", 4, 5),
-            _ => throw request["feature"].Error("unsupported-feature"),
-        };
-        var response = op["response"];
-        if (feature == 0x2202)
-        {
-            response.Object("type", "offset", "y", "lod");
-            response["y"].Integer(9, 9);
-            response["lod"].Integer(13, 13);
+            var (query, power) = Get(ops, CapabilityIds.BatteryGet);
+            _battery = new(query, power);
         }
-        else if (capability == CapabilityIds.BatteryGet)
-            response.Object("type", "offset", "status")["status"].Integer(6, 6);
-        else response.Object("type", "offset");
-        response["type"].Require(type);
-        return new(feature, (byte)request["function"].Integer(function, function),
-            (byte)request["argument"].Integer(argument, argument), response["offset"].Integer(offset, offset), (byte)version);
+        if (caps.PollingRate)
+        {
+            var (query, rate) = Get(ops, CapabilityIds.PollingRateGet);
+            var rates = HidByteLookup.Parse(rate["rates"], Wire.Short.Length, 1, 8000);
+            var set = rate["set"];
+            var function = caps.PollingRates.Count > 0 ? Set(ops[CapabilityIds.PollingRateSet], set) : (byte)0;
+            if (caps.PollingRates.Except(rates.Entries.Select(entry => entry.Value)).Any())
+                throw ops[CapabilityIds.PollingRateSet].Error("unsupported-rate");
+            _polling = new(query, rates, function, set["offset"].Integer(Wire.Argument, Wire.Short.Length - 1));
+        }
+    }
+
+    private static void Match(PackJson field, int expected) => field.Integer(expected, expected);
+
+    private static byte Set(PackJson op, PackJson rule)
+    {
+        op.Object("function", "type")["type"].Require(rule["type"].Text());
+        var function = Wire.Function(rule["function"]);
+        Match(op["function"], function);
+        return function;
+    }
+
+    // A legacy pack may select a registered feature, never redefine its command or response fields.
+    private (Operation Query, PackJson Layout) Get(PackJson ops, string capability)
+    {
+        var op = ops[capability].Object("request", "response");
+        var request = op["request"].Object("feature", "function", "argument");
+        var feature = request["feature"].HexId();
+        var level = capability == CapabilityIds.BatteryGet && _caps.BatteryUnit == PackBatteryUnit.Level;
+        foreach (var rule in Data[capability].Array(1, 32))
+        {
+            if (rule["feature"].HexId() != feature || level && !rule.Has("levelType")) continue;
+            var function = Wire.Function(rule["function"]);
+            var argument = rule[Wire.Receiver(_address) && rule.Has("receiverArgument") ? "receiverArgument" : "argument"].Byte();
+            var response = op["response"];
+            if (rule.Has("y"))
+            {
+                response.Object("type", "offset", "y", "lod");
+                Match(response["y"], rule["y"].Byte());
+                Match(response["lod"], rule["lod"].Byte());
+            }
+            else if (capability == CapabilityIds.BatteryGet)
+                Match(response.Object("type", "offset", "status")["status"], rule["status"].Byte());
+            else response.Object("type", "offset");
+            response["type"].Require(rule[level ? "levelType" : "type"].Text());
+            Match(request["function"], function);
+            Match(request["argument"], argument);
+            var value = rule.Has("rates") ? rule["rates"] : rule;
+            Match(response["offset"], value["offset"].Integer(Wire.Argument, Wire.Long.Length - 1));
+            return (new(feature, function, argument, rule["version"].Byte()), rule);
+        }
+        throw request["feature"].Error("unsupported-feature");
+    }
+
+    private readonly record struct DpiFields(int X, int Y, int Lod)
+    {
+        internal bool Extended => Y != 0;
+
+        internal static DpiFields Parse(PackJson rule)
+        {
+            var extended = rule.Has("y");
+            var length = extended ? Wire.Long.Length : Wire.Short.Length;
+            var x = rule["offset"].Integer(Wire.Argument + 1, length - 2);
+            if (!extended) return new(x, 0, 0);
+            var y = rule["y"].Integer(x + 2, length - 2);
+            return new(x, y, rule["lod"].Integer(y + 2, length - 1));
+        }
+    }
+
+    private sealed class Battery
+    {
+        private static readonly PackJson Rules = Data["battery"].Object("maxStatus", "charging", "criticalMax", "lowMax", "highMax");
+        private static readonly byte MaxStatus = Rules["maxStatus"].Byte();
+        private static readonly int[] Charging = Rules["charging"].Array(1, MaxStatus + 1).Select(x => x.Integer(0, MaxStatus)).ToArray();
+        private static readonly int Critical = Rules["criticalMax"].Integer(0, 97);
+        private static readonly int Low = Rules["lowMax"].Integer(Critical + 1, 98);
+        private static readonly int High = Rules["highMax"].Integer(Low + 1, 99);
+        internal Operation Query { get; }
+        private readonly int _value, _status, _flag;
+        private readonly byte[]? _flags;
+        private readonly byte? _unknown, _full;
+
+        internal Battery(Operation query, PackJson rule)
+        {
+            Query = query;
+            _value = rule["offset"].Integer(Wire.Argument, Wire.Short.Length - 1);
+            _status = rule["status"].Integer(_value + 1, Wire.Short.Length - 1);
+            if (rule.Has("flags"))
+            {
+                _flag = rule["flagOffset"].Integer(_value + 1, _status - 1);
+                _flags = rule["flags"].Array(1, 16).Select(x => x.Byte()).ToArray();
+            }
+            if (rule.Has("unknownWhenCharging")) _unknown = rule["unknownWhenCharging"].Byte();
+            if (rule.Has("fullStatus")) _full = (byte)rule["fullStatus"].Integer(0, MaxStatus);
+        }
+
+        internal PackMouseState Decode(PackMouseState state, byte[] power, PackBatteryUnit unit)
+        {
+            var value = power[_value];
+            var status = power[_status];
+            if (status > MaxStatus || value > 100 || _flags is not null && !_flags.Contains(power[_flag]))
+                throw new InvalidDataException("hidpp.battery");
+            var charging = Charging.Contains(status);
+            if (charging && value == _unknown) return state with { Charging = true };
+            if (status == _full) value = 100;
+            if (unit == PackBatteryUnit.Percent) return state with { BatteryPercent = value, Charging = charging };
+            var level = value <= Critical ? PackChargeLevel.Critical : value <= Low ? PackChargeLevel.Low :
+                value <= High ? PackChargeLevel.High : PackChargeLevel.Full;
+            return state with { ChargeLevel = level, Charging = charging };
+        }
     }
 
     // ROOT returns a session-local index. Even two consecutive replays may use different indices.
@@ -86,42 +171,36 @@ public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
         private int _software = codec._software;
         private readonly HashSet<byte> _indices = [];
 
-        public byte[] Frame(byte index, byte function, bool longReport = false)
-        {
-            var report = longReport ? (byte)0x11 : codec._report;
-            var bytes = new byte[report == 0x10 ? 7 : 20];
-            (bytes[0], bytes[1], bytes[2], bytes[3]) = (report, address, index, (byte)((function << 4) | _software++));
-            return bytes;
-        }
+        public byte[] Frame(byte index, byte function, bool longReport = false, ushort feature = 0) =>
+            Wire.Encode(longReport ? Wire.Long : codec._report, address, index, function, _software++, feature);
 
         private byte[] Query(byte[] request)
         {
-            var index = request[2];
-            var function = request[3];
+            var index = request[Wire.Index];
+            var transaction = request[Wire.Transaction];
             var response = reply(request);
-            if (response.Length is not (7 or 20)) throw new InvalidDataException("hidpp.length");
-            if (response[0] != (response.Length == 7 ? 0x10 : 0x11) || response[0] < codec._report)
-                throw new InvalidDataException("hidpp.report");
-            if (response[1] != address) throw new InvalidDataException("hidpp.address");
-            if (response[2] == 0xff) throw new InvalidDataException("hidpp.error");
-            if (response[2] != index || response[3] != function) throw new InvalidDataException("hidpp.transaction");
+            var id = response.Length == Wire.Short.Length ? Wire.ShortId :
+                response.Length == Wire.Long.Length ? Wire.LongId : throw new InvalidDataException("hidpp.length");
+            if (response[0] != id || response.Length < codec._report.Length) throw new InvalidDataException("hidpp.report");
+            if (response[Wire.Address] != address) throw new InvalidDataException("hidpp.address");
+            if (response[Wire.Index] == Wire.ErrorIndex) throw new InvalidDataException("hidpp.error");
+            if (response[Wire.Index] != index || response[Wire.Transaction] != transaction) throw new InvalidDataException("hidpp.transaction");
             return response;
         }
 
         public byte Resolve(Operation op)
         {
-            var root = Frame(0, 0);
-            BinaryPrimitives.WriteUInt16BigEndian(root.AsSpan(4), op.Feature);
-            var response = Query(root);
-            if (response[4] is 0 or 0xff || !_indices.Add(response[4])) throw new InvalidDataException("hidpp.feature-index");
-            if (response[6] > op.MaxVersion) throw new InvalidDataException("hidpp.feature-version");
-            return response[4];
+            var response = Query(Frame(Wire.RootIndex, Wire.RootFunction, feature: op.Feature));
+            var index = response[Wire.ResolvedIndex];
+            if (index == Wire.RootIndex || index == Wire.ErrorIndex || !_indices.Add(index)) throw new InvalidDataException("hidpp.feature-index");
+            if (response[Wire.Version] > op.MaxVersion) throw new InvalidDataException("hidpp.feature-version");
+            return index;
         }
 
-        public byte[] Read(Operation op, byte index)
+        public byte[] Read(Operation op, byte? resolved = null)
         {
-            var request = Frame(index, op.Function);
-            request[4] = op.Argument;
+            var request = Frame(resolved ?? Resolve(op), op.Function);
+            request[Wire.Argument] = op.Argument;
             return Query(request);
         }
     }
@@ -141,47 +220,26 @@ public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
 
     public PackMouseState ReplayAt(byte address, Func<byte[], byte[]> reply)
     {
-        if (_address == 0xff ? address != 0xff : address is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(address));
+        if (_address == Wire.DirectAddress ? address != Wire.DirectAddress : !Wire.Receiver(address))
+            throw new ArgumentOutOfRangeException(nameof(address));
         var wire = new Exchange(this, address, reply);
-        var (x, y, _) = Dpi(wire.Read(_dpi, wire.Resolve(_dpi)));
+        var (x, y, _) = Dpi(wire.Read(_dpi));
         int? hz = null;
         if (_polling is { } polling)
-        {
-            var raw = wire.Read(polling, wire.Resolve(polling))[polling.Offset];
-            hz = polling.Feature switch
-            {
-                0x8060 when raw is >= 1 and <= 8 && 1000 % raw == 0 => 1000 / raw,
-                0x8061 when raw <= 6 => 125 << raw,
-                _ => throw new InvalidDataException("hidpp.rate"),
-            };
-        }
+            hz = polling.Rates.Read(wire.Read(polling.Query)) ?? throw new InvalidDataException("hidpp.rate");
         var state = new PackMouseState(CurrentDpi: (x, y), PollingRate: hz);
-        if (_battery is not { } battery) return state;
-        var power = wire.Read(battery, wire.Resolve(battery));
-        var value = power[battery.Offset];
-        var status = power[6];
-        if (status > 4 || value > 100 || battery.Feature == 0x1004 && power[5] is not (1 or 2 or 4 or 8))
-            throw new InvalidDataException("hidpp.battery");
-        var charging = status is 1 or 2 or 4;
-        if (battery.Feature == 0x1000 && charging && value == 0) return state with { Charging = true };
-        if (battery.Feature == 0x1000 && status == 3) value = 100;
-        if (_caps.BatteryUnit == PackBatteryUnit.Percent) return state with { BatteryPercent = value, Charging = charging };
-        var level = value switch
-        {
-            <= 10 => PackChargeLevel.Critical, < 30 => PackChargeLevel.Low, <= 80 => PackChargeLevel.High, _ => PackChargeLevel.Full,
-        };
-        return state with { ChargeLevel = level, Charging = charging };
+        return _battery is { } battery ? battery.Decode(state, wire.Read(battery.Query), _caps.BatteryUnit) : state;
     }
 
     private (int X, int Y, byte Lod) Dpi(byte[] row)
     {
-        if (row[4] != _dpi.Argument) throw new InvalidDataException("hidpp.sensor");
-        var xy = _dpi.Feature == 0x2202;
-        if (xy && (row.Length != 20 || row[13] > 3)) throw new InvalidDataException("hidpp.extended-dpi");
-        var x = BinaryPrimitives.ReadUInt16BigEndian(row.AsSpan(_dpi.Offset));
-        var y = xy ? BinaryPrimitives.ReadUInt16BigEndian(row.AsSpan(9)) : x;
+        if (row[Wire.Argument] != _dpi.Argument) throw new InvalidDataException("hidpp.sensor");
+        if (_readDpi.Extended && (row.Length != Wire.Long.Length || row[_readDpi.Lod] > _maxLod))
+            throw new InvalidDataException("hidpp.extended-dpi");
+        var x = BinaryPrimitives.ReadUInt16BigEndian(row.AsSpan(_readDpi.X));
+        var y = _readDpi.Extended ? BinaryPrimitives.ReadUInt16BigEndian(row.AsSpan(_readDpi.Y)) : x;
         if (!_caps.CurrentDpi!.Accepts(x, y)) throw new InvalidDataException("hidpp.dpi");
-        return (x, y, xy ? row[13] : (byte)0);
+        return (x, y, _readDpi.Extended ? row[_readDpi.Lod] : (byte)0);
     }
 
     // The callback only sees queries. Encoded changes stay in memory and cannot reach a device session.
@@ -190,30 +248,24 @@ public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
         if (!_caps.EncodeCurrentDpi || !_caps.CurrentDpi!.Accepts(x, y)) throw new ArgumentOutOfRangeException(nameof(x));
         var wire = new Exchange(this, _address, reply);
         var index = wire.Resolve(_dpi);
-        var xy = _dpi.Feature == 0x2202;
-        var lod = xy ? Dpi(wire.Read(_dpi, index)).Lod : (byte)0;
-        var frame = wire.Frame(index, _setDpi, xy);
-        frame[4] = _dpi.Argument;
-        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(5), (ushort)x);
-        if (xy)
+        var lod = _writeDpi.Extended ? Dpi(wire.Read(_dpi, index)).Lod : (byte)0;
+        var frame = wire.Frame(index, _setDpi, _writeDpi.Extended);
+        frame[Wire.Argument] = _dpi.Argument;
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(_writeDpi.X), (ushort)x);
+        if (_writeDpi.Extended)
         {
-            BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(7), (ushort)y);
-            frame[9] = lod;
+            BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(_writeDpi.Y), (ushort)y);
+            frame[_writeDpi.Lod] = lod;
         }
         return frame;
     }
-
-    private int RateCode(int hz) => _polling?.Feature == 0x8061 ? hz switch
-    {
-        125 => 0, 250 => 1, 500 => 2, 1000 => 3, 2000 => 4, 4000 => 5, 8000 => 6, _ => -1,
-    } : hz is 125 or 200 or 250 or 500 or 1000 ? 1000 / hz : -1;
 
     public byte[] EncodePolling(Func<byte[], byte[]> reply, int hz)
     {
         if (_polling is not { } op || !_caps.PollingRates.Contains(hz)) throw new ArgumentOutOfRangeException(nameof(hz));
         var wire = new Exchange(this, _address, reply);
-        var frame = wire.Frame(wire.Resolve(op), _setRate);
-        frame[4] = (byte)RateCode(hz);
+        var frame = wire.Frame(wire.Resolve(op.Query), op.Function);
+        frame[op.Offset] = op.Rates.Encode(hz);
         return frame;
     }
 }
