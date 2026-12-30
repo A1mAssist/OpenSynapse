@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
@@ -128,12 +127,9 @@ public sealed partial class RazerFeatureTransport
             {
                 await EnsureUsableAsync(cancellationToken).ConfigureAwait(false);
                 PrepareSessionTransaction(devicePath, logicalProductId, report, ref _dockTransactionSequence);
-                var result = await CancellableNativeCall.RunAsync(() =>
-                {
-                    if (featureIo is not null) return featureIo(handle, report, true);
-                    var success = NativeMethods.HidD_SetFeature(handle, report, report.Length);
-                    return (Success: success, Error: Marshal.GetLastWin32Error());
-                }, NativeCallTimeout, cancellationToken, OnPending).ConfigureAwait(false);
+                var transfer = featureIo ?? HidFeatureIo.Transfer;
+                var result = await CancellableNativeCall.RunAsync(() => transfer(handle, report, true),
+                    NativeCallTimeout, cancellationToken, OnPending).ConfigureAwait(false);
                 if (!result.Success)
                 {
                     throw new Win32Exception(result.Error, "Razer feature session handshake failed.");
@@ -268,7 +264,7 @@ public sealed partial class RazerFeatureTransport
                 {
                     var request = requests[index];
                     PrepareSessionTransaction(devicePath, logicalProductId, request, ref _dockTransactionSequence);
-                    var result = await SetFeatureAsync(handle, request, directIo: true, frameToken, featureIo: featureIo)
+                    var result = await TransferFeatureAsync(handle, request, write: true, directIo: true, frameToken, featureIo: featureIo)
                         .ConfigureAwait(false);
                     if (!result.Success)
                     {

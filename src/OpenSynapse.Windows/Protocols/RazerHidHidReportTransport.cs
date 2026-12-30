@@ -41,9 +41,8 @@ internal sealed class RazerHidHidReportTransport
                 using var handle = OpenFeatureHandle(devicePath);
                 var bytes = report.ToArray();
                 token.ThrowIfCancellationRequested();
-                if (!NativeMethods.HidD_SetFeature(handle, bytes, bytes.Length))
+                if (HidFeatureIo.Transfer(handle, bytes, write: true) is (false, var error))
                 {
-                    var error = Marshal.GetLastWin32Error();
                     throw new Win32Exception(error,
                         $"RazerHid feature report write failed (Win32 {error}: {new Win32Exception(error).Message}).");
                 }
@@ -385,13 +384,6 @@ internal sealed class RazerHidHidReportTransport
             uint bytesToRead,
             out uint bytesRead,
             IntPtr overlapped);
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool HidD_SetFeature(
-            SafeFileHandle handle,
-            byte[] report,
-            int length);
 
         [DllImport("hid.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -82,14 +80,9 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
     private bool SendCore(byte[] request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var handle = Open(devicePath);
+        using var handle = HidFeatureIo.OpenReadWrite(devicePath, "Could not open the accessory feature channel.");
         cancellationToken.ThrowIfCancellationRequested();
-        if (!HidD_SetFeature(handle, request, request.Length))
-        {
-            throw new Win32Exception(
-                Marshal.GetLastWin32Error(),
-                "Accessory feature write failed.");
-        }
+        HidFeatureIo.Write(handle, request, "Accessory feature write failed.");
 
         return true;
     }
@@ -103,14 +96,9 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
             for (var outAttempt = 0; outAttempt < MaxOutAttempts; outAttempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using var handle = Open(devicePath);
+                using var handle = HidFeatureIo.OpenReadWrite(devicePath, "Could not open the accessory feature channel.");
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!HidD_SetFeature(handle, request, request.Length))
-                {
-                    throw new Win32Exception(
-                        Marshal.GetLastWin32Error(),
-                        "Accessory feature write failed.");
-                }
+                HidFeatureIo.Write(handle, request, "Accessory feature write failed.");
 
                 for (var inAttempt = 0; inAttempt < MaxInAttempts; inAttempt++)
                 {
@@ -119,11 +107,9 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
                     cancellationToken.ThrowIfCancellationRequested();
                     var response = new byte[request.Length];
                     response[0] = request[0];
-                    if (!HidD_GetFeature(handle, response, response.Length))
+                    if (HidFeatureIo.Transfer(handle, response, write: false) is (false, var error))
                     {
-                        lastReadError = new Win32Exception(
-                            Marshal.GetLastWin32Error(),
-                            "Accessory feature read failed.").Message;
+                        lastReadError = new Win32Exception(error, "Accessory feature read failed.").Message;
                         continue;
                     }
 
@@ -140,35 +126,4 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
 
     internal static bool IsSuccessfulResponse(byte[] request, byte[] response, bool validateStatus = true) =>
         RazerAccessoryProtocol.AcceptsReply(request, response, validateStatus);
-
-    private static SafeFileHandle Open(string path)
-    {
-        var handle = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-        if (handle.IsInvalid)
-        {
-            throw new Win32Exception(
-                Marshal.GetLastWin32Error(),
-                "Could not open the accessory feature channel.");
-        }
-
-        return handle;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(
-        string path,
-        uint access,
-        uint share,
-        IntPtr security,
-        uint creation,
-        uint flags,
-        IntPtr template);
-
-    [DllImport("hid.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool HidD_SetFeature(SafeFileHandle handle, byte[] report, int length);
-
-    [DllImport("hid.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool HidD_GetFeature(SafeFileHandle handle, byte[] report, int length);
 }

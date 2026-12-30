@@ -213,20 +213,7 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
             _readLength = readLength > 0
                 ? readLength
                 : throw new ArgumentOutOfRangeException(nameof(readLength));
-            _handle = CreateFile(
-                devicePath,
-                0xC0000000,
-                3,
-                IntPtr.Zero,
-                3,
-                0,
-                IntPtr.Zero);
-            if (_handle.IsInvalid)
-            {
-                throw new Win32Exception(
-                    Marshal.GetLastWin32Error(),
-                    "Could not open the AudioAvnera report channel.");
-            }
+            _handle = HidFeatureIo.OpenReadWrite(devicePath, "Could not open the AudioAvnera report channel.");
         }
 
         public void Send(byte[] report) => Send(report, CancellationToken.None);
@@ -262,11 +249,10 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
 
             // A late ERROR_INVALID_PARAMETER must not start a second write after timeout.
             cancellationToken.ThrowIfCancellationRequested();
-            if (!HidD_SetFeature(_handle, report, report.Length))
+            if (HidFeatureIo.Transfer(_handle, report, write: true) is (false, var writeError))
             {
-                var error = Marshal.GetLastWin32Error();
                 throw new Win32Exception(
-                    error, $"AudioAvnera feature write failed (Win32 {error}).");
+                    writeError, $"AudioAvnera feature write failed (Win32 {writeError}).");
             }
         }
 
@@ -274,9 +260,8 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
         {
             var report = new byte[_readLength];
             report[0] = RazerAvnera65Protocol.ReportId;
-            if (!HidD_GetFeature(_handle, report, report.Length))
+            if (HidFeatureIo.Transfer(_handle, report, write: false) is (false, var error))
             {
-                var error = Marshal.GetLastWin32Error();
                 throw new Win32Exception(
                     error, $"AudioAvnera feature read failed (Win32 {error}).");
             }
@@ -286,16 +271,6 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
 
         public void Dispose() => _handle.Dispose();
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateFile(
-            string path,
-            uint access,
-            uint share,
-            IntPtr security,
-            uint creation,
-            uint flags,
-            IntPtr template);
-
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool WriteFile(
@@ -304,13 +279,5 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
             int bytesToWrite,
             out int bytesWritten,
             IntPtr overlapped);
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool HidD_SetFeature(SafeFileHandle handle, byte[] report, int length);
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool HidD_GetFeature(SafeFileHandle handle, byte[] report, int length);
     }
 }

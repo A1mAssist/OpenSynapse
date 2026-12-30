@@ -43,20 +43,7 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
         _devicePath = devicePath;
         _gate = RazerFeatureTransport.EndpointGate(devicePath);
 
-        _handle = NativeMethods.CreateFile(
-            devicePath,
-            NativeMethods.GenericRead | NativeMethods.GenericWrite,
-            NativeMethods.FileShareRead | NativeMethods.FileShareWrite,
-            IntPtr.Zero,
-            NativeMethods.OpenExisting,
-            0,
-            IntPtr.Zero);
-        if (_handle.IsInvalid)
-        {
-            var error = Marshal.GetLastWin32Error();
-            _handle.Dispose();
-            throw new Win32Exception(error, "Could not open the 053E HID control channel.");
-        }
+        _handle = HidFeatureIo.OpenReadWrite(devicePath, "Could not open the 053E HID control channel.");
     }
 
     public async Task SendFeatureAsync(byte[] report, CancellationToken cancellationToken)
@@ -70,12 +57,7 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
             await RunNativeAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!NativeMethods.HidD_SetFeature(_handle, report, report.Length))
-                {
-                    throw new Win32Exception(
-                        Marshal.GetLastWin32Error(),
-                        "053E HID feature report failed.");
-                }
+                HidFeatureIo.Write(_handle, report, "053E HID feature report failed.");
                 return true;
             }, cancellationToken).ConfigureAwait(false);
         }
@@ -100,8 +82,7 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
             ThrowIfUnavailable();
             await RunNativeAsync(() =>
             {
-                if (!NativeMethods.HidD_SetFeature(_handle, request, request.Length))
-                    throw new Win32Exception(Marshal.GetLastWin32Error(), "053E HID feature request failed.");
+                HidFeatureIo.Write(_handle, request, "053E HID feature request failed.");
                 return true;
             }, cancellationToken).ConfigureAwait(false);
 
@@ -114,7 +95,7 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
                     var candidate = new byte[RazerMixer053EProtocol.FeatureReportLength];
                     candidate[0] = RazerMixer053EProtocol.FeatureReportId;
                     var success = await RunNativeAsync(
-                        () => NativeMethods.HidD_GetFeature(_handle, candidate, candidate.Length),
+                        () => HidFeatureIo.Transfer(_handle, candidate, write: false).Success,
                         timeout.Token).ConfigureAwait(false);
                     if (success && isMatch(candidate))
                     {
@@ -252,36 +233,6 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
 
     private static class NativeMethods
     {
-        internal const uint GenericRead = 0x80000000;
-        internal const uint GenericWrite = 0x40000000;
-        internal const uint FileShareRead = 0x00000001;
-        internal const uint FileShareWrite = 0x00000002;
-        internal const uint OpenExisting = 3;
-
-        [DllImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, CharSet = CharSet.Unicode)]
-        internal static extern SafeFileHandle CreateFile(
-            string fileName,
-            uint desiredAccess,
-            uint shareMode,
-            IntPtr securityAttributes,
-            uint creationDisposition,
-            uint flagsAndAttributes,
-            IntPtr templateFile);
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool HidD_SetFeature(
-            SafeFileHandle handle,
-            byte[] reportBuffer,
-            int reportBufferLength);
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool HidD_GetFeature(
-            SafeFileHandle handle,
-            byte[] reportBuffer,
-            int reportBufferLength);
-
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool WriteFile(

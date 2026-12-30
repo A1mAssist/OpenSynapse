@@ -532,7 +532,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         for (var attempt = 1; attempt <= queryAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var setResult = await SetFeatureAsync(handle, request, directIo, cancellationToken, onPending, featureIo)
+            var setResult = await TransferFeatureAsync(handle, request, write: true, directIo, cancellationToken, onPending, featureIo)
                 .ConfigureAwait(false);
             if (!setResult.Success)
             {
@@ -562,7 +562,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
                 var candidate = new byte[RazerFeatureReport.Length];
                 candidate[0] = responseReportId;
-                var getResult = await GetFeatureAsync(handle, candidate, directIo, cancellationToken, onPending, featureIo)
+                var getResult = await TransferFeatureAsync(handle, candidate, write: false, directIo, cancellationToken, onPending, featureIo)
                     .ConfigureAwait(false);
                 if (!getResult.Success)
                 {
@@ -739,66 +739,27 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         request.Length == RazerFeatureReport.Length && IsCommand(request, RazerAccessoryWire.Sensor.SetControl)
             ? 1 : Reply.Queries;
 
-    private static async Task<(bool Success, int Error)> SetFeatureAsync(
+    private static async Task<(bool Success, int Error)> TransferFeatureAsync(
         SafeFileHandle handle,
-        byte[] request,
+        byte[] report,
+        bool write,
         bool directIo,
         CancellationToken cancellationToken,
         Action<Task>? onPending = null,
         FeatureIo? featureIo = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (directIo)
-        {
-            if (featureIo is not null) return featureIo(handle, request, true);
-            var success = NativeMethods.HidD_SetFeature(handle, request, request.Length);
-            return (success, Marshal.GetLastWin32Error());
-        }
+        var transfer = featureIo ?? HidFeatureIo.Transfer;
+        if (directIo) return transfer(handle, report, write);
 
         try
         {
-            return await CancellableNativeCall.RunAsync(() =>
-            {
-                if (featureIo is not null) return featureIo(handle, request, true);
-                var success = NativeMethods.HidD_SetFeature(handle, request, request.Length);
-                return (Success: success, Error: Marshal.GetLastWin32Error());
-            }, NativeCallTimeout, cancellationToken, onPending).ConfigureAwait(false);
+            return await CancellableNativeCall.RunAsync(() => transfer(handle, report, write),
+                NativeCallTimeout, cancellationToken, onPending).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
-            // A wedged endpoint keeps the request queued in the HID driver and every
-            // later call queues behind it, so the attempt has to fail instead of wait.
-            return (false, ErrorTimeout);
-        }
-    }
-
-    private static async Task<(bool Success, int Error)> GetFeatureAsync(
-        SafeFileHandle handle,
-        byte[] request,
-        bool directIo,
-        CancellationToken cancellationToken,
-        Action<Task>? onPending = null,
-        FeatureIo? featureIo = null)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (directIo)
-        {
-            if (featureIo is not null) return featureIo(handle, request, false);
-            var success = NativeMethods.HidD_GetFeature(handle, request, request.Length);
-            return (success, Marshal.GetLastWin32Error());
-        }
-
-        try
-        {
-            return await CancellableNativeCall.RunAsync(() =>
-            {
-                if (featureIo is not null) return featureIo(handle, request, false);
-                var success = NativeMethods.HidD_GetFeature(handle, request, request.Length);
-                return (Success: success, Error: Marshal.GetLastWin32Error());
-            }, NativeCallTimeout, cancellationToken, onPending).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
+            // A wedged endpoint keeps every later call queued behind it. Do not retry.
             return (false, ErrorTimeout);
         }
     }
@@ -873,13 +834,5 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             uint creationDisposition,
             uint flagsAndAttributes,
             IntPtr templateFile);
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool HidD_SetFeature(SafeFileHandle hidDeviceObject, byte[] reportBuffer, int reportBufferLength);
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool HidD_GetFeature(SafeFileHandle hidDeviceObject, byte[] reportBuffer, int reportBufferLength);
     }
 }

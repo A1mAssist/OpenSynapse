@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Windows.Protocols;
 
@@ -141,35 +139,11 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
         finally { _gate.Release(); }
     }
 
-    private sealed class NativeFeatureIo : IRazerValkyrieT3FeatureIo
+    private sealed class NativeFeatureIo(string path) : IRazerValkyrieT3FeatureIo
     {
-        private readonly SafeFileHandle _handle;
-        internal NativeFeatureIo(string path)
-        {
-            _handle = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-            if (_handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open Valkyrie T3 feature channel.");
-        }
-        public void Send(byte[] report)
-        {
-            if (!HidD_SetFeature(_handle, report, report.Length))
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-        }
-        public byte[] Read()
-        {
-            var report = new byte[RazerValkyrieT3Protocol.ReportLength];
-            report[0] = RazerValkyrieT3Protocol.ReportId;
-            if (!HidD_GetFeature(_handle, report, report.Length))
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-            return report;
-        }
+        private readonly SafeFileHandle _handle = HidFeatureIo.OpenReadWrite(path, "Could not open Valkyrie T3 feature channel.");
+        public void Send(byte[] report) => HidFeatureIo.Write(_handle, report);
+        public byte[] Read() => HidFeatureIo.Read(_handle, RazerValkyrieT3Protocol.ReportLength, RazerValkyrieT3Protocol.ReportId);
         public void Dispose() => _handle.Dispose();
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool HidD_SetFeature(SafeFileHandle handle, byte[] report, int length);
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool HidD_GetFeature(SafeFileHandle handle, byte[] report, int length);
     }
 }

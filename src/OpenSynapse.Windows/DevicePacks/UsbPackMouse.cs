@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
@@ -100,20 +98,9 @@ internal static class UsbPackMouse
             SafeFileHandle reply, ushort replyLength, byte replyReportId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!HidD_SetFeature(command, request, request.Length))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "feature.query");
+            HidFeatureIo.Write(command, request, "feature.query");
             cancellationToken.ThrowIfCancellationRequested();
-
-            var response = new byte[replyLength];
-            response[0] = replyReportId;
-            // hidclass.h: HID_OUT_CTL_CODE(100). Unlike HidD_GetFeature, this reports the actual length.
-            const uint ioctlHidGetFeature = 0x000B0192;
-            if (!DeviceIoControl(reply, ioctlHidGetFeature, response, response.Length,
-                    response, response.Length, out var length, IntPtr.Zero))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "feature.read");
-            cancellationToken.ThrowIfCancellationRequested();
-            if (length < 0 || length > response.Length) throw new InvalidDataException("feature.length");
-            return length == response.Length ? response : response[..length];
+            return HidFeatureIo.ReadSized(reply, replyLength, replyReportId, cancellationToken);
         }
 
         public void Dispose()
@@ -122,14 +109,5 @@ internal static class UsbPackMouse
             _config?.Dispose();
             _command?.Dispose();
         }
-
-        [DllImport("hid.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.U1)]
-        private static extern bool HidD_SetFeature(SafeFileHandle handle, byte[] report, int length);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, int inputLength,
-            [In, Out] byte[] output, int outputLength, out int length, IntPtr overlapped);
     }
 }
