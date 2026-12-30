@@ -7,6 +7,21 @@ namespace OpenSynapse.Core.DevicePacks;
 public sealed record PackLed(string Id, int X, int Y, int Zone, int Index);
 public sealed record PackLighting(bool Static, string Order, int Fps, IReadOnlyList<PackLed> Leds, StudioLedLayout Layout)
 {
+    // The Studio layout already maps logical cells to wire indices.
+    public byte[] Encode<T>(IReadOnlyList<T> pixels, Func<T, StudioRgb> color)
+    {
+        if (pixels.Count != Leds.Count) throw new ArgumentException("Unexpected pixel count.", nameof(pixels));
+        var (r, g, b) = Order switch
+        {
+            "RGB" => (0, 1, 2), "BGR" => (2, 1, 0), "GRB" => (1, 0, 2),
+            _ => throw new InvalidDataException("Unsupported channel order."),
+        };
+        var frame = new byte[pixels.Count * 3];
+        for (int i = 0, offset = 0; i < pixels.Count; i++, offset += 3)
+            (frame[offset + r], frame[offset + g], frame[offset + b]) = color(pixels[i]);
+        return frame;
+    }
+
     internal static PackLighting Read(PackJson json)
     {
         json.Object("static", "order", "maxFps", "rows", "columns", "leds");

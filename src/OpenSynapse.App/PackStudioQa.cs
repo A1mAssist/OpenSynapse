@@ -95,12 +95,12 @@ internal static class PackStudioQa
         await capture("studio-wave");
         host.Content = null;
 
-        var slow = new TaskCompletionSource<IReadOnlyList<RazerRgb>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = Signal();
         var waiting = Signal();
         var released = Signal();
         var failure = Signal();
         vm.OutputFailures.CollectionChanged += (_, _) => failure.TrySetResult();
-        port.BeforeFrame = () => { waiting.TrySetResult(); return new(slow.Task); };
+        port.BeforeFrame = () => { waiting.TrySetResult(); return slow.Task; };
         void Changed() { if (!port.Owned) released.TrySetResult(); }
         port.Changed += Changed;
         await waiting.Task.WaitAsync(deadline);
@@ -112,7 +112,7 @@ internal static class PackStudioQa
         await failure.Task.WaitAsync(deadline);
         Check(!vm.AppliedOutputSummary.Contains(thirdParty.Name), "timed-out device still shown as active");
         port.Changed -= Changed;
-        slow.TrySetResult(new RazerRgb[4]);
+        slow.TrySetResult();
         Check(port.Preset == baseline && port.Frame is null && vm.IsApplied && router.OwnedInstanceIds.Contains(mouse.InstanceId), "timeout release");
         options.Remove(thirdParty);
         editor.Session.Dispose();

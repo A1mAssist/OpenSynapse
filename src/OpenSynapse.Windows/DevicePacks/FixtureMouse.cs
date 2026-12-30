@@ -14,6 +14,9 @@ internal sealed class FixtureMouse : IPackTableWriter, IPackPollingWriter
     internal readonly List<string> Trace = [];
     internal bool Closed { get; private set; }
 
+    internal static bool AdmitsLighting(PackLighting? light) => light is { Order: "GRB", Fps: <= 20, Leds.Count: 4 } &&
+        light.Leds.All(led => (led.Id, led.Zone, led.Index) is ("logo", 1, 0) or ("wheel", 0, 1) or ("edge-l", 2, 3) or ("edge-r", 2, 2));
+
     internal static bool Supports(DevicePack pack)
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")) ||
@@ -21,7 +24,7 @@ internal sealed class FixtureMouse : IPackTableWriter, IPackPollingWriter
                 Matches: [{ Transport: "fixture", Model: var model }] }) return false;
         var caps = pack.Capabilities;
         if (model == "spectrum") return caps is { BatteryUnit: PackBatteryUnit.Percent, PollingRate: false, Stages: null,
-            CurrentDpi: null, WriteDpi: null } && PackLightPort.Admitted(pack.Lighting);
+            CurrentDpi: null, WriteDpi: null } && AdmitsLighting(pack.Lighting);
         if (model is "dual" or "xy" or "ack") return DualMouse.Supports(model, caps);
         if (caps.WriteDpi is not null) return false;
         if (model == "live-dpi") return caps is { Battery: false, Stages: null, StageSwitch: PackStageSwitch.None,

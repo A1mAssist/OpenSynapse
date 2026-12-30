@@ -16,8 +16,15 @@ internal static class PackLightingQa
     internal static async Task RunAsync(ContentControl host, Func<string, Task> capture)
     {
         var pack = DevicePackArchive.Read(DevicePackImportQa.Sample("spectrum"));
-        if (!FixtureMouse.Supports(pack) || PackLightPort.Admitted(pack.Lighting! with { Order = "RGB" }))
+        if (!FixtureMouse.Supports(pack) || FixtureMouse.AdmitsLighting(pack.Lighting! with { Order = "RGB" }))
             throw new InvalidOperationException("Light admission");
+        foreach (var (order, expectedBytes) in new[] { ("RGB", "010203"), ("GRB", "020103"), ("BGR", "030201") })
+        {
+            var layout = pack.Lighting! with { Order = order };
+            var frame = layout.Encode(new[] { 1, 4, 7, 10 }, static v => new((byte)v, (byte)(v + 1), (byte)(v + 2)));
+            if (frame.Length != 12 || Convert.ToHexString(frame, 0, 3) != expectedBytes || frame[3] != frame[0] + 3)
+                throw new InvalidOperationException($"Light encoding {order}");
+        }
         var doc = ProfileDocument.CreateDefault();
         var saves = 0;
         var endpoints = FixtureMouse.Endpoints(pack);

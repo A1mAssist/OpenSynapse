@@ -112,15 +112,16 @@ internal sealed class PackStudioOutput(PackLightPort port, Action<PackStudioOutp
         try
         {
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            var pending = source.RenderAsync(elapsed, token);
 #if DEBUG
-            if (port.BeforeFrame is { } delay) pending = delay();
+            if (port.BeforeFrame is { } delay)
+                await delay().WaitAsync(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
 #endif
+            var pending = source.RenderAsync(elapsed, token);
             var colors = pending.IsCompletedSuccessfully ? pending.Result :
                 await pending.AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
             if (System.Diagnostics.Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(1d / port.Definition.Fps)) return false;
             lock (_gate)
-                return revision == _revision && !Stopped && port.Present(this, elapsed, colors);
+                return revision == _revision && !Stopped && port.Present(this, elapsed, colors, static c => new(c.Red, c.Green, c.Blue));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
         catch (Exception exception)
