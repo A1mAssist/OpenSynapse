@@ -19,12 +19,9 @@ internal sealed class MchoseMouseProtocol : IOfflineMouseProtocol
     private readonly Link[] _links;
     private readonly Link _link;
 
-    internal static MchoseMouseProtocol Parse(PackJson spec, string id, int major, PackCapabilities caps, string layout)
+    internal static MchoseMouseProtocol Parse(PackJson spec, PackCapabilities caps, string layout)
     {
         spec.Object("id", "major", "link", "rates", "config", "battery");
-        spec["id"].Require(id);
-        if (major != 1) throw spec.Error("unsupported-version");
-        spec["major"].Integer(1, 1);
         return new(spec, caps, Layouts[layout]);
     }
 

@@ -14,11 +14,9 @@ public sealed class OfflineBatteryProtocol : IOfflineMouseProtocol
     internal OfflineBatteryProtocol(HidReportExchange report, int percent, HidByteField charging, int minimum, int scale) =>
         (_report, PercentOffset, _charging, _minimum, _scale) = (report, percent, charging, minimum, scale);
 
-    internal static OfflineBatteryProtocol Parse(PackJson definition, string id, int major, PackCapabilities capabilities)
+    internal static OfflineBatteryProtocol Parse(PackJson definition, PackCapabilities capabilities)
     {
         definition.Object("id", "major", "operations");
-        definition["id"].Require(id);
-        definition["major"].Integer(major, major);
         if (capabilities.BatteryUnit != PackBatteryUnit.Percent || capabilities.Stages is not null ||
             capabilities.CurrentDpi is not null || capabilities.PollingRate)
             throw definition.Error("battery-only");

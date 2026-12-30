@@ -19,14 +19,11 @@ public sealed class LogitechHidPlusProtocol : IOfflineMouseProtocol
     private readonly byte _address, _software, _setDpi, _maxLod;
     private readonly PackCapabilities _caps;
 
-    internal static LogitechHidPlusProtocol Parse(PackJson json, int major, PackCapabilities caps) => new(json, major, caps);
+    internal static LogitechHidPlusProtocol Parse(PackJson json, PackCapabilities caps) => new(json, caps);
 
-    private LogitechHidPlusProtocol(PackJson json, int major, PackCapabilities caps)
+    private LogitechHidPlusProtocol(PackJson json, PackCapabilities caps)
     {
         json.Object("id", "major", "reportId", "deviceIndex", "softwareId", "operations");
-        json["id"].Require("logitech.hidpp");
-        json["major"].Integer(1, 1);
-        if (major != 1) throw json["major"].Error("unsupported-version");
         var id = json["reportId"].Byte();
         _report = id == Wire.ShortId ? Wire.Short : id == Wire.LongId ? Wire.Long : throw json["reportId"].Error("integer-range");
         _address = json["deviceIndex"].Byte();

@@ -111,53 +111,44 @@ public static class DevicePackArchive
         var matches = manifest["match"].Array(1, 32).Select(ParseMatch).ToArray();
         if (matches.Distinct().Count() != matches.Length || matches.Any(m => m.Transport != matches[0].Transport))
             throw manifest["match"].Error("duplicate-or-mixed-transport");
-        if (offline is { } declared && declared.Element.ValueKind == System.Text.Json.JsonValueKind.Object && declared.Has("schema"))
+        DevicePack Pack(PackCapabilities caps, IOfflineMouseProtocol? mouse = null, IOfflineKeyboardProtocol? keys = null) =>
+            new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
+                Array.AsReadOnly(matches), caps, mouse) { Keyboard = keys };
+
+        if (offline is not { } spec)
         {
-            declared.Object("schema", "id", "major", "operations")["schema"].Require("hid-report-v1");
-            declared["id"].Require(protocolId);
-            declared["major"].Integer(major, major);
-            if (major != 1) throw declared["major"].Error("unsupported-version");
-            if (keyboard) capabilities.Object(CapabilityIds.BatteryGet);
-            else capabilities.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet,
-                CapabilityIds.DpiStagesGet, CapabilityIds.DpiStagesSet, CapabilityIds.PollingRateGet, CapabilityIds.PollingRateSet);
-            var declaredCaps = ParseCapabilities(capabilities, allowOfflineDpiEncoder: true, fixture: false);
-            if (declaredCaps.Battery && declaredCaps.BatteryUnit != PackBatteryUnit.Percent)
-                throw capabilities[CapabilityIds.BatteryGet]["unit"].Error("unsupported-value");
-            var reader = DeclarativeHidProtocol.Parse(declared["operations"], declaredCaps);
-            var pack = new DevicePack(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
-                Array.AsReadOnly(matches), declaredCaps, keyboard ? null : reader);
-            return keyboard ? pack with { Keyboard = reader } : pack;
+            if (keyboard) throw protocol.Error("offline-keyboard-required");
+            var fixture = protocolId == "fixture.mouse" && matches[0].Model is "xy" or "dual" or "ack";
+            return Pack(ParseCapabilities(capabilities, allowOfflineDpiEncoder: false, fixture));
         }
+        if (spec.Element.ValueKind != System.Text.Json.JsonValueKind.Object) throw spec.Error("object-required");
+        spec["id"].Require(protocolId);
+        spec["major"].Integer(major, major);
+        if (spec.Has("schema"))
+        {
+            spec["schema"].Require("hid-report-v1");
+            if (major != 1) throw spec["major"].Error("unsupported-version");
+            if (!spec.Has("template"))
+            {
+                spec.Object("schema", "id", "major", "operations");
+                if (keyboard) capabilities.Object(CapabilityIds.BatteryGet);
+                var caps = ParseCapabilities(capabilities, allowOfflineDpiEncoder: true, fixture: false);
+                if (caps.Battery && caps.BatteryUnit != PackBatteryUnit.Percent)
+                    throw capabilities[CapabilityIds.BatteryGet]["unit"].Error("unsupported-value");
+                var reader = DeclarativeHidProtocol.Parse(spec["operations"], caps);
+                return keyboard ? Pack(caps, keys: reader) : Pack(caps, reader);
+            }
+        }
+        if (keyboard && (matches[0].Transport != "fixture" || major != 1))
+            throw protocol.Error("offline-keyboard-required");
+        var template = HidReportTemplate.Resolve(spec, protocolId, major, keyboard);
         if (keyboard)
         {
-            if (offline is not { } spec || matches[0].Transport != "fixture" || major != 1)
-                throw protocol.Error("offline-keyboard-required");
-            IOfflineKeyboardProtocol reader = protocolId switch
-            {
-                "asus.rog-keyboard" => AsusKeyboardProtocol.Parse(spec, capabilities),
-                "qmk.via" => ViaKeyboardProtocol.Parse(spec, capabilities),
-                "compx.power" or "mchose.keyboard-power" => ReceiverPowerProtocol.Parse(spec, protocolId, major, capabilities),
-                _ => throw protocol.Error("unsupported-keyboard"),
-            };
-            spec["id"].Require(protocolId);
-            spec["major"].Integer(1, 1);
-            return new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
-                Array.AsReadOnly(matches), new(capabilities.Has(CapabilityIds.BatteryGet) ? PackBatteryUnit.Percent : PackBatteryUnit.None,
-                    null, PackStageSwitch.None, false, [])) { Keyboard = reader };
+            var unit = capabilities.Has(CapabilityIds.BatteryGet) ? PackBatteryUnit.Percent : PackBatteryUnit.None;
+            return Pack(new(unit, null, PackStageSwitch.None, false, []), keys: template.Keyboard(capabilities));
         }
-        var declarations = ParseCapabilities(capabilities, offline.HasValue && protocolId == "logitech.hidpp",
-            offline is null && protocolId == "fixture.mouse" && matches[0].Model is "xy" or "dual" or "ack");
-        IOfflineMouseProtocol? codec = offline is not { } definition ? null : protocolId switch
-        {
-            "compx.power" => ReceiverPowerProtocol.Parse(definition, protocolId, major, capabilities),
-            "mchose.l7" => MchoseMouseProtocol.Parse(definition, protocolId, major, declarations, "inverted-feature"),
-            "mchose.g3" => MchoseMouseProtocol.Parse(definition, protocolId, major, declarations, "interrupt"),
-            "asus.rog-xy" or "asus.rog-scalar" => AsusRogProtocol.Parse(definition, protocolId, major, declarations),
-            "logitech.hidpp" => LogitechHidPlusProtocol.Parse(definition, major, declarations),
-            _ => OfflineBatteryProtocol.Parse(definition, protocolId, major, declarations),
-        };
-        return new(manifest["id"].Identifier(), manifest["name"].Text(), version, protocolId, major,
-            Array.AsReadOnly(matches), declarations, codec);
+        var declarations = ParseCapabilities(capabilities, template.EncodesDpi, fixture: false);
+        return Pack(declarations, template.Mouse(capabilities, declarations));
     }
 
     private static PackMatch ParseMatch(PackJson match)

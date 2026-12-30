@@ -1,0 +1,11 @@
+{
+  "compx.power": { "mouse": "power", "keyboard": "power" },
+  "mchose.keyboard-power": { "keyboard": "power" },
+  "mchose.l7": { "mouse": "linked", "layout": "inverted-feature" },
+  "mchose.g3": { "mouse": "linked", "layout": "interrupt" },
+  "asus.rog-xy": { "mouse": "paged" },
+  "asus.rog-scalar": { "mouse": "paged" },
+  "logitech.hidpp": { "mouse": "indexed" },
+  "asus.rog-keyboard": { "keyboard": "profile" },
+  "qmk.via": { "keyboard": "key-grid" }
+}

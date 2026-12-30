@@ -56,8 +56,26 @@ internal static class DevicePackImportQa
         foreach (var name in new[] { "../outside", "C:/file", "/meta", "manifest.json:stream", "nested.zip", "MANIFEST.JSON" })
             Reject(() => Read(extra: zip => zip.CreateEntry(name)), "unsupported-entry");
         VerifyBatteryCodec();
+        VerifyReportTemplates();
         VerifyPresentation();
         VerifyInstallation();
+    }
+
+    private static void VerifyReportTemplates()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "DevicePackQa", "mchose-l7-rf");
+        var caps = File.ReadAllText(Path.Combine(folder, "capabilities.json"));
+        var spec = File.ReadAllText(Path.Combine(folder, "protocol.json"))
+            .Replace("\"id\": \"mchose.l7\"", "\"id\": \"fixture.mouse\"");
+        var pack = Read(Manifest, caps, spec, zip =>
+            zip.CreateEntryFromFile(Path.Combine(folder, "fixtures", "read.json"), "fixtures/read.json"));
+        Check(pack.IsOfflineProtocol && pack.Capabilities.WriteDpi is null && pack.Fixtures is
+            [{ State: { PollingRate: 8000, Stages.ActiveStage: 6 } }], "template confused protocol ID with permission");
+        Reject(() => Read(Manifest, caps, spec.Replace("mchose.l7", "razer-feature")), "unsupported-template");
+        Reject(() => Read(Manifest, caps, spec.Replace("mchose.l7", "qmk.via")), "unsupported-template");
+        Reject(() => Read(Manifest, caps, spec.Replace("\"link\":", "\"id\":\"fixture.mouse\",\"link\":")), "unknown-field");
+        Reject(() => Read(Manifest, caps, spec.Replace("\"parameters\":", "\"operations\":{},\"parameters\":")), "unknown-field");
+        Reject(() => Read(Manifest, caps, spec.Replace("fixture.mouse", "other.id")), "unsupported-value");
     }
 
     private static void VerifyInstallation()

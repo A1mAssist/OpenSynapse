@@ -7,12 +7,9 @@ internal sealed class ReceiverPowerProtocol(OfflineBatteryProtocol battery) : IO
 {
     private static readonly PackJson Profiles = TrustedHidData.Load("receiver-power");
 
-    internal static ReceiverPowerProtocol Parse(PackJson spec, string id, int major, PackJson caps)
+    internal static ReceiverPowerProtocol Parse(PackJson spec, string id, PackJson caps)
     {
         spec.Object("id", "major", "request", "percentOffset", "statusOffset", "checksum");
-        spec["id"].Require(id);
-        if (major != 1) throw spec.Error("unsupported-version");
-        spec["major"].Integer(1, 1);
         caps.Object(CapabilityIds.BatteryGet)[CapabilityIds.BatteryGet].Object("unit")["unit"].Require("percent");
         var profile = Profiles[id].Object("checksum", "operation");
         var battery = OfflineBatteryProtocol.ParseOperation(profile["operation"]);

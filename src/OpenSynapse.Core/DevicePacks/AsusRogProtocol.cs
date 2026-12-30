@@ -16,14 +16,11 @@ public sealed class AsusRogProtocol : IOfflineMouseProtocol
     private readonly HidReportRequest? _select;
     private readonly HidReportRequest _setRate, _commit;
 
-    internal static AsusRogProtocol Parse(PackJson json, string id, int major, PackCapabilities caps) => new(json, id, major, caps);
+    internal static AsusRogProtocol Parse(PackJson json, string id, PackCapabilities caps) => new(json, id, caps);
 
-    private AsusRogProtocol(PackJson json, string id, int major, PackCapabilities caps)
+    private AsusRogProtocol(PackJson json, string id, PackCapabilities caps)
     {
         json.Object("id", "major", "length", "reportId", "operations", "commit", "booster");
-        json["id"].Require(id);
-        if (major != 1) throw json["major"].Error("unsupported-version");
-        json["major"].Integer(1, 1);
         var layout = Data["layouts"][id].Object("type", "reports");
         var xy = layout["type"].Text() == "u16le-xy";
         var length = json["length"].Integer(64, 65);
