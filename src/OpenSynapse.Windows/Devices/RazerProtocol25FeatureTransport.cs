@@ -28,7 +28,7 @@ internal sealed class RazerProtocol25FeatureTransport(string devicePath)
     public async Task<byte[]> QueryAsync(byte[] request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Length is not (64 or 65))
+        if (!RazerProtocol25FeatureProtocol.AcceptsLength(request.Length))
         {
             throw new ArgumentException("A protocol-25 audio request must be 64 or 65 bytes.", nameof(request));
         }
@@ -88,21 +88,19 @@ internal sealed class RazerProtocol25FeatureTransport(string devicePath)
                         continue;
                     }
 
-                    switch (response[1])
+                    switch (RazerProtocol25FeatureProtocol.Disposition(response))
                     {
-                        case 0x02:
+                        case FeatureReplyDisposition.Success:
                             return response;
-                        case 0x01:
-                        case 0x04:
+                        case FeatureReplyDisposition.ReadAgain:
                             continue;
-                        case 0x00:
-                        case 0x03:
+                        case FeatureReplyDisposition.SendAgain:
                             break;
-                        case 0x05:
+                        case FeatureReplyDisposition.Unsupported:
                             throw new NotSupportedException("The audio device does not support this command.");
                         default:
                             throw new InvalidOperationException(
-                                $"Protocol-25 audio command failed with status 0x{response[1]:X2}.");
+                                $"Protocol-25 audio command failed with status 0x{RazerProtocol25FeatureProtocol.GetStatus(response):X2}.");
                     }
 
                     break;

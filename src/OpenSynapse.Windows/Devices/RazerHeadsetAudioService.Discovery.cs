@@ -110,8 +110,9 @@ public sealed partial class RazerHeadsetAudioService
         if (!RazerProtocol25FeatureProtocol.Matches(request, response) ||
             response.Length != RazerProtocol25FeatureProtocol.ReportLengthFor(_productId) ||
             response[0] != RazerProtocol25FeatureProtocol.ReportIdFor(_productId) ||
-            response[1] != 2 || response[6] < 2 || response[6] > response.Length - 11 ||
-            response[7] != 0 || response[8] != 0x81)
+            RazerProtocol25FeatureProtocol.Disposition(response) != FeatureReplyDisposition.Success ||
+            !RazerProtocol25FeatureProtocol.TryReadPayload(response, out var payload) ||
+            payload.Length < RazerProtocol25FeatureProtocol.Command("firmware").Size)
             return false;
         _ = RazerHeadsetAudioProtocol.ReadFirmware(response);
         return true;

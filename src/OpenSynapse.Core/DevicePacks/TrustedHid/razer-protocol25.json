@@ -1,0 +1,66 @@
+{
+  "frame": {
+    "payloadOffset": 9,
+    "sizeOffset": 6,
+    "echo": [0, 2, 7, 8],
+    "variableSizeReportIds": [8]
+  },
+  "variants": {
+    "standard": { "length": 65, "reportId": 7, "checksum": { "start": 1 } },
+    "noa": { "length": 65, "reportId": 8, "checksum": { "start": 3 } },
+    "noa-short": { "length": 64, "reportId": 8, "checksum": { "start": 3 } }
+  },
+  "productVariants": {
+    "0532": "noa",
+    "0548": "noa",
+    "05A3": "noa-short"
+  },
+  "status": {
+    "offset": 1,
+    "success": 2,
+    "readAgain": [1, 4],
+    "sendAgain": [0, 3],
+    "unsupported": 5
+  },
+  "carolSelectorEcho": {
+    "classOffset": 7,
+    "commandOffset": 8,
+    "selectorOffset": 9,
+    "wholeClass": 8,
+    "subsetClass": 7,
+    "commands": [128, 132, 136, 8]
+  },
+  "commands": {
+    "firmware": { "size": 2, "class": 0, "id": 129 },
+    "serial": { "size": 22, "class": 0, "id": 130 },
+    "edition": { "size": 3, "class": 0, "id": 134 },
+    "battery": { "size": 2, "class": 7, "id": 128 },
+    "charging": { "size": 2, "class": 7, "id": 132 },
+    "eq-preset": { "size": 2, "class": 8, "id": 130 },
+    "set-eq-preset": { "size": 2, "class": 8, "id": 2 },
+    "eq-8-band": { "size": 9, "class": 8, "id": 132 },
+    "set-eq-8-band": { "size": 9, "class": 8, "id": 4 },
+    "eq-10-band": { "size": 11, "class": 8, "id": 132 },
+    "set-eq-10-band": { "size": 11, "class": 8, "id": 4 },
+    "bass": { "size": 2, "class": 8, "id": 135 },
+    "set-bass": { "size": 2, "class": 8, "id": 7 },
+    "mic-mute": { "size": 2, "class": 8, "id": 136 },
+    "set-mic-mute": { "size": 2, "class": 8, "id": 8 },
+    "mic-volume": { "size": 2, "class": 8, "id": 151 },
+    "set-mic-volume": { "size": 2, "class": 8, "id": 23 },
+    "audio-input-control": { "size": 3, "class": 8, "id": 150 },
+    "set-audio-input-control": { "size": 3, "class": 8, "id": 22 },
+    "spatial-mode": { "size": 2, "class": 8, "id": 144 },
+    "set-spatial-mode": { "size": 2, "class": 8, "id": 16 },
+    "audio-output-source": { "size": 2, "class": 8, "id": 145 },
+    "set-audio-output-source": { "size": 3, "class": 8, "id": 17 },
+    "audio-io-status": { "size": 5, "class": 8, "id": 139 },
+    "carol-link": { "size": 1, "class": 0, "id": 184 },
+    "carol-external-power": { "size": 1, "class": 0, "id": 183 },
+    "carol-auto-sleep": { "size": 3, "class": 7, "id": 136 },
+    "carol-set-auto-sleep": { "size": 3, "class": 7, "id": 8 },
+    "carol-sleep-seconds": { "size": 2, "class": 7, "id": 131 },
+    "carol-set-sleep-seconds": { "size": 2, "class": 7, "id": 3 },
+    "carol-keep-awake": { "size": 0, "class": 7, "id": 161 }
+  }
+}

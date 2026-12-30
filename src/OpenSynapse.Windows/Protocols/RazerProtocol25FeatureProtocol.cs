@@ -1,4 +1,8 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
+
+internal enum FeatureReplyDisposition { Success, ReadAgain, SendAgain, Unsupported, Failed }
 
 /// <summary>
 /// Protocol 25 audio devices that use a 64/65-byte feature report instead of the
@@ -7,17 +11,40 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 internal static class RazerProtocol25FeatureProtocol
 {
-    internal const int FullReportLength = 65;
-    internal const int ShortReportLength = 64;
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol25");
+    private static readonly HidShortFeatureFrame Frame = new(Definition["frame"], RazerFeatureReport.Length);
+    private static readonly Dictionary<string, HidShortFeatureFrame.Variant> Variants = Definition["variants"].Element
+        .EnumerateObject().ToDictionary(x => x.Name, x => Frame.ParseVariant(Definition["variants"][x.Name]));
+    private static readonly HidShortFeatureFrame.Variant Standard = Variants["standard"];
+    private static readonly Dictionary<ushort, HidShortFeatureFrame.Variant> ProductVariants = Definition["productVariants"].Element
+        .EnumerateObject().ToDictionary(x => Convert.ToUInt16(x.Name, 16), x => Variants[Definition["productVariants"][x.Name].Identifier()]);
+    private static readonly Dictionary<string, HidFeatureCommand> Commands = Definition["commands"].Element
+        .EnumerateObject().ToDictionary(x => x.Name, x => HidFeatureCommand.Parse(Definition["commands"][x.Name]));
+    private static readonly PackJson Status = Definition["status"].Object("offset", "success", "readAgain", "sendAgain", "unsupported");
+    private static readonly int StatusOffset = Status["offset"].Integer(1, RazerFeatureReport.ArgumentsOffset - 1);
+    private static readonly Dictionary<byte, FeatureReplyDisposition> Statuses = LoadStatuses();
+    private static readonly PackJson CarolSelector = Definition["carolSelectorEcho"].Object(
+        "classOffset", "commandOffset", "selectorOffset", "wholeClass", "subsetClass", "commands");
+    private static readonly int CarolClassOffset = CarolSelector["classOffset"].Integer(1, RazerFeatureReport.ArgumentsOffset - 1);
+    private static readonly int CarolCommandOffset = CarolSelector["commandOffset"].Integer(1, RazerFeatureReport.ArgumentsOffset - 1);
+    private static readonly int CarolSelectorOffset = CarolSelector["selectorOffset"].Integer(1, Standard.Length - 3);
+    private static readonly byte CarolWholeClass = CarolSelector["wholeClass"].Byte();
+    private static readonly byte CarolSubsetClass = CarolSelector["subsetClass"].Byte();
+    private static readonly HashSet<byte> CarolSelectorCommands = CarolSelector["commands"].Array(1, 256).Select(x => x.Byte()).ToHashSet();
 
-    internal static byte ReportIdFor(ushort productId) => productId switch
+    internal static byte ReportIdFor(ushort productId) => VariantFor(productId).ReportId;
+
+    internal static int ReportLengthFor(ushort productId) => VariantFor(productId).Length;
+
+    internal static bool AcceptsLength(int length) => Frame.AcceptsLength(length);
+
+    internal static HidFeatureCommand Command(string name) => Commands[name];
+
+    internal static byte[] CreateCommand(byte transactionId, string name, params byte[] arguments)
     {
-        0x0532 or 0x0548 or 0x05A3 => 0x08,
-        _ => 0x07,
-    };
-
-    internal static int ReportLengthFor(ushort productId) =>
-        productId == 0x05A3 ? ShortReportLength : FullReportLength;
+        var command = Command(name);
+        return RazerFeatureReport.CreateRequest(transactionId, command.Size, command.Class, command.Id, arguments);
+    }
 
     internal static bool UsesTenBandEqualizer(ushort productId) =>
         productId is 0x0532 or 0x0548 or 0x05A3 || RazerCarolAudioProtocol.IsSupported(productId);
@@ -52,43 +79,40 @@ internal static class RazerProtocol25FeatureProtocol
     internal static byte[] CreateRequest(ushort productId, byte[] report91)
     {
         ArgumentNullException.ThrowIfNull(report91);
-        if (report91.Length != RazerFeatureReport.Length)
-        {
-            throw new ArgumentException("A protocol 25 source report must be 91 bytes.", nameof(report91));
-        }
-
-        var reportLength = ReportLengthFor(productId);
-        var report = new byte[reportLength];
-        report[0] = ReportIdFor(productId);
-        Array.Copy(report91, 1, report, 1, reportLength - 2);
-        report[^1] = 0;
-        report[^2] = Checksum(report, ChecksumStartFor(productId));
-        return report;
+        return Frame.Encode(VariantFor(productId), report91);
     }
 
     internal static bool Matches(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response) =>
-        request.Length == response.Length &&
-        request.Length is 64 or 65 &&
-        response[0] == request[0] &&
-        response[2] == request[2] &&
-        // Noa's reader matches transaction/class/command and uses the returned payload length.
-        (request[0] == 0x08 || response[6] == request[6]) &&
-        response[7] == request[7] &&
-        response[8] == request[8];
+        Frame.Matches(request, response);
 
-    // Noa inherits the 91-byte base loop (i = 2..87), which skips the transaction id;
-    // Camy/Linda/T3V2 start at 0. Both ranges are offset by the report id byte here.
-    private static int ChecksumStartFor(ushort productId) =>
-        productId is 0x0532 or 0x0548 or 0x05A3 ? 3 : 1;
+    internal static bool TryReadPayload(ReadOnlySpan<byte> response, out ReadOnlySpan<byte> payload) =>
+        Frame.TryReadPayload(response, out payload);
 
-    private static byte Checksum(ReadOnlySpan<byte> report, int start)
+    internal static byte GetStatus(ReadOnlySpan<byte> response) => response[StatusOffset];
+
+    internal static FeatureReplyDisposition Disposition(ReadOnlySpan<byte> response) =>
+        Statuses.GetValueOrDefault(GetStatus(response), FeatureReplyDisposition.Failed);
+
+    internal static bool MatchesCarolSelector(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response) =>
+        (request[CarolClassOffset] != CarolWholeClass &&
+            (request[CarolClassOffset] != CarolSubsetClass || !CarolSelectorCommands.Contains(request[CarolCommandOffset]))) ||
+        response[CarolSelectorOffset] == request[CarolSelectorOffset];
+
+    internal static bool IsStandardReport(ReadOnlySpan<byte> response) =>
+        response.Length == Standard.Length && response[0] == Standard.ReportId;
+
+    private static HidShortFeatureFrame.Variant VariantFor(ushort productId) =>
+        ProductVariants.GetValueOrDefault(productId, Standard);
+
+    private static Dictionary<byte, FeatureReplyDisposition> LoadStatuses()
     {
-        byte checksum = 0;
-        for (var index = start; index < report.Length - 2; index++)
+        var statuses = new Dictionary<byte, FeatureReplyDisposition>
         {
-            checksum ^= report[index];
-        }
-
-        return checksum;
+            [Status["success"].Byte()] = FeatureReplyDisposition.Success,
+        };
+        statuses.Add(Status["unsupported"].Byte(), FeatureReplyDisposition.Unsupported);
+        foreach (var code in Status["readAgain"].Array(1, 256)) statuses.Add(code.Byte(), FeatureReplyDisposition.ReadAgain);
+        foreach (var code in Status["sendAgain"].Array(1, 256)) statuses.Add(code.Byte(), FeatureReplyDisposition.SendAgain);
+        return statuses;
     }
 }

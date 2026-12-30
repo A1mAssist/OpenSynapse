@@ -19,15 +19,15 @@ public static class RazerCarolAudioProtocol
 
     public static double DecodeBand(byte value) => unchecked((sbyte)value) / 10d;
 
-    public static byte[] GetLink(byte transaction) => Create(transaction, 1, 0, 0xB8);
-    public static byte[] GetExternalPower(byte transaction) => Create(transaction, 1, 0, 0xB7);
-    public static byte[] GetAutoSleep(byte transaction) => Create(transaction, 3, 7, 0x88);
+    public static byte[] GetLink(byte transaction) => Create(transaction, "carol-link");
+    public static byte[] GetExternalPower(byte transaction) => Create(transaction, "carol-external-power");
+    public static byte[] GetAutoSleep(byte transaction) => Create(transaction, "carol-auto-sleep");
     public static byte[] SetAutoSleep(byte transaction, bool enabled) =>
-        Create(transaction, 3, 7, 8, [0, enabled ? (byte)1 : (byte)0, 0]);
-    public static byte[] GetSleepSeconds(byte transaction) => Create(transaction, 2, 7, 0x83);
+        Create(transaction, "carol-set-auto-sleep", 0, enabled ? (byte)1 : (byte)0, 0);
+    public static byte[] GetSleepSeconds(byte transaction) => Create(transaction, "carol-sleep-seconds");
     public static byte[] SetSleepSeconds(byte transaction, ushort seconds) =>
-        Create(transaction, 2, 7, 3, [(byte)(seconds >> 8), (byte)seconds]);
-    public static byte[] KeepAwake(byte transaction) => Create(transaction, 0, 7, 0xA1);
+        Create(transaction, "carol-set-sleep-seconds", (byte)(seconds >> 8), (byte)seconds);
+    public static byte[] KeepAwake(byte transaction) => Create(transaction, "carol-keep-awake");
 
     public static byte ReadLink(ReadOnlySpan<byte> response) => Data(response, 1)[0];
     public static byte ReadExternalPower(ReadOnlySpan<byte> response) => Data(response, 1)[0];
@@ -54,21 +54,23 @@ public static class RazerCarolAudioProtocol
 
     internal static void ValidateResponse(byte[] request, byte[] response)
     {
-        if (!RazerProtocol25FeatureProtocol.Matches(request, response) || response[1] != 2)
+        if (!RazerProtocol25FeatureProtocol.Matches(request, response) ||
+            RazerProtocol25FeatureProtocol.Disposition(response) != FeatureReplyDisposition.Success)
             throw new InvalidDataException("Carol returned an unrelated or unsuccessful response.");
         // EQ and battery/power selectors are profile/battery 0 in the actual middleware calls.
-        if ((request[7] == 8 || request[7] == 7 && request[8] is 0x80 or 0x84 or 0x88 or 8) &&
-            response[9] != request[9])
+        if (!RazerProtocol25FeatureProtocol.MatchesCarolSelector(request, response))
             throw new InvalidDataException("Carol returned another profile or battery ID.");
     }
 
     private static ReadOnlySpan<byte> Data(ReadOnlySpan<byte> response, byte size)
     {
-        if (response.Length != 65 || response[0] != 7 || response[1] != 2 || response[6] != size)
+        if (!RazerProtocol25FeatureProtocol.IsStandardReport(response) ||
+            RazerProtocol25FeatureProtocol.Disposition(response) != FeatureReplyDisposition.Success ||
+            !RazerProtocol25FeatureProtocol.TryReadPayload(response, out var payload) || payload.Length != size)
             throw new InvalidDataException("Incomplete Carol response.");
-        return response.Slice(9, size);
+        return payload;
     }
 
-    private static byte[] Create(byte transaction, byte size, byte commandClass, byte command, byte[]? data = null) =>
-        RazerFeatureReport.CreateRequest(transaction, size, commandClass, command, data ?? []);
+    private static byte[] Create(byte transaction, string command, params byte[] data) =>
+        RazerProtocol25FeatureProtocol.CreateCommand(transaction, command, data);
 }

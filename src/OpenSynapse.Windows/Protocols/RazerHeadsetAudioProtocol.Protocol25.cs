@@ -20,15 +20,15 @@ public static partial class RazerHeadsetAudioProtocol
     public const byte AudioOutputSourceProfile = 0x01;
 
     public static byte[] GetEdition(byte transactionId) =>
-        Create(transactionId, 3, 0x00, 0x86);
+        Create(transactionId, "edition");
 
     public static byte[] GetSpatialMode(byte transactionId) =>
-        Create(transactionId, 2, 0x08, 0x90, ReadProfile);
+        Create(transactionId, "spatial-mode", ReadProfile);
 
     public static byte[] SetSpatialMode(byte transactionId, byte mode)
     {
         if (mode > 3) throw new ArgumentOutOfRangeException(nameof(mode));
-        return Create(transactionId, 2, 0x08, 0x10, WriteProfile, mode);
+        return Create(transactionId, "set-spatial-mode", WriteProfile, mode);
     }
 
     public static byte ReadSpatialMode(ReadOnlySpan<byte> response)
@@ -40,7 +40,7 @@ public static partial class RazerHeadsetAudioProtocol
     }
 
     public static byte[] GetAudioOutputSource(byte transactionId) =>
-        Create(transactionId, 2, 0x08, 0x91, AudioOutputSourceProfile);
+        Create(transactionId, "audio-output-source", AudioOutputSourceProfile);
 
     public static byte[] SetAudioOutputSource(
         byte transactionId,
@@ -53,7 +53,7 @@ public static partial class RazerHeadsetAudioProtocol
                 "Leviathan audio output source accepts 0 (soundbar) or 1 (headset).");
         }
 
-        return Create(transactionId, 3, 0x08, 0x11, profile, source);
+        return Create(transactionId, "set-audio-output-source", profile, source);
     }
 
     public static byte ReadAudioOutputSource(ReadOnlySpan<byte> response)
@@ -72,7 +72,7 @@ public static partial class RazerHeadsetAudioProtocol
     }
 
     public static byte[] GetAudioIoStatus(byte transactionId) =>
-        Create(transactionId, 5, 0x08, 0x8B);
+        Create(transactionId, "audio-io-status");
 
     public static RazerAudioIoStatus ReadAudioIoStatus(ReadOnlySpan<byte> response)
     {

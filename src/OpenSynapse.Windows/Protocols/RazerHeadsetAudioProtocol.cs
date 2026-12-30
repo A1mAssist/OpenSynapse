@@ -92,25 +92,25 @@ public static partial class RazerHeadsetAudioProtocol
         [31, 63, 125, 250, 500, 1_000, 2_000, 4_000];
 
     public static byte[] GetFirmware(byte transactionId) =>
-        Create(transactionId, 2, 0x00, 0x81);
+        Create(transactionId, "firmware");
 
     public static byte[] GetSerialNumber(byte transactionId) =>
-        Create(transactionId, 22, 0x00, 0x82);
+        Create(transactionId, "serial");
 
     public static byte[] GetBatteryLevel(byte transactionId) =>
-        Create(transactionId, 2, 0x07, 0x80);
+        Create(transactionId, "battery");
 
     public static byte[] GetChargingStatus(byte transactionId) =>
-        Create(transactionId, 2, 0x07, 0x84);
+        Create(transactionId, "charging");
 
     public static byte[] GetEqPreset(byte transactionId, byte profile = ReadProfile) =>
-        Create(transactionId, 2, 0x08, 0x82, profile);
+        Create(transactionId, "eq-preset", profile);
 
     public static byte[] SetEqPreset(byte transactionId, byte preset, byte profile = WriteProfile) =>
-        Create(transactionId, 2, 0x08, 0x02, profile, preset);
+        Create(transactionId, "set-eq-preset", profile, preset);
 
     public static byte[] GetEqBands(byte transactionId, bool tenBand = true, byte profile = ReadProfile) =>
-        Create(transactionId, BandDataSize(tenBand), 0x08, 0x84, profile);
+        Create(transactionId, tenBand ? "eq-10-band" : "eq-8-band", profile);
 
     public static byte[] SetEqBands(
         byte transactionId,
@@ -125,7 +125,7 @@ public static partial class RazerHeadsetAudioProtocol
         var arguments = new byte[bands.Length + 1];
         arguments[0] = profile;
         bands.CopyTo(arguments.AsSpan(1));
-        return Create(transactionId, (byte)arguments.Length, 0x08, 0x04, arguments);
+        return Create(transactionId, bands.Length == TenBandCount ? "set-eq-10-band" : "set-eq-8-band", arguments);
     }
 
     // The middleware allocates nine bytes for this read but seeds only the selector.
@@ -289,22 +289,22 @@ public static partial class RazerHeadsetAudioProtocol
     }
 
     public static byte[] GetBass(byte transactionId, byte profile = ReadProfile) =>
-        Create(transactionId, 2, 0x08, 0x87, profile);
+        Create(transactionId, "bass", profile);
 
     public static byte[] SetBass(byte transactionId, byte level, byte profile = WriteProfile) =>
-        Create(transactionId, 2, 0x08, 0x07, profile, level);
+        Create(transactionId, "set-bass", profile, level);
 
     public static byte[] GetMicMute(byte transactionId, byte profile = ReadProfile) =>
-        Create(transactionId, 2, 0x08, 0x88, profile);
+        Create(transactionId, "mic-mute", profile);
 
     public static byte[] SetMicMute(byte transactionId, bool mute, byte profile = WriteProfile) =>
-        Create(transactionId, 2, 0x08, 0x08, profile, mute ? (byte)1 : (byte)0);
+        Create(transactionId, "set-mic-mute", profile, mute ? (byte)1 : (byte)0);
 
     public static byte[] GetMicVolume(byte transactionId, byte profile = ReadProfile) =>
-        Create(transactionId, 2, 0x08, 0x97, profile);
+        Create(transactionId, "mic-volume", profile);
 
     public static byte[] SetMicVolume(byte transactionId, byte volume, byte profile = WriteProfile) =>
-        Create(transactionId, 2, 0x08, 0x17, profile, volume);
+        Create(transactionId, "set-mic-volume", profile, volume);
 
     public static byte[] GetAudioSource(byte transactionId, byte profile = ReadProfile) =>
         Create(transactionId, 2, 0x08, 0x8A, profile);
@@ -320,14 +320,14 @@ public static partial class RazerHeadsetAudioProtocol
         byte transactionId,
         byte sourceId = NoiseSuppressionSource,
         byte profile = ReadProfile) =>
-        Create(transactionId, 3, 0x08, 0x96, profile, sourceId);
+        Create(transactionId, "audio-input-control", profile, sourceId);
 
     public static byte[] SetAudioInputControlState(
         byte transactionId,
         bool enabled,
         byte sourceId = NoiseSuppressionSource,
         byte profile = WriteProfile) =>
-        Create(transactionId, 3, 0x08, 0x16, profile, sourceId, enabled ? (byte)1 : (byte)0);
+        Create(transactionId, "set-audio-input-control", profile, sourceId, enabled ? (byte)1 : (byte)0);
 
     public static byte[] SetNoiseSuppression(byte transactionId, bool enabled, byte profile = WriteProfile) =>
         Create(transactionId, 2, 0x08, 0x1C, profile,
@@ -598,7 +598,8 @@ public static partial class RazerHeadsetAudioProtocol
 
     public static bool ReadEqNightMode(ReadOnlySpan<byte> response) => ReadOnOff(response);
 
-    private static byte BandDataSize(bool tenBand) => tenBand ? (byte)11 : (byte)9;
+    private static byte[] Create(byte transactionId, string command, params byte[] arguments) =>
+        RazerProtocol25FeatureProtocol.CreateCommand(transactionId, command, arguments);
 
     private static byte[] Create(
         byte transactionId,
@@ -610,28 +611,21 @@ public static partial class RazerHeadsetAudioProtocol
 
     private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response)
     {
-        if (response.Length is not (64 or 65 or RazerFeatureReport.Length))
-        {
-            throw new InvalidDataException(
-                $"Razer audio reports must be 64, 65 or {RazerFeatureReport.Length} bytes; got {response.Length}.");
-        }
+        if (response.Length == RazerFeatureReport.Length)
+            return response[RazerFeatureReport.ArgumentsOffset..];
 
-        if (response.Length is 64 or 65)
-        {
-            var size = response[RazerFeatureReport.DataSizeOffset];
-            if (size > response.Length - RazerFeatureReport.ArgumentsOffset - 2)
-                throw new InvalidDataException("Protocol-25 audio response declares too many data bytes.");
-            return response.Slice(RazerFeatureReport.ArgumentsOffset, size);
-        }
+        if (RazerProtocol25FeatureProtocol.TryReadPayload(response, out var payload)) return payload;
 
-        return response[RazerFeatureReport.ArgumentsOffset..];
+        throw new InvalidDataException(RazerProtocol25FeatureProtocol.AcceptsLength(response.Length)
+            ? "Protocol-25 audio response declares too many data bytes."
+            : $"Razer audio reports must be 64, 65 or {RazerFeatureReport.Length} bytes; got {response.Length}.");
     }
 
     private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, int minimum)
     {
         var data = Arguments(response);
         Require(data, minimum);
-        if (response[RazerFeatureReport.DataSizeOffset] < minimum)
+        if (response.Length == RazerFeatureReport.Length && response[RazerFeatureReport.DataSizeOffset] < minimum)
         {
             throw new InvalidDataException(
                 $"Razer response declares {response[RazerFeatureReport.DataSizeOffset]} data bytes; {minimum} required.");
