@@ -8,12 +8,23 @@ namespace OpenSynapse.Windows.Protocols;
 public sealed partial class RazerFeatureTransport
 {
     private static readonly PackJson Policy = TrustedHidData.Load("razer-feature-transport")
-        .Object("transactions", "replies", "retry");
+        .Object("initialTransaction", "readScanClasses", "transactions", "replies", "retry");
+
+    internal static readonly byte InitialTransaction = Policy["initialTransaction"].Byte();
+    private static readonly byte[] ReadScanClasses = Policy["readScanClasses"].Array(1, 32).Select(c => c.Byte()).ToArray();
+
+    // The host fixes the read bit. A catalog must never be able to sweep the write half.
+    internal static IEnumerable<byte[]> ReadScanRequests()
+    {
+        foreach (var cls in ReadScanClasses)
+            for (var id = 0x80; id <= byte.MaxValue; id++)
+                yield return Frame.Encode(InitialTransaction, new(0, cls, (byte)id), []);
+    }
 
     private static readonly HidTransactionRules Routing = new(Policy["transactions"],
         Enum.GetValues<CatalogFact>().ToDictionary(fact => fact.ToString().ToLowerInvariant(), fact => (ulong)fact));
 
-    private static readonly HidFeatureReplyRules Replies = new(Frame, Policy["replies"]);
+    internal static readonly HidFeatureReplyRules Replies = new(Frame, Policy["replies"]);
 
     private static readonly HidFeatureRetryRules Retry = new(Frame, Routing, Policy["retry"]);
 

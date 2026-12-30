@@ -19,7 +19,7 @@ internal sealed class HidFeatureReplyRules
     internal byte Success { get; }
     internal byte Rejected { get; }
     internal byte Silent { get; }
-    private readonly byte _unsupported;
+    internal byte Unsupported { get; }
 
     internal HidFeatureReplyRules(HidFeatureFrame frame, PackJson data)
     {
@@ -30,9 +30,9 @@ internal sealed class HidFeatureReplyRules
         Success = status["success"].Byte();
         Rejected = status["rejected"].Byte();
         Silent = status["silent"].Byte();
-        _unsupported = status["unsupported"].Byte();
+        Unsupported = status["unsupported"].Byte();
         if (!frame.AcceptsStatus(Busy) || !frame.AcceptsStatus(Success) ||
-            new[] { Busy, Success, Rejected, Silent, _unsupported }.Distinct().Count() != 5)
+            new[] { Busy, Success, Rejected, Silent, Unsupported }.Distinct().Count() != 5)
             throw status.Error("invalid-feature-status");
 
         foreach (var row in data["profiles"].Array(0, 64))
@@ -129,6 +129,6 @@ internal sealed class HidFeatureReplyRules
         if (status == Busy) return Result.Busy;
         if (status == Rejected) return Result.Rejected;
         if (status == Silent) return Result.Silent;
-        return status == _unsupported ? Result.Unsupported : Result.Unknown;
+        return status == Unsupported ? Result.Unsupported : Result.Unknown;
     }
 }

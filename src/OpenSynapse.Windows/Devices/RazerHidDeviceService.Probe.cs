@@ -25,52 +25,41 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
-        // Mice are scannable now that the sweep is read-only. The old guard existed when
-        // the sweep still covered command 00:04, which puts a wireless mouse into a mode
-        // where it never rejoins the 2.4 GHz link.
+        var frame = RazerFeatureReport.Frame;
+        var replies = RazerFeatureTransport.Replies;
         var report = new StringBuilder();
         report.AppendLine($"generated: {DateTimeOffset.Now:O}");
-        report.Append(HidCommandScan.FormatHeader(
-            connection.Definition.DisplayName, connection.Definition.ProductId));
+        report.AppendLine("# OpenSynapse HID command scan");
+        report.AppendLine($"device: {connection.Definition.DisplayName}");
+        report.AppendLine($"pid: {RazerHidDeviceDefinition.VendorId:X4}:{connection.Definition.ProductId:X4}");
+        report.AppendLine("mode: read-only (device-to-host commands)");
+        report.AppendLine($"status legend: 0x{replies.Success:X2} success, 0x{replies.Busy:X2} busy, " +
+            $"0x{replies.Rejected:X2} rejected, 0x{replies.Unsupported:X2} not supported");
+        report.AppendLine("columns: class command status args");
 
         var accepted = 0;
-        foreach (var commandClass in HidCommandScan.ScanClasses)
+        foreach (var request in RazerFeatureTransport.ReadScanRequests())
         {
-            // The high bit marks a device-to-host read. Never sweep the write half:
-            // class 00 command 04 alone can change the device mode.
-            for (var commandId = 0x80; commandId <= 0xFF; commandId++)
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] response;
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var request = RazerFeatureReport.CreateRequest(
-                    0x1F, 0x00, commandClass, (byte)commandId, ReadOnlySpan<byte>.Empty);
-                byte[]? response;
-                try
-                {
-                    response = await _transport.QueryPreparedForProductAsync(
-                        connection.DevicePath!, connection.Definition.ProductId, request,
-                        connection.Definition.DeviceWait,
-                        cancellationToken, allowRemainingPacketsMismatch: true).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (
-                    exception is NotSupportedException or RazerCommandRejectedException)
-                {
-                    continue;
-                }
-                catch (Exception exception) when (
-                    exception is InvalidOperationException or Win32Exception or IOException)
-                {
-                    continue;
-                }
-
-                var status = response![1];
-                if (status != 0x05)
-                {
-                    accepted++;
-                }
-
-                report.AppendLine(HidCommandScan.FormatRow(commandClass, (byte)commandId, response));
-
+                response = await _transport.QueryPreparedForProductAsync(
+                    connection.DevicePath!, connection.Definition.ProductId, request, connection.Definition.DeviceWait,
+                    cancellationToken, allowRemainingPacketsMismatch: true).ConfigureAwait(false);
             }
+            catch (Exception exception) when (exception is NotSupportedException or RazerCommandRejectedException
+                or InvalidOperationException or Win32Exception or IOException)
+            {
+                continue;
+            }
+
+            var status = response[frame.StatusOffset];
+            if (status != replies.Unsupported) accepted++;
+            var data = response.AsSpan(frame.PayloadOffset);
+            var hex = Convert.ToHexStringLower(data[..Math.Min(data.Length, 20)]);
+            report.AppendLine(CultureInfo.InvariantCulture,
+                $"{request[frame.ClassOffset]:x2} {request[frame.IdOffset]:x2} {status:x2} {hex}");
         }
 
         report.AppendLine();

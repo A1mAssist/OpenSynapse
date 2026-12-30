@@ -1,4 +1,6 @@
 {
+  "initialTransaction": 31,
+  "readScanClasses": [0, 3, 7, 13, 12, 21, 29],
   "transactions": {
     "counters": [
       { "name": "standard", "min": 0, "max": 31 },

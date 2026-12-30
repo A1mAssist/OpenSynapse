@@ -2,6 +2,7 @@
 using System.Text.Json.Nodes;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
 using Cap = OpenSynapse.Windows.Devices.RazerHidBackendCapability;
 
 namespace OpenSynapse.App.Views;
@@ -11,6 +12,16 @@ public sealed partial class DevicesPage
     private static async Task VerifyReadProbeAdmissionAsync()
     {
         var catalog = RazerHidDeviceCatalog.BuiltIn;
+        byte[] classes = [0, 3, 7, 13, 12, 21, 29];
+        var index = 0;
+        foreach (var request in RazerFeatureTransport.ReadScanRequests())
+        {
+            var cls = classes[index / 128];
+            var id = 0x80 + index % 128;
+            Check(request.SequenceEqual(GoldenFeature(0x1F, $"00{cls:X2}{id:X2}")), "read-only diagnostic command");
+            index++;
+        }
+        Check(index == classes.Length * 128, "complete diagnostic read range");
         var transport = new DpiStagesQaTransport();
         var service = new RazerHidDeviceService(catalog, transport);
         foreach (var id in new ushort[] { 0x0016, 0x0116, 0x0119, 0x004D, 0x005F })
