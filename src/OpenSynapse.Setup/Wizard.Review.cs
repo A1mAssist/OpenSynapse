@@ -20,7 +20,7 @@ public partial class Wizard
         if (args.Length == 4)
         {
             var msi = MsiPackage.Read(args[2], args[3], typeof(Wizard).Assembly.GetName().Version);
-            Require(msi.Code == args[3], "The actual MSI belongs to this build");
+            Require(msi.Code == args[3] && !msi.LegacyClose, "The wizard MSI belongs to this build and scopes its shutdown action");
             var rejected = false;
             try { MsiPackage.Read(args[2], Guid.NewGuid().ToString("B")); }
             catch (InvalidDataException) { rejected = true; }
@@ -108,6 +108,7 @@ public partial class Wizard
             !MachineUninstall.IsLegacyEntry(MachineUninstall.Folder, legacy, legacy),
             "Updates migrate only the matching legacy machine uninstall command");
         const string root = @"C:\Program Files\OpenSynapse";
+        ReviewShutdown(root);
         var version = new Version(1, 8, 3, 0);
         Require(MsiPackage.Blocked(false, root, root + "\\", "A", version, "A", version) != null &&
             MsiPackage.Blocked(false, root, root, "A", version, "B", version) == null &&
@@ -150,6 +151,54 @@ public partial class Wizard
         move.ReturnHome();
         Require(File.ReadAllText(fixture) == result, "Canceled uninstall restores the original file");
         File.Delete(fixture);
+    }
+
+    private static void ReviewShutdown(string root)
+    {
+        const string app = "OpenSynapse.App.exe";
+        var path = Path.Combine(root, "current", app);
+        var other = root + @".Portable\" + app;
+        var requests = new List<int>();
+        string Run(params SetupShutdown[] scans)
+        {
+            requests.Clear();
+            var queue = new Queue<SetupShutdown>(scans);
+            return SetupShutdown.Wait(true, queue.Dequeue, requests.Add, default);
+        }
+
+        var live = new SetupShutdown(root, 1, false);
+        live.Observe(11, app, path, "--silent", 1);
+        live.Observe(12, app, path, "app --macro-agent", 1);
+        live.Observe(13, app, path, "app --open-synapse-service", 0);
+        var cleanup = new SetupShutdown(root, 1, false);
+        cleanup.Observe(14, "OpenSynapse.RecoveryHost.exe", root + @"\current\OpenSynapse.RecoveryHost.exe", "", 1);
+        var ready = new SetupShutdown(root, 1, false);
+        ready.Observe(15, "OpenSynapse.ChromaBroker.exe", root + @"\current\OpenSynapse.ChromaBroker.exe", "", 0);
+        ready.Observe(16, "Update.exe", @"C:\Other\Update.exe", "", 1);
+        Require(Run(live, live, cleanup, ready) == null && requests.Count == 1 && requests[0] == 11,
+            "Request tray exit once and drain recovery, leaving the service and broker for MSI");
+        requests.Clear();
+        Require(SetupShutdown.Wait(false, () => live, requests.Add, default) != null && requests.Count == 0,
+            "Never signal an unregistered installation");
+        var update = new SetupShutdown(root, 1, false);
+        update.Observe(11, app, path, "", 1);
+        update.Observe(17, "Update.exe", root + @"\Update.exe", "", 0);
+        Require(Run(update) != null && requests.Count == 0 && Run(live, update) != null && requests.Count == 1,
+            "An updater blocks both initial shutdown and MSI handoff");
+        var foreign = new SetupShutdown(root, 1, false);
+        foreign.Observe(18, app, other, "", 1);
+        Require(Run(foreign) == null && requests.Count == 0, "A portable copy alone never receives the session event");
+        foreign.Observe(11, app, path, "", 1);
+        Require(Run(foreign) != null && requests.Count == 0, "An ambiguous session cannot receive a broadcast");
+        var legacy = new SetupShutdown(root, 1, true);
+        legacy.Observe(18, app, other, "", 1);
+        Require(Run(legacy) != null && requests.Count == 0, "Never run a legacy name-only action against another copy");
+        var remote = new SetupShutdown(root, 1, false);
+        remote.Observe(19, app, path, "", 2);
+        Require(Run(remote) != null && requests.Count == 0, "A different login session cannot be closed");
+        var restarted = new SetupShutdown(root, 1, false);
+        restarted.Observe(20, app, path, "", 1);
+        Require(Run(live, restarted) != null && requests.Count == 1, "A restarted instance is not signaled again");
     }
 
     private void Capture(string folder, string name)

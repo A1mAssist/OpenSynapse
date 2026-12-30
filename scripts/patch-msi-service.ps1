@@ -233,18 +233,18 @@ try {
     # Type 6 is the Binary-table form and needs Source to name a stream, so an
     # empty Source failed the whole install with 2721 before the script ever ran.
     #
-    # Order matters: services and scheduled tasks are stopped first, because the
-    # service can restart the macro agent and a pending Velopack update can apply
-    # an older package after the app exits. Recovery must outlive the app.
+    # The service can restart the macro agent. Stop it first, but never interrupt
+    # a pending Velopack update. Recovery must outlive the app.
     $shutdownSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'close-msi-app.ps1') -Raw
     if ($Wizard) {
-        # The wizard requires the user to exit first. Wait for the service and task
-        # stopped below, without signaling or terminating an unrelated portable copy.
+        # The wizard has already requested a graceful exit. Wait for the service,
+        # task and their children without broadcasting a second shutdown request.
         $shutdownSource = @'
 function Invoke-OpenSynapseMsiShutdown {
     $root = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'OpenSynapse') + '\'
-    $pending = @(Get-Process -Name OpenSynapse.App -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) })
+    $names = 'OpenSynapse.App', 'OpenSynapse.ChromaBroker', 'OpenSynapse.RecoveryHost', 'OpenSynapse.ThxHelper', 'OpenSynapse.XtuHelper'
+    $pending = @(Get-Process -Name $names -ErrorAction SilentlyContinue |
+        Where-Object { !$_.Path -or $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) })
     if ($pending.Count) { $pending | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue }
 }
 '@
@@ -275,24 +275,6 @@ Set scheduler = CreateObject("Schedule.Service")
 scheduler.Connect
 Set taskRoot = scheduler.GetFolder("\")
 
-For Each serviceName In Array("OpenSynapseService", "OpenSynapseGpuMode")
-  Set service = Nothing
-  Set service = wmi.Get("Win32_Service.Name=" & Chr(39) & serviceName & Chr(39))
-  If Not service Is Nothing Then
-    If service.State <> "Stopped" Then service.StopService
-  End If
-Next
-
-Rem The PowerShell helper waits for asynchronous service exit by process ID
-Rem when the service image denies access to a process wait handle.
-
-For Each taskName In Array("OpenSynapseMacroAgent", "OpenSynapseUpdate", "OpenSynapseUpdateRestart")
-  Set task = Nothing
-  Set task = taskRoot.GetTask(taskName)
-  If Not task Is Nothing Then task.Stop 0
-Next
-
-Rem The fixed helper signals graceful exit, then waits for input recovery.
 Dim appStillRunning
 appStillRunning = False
 Dim recoveryStillRunning
@@ -301,9 +283,25 @@ Dim helperStillRunning
 helperStillRunning = False
 Dim updaterRunning
 updaterRunning = IsProcessRunning("Name='Update.exe' AND CommandLine LIKE '%OpenSynapse%'")
+Rem The update task can be queued before Update.exe starts. Never kill it or its restart task.
+Set task = Nothing
+Set task = taskRoot.GetTask("OpenSynapseUpdate")
+If Not task Is Nothing Then
+  If task.State = 2 Or task.State = 4 Then updaterRunning = True
+End If
 
 Rem Never kill the app while a Velopack update is already applying or waiting.
 If Not updaterRunning And shutdownError = "" Then
+  For Each serviceName In Array("OpenSynapseService", "OpenSynapseGpuMode")
+    Set service = Nothing
+    Set service = wmi.Get("Win32_Service.Name=" & Chr(39) & serviceName & Chr(39))
+    If Not service Is Nothing Then
+      If service.State <> "Stopped" Then service.StopService
+    End If
+  Next
+  Set task = Nothing
+  Set task = taskRoot.GetTask("OpenSynapseMacroAgent")
+  If Not task Is Nothing Then task.Stop 0
   Err.Clear
   powershellPath = ""
   Set systems = wmi.ExecQuery("SELECT WindowsDirectory FROM Win32_OperatingSystem")
@@ -325,7 +323,7 @@ End If
 Rem Read actual state even when launching the helper failed.
 appStillRunning = IsProcessRunning("Name='OpenSynapse.App.exe'")
 recoveryStillRunning = IsProcessRunning("Name='OpenSynapse.RecoveryHost.exe'")
-helperStillRunning = IsProcessRunning("Name='OpenSynapse.ChromaBroker.exe' OR Name='OpenSynapse.ThxHelper.exe'") Or helperStillRunning
+helperStillRunning = IsProcessRunning("Name='OpenSynapse.ChromaBroker.exe' OR Name='OpenSynapse.ThxHelper.exe' OR Name='OpenSynapse.XtuHelper.exe'")
 Rem A late updater start must also block the MSI instead of racing it.
 updaterRunning = IsProcessRunning("Name='Update.exe' AND CommandLine LIKE '%OpenSynapse%'") Or updaterRunning
 
@@ -350,7 +348,7 @@ If appStillRunning Or recoveryStillRunning Or updaterRunning Or helperStillRunni
   Rem Name the survivors so the user gets a PID, not just "still running".
   runningNames = ""
   On Error Resume Next
-  Set survivors = wmi.ExecQuery("SELECT Name, ProcessId FROM Win32_Process WHERE Name='OpenSynapse.App.exe' OR Name='OpenSynapse.RecoveryHost.exe' OR Name='OpenSynapse.ChromaBroker.exe' OR Name='OpenSynapse.ThxHelper.exe'")
+  Set survivors = wmi.ExecQuery("SELECT Name, ProcessId FROM Win32_Process WHERE Name='OpenSynapse.App.exe' OR Name='OpenSynapse.RecoveryHost.exe' OR Name='OpenSynapse.ChromaBroker.exe' OR Name='OpenSynapse.ThxHelper.exe' OR Name='OpenSynapse.XtuHelper.exe'")
   If Err.Number = 0 Then
     For Each survivor In survivors
       runningNames = runningNames & survivor.Name & "(" & survivor.ProcessId & ") "

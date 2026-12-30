@@ -3,7 +3,6 @@ using OpenSynapse.Windows.Lifecycle;
 using System;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.Reflection;
 using System.Threading;
 
@@ -78,35 +77,13 @@ internal sealed class MachineInstall : IDisposable
         }
     }
 
-    private static string Running()
-    {
-        using var search = new ManagementObjectSearcher("SELECT Name,ExecutablePath,CommandLine,SessionId FROM Win32_Process WHERE " +
-            "Name='OpenSynapse.App.exe' OR Name='OpenSynapse.exe' OR Name='OpenSynapse.RecoveryHost.exe' OR " +
-            "Name='OpenSynapse.ChromaBroker.exe' OR Name='OpenSynapse.ThxHelper.exe' OR Name='OpenSynapse.XtuHelper.exe' OR Name='Update.exe'");
-        using var matches = search.Get();
-        foreach (ManagementObject process in matches)
-        {
-            using (process)
-            {
-                var name = process["Name"] as string;
-                var path = process["ExecutablePath"] as string;
-                if (string.IsNullOrWhiteSpace(path)) return "无法确认 " + name + " 的运行位置，请稍后重试。";
-                if (!Path.GetFullPath(path).StartsWith(Folder + "\\", StringComparison.OrdinalIgnoreCase)) continue;
-                // The existing MSI action stops the machine service and scheduled macro agent.
-                if (name == "OpenSynapse.App.exe" && process["CommandLine"] is string command &&
-                    (command.Contains(" --macro-agent") || Equals(process["SessionId"], 0u) && command.Contains(" --open-synapse-service"))) continue;
-                return name == "OpenSynapse.App.exe" || name == "OpenSynapse.exe"
-                    ? "请从托盘退出 OpenSynapse，等待设置保存后重试。" : name + " 仍在运行，请等待后台任务结束后重试。";
-            }
-        }
-        return null;
-    }
-
     public static InstallResult Run(WizardContext context, bool desktop, StartupIntent intent, bool delete, CancellationToken token)
     {
         using var operation = new Mutex(false, SetupAccount.WizardSession, out var created);
         if (!created) return new InstallResult(false, "另一个 OpenSynapse 向导正在运行，请稍后重试。");
-        var blocked = context.Blocked ?? CheckState(context, MsiPackage.Installed()) ?? Running();
+        token.ThrowIfCancellationRequested();
+        var installed = MsiPackage.Installed();
+        var blocked = context.Blocked ?? CheckState(context, installed) ?? SetupShutdown.Prepare(Folder, installed, token);
         if (blocked != null) return new InstallResult(false, blocked);
         token.ThrowIfCancellationRequested();
         var log = Path.Combine(Path.GetTempPath(), "OpenSynapseSetup-" + Guid.NewGuid().ToString("N") + ".log");
