@@ -248,6 +248,18 @@ public sealed partial class DevicesPage
     private static void VerifyPollingWireData()
     {
         var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var stock = catalog.Find(0x1532, 0x00DF)!;
+        var accelerated = RazerMousePollingPolicy.ForConnection(stock, 0x00B3);
+        Check(!RazerHidMouseProtocol.PrefersHighRate(stock) && stock.PollingRates.SequenceEqual([125, 500, 1000]) &&
+            RazerHidMouseProtocol.PrefersHighRate(accelerated) && accelerated.PollingRates.SequenceEqual([125, 500, 1000, 2000, 4000, 8000]) &&
+            Convert.ToHexString(RazerHidMouseProtocol.GetPollingRate(accelerated, 4).Report, 6, 5) == "0200C00100" &&
+            Convert.ToHexString(RazerHidMouseProtocol.SetPollingRate(accelerated, 4000, 4).Single().Report, 6, 5) == "0200400102",
+            "stock vs accelerated SE endpoint and fixed high-rate profile");
+        Check(ReferenceEquals(RazerMousePollingPolicy.ForConnection(stock, 0x00A4, "VID_1532&PID_00DF"), stock) &&
+            RazerMousePollingPolicy.ForConnection(accelerated, 0x00CF).PollingRates.SequenceEqual(stock.PollingRates) &&
+            RazerMousePollingPolicy.ForConnection(stock.WithPollingRates([500, 1000, 2000, 4000]), 0x00F1).PollingRates.Max() == 4000 &&
+            RazerMousePollingPolicy.ForConnection(catalog.Find(0x1532, 0x00A2)!, 0x00B3).PollingRates.Count == 0,
+            "endpoint priority, ordinary receiver, declared ceiling and read-only mouse");
         var legacy = catalog.Find(0x1532, 0x00A6)!.WithPollingRates([100, 125, 200, 250, 333, 500, 1000]);
         var high = catalog.Find(0x1532, 0x00C5)!.WithPollingRates([125, 250, 500, 1000, 2000, 4000, 8000]);
         Verify(legacy, false, [(1, 1000), (2, 500), (3, 333), (4, 250), (5, 200), (8, 125), (10, 100)]);

@@ -1,4 +1,11 @@
 {
+  "links": {
+    "highRateOverrides": ["00E2", "00E3", "00EA", "00EB", "00D6", "00D7", "00A6", "00AB", "00B0", "00B7", "00C5", "00CD", "00DB", "00E8", "B00B"],
+    "acceleratedReceivers": ["00A4", "00B3", "00F1"],
+    "compatibleChildren": ["00A6", "00AB", "00B0", "00B7", "00B8", "00C1", "00C3", "00C5", "00CD", "00D7", "00DB", "00DF", "00E8"],
+    "standardCeiling": 1000, "acceleratedRates": [125, 500, 1000, 2000, 4000, 8000],
+    "highRateProfile": 1, "highRateTransaction": 0, "highRateSize": 2
+  },
   "legacy": { "offset": 0, "mask": 255, "values": [
     { "code": 1, "value": 1000 }, { "code": 2, "value": 500 }, { "code": 3, "value": 333 },
     { "code": 4, "value": 250 }, { "code": 5, "value": 200 }, { "code": 8, "value": 125 }, { "code": 10, "value": 100 }

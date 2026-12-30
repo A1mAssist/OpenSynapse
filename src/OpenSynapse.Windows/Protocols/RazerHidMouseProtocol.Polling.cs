@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
@@ -8,10 +9,21 @@ internal static partial class RazerHidMouseProtocol
 {
     internal static class PollingData
     {
-        private static readonly PackJson Data = TrustedHidData.Load("razer-polling").Object("legacy", "viper184", "high");
+        private static readonly PackJson Data = TrustedHidData.Load("razer-polling").Object("legacy", "viper184", "high", "links");
         internal static readonly HidByteLookup Legacy = HidByteLookup.Parse(Data["legacy"], 1, 1, 8000);
         internal static readonly HidByteLookup Viper184 = HidByteLookup.Parse(Data["viper184"], 1, 1, 1000);
         internal static readonly HidByteLookup High = HidByteLookup.Parse(Data["high"], 2, 1, 8000);
+        private static readonly PackJson Links = Data["links"].Object("highRateOverrides", "acceleratedReceivers",
+            "compatibleChildren", "standardCeiling", "acceleratedRates", "highRateProfile", "highRateTransaction", "highRateSize");
+        internal static readonly FrozenSet<ushort> HighRateOverrides = Products("highRateOverrides"),
+            AcceleratedReceivers = Products("acceleratedReceivers"), CompatibleChildren = Products("compatibleChildren");
+        internal static readonly int StandardCeiling = Links["standardCeiling"].Integer(1, 8000);
+        internal static readonly byte Profile = Links["highRateProfile"].Byte(), Transaction = Links["highRateTransaction"].Byte(),
+            Size = (byte)Links["highRateSize"].Integer(2, 80);
+        internal static readonly IReadOnlyList<int> AcceleratedRates = Array.AsReadOnly(Links["acceleratedRates"].Array(1, 16)
+            .Select(rate => rate.Integer(1, 8000)).ToArray());
+
+        private static FrozenSet<ushort> Products(string name) => Links[name].Array(1, 256).Select(id => id.HexId()).ToFrozenSet();
     }
 
     internal static int ParseViper184PollingRate(byte code) => PollingData.Viper184.Read([code]) ??

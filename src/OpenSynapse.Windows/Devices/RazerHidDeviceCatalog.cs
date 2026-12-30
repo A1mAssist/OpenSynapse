@@ -474,7 +474,7 @@ public sealed partial class RazerHidDeviceCatalog
         AddViperV3HyperSpeed();
 
         AddMiddlewareMice();
-        AddDongleHighRatePolling(devices);
+        ApplyHighRateOverrides(devices);
 
         AddLegacyReadProbes(devices);
 
@@ -536,20 +536,6 @@ public sealed partial class RazerHidDeviceCatalog
                     sibling, entry.Product, entry.Name, entry.MaxDpi, entry.Rates));
                 MappingProductIds.Add(entry.Product);
             }
-
-            // The Basilisk V4 middleware exposes the 8 kHz path through
-            // 00:C0/00:40 with profile id 1. The catalog sibling is the 35K mouse,
-            // whose RazerHid entry only declares the legacy 00:85/00:05 pair.
-            // Keep the shared definition and add the reports the products actually use.
-            AddHighRatePolling(devices, 0x00E2);
-            AddHighRatePolling(devices, 0x00E3);
-            AddHighRatePolling(devices, 0x00EA);
-            AddHighRatePolling(devices, 0x00EB);
-            // The 35K Phantom Green Edition bundle enables highSpeedPollingRate
-            // for both the wired 00D6 and the dock-linked 00D7; their RazerHid
-            // rows only declare the legacy 00:85/00:05 pair.
-            AddHighRatePolling(devices, 0x00D6);
-            AddHighRatePolling(devices, 0x00D7);
 
             RazerHidDeviceDefinition MergeBatteryCurve(
                 RazerHidDeviceDefinition target, RazerHidDeviceDefinition source)
