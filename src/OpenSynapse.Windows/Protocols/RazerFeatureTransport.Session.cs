@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Core.Devices;
@@ -9,44 +8,18 @@ namespace OpenSynapse.Windows.Protocols;
 
 public sealed partial class RazerFeatureTransport
 {
-    private static readonly ConcurrentDictionary<string, (Task Worker, long Since)> _pendingCalls =
-        new(StringComparer.OrdinalIgnoreCase);
+    internal static bool IsNativeCallPending(string devicePath) => HidEndpointGate.IsNativeCallPending(devicePath);
 
-    internal static bool IsNativeCallPending(string devicePath) =>
-        _pendingCalls.TryGetValue(devicePath, out var pending) && !pending.Worker.IsCompleted;
-
-    // Hold the endpoint gate while the old transfer drains. All GETs share one deadline per worker.
     internal static async ValueTask WaitForLeviathanReadAsync(string devicePath, CancellationToken cancellationToken)
     {
-        if (!_pendingCalls.TryGetValue(devicePath, out var pending) || pending.Worker.IsCompleted) return;
-        var remaining = Reply.LeviathanDrainMs - (Environment.TickCount64 - pending.Since);
-        if (remaining > 0)
-        {
-            // Only completion matters here; the original caller owns its failure.
-            await pending.Worker.WaitAsync(TimeSpan.FromMilliseconds(remaining), cancellationToken)
-                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
-        cancellationToken.ThrowIfCancellationRequested();
+        await HidEndpointGate.DrainAsync(devicePath, Reply.LeviathanDrainMs, cancellationToken).ConfigureAwait(false);
         if (IsNativeCallPending(devicePath)) throw new RazerHidReadPendingException();
     }
 
-    internal static void ThrowIfNativeCallPending(string devicePath)
-    {
-        if (IsNativeCallPending(devicePath))
-            throw new IOException("The previous HID operation is still unwinding; reconnect after it completes.");
-    }
+    internal static void ThrowIfNativeCallPending(string devicePath) => HidEndpointGate.ThrowIfNativeCallPending(devicePath);
 
-    internal static void TrackPendingCall(string devicePath, Task task)
-    {
-        var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
-        var pending = (Worker: task, Since: Environment.TickCount64);
-        _pendingCalls[devicePath] = pending;
-        _ = task.ContinueWith(_ =>
-        {
-            _pendingCalls.TryRemove(new(devicePath, pending));
-            maintenance.Dispose();
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-    }
+    internal static void TrackPendingCall(string devicePath, Task task) => HidEndpointGate.TrackPendingCall(
+        devicePath, task, RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath));
 
     private static void DisposeHandleAfterCall(SafeFileHandle handle, Task? pending)
     {

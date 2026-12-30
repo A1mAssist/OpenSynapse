@@ -218,11 +218,6 @@ internal enum RazerResponseMatch
 public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 {
     private readonly LocalDiagnosticLog? _diagnosticLog;
-    // Feature reports are a request/response pair on one HID collection. Discovery,
-    // telemetry and device pages each own a transport instance, so the gate must be
-    // process-wide; otherwise one transport can read another's response.
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _gates =
-        new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, int[]> _leviathanTransactions =
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, int[]> _transactionSequences =
@@ -276,7 +271,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         ThrowIfNativeCallPending(devicePath);
         var handle = await OpenHandleAsync(devicePath, cancellationToken).ConfigureAwait(false);
-        var gate = _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
+        var gate = HidEndpointGate.For(devicePath);
         return new RazerFeatureSession(handle, gate, devicePath, logicalProductId,
             diagnostic: (request, message) => WriteDiagnostic(devicePath, request, message));
     }
@@ -372,7 +367,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath);
         // ponytail: paths are bounded by locally attached HID collections; prune only if
         // long-running hot-plug churn ever makes this cache measurably large.
-        var gate = _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
+        var gate = HidEndpointGate.For(devicePath);
         var usesLeviathanReportId = UsesLeviathanReportId(devicePath);
         var usesMouseDockLinker = UsesMouseDockLinker(devicePath);
         await gate.WaitAsync(cancellationToken);
@@ -426,7 +421,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
     }
 
     internal static SemaphoreSlim EndpointGate(string devicePath) =>
-        _gates.GetOrAdd(devicePath, static _ => new SemaphoreSlim(1, 1));
+        HidEndpointGate.For(devicePath);
 
     /// <summary>
     /// Identify lighting frames written through another transaction bank, including the

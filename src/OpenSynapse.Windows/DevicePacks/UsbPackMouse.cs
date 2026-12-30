@@ -65,6 +65,8 @@ internal static class UsbPackMouse
         PackCapabilities caps, bool ready) : IPackMouseReader
     {
         private readonly Dictionary<byte, SafeFileHandle> _handles = [];
+        private readonly string[] _paths = routes.Values.Select(c => c.DevicePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         private bool _disposed;
 
         // The session owns the deadline and defers Dispose until this task (including any late native I/O) finishes.
@@ -72,6 +74,26 @@ internal static class UsbPackMouse
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!ready) throw new IOException("feature.busy");
+            // Keep the snapshot atomic across collections. Every reader locks paths in the same order.
+            int acquired = 0;
+            try
+            {
+                foreach (var path in _paths)
+                {
+                    HidEndpointGate.For(path).Wait(cancellationToken);
+                    acquired++;
+                    HidEndpointGate.ThrowIfNativeCallPending(path);
+                }
+                return Read(cancellationToken);
+            }
+            finally
+            {
+                while (acquired > 0) HidEndpointGate.For(_paths[--acquired]).Release();
+            }
+        }, cancellationToken);
+
+        private PackMouseState Read(CancellationToken cancellationToken)
+        {
             var worker = CancellableNativeCall.CurrentThreadId;
             using var interrupt = cancellationToken.Register(() => CancellableNativeCall.CancelSynchronousIo(worker));
             cancellationToken.ThrowIfCancellationRequested();
@@ -102,7 +124,7 @@ internal static class UsbPackMouse
                 cancellationToken.ThrowIfCancellationRequested();
                 return HidFeatureIo.ReadSized(_handles[replyId], routes[replyId].FeatureReportByteLength, replyId, cancellationToken);
             }
-        }, cancellationToken);
+        }
 
         public void Dispose()
         {
