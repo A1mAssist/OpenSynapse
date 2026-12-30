@@ -17,7 +17,7 @@ internal static class RazerProtocol25FeatureProtocol
     private static readonly Dictionary<string, HidShortFeatureFrame.Variant> Variants = Definition["variants"].Element
         .EnumerateObject().ToDictionary(x => x.Name, x => Frame.ParseVariant(Definition["variants"][x.Name]));
     private static readonly HidShortFeatureFrame.Variant Standard = Variants["standard"];
-    private static readonly Dictionary<ushort, Product> Products = LoadProducts();
+    private static readonly Dictionary<ushort, Product> Products = TrustedHidData.Products(Definition["products"], ParseProduct);
     private static readonly PackJson Noa = Definition["noa"].Object("radiusDb", "maximum");
     private static readonly int RadiusDb = Noa["radiusDb"].Integer(1, 127), Maximum = Noa["maximum"].Integer(1, 255);
     internal static readonly PackJson Carol = Definition["carol"];
@@ -48,23 +48,16 @@ internal static class RazerProtocol25FeatureProtocol
     private readonly record struct Product(HidShortFeatureFrame.Variant Variant, string? Eq, string? Power,
         bool Bass, bool Mic, bool MicVolume, bool AudioInput);
 
-    private static Dictionary<ushort, Product> LoadProducts()
+    private static Product ParseProduct(PackJson entry)
     {
-        var products = new Dictionary<ushort, Product>();
-        foreach (var entry in Definition["products"].Array(1, 256))
-        {
-            entry.Object("ids", "variant", "eq", "power", "bass", "mic", "micVolume", "audioInput");
-            bool Has(string key) => entry.Has(key) && entry[key].Boolean();
-            var variant = entry.Has("variant") ? Variants[entry["variant"].Identifier()] : Standard;
-            var eq = entry.Has("eq") ? entry["eq"].Identifier() : null;
-            var power = entry.Has("power") ? entry["power"].Identifier() : null;
-            if (eq is not (null or "noa" or "carol" or "eight") || power is not (null or "battery" or "external") ||
-                (eq == "carol") != (power != null)) throw entry.Error("unsupported-audio-profile");
-            var product = new Product(variant, eq, power, Has("bass"), Has("mic"), Has("micVolume"), Has("audioInput"));
-            foreach (var id in entry["ids"].Array(1, 256))
-                if (!products.TryAdd(id.HexId(), product)) throw id.Error("duplicate-product");
-        }
-        return products;
+        entry.Object("ids", "variant", "eq", "power", "bass", "mic", "micVolume", "audioInput");
+        bool Has(string key) => entry.Has(key) && entry[key].Boolean();
+        var variant = entry.Has("variant") ? Variants[entry["variant"].Identifier()] : Standard;
+        var eq = entry.Has("eq") ? entry["eq"].Identifier() : null;
+        var power = entry.Has("power") ? entry["power"].Identifier() : null;
+        if (eq is not (null or "noa" or "carol" or "eight") || power is not (null or "battery" or "external") ||
+            (eq == "carol") != (power != null)) throw entry.Error("unsupported-audio-profile");
+        return new(variant, eq, power, Has("bass"), Has("mic"), Has("micVolume"), Has("audioInput"));
     }
 
     private static Product For(ushort id) => Products.GetValueOrDefault(id);

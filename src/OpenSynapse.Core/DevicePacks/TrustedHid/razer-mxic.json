@@ -1,5 +1,21 @@
 {
   "length": 64,
+  "products": [
+    { "ids": ["0555"], "dialect": "legacy", "wirelessStatus": true, "sidetone": true, "battery": true, "systemMute": true, "eqGroup": true },
+    { "ids": ["0583"], "dialect": "legacy", "sidetone": true, "battery": true },
+    { "ids": ["0584"], "dialect": "legacy", "wirelessStatus": true, "sidetone": true, "battery": true },
+    { "ids": ["0539", "053A", "053B", "053C"], "dialect": "mabel", "sidetone": true, "battery": true },
+    { "ids": ["059F"], "dialect": "class18", "feature": true },
+    { "ids": ["057C", "057D", "05B6", "0A54", "0A5B", "1021", "1022"], "dialect": "valkyrie-t3", "sidetone": true },
+    { "ids": ["05B3"], "dialect": "valkyrie-t3", "sidetone": true, "battery": true },
+    { "ids": ["05AB"], "dialect": "joliet" },
+    { "ids": ["05AD"], "dialect": "joliet", "combinedEqWrite": true },
+    { "ids": ["0592", "0593"], "dialect": "protocol40", "airoha": true, "battery": true },
+    { "ids": ["05B9"], "dialect": "protocol40", "feature": true, "battery": true, "eq": true, "dnd": true, "mic": true, "sidetone": true },
+    { "ids": ["0A61"], "dialect": "protocol40", "battery": true, "eq": true, "dnd": true, "touch": true },
+    { "ids": ["0A64", "0A68", "0A6C", "0A81"], "dialect": "protocol40", "battery": true, "eq": true, "dnd": true }
+  ],
+  "valkyrieSidetoneAnc": ["0579", "057A", "0A4E", "0A51", "0A55", "0A58", "101E", "101F"],
   "requestCode": 0, "replyCode": 1, "sidetoneMax": 15,
   "commands": {
     "firmware": { "id": 2, "request": 0, "reply": 24 },

@@ -3,11 +3,41 @@ using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
+internal enum MxicDialect { Legacy, MabelT1, Class18, ValkyrieT3, Joliet, Protocol40 }
+
 // MXIC and AudioValkyrie share command triplets but not the report envelope.
 internal static class RazerMxicWire
 {
     internal static readonly PackJson Data = TrustedHidData.Load("razer-mxic").Object(
-        "length", "requestCode", "replyCode", "sidetoneMax", "commands", "mxic", "valkyrie", "prefixes", "t3");
+        "length", "requestCode", "replyCode", "sidetoneMax", "commands", "mxic", "valkyrie", "prefixes", "t3",
+        "products", "valkyrieSidetoneAnc");
+    internal readonly record struct Product(MxicDialect Dialect, bool Mxic, bool Feature, bool Battery, bool WirelessStatus,
+        bool Sidetone, bool Eq, bool Dnd, bool Mic, bool Touch, bool SystemMute, bool EqGroup, bool CombinedEqWrite);
+    private static readonly Dictionary<ushort, Product> Products = TrustedHidData.Products(Data["products"], ParseProduct);
+    internal static Product For(ushort id) => Products.GetValueOrDefault(id);
+
+    private static Product ParseProduct(PackJson row)
+    {
+        row.Object("ids", "dialect", "feature", "airoha", "battery", "wirelessStatus", "sidetone", "eq", "dnd", "mic",
+            "touch", "systemMute", "eqGroup", "combinedEqWrite");
+        bool Has(string key) => row.Has(key) && row[key].Boolean();
+        var dialect = row["dialect"].Identifier() switch
+        {
+            "legacy" => MxicDialect.Legacy, "mabel" => MxicDialect.MabelT1, "class18" => MxicDialect.Class18,
+            "valkyrie-t3" => MxicDialect.ValkyrieT3, "joliet" => MxicDialect.Joliet, "protocol40" => MxicDialect.Protocol40,
+            _ => throw row["dialect"].Error("unknown audio dialect"),
+        };
+        if (Has("feature") && dialect is not (MxicDialect.Protocol40 or MxicDialect.Class18) ||
+            (Has("airoha") || Has("eq") || Has("dnd") || Has("mic") || Has("touch")) && dialect != MxicDialect.Protocol40 ||
+            (Has("systemMute") || Has("eqGroup") || Has("wirelessStatus")) && dialect != MxicDialect.Legacy ||
+            Has("combinedEqWrite") && dialect != MxicDialect.Joliet)
+            throw row.Error("incompatible audio route");
+        return new(dialect, Mxic: !Has("airoha"), Feature: Has("feature"), Battery: Has("battery"),
+            WirelessStatus: Has("wirelessStatus"), Sidetone: Has("sidetone"), Eq: Has("eq"), Dnd: Has("dnd"),
+            Mic: Has("mic"), Touch: Has("touch"), SystemMute: Has("systemMute"), EqGroup: Has("eqGroup"),
+            CombinedEqWrite: Has("combinedEqWrite"));
+    }
+
     internal static readonly int Length = Data["length"].Integer(16, 255);
     internal static readonly byte SidetoneMax = (byte)Data["sidetoneMax"].Integer(1, 255);
     private static readonly byte RequestCode = Data["requestCode"].Byte(), ReplyCode = Data["replyCode"].Byte();

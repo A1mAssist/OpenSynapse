@@ -36,24 +36,13 @@ public static class RazerProtocol40HeadsetProtocol
     private const byte MicrophoneSource = 0x02;
     private const byte SidetoneSource = 0x03;
 
-    public static bool IsSupported(ushort productId) =>
-        productId is 0x0592 or 0x0593 or 0x05B9 or
-            0x0A61 or 0x0A64 or 0x0A68 or 0x0A6C or 0x0A81;
-
-    // 05B9's bundle proves EQ, microphone mute, sidetone and DND. The HyperSpeed
-    // family shares the frame and EQ/DND read commands; its ANC and sidetone
-    // flags need that PID's own bundle before they are exposed.
-    public static bool SupportsEq(ushort productId) =>
-        productId is 0x05B9 or 0x0A61 or 0x0A64 or 0x0A68 or 0x0A6C or 0x0A81;
-
-    public static bool SupportsDnd(ushort productId) =>
-        SupportsEq(productId);
-
-    public static bool SupportsMic(ushort productId) => productId == 0x05B9;
-
-    public static bool SupportsSidetone(ushort productId) => productId == 0x05B9;
-
-    public static bool SupportsTouchControls(ushort productId) => productId == 0x0A61;
+    public static bool IsSupported(ushort productId) => RazerMxicWire.For(productId).Dialect == MxicDialect.Protocol40;
+    public static bool SupportsEq(ushort productId) => RazerMxicWire.For(productId).Eq;
+    public static bool SupportsDnd(ushort productId) => RazerMxicWire.For(productId).Dnd;
+    public static bool SupportsMic(ushort productId) => RazerMxicWire.For(productId).Mic;
+    public static bool SupportsSidetone(ushort productId) =>
+        RazerMxicWire.For(productId) is { Dialect: MxicDialect.Protocol40, Sidetone: true };
+    public static bool SupportsTouchControls(ushort productId) => RazerMxicWire.For(productId).Touch;
 
     public static readonly ushort[] TapSpeeds = [30, 60, 90, 120];
 
@@ -64,7 +53,7 @@ public static class RazerProtocol40HeadsetProtocol
     // feature report; its FF13 collection is 62 bytes, so Mxic64's output path
     // cannot address it.
     // BillieT3H also uses report-2 feature I/O for its class-18 controls.
-    public static bool UsesFeatureReportChannel(ushort productId) => productId is 0x05B9 or 0x059F;
+    public static bool UsesFeatureReportChannel(ushort productId) => RazerMxicWire.For(productId).Feature;
 
     // rzDevice40Headset.connectDevice writes [0,0,135] once to wake the HID channel.
     public static byte[] CreateConnect() => CreateRequest("connect");

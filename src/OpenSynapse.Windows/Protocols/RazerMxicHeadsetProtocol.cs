@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using Wire = OpenSynapse.Windows.Protocols.RazerMxicWire;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -91,129 +90,21 @@ public static class RazerMxicHeadsetProtocol
     /// The Hammerhead V3 and BlackShark V3 X families use their own 0x18 dialects
     /// but share this envelope, so their IDs are still listed for transport dispatch.
     /// </summary>
-    private static readonly FrozenSet<ushort> ProductIds = new ushort[]
-    {
-        ProductId,
-        0x0539,
-        0x053A,
-        0x053B,
-        0x053C,
-        0x0583,
-        0x0584,
-        0x0A61,
-        0x0A64,
-        0x0A68,
-        0x0A6C,
-        0x0A81,
-        0x0A54,
-        0x0A5B,
-        0x057C,
-        0x057D,
-        0x05B6,
-        0x1021,
-        0x1022,
-        0x05AB,
-        0x05AD,
-        0x059F,
-        0x05B9,
-        0x05B3,
-    }.ToFrozenSet();
+    public static bool IsSupported(ushort productId) => Wire.For(productId).Mxic;
 
-    public static bool IsSupported(ushort productId) => ProductIds.Contains(productId);
+    // The wireless reply is authoritative on 0584 but not its sibling 0583.
+    public static bool SupportsWirelessConnectionStatus(ushort productId) => Wire.For(productId).WirelessStatus;
 
-    // 0584 (Barracuda 2.4) derives its own power state from getWirelessConnectionStatus,
-    // so the reply is authoritative there. 0583 gets the same command from the
-    // AudioMxicDevice base but hardcodes isPowerOn true, so it stays out. The MabelT1
-    // (0539/053A/053B) and Class18/Protocol40 dialects use a different report envelope
-    // and stay out until their reply is measured.
-    private static readonly FrozenSet<ushort> WirelessConnectionStatusProductIds =
-        new ushort[] { ProductId, 0x0584 }.ToFrozenSet();
+    public static bool SupportsSidetone(ushort productId) =>
+        Wire.For(productId) is { Sidetone: true, Dialect: not MxicDialect.Protocol40 };
 
-    public static bool SupportsWirelessConnectionStatus(ushort productId) =>
-        WirelessConnectionStatusProductIds.Contains(productId);
+    // No MXIC product bundle enables ANC, even though the shared command exists.
+    public static bool SupportsAnc(ushort productId) => false;
 
-    // AudioMxicDevice proves sidetone in its bundle (get 18 00 00 -> header 18 01 01,
-    // set 98 00 01 + state -> header 98 01 01) for the six Mxic64 identities, and
-    // rzDevice25ValkyrieT3 exposes the same feature on class 0x18 source 3.
-    private static readonly FrozenSet<ushort> SidetoneProductIds = new ushort[]
-    {
-        0x0539,
-        0x053A,
-        0x053B,
-        0x053C,
-        ProductId,
-        0x0583,
-        0x0584,
-        0x057C,
-        0x057D,
-        0x05B6,
-        0x05B3,
-        0x0A54,
-        0x0A5B,
-        0x1021,
-        0x1022,
-    }.ToFrozenSet();
-
-    // AudioMxicDevice's class carries ANC, but 0555's own bundle does not enable it:
-    // no feature flag, no ANC strings, and it never answers 12 00 00. No other Mxic64
-    // identity asks for it either, so the shared class alone is not evidence.
-    private static readonly FrozenSet<ushort> AncProductIds = Array.Empty<ushort>().ToFrozenSet();
-
-    public static bool SupportsSidetone(ushort productId) => SidetoneProductIds.Contains(productId);
-
-    public static bool SupportsAnc(ushort productId) => AncProductIds.Contains(productId);
-
-    private static readonly FrozenSet<ushort> MabelT1ProductIds = new ushort[]
-    {
-        0x0539,
-        0x053A,
-        0x053B,
-        0x053C,
-    }.ToFrozenSet();
-
-    public static bool UsesMabelT1(ushort productId) => MabelT1ProductIds.Contains(productId);
-
-    /// <summary>
-    /// BillieT3H uses the class 0x18 controls in a Protocol40 feature envelope.
-    /// </summary>
-    private static readonly FrozenSet<ushort> Class18ProductIds = new ushort[]
-    {
-        0x059F,
-    }.ToFrozenSet();
-
-    public static bool UsesClass18Commands(ushort productId) => Class18ProductIds.Contains(productId);
-
-    /// <summary>
-    /// BlackShark V3 X identities (0A54, 1022) select rzDevice25ValkyrieT3: the same
-    /// [dataSize, class, id] tuples on class 0x18, sent as 64-byte report id 7 instead
-    /// of 2. Its EQ band getter only carries the two prefix bytes.
-    /// </summary>
-    private static readonly FrozenSet<ushort> ValkyrieT3ProductIds = new ushort[]
-    {
-        0x057C,
-        0x057D,
-        0x05B6,
-        0x05B3,
-        0x0A54,
-        0x0A5B,
-        0x1021,
-        0x1022,
-    }.ToFrozenSet();
-
-    public static bool UsesValkyrieT3Commands(ushort productId) => ValkyrieT3ProductIds.Contains(productId);
-
-    /// <summary>
-    /// Razer Mako X (05AD) selects rzDeviceJolie. It uses the same 64-byte report-id-7
-    /// feature channel as rzDevice25ValkyrieT3, but its ten-band setter carries the
-    /// group and preset before the bands.
-    /// </summary>
-    private static readonly FrozenSet<ushort> JolietProductIds = new ushort[]
-    {
-        0x05AB,
-        0x05AD,
-    }.ToFrozenSet();
-
-    public static bool UsesJolietCommands(ushort productId) => JolietProductIds.Contains(productId);
+    public static bool UsesMabelT1(ushort productId) => Wire.For(productId).Dialect == MxicDialect.MabelT1;
+    public static bool UsesClass18Commands(ushort productId) => Wire.For(productId).Dialect == MxicDialect.Class18;
+    public static bool UsesValkyrieT3Commands(ushort productId) => Wire.For(productId).Dialect == MxicDialect.ValkyrieT3;
+    public static bool UsesJolietCommands(ushort productId) => Wire.For(productId).Dialect == MxicDialect.Joliet;
 
     // rzDevice40 constants: He=[2,24,128] Be=[4,24,0] [12,24,129] Ve=[12,24,1]
     // Ye=[2,24,132] Xe=[3,24,4]. TD={Speaker:1,Mic:2}. The Class18 devices read

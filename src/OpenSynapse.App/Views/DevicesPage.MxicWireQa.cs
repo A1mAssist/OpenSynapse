@@ -18,6 +18,19 @@ public sealed partial class DevicesPage
             if (!valid) throw new InvalidOperationException(name);
         }
 
+        Check(Mxic.SupportsWirelessConnectionStatus(0x0584) && !Mxic.SupportsWirelessConnectionStatus(0x0583) &&
+            Mxic.UsesMabelT1(0x053C) && !Mxic.SupportsAnc(0x0555) && Valkyrie.SupportsAnc.Contains(0x101F) &&
+            Mxic.UsesJolietCommands(0x05AD) && RazerMxicWire.For(0x05AD).CombinedEqWrite && !RazerMxicWire.For(0x05AB).CombinedEqWrite,
+            "MXIC physical channel exceptions");
+        Check(RazerMxicHeadsetService.SupportsBattery(0x05B3) && !RazerMxicHeadsetService.SupportsBattery(0x057C) &&
+            RazerMxicHeadsetService.SupportsBattery(0x0592) && !Mxic.IsSupported(0x0592) &&
+            Mxic.UsesClass18Commands(0x059F) && RazerProtocol40HeadsetProtocol.UsesFeatureReportChannel(0x059F) &&
+            !RazerProtocol40HeadsetProtocol.IsSupported(0x059F) && !RazerMxicHeadsetService.IsSupported(0xFFFF),
+            "T3 battery, Airoha, class-18 feature and unknown products");
+        Check(RazerProtocol40HeadsetProtocol.SupportsSidetone(0x05B9) && !Mxic.SupportsSidetone(0x05B9) &&
+            RazerProtocol40HeadsetProtocol.SupportsTouchControls(0x0A61) && !RazerProtocol40HeadsetProtocol.SupportsTouchControls(0x0A64),
+            "protocol40 sidetone and touch are not shared across dialects");
+
         static void Golden(byte[] report, string hex, int xorStart = -1)
         {
             var expected = new byte[64];

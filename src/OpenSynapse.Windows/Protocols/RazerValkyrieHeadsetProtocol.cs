@@ -97,16 +97,9 @@ public static class RazerValkyrieHeadsetProtocol
     public static readonly byte[] SetAncCommand = Wire.Request("set-anc");
     public static readonly byte[] SetAncHeader = Wire.Header("set-anc");
 
-    private static readonly ushort[] SidetoneAncProductIds =
-    [
-        0x0579, 0x057A, 0x0A4E, 0x0A51, 0x0A55, 0x0A58, 0x101E, 0x101F,
-    ];
-
     public static readonly IReadOnlySet<ushort> SupportsSidetone =
-        SidetoneAncProductIds.ToFrozenSet();
-
-    public static readonly IReadOnlySet<ushort> SupportsAnc =
-        SidetoneAncProductIds.ToFrozenSet();
+        Wire.Data["valkyrieSidetoneAnc"].Array(1, 256).Select(id => id.HexId()).ToFrozenSet();
+    public static readonly IReadOnlySet<ushort> SupportsAnc = SupportsSidetone;
 
     // Only a dongle forwards this query; wired profiles have no radio link to report.
     public static readonly byte[] GetWirelessConnectionStatus = Wire.Request("wireless-connection-status");
