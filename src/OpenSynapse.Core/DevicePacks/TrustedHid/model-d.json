@@ -17,6 +17,15 @@
     "response": { "length": 131, "paddedLength": 520, "equals": [
       { "offset": 0, "value": 4 }, { "offset": 1, "value": 17 }, { "offset": 3, "value": 0 },
       { "offset": 9, "value": 6 }
-    ] }
+    ] },
+    "polling": { "offset": 10, "mask": 15, "values": [
+      { "code": 1, "value": 125 }, { "code": 2, "value": 250 },
+      { "code": 3, "value": 500 }, { "code": 4, "value": 1000 }
+    ] },
+    "stages": {
+      "count": { "offset": 11, "mask": 15 }, "active": { "offset": 11, "mask": 240 },
+      "xy": { "offset": 10, "mask": 128 }, "disabledOffset": 12,
+      "offset": 13, "slots": 8, "scale": 100, "bias": 1
+    }
   }
 }

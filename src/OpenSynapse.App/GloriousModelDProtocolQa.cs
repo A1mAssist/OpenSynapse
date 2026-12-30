@@ -64,6 +64,11 @@ internal static class GloriousModelDProtocolQa
         sparse[10] = 0x85;
         Check(DecodeConfiguration(sparse, caps) is { Stages: not null, PollingRate: null });
         Reject(() => DecodeConfiguration(sparse, caps with { Stages = null }));
+        var tooManyEnabled = (byte[])baseline.Clone();
+        tooManyEnabled[12] = 0x80;
+        Check(DecodeConfiguration(tooManyEnabled, caps) is { Stages: null, PollingRate: 500 });
+        var narrow = caps with { Stages = DpiRange with { MaxDpi = 3200 } };
+        Check(DecodeConfiguration(baseline, narrow) is { Stages: null, PollingRate: 500 });
         Reject(() => DecodeConfiguration(baseline.AsSpan(1), caps));
         foreach (var (index, invalid) in new[] { (0, 5), (1, 18), (3, 123), (9, 8), (11, 0x76), (12, 0xC1), (13, 120) })
         {

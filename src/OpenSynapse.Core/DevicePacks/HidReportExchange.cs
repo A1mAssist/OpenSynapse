@@ -8,6 +8,7 @@ internal sealed class HidReportExchange(
     (int Target, int Source)[]? copy = null, (int Target, int Source)[]? echo = null, int? input = null)
 {
     internal byte[] EncodeRequest() => [.. request];
+    internal int Length => length;
     internal byte ResponseReportId => equals[0];
 
     internal bool HasInput => input.HasValue;

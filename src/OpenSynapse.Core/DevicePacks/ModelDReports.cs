@@ -7,6 +7,8 @@ internal static class ModelDReports
     internal static HidReportExchange Firmware { get; } = Report("firmware");
     internal static HidReportExchange Profile { get; } = Report("profile");
     internal static HidReportExchange Config { get; } = Report("config");
+    internal static HidByteLookup Polling { get; } = HidByteLookup.Parse(Definition["config"]["polling"], Config.Length, 1, 8000);
+    internal static HidSparseDpiTable Stages { get; } = HidSparseDpiTable.Parse(Definition["config"]["stages"], Config.Length);
 
     private static PackJson Load()
     {
@@ -19,7 +21,8 @@ internal static class ModelDReports
 
     private static HidReportExchange Report(string name)
     {
-        var operation = Definition[name].Object("request", "response");
+        var operation = name == "config" ? Definition[name].Object("request", "response", "polling", "stages")
+            : Definition[name].Object("request", "response");
         var response = operation["response"].Object("length", "paddedLength", "equals");
         return HidReportExchange.Parse(operation["request"], response, [], trustedFeature: true);
     }

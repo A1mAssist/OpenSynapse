@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace OpenSynapse.Core.DevicePacks;
 
 /// <summary>Source-backed, wired Model D only. Offsets include the HID report ID.</summary>
@@ -42,36 +40,10 @@ public static class GloriousModelDProtocol
     {
         ModelDReports.Validate(ModelDReports.Config, data, "config");
 
-        int? rate = caps.PollingRate ? (data[10] & 15) switch
-        {
-            1 => 125, 2 => 250, 3 => 500, 4 => 1000, _ => null,
-        } : null;
-        var stages = caps.Stages is { } range ? ReadStages(data, range) : null;
+        var rate = caps.PollingRate ? ModelDReports.Polling.Read(data) : null;
+        var stages = caps.Stages is { } range ? ModelDReports.Stages.Read(data, range) : null;
         if (rate is null && stages is null) throw new InvalidDataException(caps.Stages is null ? "config.rate" : "config.stages");
         return (stages, rate);
-    }
-
-    private static PackStageTable? ReadStages(ReadOnlySpan<byte> data, PackDpiRange range)
-    {
-        var count = data[11] & 15;
-        var active = (byte)(data[11] >> 4);
-        var independent = (data[10] & 0x80) != 0;
-        if (count < range.MinCount || count > range.MaxCount || active < 1 || active > count ||
-            independent && !range.IndependentAxes) return null;
-
-        // active_dpi is one-based among enabled slots, not an index into the sensor's sparse array.
-        var rows = ImmutableArray.CreateBuilder<PackDpiStage>(count);
-        for (int slot = 0; slot < 8; slot++)
-        {
-            if ((data[12] & (1 << slot)) != 0) continue;
-            var offset = 13 + (independent ? 2 * slot : slot);
-            var x = (data[offset] + 1) * 100;
-            var y = independent ? (data[offset + 1] + 1) * 100 : x;
-            rows.Add(new((byte)(rows.Count + 1), x, y));
-        }
-        if (rows.Count != count) return null;
-        var table = new PackStageTable(active, rows.MoveToImmutable());
-        return table.Fits(range) ? table : null;
     }
 
 #if DEBUG
