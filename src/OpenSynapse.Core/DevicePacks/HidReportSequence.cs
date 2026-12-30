@@ -73,29 +73,9 @@ internal sealed class HidReportSequence(HidReportSequence.Step[] steps)
     }
 
     internal HidReportState Run(Func<byte[], byte[]> exchange, ushort input = 0, Func<string, string>? responseError = null,
-        (int Offset, byte Value)? address = null)
-    {
-        var state = new HidReportState();
-        foreach (var step in _steps)
-        {
-            var report = step.Report;
-            var frame = report.Request.Encode(state.Reply, input);
-            if (address is { } slot) frame[slot.Offset] = slot.Value;
-            // A transport may reuse the request buffer. Retain the original bytes for echo checks only.
-            var reply = exchange(report.EchoesRequest ? [.. frame] : frame);
-            try
-            {
-                reply = report.Check(reply, frame);
-                foreach (var (index, min, max) in step.Guards)
-                    if (reply[index] < min || reply[index] > max) throw new InvalidDataException($"response.guard[{index}]");
-                step.Decode?.Invoke(state, reply);
-                state.Reply = reply;
-            }
-            catch (InvalidDataException error) when (responseError is not null)
-            {
-                throw new InvalidDataException(responseError(error.Message), error);
-            }
-        }
-        return state;
-    }
+        (int Offset, byte Value)? address = null) =>
+        HidReportEngine.Run(_steps, (request, _) => exchange(request), input, responseError, address);
+
+    internal HidReportState Run(Func<byte[], byte, byte[]> exchange) =>
+        HidReportEngine.Run(_steps, (request, report) => exchange(request, report.ResponseReportId), 0, null, null);
 }

@@ -78,7 +78,8 @@ internal static class UsbPackMouse
                 {
                     _command = WindowsHidDiscovery.OpenPackFeature(command, 0x0108, sendQuery: true);
                     _config = WindowsHidDiscovery.OpenPackFeature(config, 0x0108, sendQuery: false);
-                    GloriousModelDProtocol.ValidateFirmware(QueryCommand(GloriousModelDProtocol.FirmwareQuery(), cancellationToken));
+                    ModelDReports.Identify.Run((request, id) => Exchange(_command, request, _command,
+                        command.FeatureReportByteLength, id, cancellationToken));
                 }
                 catch
                 {
@@ -90,9 +91,6 @@ internal static class UsbPackMouse
                 ? Exchange(_command!, request, _config!, config.FeatureReportByteLength, id, cancellationToken)
                 : Exchange(_command!, request, _command!, command.FeatureReportByteLength, id, cancellationToken));
         }, cancellationToken);
-
-        private byte[] QueryCommand(byte[] request, CancellationToken token) =>
-            Exchange(_command!, request, _command!, command.FeatureReportByteLength, request[0], token);
 
         private static byte[] Exchange(SafeFileHandle command, byte[] request,
             SafeFileHandle reply, ushort replyLength, byte replyReportId, CancellationToken cancellationToken)

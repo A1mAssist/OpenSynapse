@@ -24,22 +24,25 @@ public static class GloriousModelDProtocol
     public static byte[] ConfigurationQuery() => ModelDReports.Config.EncodeRequest();
     public static byte ConfigurationReportId => ModelDReports.Config.ResponseReportId;
 
-    public static void ValidateFirmware(ReadOnlySpan<byte> response) => ModelDReports.Validate(ModelDReports.Firmware, response, "firmware");
+    public static void ValidateFirmware(ReadOnlySpan<byte> response) => ModelDReports.Firmware.Validate(response);
 
-    public static void ValidateActiveProfile(ReadOnlySpan<byte> response) => ModelDReports.Validate(ModelDReports.Profile, response, "profile");
+    public static void ValidateActiveProfile(ReadOnlySpan<byte> response) => ModelDReports.Profile.Validate(response);
 
     public static PackMouseState ReadState(PackCapabilities caps, Func<byte[], byte, byte[]> exchange)
     {
-        ValidateActiveProfile(exchange(ActiveProfileQuery(), ModelDReports.Profile.ResponseReportId));
-        var (stages, hz) = DecodeConfiguration(exchange(ConfigurationQuery(), ConfigurationReportId), caps);
+        var (stages, hz) = Fields(ModelDReports.Snapshot.Run(exchange).Reply, caps);
         return new(Stages: stages, PollingRate: hz);
     }
 
     public static (PackStageTable? Stages, int? PollingRate) DecodeConfiguration(
         ReadOnlySpan<byte> data, PackCapabilities caps)
     {
-        ModelDReports.Validate(ModelDReports.Config, data, "config");
+        ModelDReports.Config.Validate(data);
+        return Fields(data, caps);
+    }
 
+    private static (PackStageTable? Stages, int? PollingRate) Fields(ReadOnlySpan<byte> data, PackCapabilities caps)
+    {
         var rate = caps.PollingRate ? ModelDReports.Polling.Read(data) : null;
         var stages = caps.Stages is { } range ? ModelDReports.Stages.Read(data, range) : null;
         if (rate is null && stages is null) throw new InvalidDataException(caps.Stages is null ? "config.rate" : "config.stages");

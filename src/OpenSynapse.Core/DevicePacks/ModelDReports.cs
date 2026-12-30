@@ -7,6 +7,9 @@ internal static class ModelDReports
     internal static HidReportExchange Firmware { get; } = Report("firmware");
     internal static HidReportExchange Profile { get; } = Report("profile");
     internal static HidReportExchange Config { get; } = Report("config");
+    internal static HidReportSequence Identify { get; } = HidReportSequence.Single(Firmware);
+    internal static HidReportSequence Snapshot { get; } = HidReportSequence.Join(
+        HidReportSequence.Single(Profile), HidReportSequence.Single(Config));
     internal static HidByteLookup Polling { get; } = HidByteLookup.Parse(Definition["config"]["polling"], Config.Length, 1, 8000);
     internal static HidSparseDpiTable Stages { get; } = HidSparseDpiTable.Parse(Definition["config"]["stages"], Config.Length);
 
@@ -15,22 +18,13 @@ internal static class ModelDReports
         var operation = name == "config" ? Definition[name].Object("request", "response", "polling", "stages")
             : Definition[name].Object("request", "response");
         var response = operation["response"].Object("length", "paddedLength", "equals");
-        return HidReportExchange.Parse(operation["request"], response, [], trustedFeature: true);
-    }
-
-    internal static void Validate(HidReportExchange report, ReadOnlySpan<byte> data, string operation)
-    {
-        try { report.Validate(data); }
-        catch (InvalidDataException error)
-        {
-            var kind = error.Message switch
+        return HidReportExchange.Parse(operation["request"], response, [], trustedFeature: true,
+            validationError: reason => name + "." + (reason switch
             {
                 "response.length" => "length",
                 "response.equals[0]" or "response.equals[1]" => "header",
-                "response.equals[3]" when operation == "config" => "header",
-                _ => operation == "firmware" ? "version" : operation == "profile" ? "slot" : "sensor",
-            };
-            throw new InvalidDataException($"{operation}.{kind}", error);
-        }
+                "response.equals[3]" when name == "config" => "header",
+                _ => name == "firmware" ? "version" : name == "profile" ? "slot" : "sensor",
+            }));
     }
 }

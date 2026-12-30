@@ -4,7 +4,7 @@ namespace OpenSynapse.Core.DevicePacks;
 internal sealed class HidReportExchange(
     HidReportRequest request, int length, IReadOnlyDictionary<int, byte> equals, byte? sum8, int? paddedLength,
     (int Target, int Source)[]? echo, bool tailSum = false, string? headerError = null,
-    Action<byte[], byte[]>? validateHeader = null)
+    Action<byte[], byte[]>? validateHeader = null, Func<string, string>? validationError = null)
 {
     internal byte[] EncodeRequest() => request.Encode();
     internal int Length => length;
@@ -34,12 +34,13 @@ internal sealed class HidReportExchange(
 
     internal void Validate(ReadOnlySpan<byte> response)
     {
-        if (response.Length != length && response.Length != paddedLength) throw new InvalidDataException("response.length");
+        InvalidDataException Invalid(string reason) => new(validationError?.Invoke(reason) ?? reason);
+        if (response.Length != length && response.Length != paddedLength) throw Invalid("response.length");
         foreach (var (offset, value) in equals)
-            if (response[offset] != value) throw new InvalidDataException($"response.equals[{offset}]");
+            if (response[offset] != value) throw Invalid($"response.equals[{offset}]");
         if (tailSum ? new HidReportChecksum(false, 0).Calculate(response[..^1]) != response[^1] :
             sum8 is { } expected && new HidReportChecksum(false, 0).Calculate(response) != expected)
-            throw new InvalidDataException("response.checksum");
+            throw Invalid("response.checksum");
     }
 
     internal static int? MismatchedEcho(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request,
@@ -51,7 +52,7 @@ internal sealed class HidReportExchange(
     }
 
     internal static HidReportExchange Parse(PackJson request, PackJson response, HashSet<int> occupied,
-        bool trustedFeature = false, int? previousLength = null, bool allowInput = false)
+        bool trustedFeature = false, int? previousLength = null, bool allowInput = false, Func<string, string>? validationError = null)
     {
         var maxLength = trustedFeature ? 1024 : 65;
         var template = HidReportRequest.Parse(request, maxLength, previousLength, allowInput ? "u16be" : null);
@@ -85,6 +86,6 @@ internal sealed class HidReportExchange(
         int? padded = trustedFeature && response.Has("paddedLength")
             ? response["paddedLength"].Integer(length + 1, 1024) : null;
         var echo = response.Has("echo") ? HidReportRequest.Bindings(response["echo"], length, template.Length, occupied) : null;
-        return new(template, length, equals, sum8, padded, echo, tailSum);
+        return new(template, length, equals, sum8, padded, echo, tailSum, validationError: validationError);
     }
 }

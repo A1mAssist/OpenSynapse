@@ -88,6 +88,20 @@ public sealed partial class DevicesPage
         }
         Check(Run(request, 1, 2)[1] == 2 && writes == 1 && reads == 2 && GetQueryAttempts(request) == 5,
             "busy reply is polled before reissuing a query");
+        var overwritten = GoldenFeature(0x1F, "030F02");
+        writes = reads = 0;
+        var resolved = ExecuteOnHandleAsync(handle, request, TimeSpan.Zero, 0, CancellationToken.None, false, false, false,
+            directIo: true, featureIo: (_, report, write) =>
+            {
+                if (write) writes++;
+                else
+                {
+                    (++reads <= 2 ? overwritten : request).CopyTo(report, 0);
+                    report[1] = 2;
+                }
+                return (true, 0);
+            }).GetAwaiter().GetResult();
+        Check(resolved[2] == request[2] && reads == 3 && writes == 2, "only a displaced GET is resent");
         try { Run(request, 5); throw new InvalidOperationException("Unsupported command accepted"); }
         catch (RazerCommandUnsupportedException) { Check(writes == 1 && reads == 1, "unsupported is terminal"); }
         try { Run(request, 3); throw new InvalidOperationException("Rejected command accepted"); }

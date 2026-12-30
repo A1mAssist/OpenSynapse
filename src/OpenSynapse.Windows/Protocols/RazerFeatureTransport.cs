@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Windows.Devices;
 using static OpenSynapse.Windows.Protocols.RazerFeatureReport;
@@ -527,11 +528,13 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         byte[]? firstLightingFrame = null;
         var rollingLightingStream = false;
         var nextWait = deviceWait;
-        var maxReads = Reply.Reads;
         var queryAttempts = GetQueryAttempts(request);
-        for (var attempt = 1; attempt <= queryAttempts; attempt++)
+        var engine = new HidReportEngine(queryAttempts, Reply.Reads);
+        string? readError = null;
+
+        async ValueTask<bool> Send()
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            var attempt = engine.Attempt;
             var setResult = await TransferFeatureAsync(handle, request, write: true, directIo, cancellationToken, onPending, featureIo)
                 .ConfigureAwait(false);
             if (!setResult.Success)
@@ -542,150 +545,130 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 lastError = new Win32Exception(setResult.Error).Message;
                 diagnostic?.Invoke($"attempt {attempt}: HidD_SetFeature failed, win32={setResult.Error} ({lastError})");
                 await WaitAsync(Reply.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
-                continue;
+                return false;
             }
 
             await WaitAsync(nextWait, directIo, cancellationToken).ConfigureAwait(false);
             nextWait = deviceWait;
-            byte[]? response = null;
-            string? readError = null;
-            var retryOverwrittenRead = false;
-            for (var readAttempt = 1; readAttempt <= maxReads; readAttempt++)
+            readError = null;
+            return true;
+        }
+
+        async ValueTask<HidReply> Receive()
+        {
+            var attempt = engine.Attempt;
+            var readAttempt = engine.Read;
+            if (readAttempt > 1)
             {
-                if (readAttempt > 1)
-                {
-                    await WaitAsync(
-                        firstLightingTransaction == Lighting.Latched ? TimeSpan.Zero : Reply.ReadDelay,
-                        directIo,
-                        cancellationToken).ConfigureAwait(false);
-                }
-
-                var candidate = new byte[RazerFeatureReport.Length];
-                candidate[0] = responseReportId;
-                var getResult = await TransferFeatureAsync(handle, candidate, write: false, directIo, cancellationToken, onPending, featureIo)
-                    .ConfigureAwait(false);
-                if (!getResult.Success)
-                {
-                    if (getResult.Error == ErrorTimeout)
-                        throw new RazerDeviceTimeoutException(
-                            "The HID feature read did not complete; the endpoint is not answering.");
-                    throw new Win32Exception(getResult.Error, "Razer feature response could not be read.");
-                }
-
-                if (IsForeignLightingResponse(request, candidate))
-                {
-                    // A rolling transaction must actually advance. Repeated reads of a
-                    // single latched receipt are not proof of a continuous writer.
-                    foreignLightingResponses++;
-                    firstLightingTransaction ??= candidate[Frame.TransactionOffset];
-                    if (firstLightingFrame is null)
-                    {
-                        firstLightingFrame = candidate.ToArray();
-                    }
-                    else if (!firstLightingFrame.AsSpan()[Frame.TransactionOffset..Frame.ChecksumOffset]
-                        .SequenceEqual(candidate.AsSpan()[Frame.TransactionOffset..Frame.ChecksumOffset]))
-                    {
-                        rollingLightingStream = true;
-                    }
-                    rollingLightingStream |= firstLightingTransaction != candidate[Frame.TransactionOffset];
-                    maxReads = Reply.ForeignReads;
-                    readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, txn=0x{candidate[Frame.TransactionOffset]:X2}, " +
-                        $"class=0x{candidate[CommandClassOffset]:X2}, command=0x{candidate[CommandIdOffset]:X2}, len={candidate[DataSizeOffset]}";
-                    if (attempt == 1 && foreignLightingResponses == 2 && candidate[Frame.TransactionOffset] != Lighting.Latched &&
-                        Reply.IsGet(request) && queryAttempts > 1)
-                    {
-                        // A latched frame may have replaced the GET reply. Reissue only a GET.
-                        // The one-LED writer can update faster than the 59.9 ms receiver wait.
-                        // Poll this retry at the middleware's 5 ms cadence; later attempts
-                        // keep the original wait if the firmware needs more time.
-                        if (candidate[CommandClassOffset] == Lighting.ExtendedClass && deviceWait > Reply.ReadDelay) nextWait = Reply.ReadDelay;
-                        retryOverwrittenRead = true;
-                        break;
-                    }
-                    if (foreignLightingResponses >= Reply.ForeignReads &&
-                        (candidate[Frame.TransactionOffset] == Lighting.Latched || rollingLightingStream))
-                    {
-                        diagnostic?.Invoke(
-                            $"attempt {attempt}: foreign lighting writer held the feature report for {foreignLightingResponses} reads ({readError})");
-                        throw new RazerEndpointContentionException(
-                            $"{RazerEndpointContentionException.LightingConflict} Stop competing lighting or Chroma output, then retry. " +
-                            $"Last foreign reply: {readError}.");
-                    }
-                    continue;
-                }
-
-                // Count consecutive lighting receipts only, including across a GET retry.
-                foreignLightingResponses = 0;
-                firstLightingTransaction = null;
-                firstLightingFrame = null;
-                rollingLightingStream = false;
-                maxReads = Reply.Reads;
-                var classification = ClassifyResponse(request, candidate, responseReportId,
-                    usesLeviathanReportId, allowRemainingPacketsMismatch, usesMouseDockLinker, usesMarciAudio);
-                if (classification == RazerResponseMatch.BusyReceipt)
-                {
-                    // A busy receipt left by an earlier command must not be reported as a
-                    // mismatch: it says nothing about the request we just sent.
-                    busyResponses++;
-                    silentResponses++;
-                    lastError = $"The device is busy (0x{Reply.Busy:X2}). want txn=0x{request[Frame.TransactionOffset]:X2}, " +
-                        $"class=0x{request[CommandClassOffset]:X2}, command=0x{request[CommandIdOffset]:X2}; " +
-                        $"received txn=0x{candidate[Frame.TransactionOffset]:X2}, class=0x{candidate[CommandClassOffset]:X2}, " +
-                        $"command=0x{candidate[CommandIdOffset]:X2}, len={candidate[DataSizeOffset]}.";
-                    diagnostic?.Invoke($"attempt {attempt}: stale busy receipt ({lastError})");
-                    // Another writer (a lighting frame pump) leaves its reply in the same
-                    // collection. Drain it here instead of re-sending on top of it; the
-                    // reply to this request is usually the next one in the buffer.
-                    continue;
-                }
-                if (classification == RazerResponseMatch.Mismatched)
-                {
-                    readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, " +
-                        $"txn=0x{candidate[Frame.TransactionOffset]:X2} (want 0x{request[Frame.TransactionOffset]:X2}), " +
-                        $"class=0x{candidate[CommandClassOffset]:X2} (want 0x{request[CommandClassOffset]:X2}), " +
-                        $"command=0x{candidate[CommandIdOffset]:X2} (want 0x{request[CommandIdOffset]:X2}), " +
-                        $"len={candidate[DataSizeOffset]} (want {request[DataSizeOffset]}), crc=0x{candidate[Frame.ChecksumOffset]:X2}, " +
-                        $"computed=0x{RazerFeatureReport.CalculateCrc(candidate):X2}, {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}";
-                    continue;
-                }
-
-                // Synapse polls the same transaction before re-sending; a re-send restarts slow flash commits.
-                if ((candidate[Frame.StatusOffset] == Reply.Busy || (usesMarciAudio && candidate[Frame.StatusOffset] == Reply.Silent)) &&
-                    readAttempt < Reply.Reads) continue;
-
-                response = candidate;
-                break;
+                await WaitAsync(
+                    firstLightingTransaction == Lighting.Latched ? TimeSpan.Zero : Reply.ReadDelay,
+                    directIo,
+                    cancellationToken).ConfigureAwait(false);
             }
 
-            if (retryOverwrittenRead) continue;
-            if (response is null)
+            var candidate = new byte[RazerFeatureReport.Length];
+            candidate[0] = responseReportId;
+            var getResult = await TransferFeatureAsync(handle, candidate, write: false, directIo, cancellationToken, onPending, featureIo)
+                .ConfigureAwait(false);
+            if (!getResult.Success)
             {
-                var detail = readError ?? lastError ?? "No reply matched the request.";
-                diagnostic?.Invoke($"attempt {attempt}: response validation failed after {maxReads} reads ({detail})");
-                // A stale reply can stay latched until resent; these effect/row setters are idempotent.
-                if ((Reply.IsGet(request) || Lighting.Retryable(request)) &&
-                    attempt < queryAttempts)
-                {
-                    await WaitAsync(Reply.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-                if (readError is null && busyResponses > 0)
-                    throw new RazerDeviceTimeoutException(detail, retryableBusy: true, requiresSessionReopen: true);
-                throw new RazerReportMismatchException(
-                    $"No matching response after {maxReads} reads: {detail}");
+                if (getResult.Error == ErrorTimeout)
+                    throw new RazerDeviceTimeoutException(
+                        "The HID feature read did not complete; the endpoint is not answering.");
+                throw new Win32Exception(getResult.Error, "Razer feature response could not be read.");
             }
 
-            if (response[Frame.StatusOffset] == Reply.Success)
+            if (IsForeignLightingResponse(request, candidate))
+            {
+                // A rolling transaction must actually advance. Repeated reads of a
+                // single latched receipt are not proof of a continuous writer.
+                foreignLightingResponses++;
+                firstLightingTransaction ??= candidate[Frame.TransactionOffset];
+                if (firstLightingFrame is null)
+                {
+                    firstLightingFrame = candidate.ToArray();
+                }
+                else if (!firstLightingFrame.AsSpan()[Frame.TransactionOffset..Frame.ChecksumOffset]
+                    .SequenceEqual(candidate.AsSpan()[Frame.TransactionOffset..Frame.ChecksumOffset]))
+                {
+                    rollingLightingStream = true;
+                }
+                rollingLightingStream |= firstLightingTransaction != candidate[Frame.TransactionOffset];
+                engine.ReadLimit = Reply.ForeignReads;
+                readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, txn=0x{candidate[Frame.TransactionOffset]:X2}, " +
+                    $"class=0x{candidate[CommandClassOffset]:X2}, command=0x{candidate[CommandIdOffset]:X2}, len={candidate[DataSizeOffset]}";
+                if (attempt == 1 && foreignLightingResponses == 2 && candidate[Frame.TransactionOffset] != Lighting.Latched &&
+                    Reply.IsGet(request) && queryAttempts > 1)
+                {
+                    // A latched frame may have replaced the GET reply. Reissue only a GET.
+                    // The one-LED writer can update faster than the 59.9 ms receiver wait.
+                    // Poll this retry at the middleware's 5 ms cadence; later attempts
+                    // keep the original wait if the firmware needs more time.
+                    if (candidate[CommandClassOffset] == Lighting.ExtendedClass && deviceWait > Reply.ReadDelay) nextWait = Reply.ReadDelay;
+                    return HidReply.SendAgain;
+                }
+                if (foreignLightingResponses >= Reply.ForeignReads &&
+                    (candidate[Frame.TransactionOffset] == Lighting.Latched || rollingLightingStream))
+                {
+                    diagnostic?.Invoke(
+                        $"attempt {attempt}: foreign lighting writer held the feature report for {foreignLightingResponses} reads ({readError})");
+                    throw new RazerEndpointContentionException(
+                        $"{RazerEndpointContentionException.LightingConflict} Stop competing lighting or Chroma output, then retry. " +
+                        $"Last foreign reply: {readError}.");
+                }
+                return HidReply.ReadAgain;
+            }
+
+            // Count consecutive lighting receipts only, including across a GET retry.
+            foreignLightingResponses = 0;
+            firstLightingTransaction = null;
+            firstLightingFrame = null;
+            rollingLightingStream = false;
+            engine.ReadLimit = Reply.Reads;
+            var classification = ClassifyResponse(request, candidate, responseReportId,
+                usesLeviathanReportId, allowRemainingPacketsMismatch, usesMouseDockLinker, usesMarciAudio);
+            if (classification == RazerResponseMatch.BusyReceipt)
+            {
+                // A busy receipt left by an earlier command must not be reported as a
+                // mismatch: it says nothing about the request we just sent.
+                busyResponses++;
+                silentResponses++;
+                lastError = $"The device is busy (0x{Reply.Busy:X2}). want txn=0x{request[Frame.TransactionOffset]:X2}, " +
+                    $"class=0x{request[CommandClassOffset]:X2}, command=0x{request[CommandIdOffset]:X2}; " +
+                    $"received txn=0x{candidate[Frame.TransactionOffset]:X2}, class=0x{candidate[CommandClassOffset]:X2}, " +
+                    $"command=0x{candidate[CommandIdOffset]:X2}, len={candidate[DataSizeOffset]}.";
+                diagnostic?.Invoke($"attempt {attempt}: stale busy receipt ({lastError})");
+                // Another writer (a lighting frame pump) leaves its reply in the same
+                // collection. Drain it here instead of re-sending on top of it; the
+                // reply to this request is usually the next one in the buffer.
+                return HidReply.ReadAgain;
+            }
+            if (classification == RazerResponseMatch.Mismatched)
+            {
+                readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, " +
+                    $"txn=0x{candidate[Frame.TransactionOffset]:X2} (want 0x{request[Frame.TransactionOffset]:X2}), " +
+                    $"class=0x{candidate[CommandClassOffset]:X2} (want 0x{request[CommandClassOffset]:X2}), " +
+                    $"command=0x{candidate[CommandIdOffset]:X2} (want 0x{request[CommandIdOffset]:X2}), " +
+                    $"len={candidate[DataSizeOffset]} (want {request[DataSizeOffset]}), crc=0x{candidate[Frame.ChecksumOffset]:X2}, " +
+                    $"computed=0x{RazerFeatureReport.CalculateCrc(candidate):X2}, {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}";
+                return HidReply.ReadAgain;
+            }
+
+            // Synapse polls the same transaction before re-sending; a re-send restarts slow flash commits.
+            if ((candidate[Frame.StatusOffset] == Reply.Busy || (usesMarciAudio && candidate[Frame.StatusOffset] == Reply.Silent)) &&
+                readAttempt < Reply.Reads) return HidReply.ReadAgain;
+
+            if (candidate[Frame.StatusOffset] == Reply.Success)
             {
                 // The firmware answers a successful command without echoing the payload, so
                 // the response arguments are the only evidence of what it actually stored.
                 if (LocalDiagnosticLog.TraceSuccessfulHidRequests)
                 {
-                    diagnostic?.Invoke($"attempt {attempt}: success, status=0x{Reply.Success:X2}, {DescribeResponseArguments(response)}");
+                    diagnostic?.Invoke($"attempt {attempt}: success, status=0x{Reply.Success:X2}, {DescribeResponseArguments(candidate)}");
                 }
-                return response;
+                return new(candidate);
             }
-            else if (response[Frame.StatusOffset] == Reply.Busy)
+            else if (candidate[Frame.StatusOffset] == Reply.Busy)
             {
                 // Busy is a resend request for reads and writes alike; it never confirms
                 // that a write reached the device.
@@ -694,30 +677,51 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 busyResponses++;
                 diagnostic?.Invoke($"attempt {attempt}: {lastError}; retrying");
             }
-            else if (response[Frame.StatusOffset] == Reply.Unsupported)
+            else if (candidate[Frame.StatusOffset] == Reply.Unsupported)
             {
                 throw new RazerCommandUnsupportedException(
-                    $"The device does not support this command. {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(response)}");
+                    $"The device does not support this command. {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}");
             }
-            else if (response[Frame.StatusOffset] == Reply.Rejected)
+            else if (candidate[Frame.StatusOffset] == Reply.Rejected)
             {
                 rejectedResponses++;
-                lastError = $"The device rejected the query (0x{Reply.Rejected:X2}), {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(response)}.";
+                lastError = $"The device rejected the query (0x{Reply.Rejected:X2}), {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}.";
                 diagnostic?.Invoke($"attempt {attempt}: {lastError}");
             }
             else
             {
-                if (response[Frame.StatusOffset] == Reply.Silent) silentResponses++;
-                lastError = response[Frame.StatusOffset] == Reply.Silent
+                if (candidate[Frame.StatusOffset] == Reply.Silent) silentResponses++;
+                lastError = candidate[Frame.StatusOffset] == Reply.Silent
                     ? $"The device did not answer this command (0x{Reply.Silent:X2})."
-                    : $"Device response status: 0x{response[Frame.StatusOffset]:X2}.";
-                lastError += $" {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(response)}";
+                    : $"Device response status: 0x{candidate[Frame.StatusOffset]:X2}.";
+                lastError += $" {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}";
                 diagnostic?.Invoke($"attempt {attempt}: {lastError}");
             }
 
             await WaitAsync(Reply.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
+            return HidReply.SendAgain;
         }
 
+        async ValueTask NoMatch()
+        {
+            var attempt = engine.Attempt;
+            var detail = readError ?? lastError ?? "No reply matched the request.";
+            diagnostic?.Invoke($"attempt {attempt}: response validation failed after {engine.ReadLimit} reads ({detail})");
+            // A stale reply can stay latched until resent; these effect/row setters are idempotent.
+            if ((Reply.IsGet(request) || Lighting.Retryable(request)) &&
+                attempt < queryAttempts)
+            {
+                await WaitAsync(Reply.QueryDelay, directIo, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            if (readError is null && busyResponses > 0)
+                throw new RazerDeviceTimeoutException(detail, retryableBusy: true, requiresSessionReopen: true);
+            throw new RazerReportMismatchException(
+                $"No matching response after {engine.ReadLimit} reads: {detail}");
+        }
+
+        var result = await engine.ExchangeAsync(Send, Receive, cancellationToken, NoMatch).ConfigureAwait(false);
+        if (result is not null) return result;
         if (rejectedResponses == queryAttempts)
             throw new RazerCommandRejectedException(lastError!);
 
