@@ -34,11 +34,12 @@ internal sealed class HidOutputTransport(Func<string, IDisposable> enterOperatio
         Task? pending = null;
         try
         {
-            await gate.WaitAsync(token).ConfigureAwait(false);
+            if (!await gate.WaitAsync(plan.GateTimeout, token).ConfigureAwait(false))
+                throw new TimeoutException("The HID endpoint is still busy.");
             try
             {
                 HidEndpointGate.ThrowIfNativeCallPending(path);
-                var frame = report.ToArray();
+                var frame = plan.Frame(report);
                 async ValueTask<HidReply> Attempt()
                 {
                     var result = await CancellableNativeCall.RunAsync(
@@ -65,7 +66,7 @@ internal sealed class HidOutputTransport(Func<string, IDisposable> enterOperatio
 
     private byte[]? Transfer(string path, byte[] frame, HidOutputPlan plan, bool query, CancellationToken token)
     {
-        using var channel = open is null ? new HidOutputChannel(path, plan.Method, query) : open(path, plan.Method, query);
+        using var channel = open is null ? new HidOutputChannel(path, plan, query) : open(path, plan.Method, query);
         token.ThrowIfCancellationRequested();
         channel.Write(frame);
         if (!query) return [];
@@ -74,13 +75,14 @@ internal sealed class HidOutputTransport(Func<string, IDisposable> enterOperatio
         {
             if (plan.Delay > TimeSpan.Zero) Thread.Sleep(plan.Delay);
             token.ThrowIfCancellationRequested();
-            var buffer = new byte[plan.InputLength];
+            var buffer = new byte[plan.BufferLength];
             if (plan.Method == HidOutputMethod.Control) buffer[0] = plan.InputId(frame[0]);
             var read = channel.Read(buffer);
             token.ThrowIfCancellationRequested();
-            if (!plan.Matches(buffer.AsSpan(0, read), frame)) return HidReply.ReadAgain;
-            return new(read == buffer.Length ? buffer : buffer[..read]);
+            var payload = plan.NormalizeInput(buffer, read);
+            return plan.Matches(payload, frame) ? new(payload) : HidReply.ReadAgain;
         }
+        if (plan.UntilMatch) return HidReportEngine.ReceiveUntilCancelled(Poll, token);
         return new HidReportEngine(1, plan.Reads).Exchange(null, Poll, token);
     }
 }

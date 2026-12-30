@@ -7,7 +7,7 @@ namespace OpenSynapse.Windows.Devices;
 internal sealed class RazerThermalAccessoryService : IAsyncDisposable
 {
     private readonly RazerAccessoryCommandClient? _client;
-    private readonly Func<byte[], bool, CancellationToken, Task<byte[]>>? _elsa;
+    private readonly Func<byte[], CancellationToken, Task<byte[]>>? _elsa;
     private readonly Action<string>? _diagnostic;
     private readonly TimeSpan _pwmCommandSettleDelay;
     private readonly SemaphoreSlim _pwmGate = new(1, 1);
@@ -24,9 +24,10 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(pwmCommandSettleDelay));
     }
 
-    internal RazerThermalAccessoryService(Func<byte[], bool, CancellationToken, Task<byte[]>> elsa)
+    internal RazerThermalAccessoryService(string path, int inputLength, int outputLength, HidOutputTransport transport)
     {
-        _elsa = elsa;
+        var plan = Elsa.Transport.Bind(inputLength, outputLength);
+        _elsa = (report, token) => transport.QueryAsync(path, report, plan, token);
     }
 
     internal ushort ProductId => _client?.ProductId ?? RazerThermalAccessoryProtocol.HanboProductId;
@@ -49,7 +50,8 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             var endpoint = interfaces.FirstOrDefault(item => item.ProductId == productId && IsElsaInterface(item) &&
                 item.Access == OpenSynapse.Core.Devices.DeviceAccessState.Available);
             return endpoint is null ? null : new RazerThermalAccessoryService(
-                new RazerElsaTransport(endpoint.DevicePath, endpoint.InputReportByteLength, endpoint.OutputReportByteLength).QueryAsync);
+                endpoint.DevicePath, endpoint.InputReportByteLength, endpoint.OutputReportByteLength,
+                new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation));
         }
         var connection = await RazerAccessoryDiscovery.FindAsync(
             productId,
@@ -493,19 +495,16 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         if (_elsa is null) throw new NotSupportedException("This is not an Elsa session.");
-        var commandClass = request[Elsa.RequestClass];
-        var commandId = request[Elsa.RequestId];
-        var ack = Elsa.NeedsAck(commandClass);
-        var response = await _elsa(request, ack, cancellationToken).ConfigureAwait(false);
-        if (!RazerThermalAccessoryProtocol.MatchesHanbo(response, commandClass, commandId))
-            throw new InvalidDataException("Elsa returned a different command.");
-        if (ack) RazerThermalAccessoryProtocol.ValidateHanboAck(response);
+        if (request.Length != Elsa.Output || request[0] != Elsa.ReportId || request[Elsa.RequestId] != Elsa.CommandId)
+            throw new ArgumentException("Invalid Elsa request header or length.");
+        var response = await _elsa(request, cancellationToken).ConfigureAwait(false);
+        if (Elsa.NeedsAck(request[Elsa.RequestClass])) RazerThermalAccessoryProtocol.ValidateHanboAck(response);
         return response;
     }
 
     internal static bool IsElsaInterface(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
         item.ProductId == RazerThermalAccessoryProtocol.HanboProductId &&
-        Elsa.Supports(item.InputReportByteLength, item.OutputReportByteLength);
+        Elsa.Transport.Supports(item.InputReportByteLength, item.OutputReportByteLength);
 
     public ValueTask DisposeAsync() => _client?.DisposeAsync() ?? ValueTask.CompletedTask;
 

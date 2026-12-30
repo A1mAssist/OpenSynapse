@@ -132,18 +132,18 @@ internal static class RazerThermalAccessoryWire
 
     internal static class Elsa
     {
-        private static readonly PackJson Source = Data["elsa"].Object("request", "response", "commands", "acknowledged", "editionLE",
+        private static readonly PackJson Source = Data["elsa"].Object("request", "response", "transport", "commands", "acknowledged", "editionLE",
             "curveStart", "pumpLed", "fanLed", "curve", "temperature", "pair", "fan", "pump");
         private static readonly PackJson Request = Source["request"].Object("length", "reportId", "class", "id", "commandId", "payload");
-        private static readonly PackJson Response = Source["response"].Object("length", "class", "id", "classDelta", "idDelta", "ack", "success");
+        private static readonly PackJson Response = Source["response"].Object("ack", "success");
         private static readonly PackJson Commands = Source["commands"].Object("info", "fan", "pump", "fanCurve", "pumpCurve",
             "setFan", "setPump", "brightness", "setBrightness", "temperature", "setFanCurve", "setPumpCurve");
         internal static readonly byte ReportId = Request["reportId"].Byte(), CommandId = Request["commandId"].Byte();
-        internal static readonly int Output = Request["length"].Integer(65, 65), Input = Response["length"].Integer(64, 64),
+        internal static readonly int Output = Request["length"].Integer(65, 65);
+        internal static readonly HidOutputPlan Transport = new(Source["transport"], Output);
+        internal static readonly int Input = Transport.InputLength,
             Payload = Request["payload"].Integer(3, Output - 1), RequestClass = Request["class"].Integer(1, Payload - 1),
-            RequestId = Request["id"].Integer(1, Payload - 1), ResponseClass = Response["class"].Integer(0, Input - 1),
-            ResponseId = Response["id"].Integer(0, Input - 1), ClassDelta = Response["classDelta"].Byte(),
-            IdDelta = Response["idDelta"].Byte(), Ack = Response["ack"].Integer(0, Input - 1), Success = Response["success"].Byte();
+            RequestId = Request["id"].Integer(1, Payload - 1), Ack = Response["ack"].Integer(0, Input - 1), Success = Response["success"].Byte();
         internal static readonly byte Info = Commands["info"].Byte(), FanInfo = Commands["fan"].Byte(), PumpInfo = Commands["pump"].Byte(),
             FanCurve = Commands["fanCurve"].Byte(), PumpCurve = Commands["pumpCurve"].Byte(), SetFan = Commands["setFan"].Byte(),
             SetPump = Commands["setPump"].Byte(), Brightness = Commands["brightness"].Byte(), SetBrightness = Commands["setBrightness"].Byte(),
@@ -169,13 +169,14 @@ internal static class RazerThermalAccessoryWire
 
         static Elsa()
         {
-            if (RequestClass == RequestId || ResponseClass == ResponseId || Ack == ResponseClass || Ack == ResponseId ||
-                Selector == ValueOffset || Cpu == Gpu) throw Source.Error("overlapping-elsa-fields");
+            if (Input != 64 || !Transport.UntilMatch || Transport.OptionalPrefix != ReportId ||
+                Transport.DeltaEcho is not [var cls, var id] || cls.Source != RequestClass || id.Source != RequestId ||
+                RequestClass == RequestId || Ack == cls.Target || Ack == id.Target || Selector == ValueOffset || Cpu == Gpu)
+                throw Source.Error("invalid-elsa-layout");
         }
 
         private static int Field(PackJson json, string key, int width = 1) => json[key].Integer(0, Input - width);
         internal static bool NeedsAck(byte command) => Acknowledged.Contains(command);
-        internal static bool Supports(int input, int output) => (input == Input || input == Input + 1) && output >= Output;
         internal static byte[] PairPayload(int selector, int value)
         {
             var bytes = new byte[PairLength];

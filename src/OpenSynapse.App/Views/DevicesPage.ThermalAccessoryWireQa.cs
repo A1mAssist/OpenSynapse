@@ -90,22 +90,14 @@ public sealed partial class DevicesPage
         Check(Thermal.ReadHanboPump(pump) is { CurrentRpm: 1500, TemperatureC: 42.5, Mode: 3, TargetDuty: 80, ActualDuty: 78, Connected: true },
             "Hanbo pump temperature and RPM");
         pump[5] = 255;
-        Check(Thermal.ReadHanboPump(pump).TemperatureC is null && RazerElsaTransport.NormalizeInput([0, .. pump]).SequenceEqual(pump),
-            "Hanbo unavailable temperature and report id");
+        Check(Thermal.ReadHanboPump(pump).TemperatureC is null, "Hanbo unavailable temperature");
         Check(Thermal.ReadHanboFan(Padded("21020101020004B0504D", 64)) is { CurrentRpm: 1200, Mode: 2, ActualDuty: 77 } &&
             Thermal.ReadCurve(Padded("2502010203040506070809", 64)).SequenceEqual(new byte[] { 1,2,3,4,5,6,7,8,9 }), "Hanbo fan and curve");
-        Reject<InvalidDataException>(() => RazerElsaTransport.NormalizeInput([1, .. pump]));
         Reject<InvalidOperationException>(() => Thermal.ValidateHanboAck(Padded("230200", 64)));
         Reject<InvalidDataException>(() => Thermal.ReadHanboFan(pump));
         Reject<ArgumentOutOfRangeException>(() => Thermal.CreateHanboSetPump(2, 101));
         Reject<ArgumentException>(() => Thermal.CreateHanboSetFanCurve([1,2,3,4,5,6,7,8,101]));
-        var hanbo = new RazerThermalAccessoryService((request, ack, _) =>
-        {
-            Check(ack == (request[1] == 0x22), "Hanbo service ack selection");
-            return Task.FromResult(Padded(ack ? "230201" : "21020101020004B0504D", 64));
-        });
-        hanbo.SetHanboModeAsync(RazerThermalChannelKind.Fan, 2, 80).GetAwaiter().GetResult();
-        Reject<InvalidOperationException>(() => hanbo.SetHanboModeAsync(RazerThermalChannelKind.Fan, 2, 79).GetAwaiter().GetResult());
+        VerifyStream();
 
         Check(CoreX.ReadFanSpeed(Feature("040D8100060AF0", true)) == 2800 &&
             CoreX.ReadFanInformation(Feature("0C0D830000000000000A0000001C00", true)) == (1000, 2800) &&
@@ -116,6 +108,74 @@ public sealed partial class DevicesPage
         Reject<InvalidDataException>(() => CoreX.ReadFanInformation(Feature("0C0D830000000000001D0000001C00", true)));
         VerifyClient(65, 7);
         VerifyClient(91, 0);
+
+        static void VerifyStream()
+        {
+            var plan = RazerThermalAccessoryWire.Elsa.Transport;
+            Check(plan.Timeout == TimeSpan.FromSeconds(2) && plan.GateTimeout == plan.Timeout && plan.Sends == 1 &&
+                plan.UntilMatch && !plan.Supports(63, 65) && !plan.Supports(66, 65) && !plan.Supports(64, 64),
+                "Hanbo stream and endpoint deadlines, report sizes and single write");
+            var path = $"qa-thermal-{Guid.NewGuid():N}";
+            var writes = new List<byte[]>();
+            var replies = new Queue<byte[]>();
+            var closes = 0;
+            var input = 65;
+            var cancelOnEmpty = false;
+            using var cancel = new CancellationTokenSource();
+            var transport = new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, (_, method, query) =>
+            {
+                Check(method == HidOutputMethod.Stream && query, "Hanbo output/input requires one stream handle");
+                var thread = Environment.CurrentManagedThreadId;
+                var wrote = false;
+                return new OutputQaChannel(frame =>
+                {
+                    Check(!wrote && thread == Environment.CurrentManagedThreadId, "single write on the opening thread");
+                    wrote = true;
+                    writes.Add(frame);
+                }, buffer =>
+                {
+                    Check(wrote && thread == Environment.CurrentManagedThreadId && buffer.Length == input,
+                        "poll the same handle and descriptor on the writing thread");
+                    if (replies.Count == 0 && cancelOnEmpty)
+                    {
+                        cancel.Cancel();
+                        return buffer.Length;
+                    }
+                    if (!replies.TryDequeue(out var reply)) throw new IOException("Unexpected thermal stream read.");
+                    reply.CopyTo(buffer, 0);
+                    return reply.Length;
+                }, () => closes++);
+            });
+            var service = new RazerThermalAccessoryService(path, input, 70, transport);
+            for (var i = 0; i < 12; i++) replies.Enqueue(Padded(i % 2 == 0 ? "230100" : "220200", 64));
+            replies.Enqueue(Padded("00230201", 65));
+            replies.Enqueue(Padded("21020101020004B0504D", 64));
+            service.SetHanboModeAsync(RazerThermalChannelKind.Fan, 2, 80).GetAwaiter().GetResult();
+            Check(writes.Count == 2 && closes == 2 && replies.Count == 0 && writes[0].SequenceEqual(Padded("0022010250", 70)) &&
+                writes[1].SequenceEqual(Padded("002001", 70)), "skip interleaved reports without resending; normalize both reply sizes");
+            replies.Enqueue(Padded("230201", 64));
+            replies.Enqueue(Padded("21020101020004B0504D", 64));
+            Reject<InvalidOperationException>(() => service.SetHanboModeAsync(RazerThermalChannelKind.Fan, 2, 79).GetAwaiter().GetResult());
+            replies.Enqueue(Padded("230200", 64));
+            Reject<InvalidOperationException>(() => service.SetHanboModeAsync(RazerThermalChannelKind.Fan, 2, 80).GetAwaiter().GetResult());
+            Check(writes.Count == 5 && replies.Count == 0, "negative ACK ends the command before readback");
+            foreach (var invalid in new[] { Padded("017302", 65), new byte[63], Array.Empty<byte>() })
+            {
+                replies.Enqueue(invalid);
+                Reject<InvalidDataException>(() => service.ReadHanboLedBrightnessAsync().GetAwaiter().GetResult());
+            }
+            input = 64;
+            service = new(path, input, 65, transport);
+            replies.Enqueue(Padded("710200", 64));
+            replies.Enqueue(Padded("7302003C", 64));
+            service.SetHanboLedBrightnessAsync(RazerThermalChannelKind.Fan, 60).GetAwaiter().GetResult();
+            Check(writes.Count == 10 && writes[8].SequenceEqual(Padded("007001013C", 65)) && replies.Count == 0,
+                "brightness has no status byte; verify with readback instead");
+            cancelOnEmpty = true;
+            replies.Enqueue(Padded("230201", 64));
+            Reject<OperationCanceledException>(() => service.ReadHanboLedBrightnessAsync(cancel.Token).GetAwaiter().GetResult());
+            Check(writes.Count == 11 && closes == 11 && cancel.IsCancellationRequested, "cancel between reports without another write");
+        }
 
         static void VerifyClient(int length, byte reportId)
         {

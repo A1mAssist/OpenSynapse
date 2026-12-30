@@ -52,7 +52,17 @@
   },
   "elsa": {
     "request": { "length": 65, "reportId": 0, "class": 1, "id": 2, "commandId": 1, "payload": 3 },
-    "response": { "length": 64, "class": 0, "id": 1, "classDelta": 1, "idDelta": 1, "ack": 2, "success": 1 },
+    "transport": {
+      "method": "stream", "gateTimeoutMs": 2000, "timeoutMs": 2000,
+      "input": {
+        "length": 64, "optionalPrefix": 0, "untilMatch": true,
+        "deltaEcho": [
+          { "offset": 0, "fromOffset": 1, "delta": 1 },
+          { "offset": 1, "fromOffset": 2, "delta": 1 }
+        ]
+      }
+    },
+    "response": { "ack": 2, "success": 1 },
     "commands": {
       "info": 1, "fan": 32, "pump": 18, "fanCurve": 36, "pumpCurve": 22,
       "setFan": 34, "setPump": 20, "brightness": 114, "setBrightness": 112,

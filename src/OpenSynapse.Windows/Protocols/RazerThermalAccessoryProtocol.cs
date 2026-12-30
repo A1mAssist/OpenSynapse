@@ -76,9 +76,8 @@ internal static class RazerThermalAccessoryProtocol
         return report;
     }
 
-    internal static bool MatchesHanbo(byte[] response, byte requestClass, byte requestId) =>
-        response.Length == Elsa.Input && response[Elsa.ResponseClass] == requestClass + Elsa.ClassDelta &&
-        response[Elsa.ResponseId] == requestId + Elsa.IdDelta;
+    private static bool MatchesHanbo(byte[] response, byte requestClass) =>
+        response.Length == Elsa.Input && Elsa.Transport.Matches(response, CreateElsa(requestClass));
 
     internal static void ValidateHanboAck(byte[] response)
     {
@@ -119,7 +118,7 @@ internal static class RazerThermalAccessoryProtocol
 
     internal static IReadOnlyList<byte> ReadCurve(byte[] response)
     {
-        if (!MatchesHanbo(response, Elsa.PumpCurve, Elsa.CommandId) && !MatchesHanbo(response, Elsa.FanCurve, Elsa.CommandId))
+        if (!MatchesHanbo(response, Elsa.PumpCurve) && !MatchesHanbo(response, Elsa.FanCurve))
             throw new InvalidDataException("Invalid Elsa curve response.");
         return response.AsSpan(Elsa.CurveStart, CurvePointCount).ToArray();
     }
@@ -221,7 +220,7 @@ internal static class RazerThermalAccessoryProtocol
 
     private static void RequireElsa(byte[] response, byte requestClass)
     {
-        if (!MatchesHanbo(response, requestClass, Elsa.CommandId))
+        if (!MatchesHanbo(response, requestClass))
             throw new InvalidDataException("Invalid Elsa response header or length.");
     }
 }

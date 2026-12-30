@@ -15,13 +15,15 @@ internal sealed class HidOutputChannel : IHidOutputChannel
 {
     private readonly SafeFileHandle _handle;
     private readonly HidOutputMethod _method;
+    private readonly bool _fixedPayload;
 
-    internal HidOutputChannel(string path, HidOutputMethod method, bool query)
+    internal HidOutputChannel(string path, HidOutputPlan plan, bool query)
     {
-        _method = method;
-        _handle = method == HidOutputMethod.Control || query
+        _method = plan.Method;
+        _fixedPayload = plan.OptionalPrefix.HasValue;
+        _handle = _method == HidOutputMethod.Control || query
             ? HidFeatureIo.OpenReadWrite(path, "Could not open the HID collection for a report exchange.")
-            : OpenWriter(method, (access, flags) =>
+            : OpenWriter(_method, (access, flags) =>
             {
                 var handle = CreateFile(path, access, 3, IntPtr.Zero, 3, flags, IntPtr.Zero);
                 return (handle, Marshal.GetLastWin32Error());
@@ -77,7 +79,8 @@ internal sealed class HidOutputChannel : IHidOutputChannel
     {
         if (_method == HidOutputMethod.Control)
             return TryReadInput(_handle, buffer) ? buffer.Length : 0;
-        if (!ReadFile(_handle, buffer, buffer.Length, out var read, IntPtr.Zero) || read == 0)
+        // Fixed payloads validate all successful lengths, including zero, during normalization.
+        if (!ReadFile(_handle, buffer, buffer.Length, out var read, IntPtr.Zero) || read == 0 && !_fixedPayload)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "HID input report read failed.");
         return read;
     }
