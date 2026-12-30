@@ -1,5 +1,6 @@
-using OpenSynapse.Windows.Protocols;
+using System.Buffers.Binary;
 using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Macros;
 
@@ -52,15 +53,17 @@ public sealed record RazerOnboardMacroMemoryChunk(int Offset, byte[] Data);
 /// </summary>
 public static class RazerOnboardMacroProtocol
 {
-    private static readonly PackJson Definition = TrustedHidData.Load("razer-onboard-macro").Object("layout", "commands");
+    internal static readonly PackJson Definition = TrustedHidData.Load("razer-onboard-macro").Object(
+        "transactionMax", "layout", "nameRecord", "items", "commands");
     private static readonly PackJson Layout = Definition["layout"].Object(
-        "argumentOffset", "chunkSize", "nameStructureSize", "nameChunkSize", "allocationGranularity");
-    private static readonly IReadOnlyDictionary<string, HidFeatureCommand> Commands = Definition["commands"].Element
-        .EnumerateObject().ToDictionary(x => x.Name, x => HidFeatureCommand.Parse(Definition["commands"][x.Name]));
+        "chunkSize", "nameStructureSize", "nameChunkSize", "allocationGranularity",
+        "slotOffset", "memory", "namePage", "idPage", "storage");
+    private static readonly PackJson Commands = Definition["commands"].Object(
+        "delete", "allocate", "setMemory", "count", "dataSize", "memory", "storageInfo", "idList", "name", "setName");
 
     private static RazerOnboardMacroCommand Command(string name)
     {
-        var command = Commands[name];
+        var command = HidFeatureCommand.Parse(Commands[name]);
         return new(command.Class, command.Id, command.Size);
     }
 
@@ -75,11 +78,38 @@ public static class RazerOnboardMacroProtocol
     public static readonly RazerOnboardMacroCommand GetMacroName = Command("name");
     public static readonly RazerOnboardMacroCommand SetMacroName = Command("setName");
 
-    public static readonly int ChunkSize = Layout["chunkSize"].Integer(1, 80);
     public static readonly int NameStructureSize = Layout["nameStructureSize"].Integer(1, 1024);
-    public static readonly int NameChunkSize = Layout["nameChunkSize"].Integer(1, 80);
     public static readonly int AllocationGranularity = Layout["allocationGranularity"].Integer(1, 4096);
-    private static readonly int ArgumentOffset = Layout["argumentOffset"].Integer(0, RazerFeatureReport.Length - 1);
+    internal static readonly byte TransactionMax = Definition["transactionMax"].Byte();
+
+    private static readonly int SlotOffset = Layout["slotOffset"].Integer(0, DeleteMacro.DataSize - sizeof(ushort));
+    private static readonly int SlotEnd = SlotOffset + sizeof(ushort);
+
+    private static readonly PackJson Memory = Layout["memory"].Object("offset", "length", "data");
+    private static readonly int MemoryOffset = Memory["offset"].Integer(SlotEnd, Math.Min(AllocateMacroData.DataSize, GetMacroDataSize.DataSize) - sizeof(int));
+    private static readonly int MemoryLengthOffset = Memory["length"].Integer(MemoryOffset + sizeof(int), GetMacroMemory.DataSize - 2);
+    private static readonly int MemoryDataOffset = Memory["data"].Integer(MemoryLengthOffset + 1, Math.Min(GetMacroMemory.DataSize, SetMacroMemory.DataSize) - 1);
+    public static readonly int ChunkSize = Layout["chunkSize"].Integer(1, Math.Min(GetMacroMemory.DataSize, SetMacroMemory.DataSize) - MemoryDataOffset);
+
+    private static readonly PackJson NamePage = Layout["namePage"].Object("offset", "size", "data");
+    private static readonly int NameOffset = NamePage["offset"].Integer(SlotEnd, GetMacroName.DataSize - sizeof(ushort));
+    private static readonly int NameSizeOffset = NamePage["size"].Integer(NameOffset + sizeof(ushort), SetMacroName.DataSize - sizeof(ushort));
+    private static readonly int NameDataOffset = NamePage["data"].Integer(NameSizeOffset + sizeof(ushort), Math.Min(GetMacroName.DataSize, SetMacroName.DataSize) - 1);
+    public static readonly int NameChunkSize = Layout["nameChunkSize"].Integer(1, Math.Min(GetMacroName.DataSize, SetMacroName.DataSize) - NameDataOffset);
+
+    private static readonly PackJson IdPage = Layout["idPage"].Object("offset", "data", "maxIds");
+    private static readonly int IdPageOffset = IdPage["offset"].Integer(0, GetMacroIdList.DataSize - sizeof(ushort));
+    private static readonly int IdPageDataOffset = IdPage["data"].Integer(IdPageOffset + sizeof(ushort), GetMacroIdList.DataSize - sizeof(ushort));
+    internal static readonly int IdPageMaxIds = IdPage["maxIds"].Integer(1, (GetMacroIdList.DataSize - IdPageDataOffset) / sizeof(ushort));
+
+    private static readonly PackJson Storage = Layout["storage"].Object("maxId", "maxMemory", "available", "recyclable");
+    private static readonly int MaxIdOffset = Storage["maxId"].Integer(0, GetMacroStorageInfo.DataSize - sizeof(ushort));
+    private static readonly int MaxMemoryOffset = Storage["maxMemory"].Integer(MaxIdOffset + sizeof(ushort), GetMacroStorageInfo.DataSize - sizeof(int));
+    private static readonly int AvailableMemoryOffset = Storage["available"].Integer(MaxMemoryOffset + sizeof(int), GetMacroStorageInfo.DataSize - sizeof(int));
+    private static readonly int RecyclableMemoryOffset = Storage["recyclable"].Integer(AvailableMemoryOffset + sizeof(int), GetMacroStorageInfo.DataSize - sizeof(int));
+
+    internal static int MemoryDeclaredSize(int length) => MemoryDataOffset + length;
+    internal static int IdPageDeclaredSize(int count) => IdPageDataOffset + count * sizeof(ushort);
 
     /// <summary>
     /// Synapse keeps 256 bytes of name/header space per macro and rounds the whole
@@ -94,26 +124,9 @@ public static class RazerOnboardMacroProtocol
 
     public static byte[] CreateReadMemoryArguments(byte macroId, int offset, int length)
     {
-        if (offset is < 0 or > int.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(offset));
-        }
-
-        if (length <= 0 || length > ChunkSize)
-        {
-            throw new ArgumentOutOfRangeException(nameof(length));
-        }
-
-        return
-        [
-            0,
-            macroId,
-            (byte)(offset >> 24),
-            (byte)(offset >> 16),
-            (byte)(offset >> 8),
-            (byte)offset,
-            (byte)length,
-        ];
+        var arguments = new byte[MemoryDataOffset];
+        WriteMemoryHeader(arguments, macroId, offset, length);
+        return arguments;
     }
 
     public static byte[] CreateWriteMemoryArguments(
@@ -126,10 +139,19 @@ public static class RazerOnboardMacroProtocol
             throw new ArgumentOutOfRangeException(nameof(data));
         }
 
-        var arguments = new byte[7 + data.Length];
-        CreateReadMemoryArguments(macroId, offset, data.Length).CopyTo(arguments, 0);
-        data.CopyTo(arguments.AsSpan(7));
+        var arguments = new byte[MemoryDeclaredSize(data.Length)];
+        WriteMemoryHeader(arguments, macroId, offset, data.Length);
+        data.CopyTo(arguments.AsSpan(MemoryDataOffset));
         return arguments;
+    }
+
+    private static void WriteMemoryHeader(Span<byte> arguments, byte macroId, int offset, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        if (length <= 0 || length > ChunkSize) throw new ArgumentOutOfRangeException(nameof(length));
+        BinaryPrimitives.WriteUInt16BigEndian(arguments[SlotOffset..], macroId);
+        BinaryPrimitives.WriteInt32BigEndian(arguments[MemoryOffset..], offset);
+        arguments[MemoryLengthOffset] = (byte)length;
     }
 
     public static byte[] CreateAllocateArguments(byte macroId, int allocatedSize)
@@ -137,52 +159,47 @@ public static class RazerOnboardMacroProtocol
         if (allocatedSize < 0 || allocatedSize % AllocationGranularity != 0)
         {
             throw new ArgumentException(
-                "Allocated macro memory must be a whole number of 256-byte blocks.",
+                $"Allocated macro memory must be a whole number of {AllocationGranularity}-byte blocks.",
                 nameof(allocatedSize));
         }
 
-        return
-        [
-            0,
-            macroId,
-            (byte)(allocatedSize >> 24),
-            (byte)(allocatedSize >> 16),
-            (byte)(allocatedSize >> 8),
-            (byte)allocatedSize,
-        ];
+        var arguments = new byte[AllocateMacroData.DataSize];
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(SlotOffset), macroId);
+        BinaryPrimitives.WriteInt32BigEndian(arguments.AsSpan(MemoryOffset), allocatedSize);
+        return arguments;
     }
 
     public static RazerOnboardMacroMemoryChunk ParseMemoryChunk(ReadOnlySpan<byte> response, byte? expectedMacroId = null)
     {
-        var arguments = Arguments(response, 7);
+        var arguments = Arguments(response, MemoryDataOffset);
         RequireMacroId(arguments, expectedMacroId);
-        var offset = (arguments[2] << 24) | (arguments[3] << 16) | (arguments[4] << 8) | arguments[5];
-        var size = arguments[6];
-        if (size == 0 || size > ChunkSize || arguments.Length < 7 + size)
+        var offset = BinaryPrimitives.ReadInt32BigEndian(arguments[MemoryOffset..]);
+        var size = arguments[MemoryLengthOffset];
+        if (size == 0 || size > ChunkSize || arguments.Length < MemoryDeclaredSize(size))
         {
             throw new InvalidOperationException(
-                $"Onboard macro chunk declares {size} bytes but the response carries {arguments.Length - 7}.");
+                $"Onboard macro chunk declares {size} bytes but the response carries {arguments.Length - MemoryDataOffset}.");
         }
 
-        return new RazerOnboardMacroMemoryChunk(offset, arguments.Slice(7, size).ToArray());
+        return new RazerOnboardMacroMemoryChunk(offset, arguments.Slice(MemoryDataOffset, size).ToArray());
     }
 
     public static RazerOnboardMacroStorageInfo ParseStorageInfo(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response, 14);
+        var data = Arguments(response, GetMacroStorageInfo.DataSize);
         return new RazerOnboardMacroStorageInfo(
-            (data[0] << 8) | data[1],
-            (data[2] << 24) | (data[3] << 16) | (data[4] << 8) | data[5],
-            (data[6] << 24) | (data[7] << 16) | (data[8] << 8) | data[9],
-            (data[10] << 24) | (data[11] << 16) | (data[12] << 8) | data[13]);
+            BinaryPrimitives.ReadUInt16BigEndian(data[MaxIdOffset..]),
+            BinaryPrimitives.ReadInt32BigEndian(data[MaxMemoryOffset..]),
+            BinaryPrimitives.ReadInt32BigEndian(data[AvailableMemoryOffset..]),
+            BinaryPrimitives.ReadInt32BigEndian(data[RecyclableMemoryOffset..]));
     }
 
 
     public static int ParseMacroDataSize(ReadOnlySpan<byte> response, byte? expectedMacroId = null)
     {
-        var data = Arguments(response, 6);
+        var data = Arguments(response, GetMacroDataSize.DataSize);
         RequireMacroId(data, expectedMacroId);
-        return (data[2] << 24) | (data[3] << 16) | (data[4] << 8) | data[5];
+        return BinaryPrimitives.ReadInt32BigEndian(data[MemoryOffset..]);
     }
 
     private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, int minimumLength)
@@ -191,16 +208,21 @@ public static class RazerOnboardMacroProtocol
             response[RazerFeatureReport.DataSizeOffset] < minimumLength ||
             response[RazerFeatureReport.DataSizeOffset] > 80)
             throw new InvalidDataException("Onboard macro response has an invalid declared payload length.");
-        return response.Slice(ArgumentOffset, response[RazerFeatureReport.DataSizeOffset]);
+        return response.Slice(RazerFeatureReport.ArgumentsOffset, response[RazerFeatureReport.DataSizeOffset]);
     }
 
     private static void RequireMacroId(ReadOnlySpan<byte> data, byte? expectedMacroId)
     {
-        if (expectedMacroId is { } id && (data[0] != 0 || data[1] != id))
+        if (expectedMacroId is { } id && BinaryPrimitives.ReadUInt16BigEndian(data[SlotOffset..]) != id)
             throw new InvalidDataException("Onboard macro response belongs to a different slot.");
     }
 
-    public static byte[] CreateMacroIdArguments(byte macroId) => [0, macroId];
+    public static byte[] CreateMacroIdArguments(byte macroId)
+    {
+        var arguments = new byte[SlotEnd];
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(SlotOffset), macroId);
+        return arguments;
+    }
 
     public static byte[] CreateReadNameArguments(byte macroId, int offset)
     {
@@ -209,7 +231,9 @@ public static class RazerOnboardMacroProtocol
             throw new ArgumentOutOfRangeException(nameof(offset));
         }
 
-        return [0, macroId, (byte)(offset >> 8), (byte)offset];
+        var arguments = new byte[NameOffset + sizeof(ushort)];
+        WriteNameSelector(arguments, macroId, offset);
+        return arguments;
     }
 
     public static byte[] CreateWriteNameArguments(
@@ -227,15 +251,17 @@ public static class RazerOnboardMacroProtocol
             throw new ArgumentOutOfRangeException(nameof(data));
         }
 
-        var arguments = new byte[6 + data.Length];
-        arguments[0] = 0;
-        arguments[1] = macroId;
-        arguments[2] = (byte)(offset >> 8);
-        arguments[3] = (byte)offset;
-        arguments[4] = (byte)(NameStructureSize >> 8);
-        arguments[5] = (byte)NameStructureSize;
-        data.CopyTo(arguments.AsSpan(6));
+        var arguments = new byte[NameDataOffset + data.Length];
+        WriteNameSelector(arguments, macroId, offset);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(NameSizeOffset), (ushort)NameStructureSize);
+        data.CopyTo(arguments.AsSpan(NameDataOffset));
         return arguments;
+    }
+
+    private static void WriteNameSelector(Span<byte> arguments, byte macroId, int offset)
+    {
+        BinaryPrimitives.WriteUInt16BigEndian(arguments[SlotOffset..], macroId);
+        BinaryPrimitives.WriteUInt16BigEndian(arguments[NameOffset..], (ushort)offset);
     }
 
     public static byte[] ParseNameChunk(
@@ -253,15 +279,12 @@ public static class RazerOnboardMacroProtocol
         // Firmware variants either return the payload alone or repeat the id/offset
         // header in front of it. Both shapes are accepted, but a mismatched header is
         // not silently treated as data.
-        if (arguments.Length >= 6 + expectedLength)
+        if (arguments.Length >= NameDataOffset + expectedLength)
         {
-            if (arguments[0] != 0 || arguments[1] != expectedMacroId ||
-                ((arguments[2] << 8) | arguments[3]) != expectedOffset)
-            {
-                throw new InvalidDataException("Onboard macro name response belongs to a different slot.");
-            }
-
-            return arguments.Slice(6, expectedLength).ToArray();
+            RequireMacroId(arguments, expectedMacroId);
+            if (BinaryPrimitives.ReadUInt16BigEndian(arguments[NameOffset..]) != expectedOffset)
+                throw new InvalidDataException("Onboard macro name response belongs to a different offset.");
+            return arguments.Slice(NameDataOffset, expectedLength).ToArray();
         }
 
         if (arguments.Length < expectedLength)
@@ -280,7 +303,9 @@ public static class RazerOnboardMacroProtocol
             throw new ArgumentOutOfRangeException(nameof(offset));
         }
 
-        return [(byte)(offset >> 8), (byte)offset];
+        var arguments = new byte[IdPageOffset + sizeof(ushort)];
+        BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(IdPageOffset), (ushort)offset);
+        return arguments;
     }
 
     /// <summary>
@@ -289,13 +314,13 @@ public static class RazerOnboardMacroProtocol
     /// </summary>
     public static int ParseMacroCount(ReadOnlySpan<byte> response)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(response.Length, ArgumentOffset + 2);
-        if (response[RazerFeatureReport.DataSizeOffset] != 2)
+        ArgumentOutOfRangeException.ThrowIfLessThan(response.Length, RazerFeatureReport.ArgumentsOffset + sizeof(ushort));
+        if (response[RazerFeatureReport.DataSizeOffset] != sizeof(ushort))
         {
             throw new InvalidOperationException(
                 $"Onboard macro count declares {response[RazerFeatureReport.DataSizeOffset]} bytes, expected 2.");
         }
-        return (response[ArgumentOffset] << 8) | response[ArgumentOffset + 1];
+        return BinaryPrimitives.ReadUInt16BigEndian(response[RazerFeatureReport.ArgumentsOffset..]);
     }
 
     public static byte[] ParseMacroIdList(
@@ -307,21 +332,21 @@ public static class RazerOnboardMacroProtocol
         {
             throw new ArgumentOutOfRangeException(nameof(expectedOffset));
         }
-        if (expectedCount is < 0 or > 32)
+        if (expectedCount < 0 || expectedCount > IdPageMaxIds)
         {
             throw new ArgumentOutOfRangeException(nameof(expectedCount));
         }
 
-        var declaredLength = 4 + (expectedCount * 2);
-        ArgumentOutOfRangeException.ThrowIfLessThan(response.Length, ArgumentOffset + declaredLength);
+        var declaredLength = IdPageDeclaredSize(expectedCount);
+        ArgumentOutOfRangeException.ThrowIfLessThan(response.Length, RazerFeatureReport.ArgumentsOffset + declaredLength);
         if (response[RazerFeatureReport.DataSizeOffset] != declaredLength)
         {
             throw new InvalidOperationException(
                 $"Onboard macro id page declares {response[RazerFeatureReport.DataSizeOffset]} bytes, expected {declaredLength}.");
         }
 
-        var data = response.Slice(ArgumentOffset, declaredLength);
-        var returnedOffset = (data[0] << 8) | data[1];
+        var data = response.Slice(RazerFeatureReport.ArgumentsOffset, declaredLength);
+        var returnedOffset = BinaryPrimitives.ReadUInt16BigEndian(data[IdPageOffset..]);
         if (returnedOffset != expectedOffset)
         {
             throw new InvalidOperationException(
@@ -331,7 +356,7 @@ public static class RazerOnboardMacroProtocol
         var ids = new byte[expectedCount];
         for (var index = 0; index < expectedCount; index++)
         {
-            var id = (data[4 + (index * 2)] << 8) | data[5 + (index * 2)];
+            var id = BinaryPrimitives.ReadUInt16BigEndian(data[(IdPageDataOffset + index * sizeof(ushort))..]);
             if (id is <= 0 or > byte.MaxValue)
             {
                 throw new InvalidOperationException($"Onboard macro id {id} does not fit a byte slot.");

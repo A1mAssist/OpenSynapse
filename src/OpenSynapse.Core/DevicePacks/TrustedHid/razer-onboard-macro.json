@@ -1,10 +1,37 @@
 {
+  "transactionMax": 31,
   "layout": {
-    "argumentOffset": 9,
     "chunkSize": 72,
     "nameStructureSize": 250,
     "nameChunkSize": 64,
-    "allocationGranularity": 256
+    "allocationGranularity": 256,
+    "slotOffset": 0,
+    "memory": { "offset": 2, "length": 6, "data": 7 },
+    "namePage": { "offset": 2, "size": 4, "data": 6 },
+    "idPage": { "offset": 0, "data": 4, "maxIds": 32 },
+    "storage": { "maxId": 0, "maxMemory": 2, "available": 6, "recyclable": 10 }
+  },
+  "nameRecord": {
+    "guidOffset": 0,
+    "itemCountOffset": 16,
+    "itemCountMaximum": 1024,
+    "name": { "offset": 20, "length": 100 },
+    "extra": { "offset": 120, "length": 16 },
+    "timestamp": { "offset": 136, "length": 16 },
+    "hash": { "offset": 152, "length": 32 }
+  },
+  "items": {
+    "keyMake": 1,
+    "keyBreak": 2,
+    "mouseButton": 8,
+    "buttonMasks": [1, 2, 4, 8, 16],
+    "wheel": 10,
+    "wheelUp": 1,
+    "wheelDown": 255,
+    "wheelNotch": 120,
+    "delayOpcodes": [17, 18, 19, 20],
+    "delayWriteMaxBytes": 3,
+    "cursor": { "opcode": 21, "length": 5, "xOffset": 1, "yOffset": 3 }
   },
   "commands": {
     "delete": { "class": 6, "id": 3, "size": 2 },

@@ -19,7 +19,7 @@ public sealed class RazerOnboardMacroService
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
     private readonly ushort? _productId;
-    private byte _transactionId = 0x1F;
+    private byte _transactionId = RazerOnboardMacroProtocol.TransactionMax;
 
     public RazerOnboardMacroService(
         IRazerFeatureTransport transport,
@@ -302,7 +302,7 @@ public sealed class RazerOnboardMacroService
                 payload.AsSpan(offset, length));
 
             await QueryAsync(
-                transactionId => RazerOnboardMacroProtocol.SetMacroMemory.CreateRequest(transactionId, arguments, 7 + length),
+                transactionId => RazerOnboardMacroProtocol.SetMacroMemory.CreateRequest(transactionId, arguments, arguments.Length),
                 $"macro {id} write {offset}",
                 cancellationToken).ConfigureAwait(false);
             offset += length;
@@ -395,13 +395,13 @@ public sealed class RazerOnboardMacroService
         var ids = new List<byte>(total);
         while (ids.Count < total)
         {
-            var count = Math.Min(32, total - ids.Count);
+            var count = Math.Min(RazerOnboardMacroProtocol.IdPageMaxIds, total - ids.Count);
             var window = RazerOnboardMacroProtocol.ParseMacroIdList(
                 await QueryAsync(
                     transactionId => RazerOnboardMacroProtocol.GetMacroIdList.CreateRequest(
                         transactionId,
                         RazerOnboardMacroProtocol.CreateMacroIdListArguments(ids.Count),
-                        4 + (count * 2)),
+                        RazerOnboardMacroProtocol.IdPageDeclaredSize(count)),
                     "macro id list",
                     cancellationToken).ConfigureAwait(false),
                 ids.Count,
@@ -429,7 +429,7 @@ public sealed class RazerOnboardMacroService
                     transactionId => RazerOnboardMacroProtocol.GetMacroMemory.CreateRequest(
                         transactionId,
                         RazerOnboardMacroProtocol.CreateReadMemoryArguments(id, offset, length),
-                        7 + length),
+                        RazerOnboardMacroProtocol.MemoryDeclaredSize(length)),
                     $"macro {id} read {offset}",
                     cancellationToken).ConfigureAwait(false), id);
 
@@ -462,7 +462,7 @@ public sealed class RazerOnboardMacroService
     {
         var report = request(NextTransactionId());
         _diagnostic?.Invoke(
-            $"onboard macro {label}: size={report[6]}, class=0x{report[7]:X2}, command=0x{report[8]:X2}");
+            $"onboard macro {label}: size={report[RazerFeatureReport.DataSizeOffset]}, class=0x{report[RazerFeatureReport.CommandClassOffset]:X2}, command=0x{report[RazerFeatureReport.CommandIdOffset]:X2}");
         return await (_productId is { } productId
             ? _transport.QueryPreparedForProductAsync(
                 _devicePath, productId, report, _deviceWait, cancellationToken)
@@ -472,7 +472,7 @@ public sealed class RazerOnboardMacroService
 
     private byte NextTransactionId()
     {
-        if (_transactionId >= 0x1F)
+        if (_transactionId >= RazerOnboardMacroProtocol.TransactionMax)
         {
             _transactionId = 0;
         }

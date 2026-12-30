@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Macros;
 
@@ -16,17 +17,20 @@ public sealed record RazerOnboardMacroName(
     string Timestamp,
     string Hash)
 {
-    public const int DeviceSize = 250;
-    public const int NameLength = 100;
-    public const int ExtraInfoLength = 16;
-    public const int TimestampLength = 16;
-    public const int HashLength = 32;
-    private const int GuidOffset = 0;
-    private const int NumItemsOffset = 16;
-    private const int NameOffset = 20;
-    private const int ExtraInfoOffset = 120;
-    private const int TimestampOffset = 136;
-    private const int HashOffset = 152;
+    public static readonly int DeviceSize = RazerOnboardMacroProtocol.NameStructureSize;
+    private static readonly PackJson Layout = RazerOnboardMacroProtocol.Definition["nameRecord"].Object(
+        "guidOffset", "itemCountOffset", "itemCountMaximum", "name", "extra", "timestamp", "hash");
+    private static readonly int GuidOffset = Layout["guidOffset"].Integer(0, DeviceSize - 16);
+    private static readonly int NumItemsOffset = Layout["itemCountOffset"].Integer(GuidOffset + 16, DeviceSize - sizeof(int));
+    private static readonly int NumItemsMaximum = Layout["itemCountMaximum"].Integer(0, int.MaxValue);
+    private static readonly (int Offset, int Length) NameField = ReadField("name", NumItemsOffset + sizeof(int));
+    private static readonly (int Offset, int Length) ExtraField = ReadField("extra", NameField.Offset + NameField.Length);
+    private static readonly (int Offset, int Length) TimestampField = ReadField("timestamp", ExtraField.Offset + ExtraField.Length);
+    private static readonly (int Offset, int Length) HashField = ReadField("hash", TimestampField.Offset + TimestampField.Length);
+    public static readonly int NameLength = NameField.Length;
+    public static readonly int ExtraInfoLength = ExtraField.Length;
+    public static readonly int TimestampLength = TimestampField.Length;
+    public static readonly int HashLength = HashField.Length;
 
     private static readonly UTF8Encoding Utf8 = new(false, false);
 
@@ -41,7 +45,7 @@ public sealed record RazerOnboardMacroName(
                 $"Onboard macro name block carries {data.Length} bytes, expected at least {DeviceSize}.");
         }
 
-        var numItems = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(NumItemsOffset, 4));
+        var numItems = BinaryPrimitives.ReadInt32LittleEndian(data[NumItemsOffset..]);
         if (numItems < 0)
         {
             throw new InvalidDataException("Onboard macro name block declares a negative item count.");
@@ -50,10 +54,10 @@ public sealed record RazerOnboardMacroName(
         return new(
             new Guid(data.Slice(GuidOffset, 16)),
             numItems,
-            ReadText(data.Slice(NameOffset, NameLength)),
-            data.Slice(ExtraInfoOffset, ExtraInfoLength).ToArray(),
-            ReadText(data.Slice(TimestampOffset, TimestampLength)),
-            ReadText(data.Slice(HashOffset, HashLength)));
+            ReadText(data.Slice(NameField.Offset, NameLength)),
+            data.Slice(ExtraField.Offset, ExtraInfoLength).ToArray(),
+            ReadText(data.Slice(TimestampField.Offset, TimestampLength)),
+            ReadText(data.Slice(HashField.Offset, HashLength)));
     }
 
     public byte[] Encode()
@@ -61,15 +65,22 @@ public sealed record RazerOnboardMacroName(
         var data = new byte[DeviceSize];
         Guid.TryWriteBytes(data.AsSpan(GuidOffset, 16));
         BinaryPrimitives.WriteInt32LittleEndian(
-            data.AsSpan(NumItemsOffset, 4),
-            Math.Clamp(NumItems, 0, 1024));
-        WriteText(data.AsSpan(NameOffset, NameLength), Name);
+            data.AsSpan(NumItemsOffset),
+            Math.Clamp(NumItems, 0, NumItemsMaximum));
+        WriteText(data.AsSpan(NameField.Offset, NameLength), Name);
         var extra = ExtraInfo ?? [];
         extra.AsSpan(0, Math.Min(extra.Length, ExtraInfoLength))
-            .CopyTo(data.AsSpan(ExtraInfoOffset, ExtraInfoLength));
-        WriteText(data.AsSpan(TimestampOffset, TimestampLength), Timestamp);
-        WriteText(data.AsSpan(HashOffset, HashLength), Hash);
+            .CopyTo(data.AsSpan(ExtraField.Offset, ExtraInfoLength));
+        WriteText(data.AsSpan(TimestampField.Offset, TimestampLength), Timestamp);
+        WriteText(data.AsSpan(HashField.Offset, HashLength), Hash);
         return data;
+    }
+
+    private static (int Offset, int Length) ReadField(string name, int minimumOffset)
+    {
+        var field = Layout[name].Object("offset", "length");
+        var offset = field["offset"].Integer(minimumOffset, DeviceSize - 1);
+        return (offset, field["length"].Integer(1, DeviceSize - offset));
     }
 
     private static string ReadText(ReadOnlySpan<byte> data)
