@@ -8,7 +8,35 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Added
 
-- **Interface font**: Settings → General → Language now offers a checkbox list of installed fonts for OpenSynapse UI text. TTF, OTF, and TTC fonts can be imported; imported fonts are added to the current Windows user's font library, and the selection applies immediately and persists across restarts.
+- **Interface font**: choose an installed font under Settings → General or import TTF, OTF or TTC files into your Windows user font library. Changes apply immediately and persist across restarts.
+- **Caps Lock indicator**: on supported Huntsman V3 keyboards, the Caps Lock key can go dark, show a solid color or follow the current effect while Caps Lock is on. This works with per-key lighting from Lighting Studio, software effects and Chroma. Holding Fn gives the keyboard's own shortcut lighting priority.
+- **Onboard keyboard presets**: switch between FPS Rapid Trigger, Analog WASD, Racing and other presets on the Huntsman V3 Pro Tenkeyless 8KHz. Key mappings and actuation settings follow the selected preset. Factory default is read-only.
+- **Tray menu**: hide performance mode shortcuts under Settings → Display & notifications.
+
+### Changed
+
+- **Blade CPU power limits**: manual Intel XTU tuning no longer has a flat 100 W cap. OpenSynapse shows separate PL1 and PL2 ranges for your device and driver and rechecks supported values when applying a profile. Manual Intel RAPL and AMD limits are unchanged.
+- **Installation and removal**: beta and release builds share a setup wizard with options for a desktop shortcut, startup at sign-in and silent startup. Upgrades remember the desktop shortcut preference. The uninstaller keeps personal settings by default.
+- **Macro editor**: enter delays, waits and hold times in seconds or type a value such as `5 ms`. The editor uses milliseconds for nonzero durations under 10 ms.
+
+### Improved
+
+- **Navigation**: device and settings pages load sections on demand. Switching devices cancels obsolete reads, rescans reuse existing device rows, and hidden pages pause unnecessary polling.
+- **Lighting Studio**: adjusting a layer no longer rebuilds the entire editor. Hiding Studio pauses the preview without stopping device output. If writes fall behind, the newest frame takes priority.
+- **Controls and notifications**: key mappings, profiles, themes and lighting now use segmented controls. Blade keyboard and logo lighting power selectors switch to dropdowns when space is tight. On-screen notifications animate once per appearance and respect Windows animation settings.
+- **Keyboard actuation**: choose Responsive, Medium or Stable under Buttons → Bottom dead zone on supported keyboards. The editor now shows the correct keyboard diagram even when only actuation controls are available.
+- **Overview**: available CPU readings such as voltage and hottest core temperature appear alongside temperature, power and clock speed. Local readings remain visible when XTU sensors are unavailable.
+
+### Fixed
+
+- **Blade Intel XTU**: fixed disappearing XTU controls on Blade 18 (2025) and premature write failures while the firmware was still applying changes. If Windows repeatedly denies access, OpenSynapse uses its installed service to reach XTU. Auto prefers the firmware limits for the current performance mode over stale XTU readings.
+- **Blade power and charging**: models that report adapter power recheck it before enabling HyperBoost after an adapter swap. A device refresh no longer prevents you from turning off one-time full charge.
+- **Blade display**: the current ICC profile remains visible when no factory color modes are available.
+- **Keyboards**: custom assignments now reflect the active onboard slot and the selected standard or HyperShift layer. Mod Tap retries after a temporary read failure. Improved Joro detection through a paired wireless receiver.
+- **Mouse side-button macros**: mapped side buttons still trigger macros while Shift, Ctrl or another modifier is held. An explicit binding for that combination takes priority.
+- **Mouse DPI**: the Viper V4 Pro firmware handles short presses to cycle DPI and long presses to power off. Bluetooth mice retain confirmed readings after partial DPI reads and attempt to restore previous values if verification is canceled after a write.
+- **Ambient lighting and idle timeout**: fixed a possible crash when screen color capture starts. Silent background audio sessions no longer prevent lights from turning off when idle. Muted video still counts as playback.
+- **Lighting Studio canvas**: selecting an overlapping device brings it to the front and keeps dragging and rotation tied to that device. Fixed a possible crash when closing Studio with a preview update pending.
 
 ## [1.8.3] - 2026-12-27
 
