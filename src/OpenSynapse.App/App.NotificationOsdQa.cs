@@ -65,7 +65,7 @@ public partial class App
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Performance);
             Check(_notificationOsd.CurrentNotifications.Count(item => item.Tag == "performance-mode") == 1, "Rapid mode switches replace the previous mode");
-            Check(_notificationOsd.CurrentNotifications[0].Body == AppStrings.FormatText("PerformanceModeNotification", AppStrings.Text("Text_C1DB7AE1")), "The latest performance mode is displayed");
+            Check(_notificationOsd.CurrentNotifications[0].Body == AppStrings.Text("Text_C1DB7AE1"), "The latest performance mode is displayed");
             Check(QaOsdGetForegroundWindow() == foreground, "Showing the OSD preserves the foreground window");
             var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
             var scale = QaOsdGetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_notificationOsd)) / 96d;
@@ -298,34 +298,39 @@ public partial class App
         check(model.HasDeviceError && rows[0].Body == AppStrings.Text("ShortcutApplyFailed"),
             "A caught device error replaces pending feedback with failure");
 
-        var old = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var old = RequestPerformanceShortcut(model.Blade, default);
         var release = new TaskCompletionSource();
         var executing = old.RunAsync(async () =>
         {
             await release.Task;
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
         });
-        var latest = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Balanced, default);
+        var latest = RequestPerformanceShortcut(model.Blade, default);
         release.SetResult();
         await executing;
-        check(!old.Failed && rows[0].Body == SwitchingTo(PerformanceModeName(BladePerformanceMode.Balanced)),
-            "An older confirmation cannot replace a queued global hotkey");
+        check(!old.Failed && rows.All(row => row.Tag != "performance-mode"),
+            "Neither a queued hotkey nor an older confirmation announces a mode");
         await latest.RunAsync(async () =>
         {
             await Task.Delay(900);
-            check(rows[0].Title == AppStrings.Text("Text_98C30F5D"), "A slow operation stays pending until confirmed");
+            check(rows.All(row => row.Tag != "performance-mode"), "A slow mode switch stays silent until confirmed");
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Balanced);
         });
-        check(rows[0].Title == AppStrings.Text("Text_B5DCD004"), "Only the executed hotkey confirms the mode");
+        var confirmed = rows.Single(row => row.Tag == "performance-mode");
+        check(confirmed.Title == AppStrings.Text("Text_98C30F5D") && confirmed.Body == PerformanceModeName(BladePerformanceMode.Balanced),
+            "Only the confirmed mode name is announced");
 
-        var replaced = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var replaced = RequestPerformanceShortcut(model.Blade, default);
         var pending = new TaskCompletionSource();
         var waiting = replaced.RunAsync(() => pending.Task);
         await model.Blade.ApplyActivePerformanceModeAsync(BladePerformanceMode.Balanced, default);
         pending.SetResult();
         await waiting;
-        check(!replaced.Failed && rows.All(row => row.Tag != "performance-mode"),
-            "A newer workspace edit supersedes a shortcut without reporting failure");
+        check(!replaced.Failed && rows.Contains(confirmed), "A superseded shortcut leaves the last confirmed mode alone");
+        var failed = RequestPerformanceShortcut(model.Blade, default);
+        await failed.RunAsync(() => Task.CompletedTask);
+        check(failed.Failed && rows.Single(row => row.Tag == "performance-mode").Body == AppStrings.Text("ShortcutApplyFailed"),
+            "A failed mode switch still reports the error");
 
         using var stop = new CancellationTokenSource();
         var cancelled = _gamingFeedback.Begin(this, Toggling(true), stop.Token);

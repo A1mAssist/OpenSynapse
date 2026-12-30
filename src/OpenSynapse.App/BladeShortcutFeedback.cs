@@ -25,24 +25,18 @@ public partial class App
         null => "SettingAutoApplyApplying",
     });
 
-    internal BladeShortcutFeedback.Request RequestPerformanceShortcut(
-        BladeWorkspace blade, BladePerformanceMode? mode, CancellationToken token)
-    {
-        var target = mode ?? blade.NextPerformanceMode();
-        if (mode is null && target == BladePerformanceMode.Hyperboost) target = null; // Pending adapter check.
-        return _performanceFeedback.Begin(this, SwitchingTo(target is { } next ? PerformanceModeName(next) : null),
-            token, blade);
-    }
+    internal BladeShortcutFeedback.Request RequestPerformanceShortcut(BladeWorkspace blade, CancellationToken token) =>
+        _performanceFeedback.Begin(this, null, token, blade);
 
     internal sealed class BladeShortcutFeedback(string tag, string titleKey)
     {
         private readonly AsyncLocal<Request?> _executing = new();
         private Request? _pending;
 
-        internal Request Begin(App app, string body, CancellationToken token, BladeWorkspace? performance = null)
+        internal Request Begin(App app, string? body, CancellationToken token, BladeWorkspace? performance = null)
         {
-            var request = _pending = new Request(this, app, token, performance);
-            app.ShowModeNotification(AppStrings.Text(titleKey), body, tag);
+            var request = _pending = new Request(this, app, token, performance) { HasProgress = body is not null };
+            if (body is not null) app.ShowModeNotification(AppStrings.Text(titleKey), body, tag);
             return request;
         }
 
@@ -58,13 +52,14 @@ public partial class App
         {
             if (_pending != request) return;
             _pending = null;
-            if (cancelled) app._notificationOsd?.Dismiss(tag);
-            else app.ShowModeNotification(AppStrings.Text(titleKey), AppStrings.Text("ShortcutApplyFailed"), tag);
+            if (!cancelled) app.ShowModeNotification(AppStrings.Text(titleKey), AppStrings.Text("ShortcutApplyFailed"), tag);
+            else if (request.HasProgress) app._notificationOsd?.Dismiss(tag);
         }
 
         internal sealed class Request(BladeShortcutFeedback owner, App app, CancellationToken token, BladeWorkspace? performance)
         {
             private bool _started;
+            internal bool HasProgress { get; init; }
             internal bool Failed { get; private set; }
 
             // LatestWriteQueue can run a write in the previous caller's context. Performance
