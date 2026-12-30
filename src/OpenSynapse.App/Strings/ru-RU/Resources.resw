@@ -11782,4 +11782,13 @@
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Аналоговый WASD</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Гонки</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Высокая чувствительность</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>Шрифт интерфейса</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Сейчас: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>По умолчанию</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Поиск шрифтов</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Подходящих шрифтов нет</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Яя 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Импорт шрифтов…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Установить шрифты TTF, OTF или TTC для текущей учётной записи Windows.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (встроенный)</value></data>
 </root>

@@ -94,14 +94,25 @@ public partial class App
             window.AddReadmeScreenshotWindowChrome();
 
             var sizes = new List<string>();
-            await CaptureReadmePageAsync(window, "overview", 0,
-                Path.Combine(outputDirectory, $"overview-{suffix}.png"), sizes);
-            await CaptureReadmePageAsync(window, "devices", 0,
-                Path.Combine(outputDirectory, $"devices-{suffix}.png"), sizes);
-            await CaptureReadmePageAsync(window, "devices", 190,
-                Path.Combine(outputDirectory, $"blade-{suffix}.png"), sizes);
-            await CaptureReadmePageAsync(window, "settings", 0,
-                Path.Combine(outputDirectory, $"settings-{suffix}.png"), sizes);
+            if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_FONT_QA") == "1")
+            {
+                AppFontService.Initialize();
+                _window = window;
+                await window.NavigateReadmeScreenshotAsync("settings");
+                await window.TraySettingsQa.VerifyUiFontPickerAsync((card, name) => CaptureElementAsync(card,
+                    Path.Combine(outputDirectory, name + ".png"), (int)card.ActualWidth, (int)card.ActualHeight));
+            }
+            else
+            {
+                await CaptureReadmePageAsync(window, "overview", 0,
+                    Path.Combine(outputDirectory, $"overview-{suffix}.png"), sizes);
+                await CaptureReadmePageAsync(window, "devices", 0,
+                    Path.Combine(outputDirectory, $"devices-{suffix}.png"), sizes);
+                await CaptureReadmePageAsync(window, "devices", 190,
+                    Path.Combine(outputDirectory, $"blade-{suffix}.png"), sizes);
+                await CaptureReadmePageAsync(window, "settings", 0,
+                    Path.Combine(outputDirectory, $"settings-{suffix}.png"), sizes);
+            }
 
             await File.WriteAllTextAsync(statusPath,
                 $"OK {language} {root.ActualWidth:0}x{root.ActualHeight:0} " +

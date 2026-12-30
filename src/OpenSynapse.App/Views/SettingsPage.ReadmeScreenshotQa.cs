@@ -1,5 +1,7 @@
 #if DEBUG
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Storage;
@@ -10,6 +12,52 @@ namespace OpenSynapse.App.Views;
 public sealed partial class SettingsPage
 {
     internal bool ReadmeKeyboardGamepadReady => _keyboardGamepadUiReady;
+
+    internal async Task VerifyUiFontPickerAsync(Func<FrameworkElement, string, Task> capture)
+    {
+        var panel = (ItemsWrapGrid)UiFontOptions.ItemsPanelRoot;
+        async Task Shot(string name, int width, bool light = false)
+        {
+            AppThemeService.SetTheme(light ? AppThemeMode.Light : AppThemeMode.Dark);
+            LanguageAndFontCard.RequestedTheme = light ? ElementTheme.Light : ElementTheme.Dark;
+            LanguageAndFontCard.Width = width;
+            LanguageAndFontCard.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            await Task.Delay(200);
+            UpdateLayout();
+            await capture(LanguageAndFontCard, name);
+        }
+
+        await Shot("fonts-dark", 858);
+        if (UiFontOptions.SelectedIndex != 0 || panel.ItemWidth > UiFontOptions.ActualWidth / 2)
+            throw new InvalidOperationException("Expected a two-column picker with the bundled font selected.");
+        var family = _uiFontFamilies.First();
+        UiFontSearch.Text = $" {family.ToUpperInvariant()} ";
+        await Task.Delay(100);
+        UpdateLayout();
+        if (UiFontOptions.SelectedItem is not null || UiFontOptions.Items[0] is not UiFontOption option || option.Family != family)
+            throw new InvalidOperationException("Filter selected a font or lost the match.");
+        UiFontOptions.SelectedIndex = 0;
+        UiFontSearch.Text = string.Empty;
+        await Shot("fonts-light", 858, light: true);
+        if (AppUiFontSettings.Load() != family || UiFontOptions.SelectedIndex != 1 || !UiFontCurrent.Text.Contains(family))
+            throw new InvalidOperationException("Clearing the filter lost the saved font.");
+        UiFontSearch.Text = "segoe";
+        await Shot("fonts-filtered", 858);
+        UiFontSearch.Text = "__no_such_font__";
+        await Shot("fonts-empty", 590);
+        if (UiFontNoResults.Visibility != Visibility.Visible || UiFontOptions.Items.Count != 0 || AppUiFontSettings.Load() != family)
+            throw new InvalidOperationException("Empty search changed the font.");
+        var reset = FrameworkElementAutomationPeer.CreatePeerForElement(UiFontResetButton);
+        ((IInvokeProvider)reset.GetPattern(PatternInterface.Invoke)).Invoke();
+        await Shot("fonts-narrow", 590);
+        if (UiFontSearch.Text.Length != 0 || UiFontOptions.SelectedIndex != 0 || AppUiFontSettings.Load().Length != 0 ||
+            panel.ItemWidth < UiFontOptions.ActualWidth / 2 || UiFontNoResults.Visibility == Visibility.Visible)
+            throw new InvalidOperationException("Reset did not restore the bundled font and single-column layout.");
+        RestoreUiFontSelection([new("", "Default"), new("__no_such_font__", "Missing")]);
+        UiFontOptions.SelectedIndex = 1;
+        if (UiFontOptions.SelectedIndex != 0 || UiFontStatusText.Visibility != Visibility.Visible || AppUiFontSettings.Load().Length != 0)
+            throw new InvalidOperationException("An unavailable font did not revert to the previous selection.");
+    }
 
     internal ToggleSwitch ShowTrayPerformanceToggle()
     {

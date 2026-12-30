@@ -6109,4 +6109,13 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>WASD analogique</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Course</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Sensibilité élevée</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>Police de l’interface</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Police active : {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Par défaut</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Rechercher une police</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Aucune police trouvée</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Éç 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Importer des polices…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Installer des polices TTF, OTF ou TTC pour le compte Windows actuel.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (intégrée)</value></data>
 </root>

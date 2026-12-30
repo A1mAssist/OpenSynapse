@@ -7074,8 +7074,13 @@
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Applies only to per-key lighting from Studio, software effects or Chroma. Turning Caps Lock off restores the key’s effect. Onboard effects stay in control otherwise.</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Couldn’t save the indicator setting. The previous setting was restored.</value></data>
   <data name="UiFontTitle.Text" xml:space="preserve"><value>UI font</value></data>
-  <data name="UiFontDescription.Text" xml:space="preserve"><value>Choose the font used for OpenSynapse interface text. Imported fonts are added to your Windows user font library. Supports TTF, OTF, and TTC.</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Current: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Use default</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Search fonts</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>No matching fonts</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 0123</value></data>
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>Import fonts…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Install TTF, OTF, or TTC fonts for your Windows account.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (bundled)</value></data>
   <data name="UiFontImporting" xml:space="preserve"><value>Importing fonts…</value></data>
   <data name="UiFontImportSuccess" xml:space="preserve"><value>Imported {0} font file(s). Switched to {1}.</value></data>

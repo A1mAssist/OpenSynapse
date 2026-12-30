@@ -6560,4 +6560,13 @@
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>類比 WASD</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>競速</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高靈敏度</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>介面字型</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>目前：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>還原內建字型</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>搜尋字型</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>找不到符合的字型</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>匯入字型…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>將 TTF、OTF 或 TTC 字型安裝到目前 Windows 使用者的字型庫。</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（內建）</value></data>
 </root>

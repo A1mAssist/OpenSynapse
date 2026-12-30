@@ -6130,4 +6130,13 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analoges WASD</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Rennen</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Hohe Empfindlichkeit</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>Schriftart der Oberfläche</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Aktuell: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Standard</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Schriftart suchen</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Keine passende Schriftart gefunden</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Öß 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Schriften importieren…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>TTF-, OTF- oder TTC-Schriften für das aktuelle Windows-Konto installieren.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (integriert)</value></data>
 </root>

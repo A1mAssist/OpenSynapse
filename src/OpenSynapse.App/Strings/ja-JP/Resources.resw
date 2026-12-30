@@ -6130,4 +6130,13 @@
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>アナログ WASD</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>レース</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高感度</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>UI フォント</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>現在：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>標準に戻す</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>フォントを検索</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>一致するフォントがありません</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 あ 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>フォントを追加…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>現在の Windows ユーザー用に TTF、OTF、TTC フォントをインストールします。</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内蔵）</value></data>
 </root>

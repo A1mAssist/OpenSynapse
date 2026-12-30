@@ -6109,4 +6109,13 @@
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>아날로그 WASD</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>레이싱</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>고감도</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>인터페이스 글꼴</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>현재: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>기본값 복원</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>글꼴 검색</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>일치하는 글꼴이 없습니다</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 한글 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>글꼴 가져오기…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>현재 Windows 계정에 TTF, OTF 또는 TTC 글꼴을 설치합니다.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web(기본 제공)</value></data>
 </root>

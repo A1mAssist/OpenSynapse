@@ -7515,8 +7515,13 @@
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>仅在灯光工作室、软件灯效或 Chroma 联动逐键控制时生效。关闭大写锁定后，Caps Lock 键恢复原灯效。不会接管板载灯效。</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>未能保存指示灯设置，已恢复原设置。</value></data>
   <data name="UiFontTitle.Text" xml:space="preserve"><value>界面字体</value></data>
-  <data name="UiFontDescription.Text" xml:space="preserve"><value>选择 OpenSynapse 界面文字使用的字体。导入的字体会添加到当前 Windows 用户的字体库。支持 TTF、OTF 和 TTC 格式。</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>当前：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>恢复内置</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>搜索字体</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>未找到匹配的字体</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 123</value></data>
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>导入字体…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>将 TTF、OTF 或 TTC 字体安装到当前 Windows 用户的字体库。</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内置）</value></data>
   <data name="UiFontImporting" xml:space="preserve"><value>正在导入字体…</value></data>
   <data name="UiFontImportSuccess" xml:space="preserve"><value>已导入 {0} 个字体文件，并切换到 {1}。</value></data>
