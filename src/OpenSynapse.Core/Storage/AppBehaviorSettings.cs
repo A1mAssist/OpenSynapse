@@ -50,6 +50,8 @@ public sealed class AppBehaviorSettings
     /// </summary>
     public bool? StartWithWindows { get; set; }
     public bool StartSilent { get; set; }
+    // Preserve the wizard's opt-out when the app rewrites behavior.json.
+    public bool? DesktopShortcut { get; set; }
     public List<TaskbarBatteryPreference> TaskbarBatteryDisplay { get; set; } = [];
     public bool TurnOffPeripheralLightingOnShutdown { get; set; }
     public bool TurnOffPeripheralLightingOnDisplayOff { get; set; }

@@ -43,17 +43,26 @@ internal static class UserIntegration
             ?? throw new InvalidDataException("无法读取启动设置。");
     }
 
-    internal static void SaveIntent(string path, StartupIntent intent)
+    internal static void SaveIntent(string path, StartupIntent intent, bool? desktop = null)
     {
-        if (intent == StartupIntent.Unknown) return;
         var settings = Read(path);
-        if (settings.Count == 0 && intent == StartupIntent.Off) return;
-        var enabled = intent != StartupIntent.Off;
-        var silent = intent == StartupIntent.Silent;
-        if (settings.TryGetValue(Enabled, out var old) && Equals(old, enabled) &&
-            settings.TryGetValue(Silent, out var quiet) && Equals(quiet, silent)) return;
-        settings[Enabled] = enabled;
-        settings[Silent] = silent;
+        if (settings.Count == 0 && intent == StartupIntent.Off && desktop == null) return;
+        var changed = false;
+        if (intent != StartupIntent.Unknown)
+        {
+            var enabled = intent != StartupIntent.Off;
+            var silent = intent == StartupIntent.Silent;
+            changed = !settings.TryGetValue(Enabled, out var old) || !Equals(old, enabled) ||
+                !settings.TryGetValue(Silent, out var quiet) || !Equals(quiet, silent);
+            settings[Enabled] = enabled;
+            settings[Silent] = silent;
+        }
+        if (desktop is { } create && (!settings.TryGetValue("DesktopShortcut", out var saved) || !Equals(saved, create)))
+        {
+            settings["DesktopShortcut"] = create;
+            changed = true;
+        }
+        if (!changed) return;
         var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         try
@@ -64,6 +73,16 @@ internal static class UserIntegration
             else File.Move(temporary, path);
         }
         finally { File.Delete(temporary); }
+    }
+
+    internal static bool? ReadDesktopShortcut(string path)
+    {
+        try
+        {
+            var settings = Read(path);
+            return settings.TryGetValue("DesktopShortcut", out var value) && value is bool enabled ? enabled : null;
+        }
+        catch (Exception) { return null; }
     }
 
     internal static void RequirePlain(FileAttributes attributes)
@@ -96,12 +115,18 @@ internal static class UserIntegration
         catch (Exception) { return StartupIntent.Unknown; }
     }
 
+    public static bool? ReadDesktopShortcut()
+    {
+        try { return ReadDesktopShortcut(Path.Combine(DataRoot(), "behavior.json")); }
+        catch (Exception) { return null; }
+    }
+
     // Only called after MSI commits. Personal integration errors never change its outcome.
-    public static string Complete(WizardContext context, StartupIntent intent, bool delete)
+    public static string Complete(WizardContext context, StartupIntent intent, bool desktop, bool delete)
     {
         if (!context.Personal || !SetupAccount.IsInteractiveUser()) return "无法确认登录账户，未修改个人设置。";
-        if (!context.Uninstall && intent == StartupIntent.Unknown) return "未能确认开机启动设置，未覆盖原设置。";
-        var message = "";
+        var message = !context.Uninstall && intent == StartupIntent.Unknown
+            ? "未能确认开机启动设置，未覆盖原设置。" : "";
         try
         {
             if (context.Uninstall)
@@ -116,11 +141,12 @@ internal static class UserIntegration
             {
                 var app = Path.Combine(context.Folder, @"current\OpenSynapse.App.exe");
                 if (!File.Exists(app)) return "未找到应用，请重启后在设置中确认开机启动。";
-                SaveIntent(Path.Combine(DataRoot(), "behavior.json"), intent);
-                WindowsStartupManager.EnsureRegistration(intent != StartupIntent.Off, intent == StartupIntent.Silent, app);
+                SaveIntent(Path.Combine(DataRoot(), "behavior.json"), intent, desktop);
+                if (intent != StartupIntent.Unknown)
+                    WindowsStartupManager.EnsureRegistration(intent != StartupIntent.Off, intent == StartupIntent.Silent, app);
             }
         }
-        catch (Exception) { message = "未能更新开机启动设置。"; }
+        catch (Exception) { message = context.Uninstall ? "未能更新开机启动设置。" : "未能保存桌面快捷方式或开机启动偏好。"; }
         if (context.DeleteSettings(!delete))
         {
             try
