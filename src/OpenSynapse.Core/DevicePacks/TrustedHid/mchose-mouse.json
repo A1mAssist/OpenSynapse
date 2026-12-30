@@ -1,0 +1,41 @@
+{
+  "interrupt": {
+    "commandOffset": 1, "headerError": "g3.header",
+    "battery": {
+      "request": { "bytes": [85, 48, 165, 11, 46, 1, 1, 1], "length": 64 }, "responseId": 170,
+      "percentOffset": 8, "chargingOffset": 9
+    },
+    "config": {
+      "request": { "bytes": [85, 14, 165, 11, 48, 1, 1, 1], "length": 64 }, "responseId": 170
+    },
+    "rates": [125, 250, 500, 1000], "rateBase": 1, "activeBase": 1,
+    "links": [
+      { "name": "common", "rate": { "offset": 10, "mask": 255 }, "active": { "offset": 12, "mask": 255 } }
+    ],
+    "stages": {
+      "countOffset": 11, "minCount": 1, "maxCount": 6, "type": "u16le", "xOffset": 13,
+      "minDpi": 200, "maxDpi": 12000, "stepDpi": 1
+    }
+  },
+  "inverted-feature": {
+    "commandOffset": 1, "invertFrom": 1, "headerError": "l7.header",
+    "battery": {
+      "request": { "bytes": [17, 6], "length": 21 }, "responseId": 17,
+      "identity": { "offset": 2, "bytes": [83, 82, 176, 0], "error": "l7.identity" },
+      "percentOffset": 11, "chargingOffset": 12
+    },
+    "config": {
+      "request": { "bytes": [18, 103], "length": 65 }, "responseId": 18
+    },
+    "rates": [125, 500, 1000, 2000, 4000, 8000], "rateBase": 0, "activeBase": 0,
+    "links": [
+      { "name": "usb", "rate": { "offset": 3, "mask": 240 }, "active": { "offset": 3, "mask": 15 }, "writeOffset": 2 },
+      { "name": "rf", "rate": { "offset": 4, "mask": 240 }, "active": { "offset": 4, "mask": 15 }, "writeOffset": 3 }
+    ],
+    "setRate": { "bytes": [17, 65], "length": 21 },
+    "stages": {
+      "countOffset": 18, "minCount": 1, "maxCount": 6, "type": "u16le", "xOffset": 6, "yOffset": 53,
+      "zeroYUsesX": true, "minDpi": 50, "maxDpi": 26000, "stepDpi": 50
+    }
+  }
+}
