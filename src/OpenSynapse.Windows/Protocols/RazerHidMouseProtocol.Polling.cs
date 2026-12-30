@@ -8,10 +8,16 @@ internal static partial class RazerHidMouseProtocol
 {
     private static class PollingData
     {
-        private static readonly PackJson Data = TrustedHidData.Load("razer-polling").Object("legacy", "high");
+        private static readonly PackJson Data = TrustedHidData.Load("razer-polling").Object("legacy", "viper184", "high");
         internal static readonly HidByteLookup Legacy = HidByteLookup.Parse(Data["legacy"], 1, 1, 8000);
+        internal static readonly HidByteLookup Viper184 = HidByteLookup.Parse(Data["viper184"], 1, 1, 1000);
         internal static readonly HidByteLookup High = HidByteLookup.Parse(Data["high"], 2, 1, 8000);
     }
+
+    internal static int ParseViper184PollingRate(byte code) => PollingData.Viper184.Read([code]) ??
+        throw new InvalidDataException($"Unknown polling-rate code 0x{code:X2}.");
+
+    internal static byte EncodeViper184PollingRate(int hertz) => PollingData.Viper184.Encode(hertz);
 
     internal static int ParsePollingRate(ReadOnlySpan<byte> response, bool highRate)
     {

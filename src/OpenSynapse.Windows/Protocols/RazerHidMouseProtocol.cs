@@ -1,3 +1,4 @@
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -50,6 +51,8 @@ internal static partial class RazerHidMouseProtocol
     // The middleware declares the profile DPI class data frame as 80 bytes and
     // overrides it per call with 7*stageCount+3.
     internal const byte MiddlewareDpiStageFrameSize = 0x50;
+    internal static readonly HidIndexedDpiTable StageLayout = new(
+        TrustedHidData.Load("razer-stages"), MiddlewareDpiStageFrameSize);
 
     internal static RazerHidRequest GetBattery(RazerHidDeviceDefinition device) =>
         RazerHidStandardProtocol.Create(device, "razer_chroma_misc_get_battery_level", 0x02, 0x07, 0x80, []);
@@ -123,7 +126,7 @@ internal static partial class RazerHidMouseProtocol
         byte? storage = null)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.Stages is null || state.Stages.Count is < 1 or > 5 ||
+        if (state.Stages is null || state.Stages.Count < 1 || state.Stages.Count > StageLayout.MaxCount ||
             state.ActiveStage is < 1 || state.ActiveStage > state.Stages.Count)
         {
             throw new ArgumentOutOfRangeException(nameof(state));
@@ -132,12 +135,8 @@ internal static partial class RazerHidMouseProtocol
         var effectiveStorage = storage
             ?? device.GetFixedArgumentOrNull("razer_chroma_misc_set_dpi_stages", 0)
             ?? RazerHidStandardProtocol.VariableStore;
-        var viper = device.ProductId == ViperProduct184Protocol.ProductId;
-        var arguments = new byte[3 + (state.Stages.Count * 7)];
-        arguments[0] = effectiveStorage;
-        arguments[1] = state.ActiveStage;
-        arguments[2] = checked((byte)state.Stages.Count);
-        for (var index = 0; index < state.Stages.Count; index++)
+        Span<PackDpiStage> rows = stackalloc PackDpiStage[state.Stages.Count];
+        for (var index = 0; index < rows.Length; index++)
         {
             var stage = state.Stages[index];
             if (stage.Number != index + 1 || stage.Z is < 0 or > ushort.MaxValue)
@@ -147,22 +146,11 @@ internal static partial class RazerHidMouseProtocol
             }
             ValidateDpi(device, stage.X, nameof(state));
             ValidateDpi(device, stage.Y, nameof(state));
-            var offset = 3 + (index * 7);
-            // Synapse's normal settings write zero-based records; UI and saved tables stay one-based.
-            arguments[offset] = checked((byte)index);
-            arguments[offset + 1] = High(stage.X);
-            arguments[offset + 2] = Low(stage.X);
-            arguments[offset + 3] = High(stage.Y);
-            arguments[offset + 4] = Low(stage.Y);
-            arguments[offset + 5] = viper ? (byte)0 : High(stage.Z);
-            arguments[offset + 6] = viper ? (byte)0 : Low(stage.Z);
+            rows[index] = new(stage.Number, stage.X, stage.Y, stage.Z);
         }
-        return RazerHidStandardProtocol.Create(device,
-            "razer_chroma_misc_set_dpi_stages",
-            // The middleware declares the builder as 80 bytes but overrides the size
-            // with 7*stageCount+3 on every write, so the frame only carries the stages.
-            checked((byte)(3 + (state.Stages.Count * 7))),
-            0x04, 0x06, arguments);
+        var arguments = StageLayout.Encode(device.ProductId, effectiveStorage, state.ActiveStage, rows);
+        return RazerHidStandardProtocol.Create(device, "razer_chroma_misc_set_dpi_stages",
+            checked((byte)arguments.Length), 0x04, 0x06, arguments);
     }
 
     internal static RazerHidRequest GetIdleTime(RazerHidDeviceDefinition device) =>

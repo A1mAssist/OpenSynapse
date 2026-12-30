@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -15,21 +17,15 @@ public static class ViperProduct184Protocol
     public static byte[] CreateGetPollingRateRequest() =>
         Create(0x01, 0x00, 0x85);
 
-    public static byte[] CreateSetPollingRateRequest(int hertz) =>
-        Create(0x01, 0x00, 0x05, hertz switch
+    public static byte[] CreateSetPollingRateRequest(int hertz)
+    {
+        try { return Create(0x01, 0x00, 0x05, RazerHidMouseProtocol.EncodeViper184PollingRate(hertz)); }
+        catch (ArgumentOutOfRangeException)
         {
-            // The bundle's code table has all seven rates even though the 00B8 product
-            // UI lists only 125/500/1000; accept the rest for a device set elsewhere.
-            100 => 0x0A,
-            125 => 0x08,
-            200 => 0x05,
-            250 => 0x04,
-            333 => 0x03,
-            500 => 0x02,
-            1000 => 0x01,
-            _ => throw new ArgumentOutOfRangeException(nameof(hertz),
-                "Viper polling rate supports 100, 125, 200, 250, 333, 500, or 1000 Hz."),
-        });
+            throw new ArgumentOutOfRangeException(nameof(hertz),
+                "Viper polling rate supports 100, 125, 200, 250, 333, 500, or 1000 Hz.");
+        }
+    }
 
     public static byte[] CreateGetDpiRequest() =>
         Create(0x07, 0x04, 0x85, 0x00);
@@ -66,7 +62,7 @@ public static class ViperProduct184Protocol
     public static byte[] CreateSetDpiStagesRequest(ViperDpiStagesState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.Stages is null || state.Stages.Count is < 1 or > 5)
+        if (state.Stages is null || state.Stages.Count < 1 || state.Stages.Count > RazerHidMouseProtocol.StageLayout.MaxCount)
         {
             throw new ArgumentOutOfRangeException(nameof(state), "Viper DPI stage count must be between 1 and 5.");
         }
@@ -75,11 +71,8 @@ public static class ViperProduct184Protocol
             throw new ArgumentOutOfRangeException(nameof(state), "The active Viper DPI stage must be within the stage table.");
         }
 
-        var arguments = new byte[3 + (7 * state.Stages.Count)];
-        arguments[0] = 0x01;
-        arguments[1] = state.ActiveStage;
-        arguments[2] = checked((byte)state.Stages.Count);
-        for (var index = 0; index < state.Stages.Count; index++)
+        Span<PackDpiStage> rows = stackalloc PackDpiStage[state.Stages.Count];
+        for (var index = 0; index < rows.Length; index++)
         {
             var stage = state.Stages[index];
             if (stage.Number != index + 1)
@@ -88,14 +81,9 @@ public static class ViperProduct184Protocol
             }
             ValidateDpi(stage.X, nameof(state));
             ValidateDpi(stage.Y, nameof(state));
-            var offset = 3 + (7 * index);
-            arguments[offset] = checked((byte)index);
-            arguments[offset + 1] = High(stage.X);
-            arguments[offset + 2] = Low(stage.X);
-            arguments[offset + 3] = High(stage.Y);
-            arguments[offset + 4] = Low(stage.Y);
+            rows[index] = new(stage.Number, stage.X, stage.Y);
         }
-
+        var arguments = RazerHidMouseProtocol.StageLayout.Encode(ProductId, 1, state.ActiveStage, rows);
         // 00B8 setDPIStages overrides the declared size with 7n+3 (GET remains 80).
         return Create(checked((byte)arguments.Length), 0x04, 0x06, arguments);
     }
@@ -131,17 +119,8 @@ public static class ViperProduct184Protocol
     internal static int ParsePollingRateHertz(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
         ValidateResponse(response, request, 1);
-        return response[RazerFeatureReport.ArgumentsOffset] switch
-        {
-            0x01 => 1000,
-            0x02 => 500,
-            0x03 => 333,
-            0x04 => 250,
-            0x05 => 200,
-            0x08 => 125,
-            0x0A => 100,
-            var raw => throw new InvalidOperationException($"Viper returned an unknown polling-rate code: 0x{raw:X2}."),
-        };
+        try { return RazerHidMouseProtocol.ParseViper184PollingRate(response[RazerFeatureReport.ArgumentsOffset]); }
+        catch (InvalidDataException error) { throw new InvalidOperationException($"Viper {error.Message}", error); }
     }
 
     public static (int X, int Y) ParseDpi(ReadOnlySpan<byte> response) =>

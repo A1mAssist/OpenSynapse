@@ -3,6 +3,10 @@
     { "code": 1, "value": 1000 }, { "code": 2, "value": 500 }, { "code": 3, "value": 333 },
     { "code": 4, "value": 250 }, { "code": 5, "value": 200 }, { "code": 8, "value": 125 }, { "code": 10, "value": 100 }
   ] },
+  "viper184": { "offset": 0, "mask": 255, "values": [
+    { "code": 1, "value": 1000 }, { "code": 2, "value": 500 }, { "code": 3, "value": 333 },
+    { "code": 4, "value": 250 }, { "code": 5, "value": 200 }, { "code": 8, "value": 125 }, { "code": 10, "value": 100 }
+  ] },
   "high": { "offset": 1, "mask": 255, "values": [
     { "code": 1, "value": 8000 }, { "code": 2, "value": 4000 }, { "code": 4, "value": 2000 },
     { "code": 8, "value": 1000 }, { "code": 16, "value": 500 }, { "code": 32, "value": 250 }, { "code": 64, "value": 125 }

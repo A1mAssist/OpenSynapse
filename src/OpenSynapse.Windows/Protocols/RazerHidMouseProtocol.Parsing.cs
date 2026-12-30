@@ -8,38 +8,17 @@ internal static partial class RazerHidMouseProtocol
         RazerHidDeviceDefinition device,
         ReadOnlySpan<byte> response)
     {
-        var arguments = RazerHidStandardProtocol.Arguments(response, 10);
-        var activeStage = arguments[1];
-        var count = arguments[2];
-        if (count is < 1 or > 5 || activeStage is < 1 || activeStage > count ||
-            arguments.Length < 3 + (count * 7))
+        var arguments = RazerHidStandardProtocol.Arguments(response, checked((byte)StageLayout.Size(1)));
+        var (_, active, rows) = StageLayout.Read(arguments);
+        var stages = new RazerHidDpiStage[rows.Length];
+        for (var i = 0; i < stages.Length; i++)
         {
-            throw new InvalidDataException("Device returned an invalid DPI stage header.");
+            var row = rows[i];
+            ValidateDpi(device, row.X, nameof(response));
+            ValidateDpi(device, row.Y, nameof(response));
+            stages[i] = new(row.Number, row.X, row.Y, row.Z);
         }
-
-        var stages = new RazerHidDpiStage[count];
-        var numberBase = arguments[3];
-        if (numberBase is not (0 or 1))
-        {
-            throw new InvalidDataException("Device returned an unknown DPI stage number base.");
-        }
-        for (var index = 0; index < count; index++)
-        {
-            var offset = 3 + (index * 7);
-            var rawNumber = arguments[offset];
-            if (rawNumber != numberBase + index)
-            {
-                throw new InvalidDataException("DPI stage numbers are not contiguous.");
-            }
-            var number = (byte)(index + 1);
-            var x = (arguments[offset + 1] << 8) | arguments[offset + 2];
-            var y = (arguments[offset + 3] << 8) | arguments[offset + 4];
-            var z = (arguments[offset + 5] << 8) | arguments[offset + 6];
-            ValidateDpi(device, x, nameof(response));
-            ValidateDpi(device, y, nameof(response));
-            stages[index] = new RazerHidDpiStage(number, x, y, z);
-        }
-        return new RazerHidDpiStages(activeStage, stages);
+        return new(active, stages);
     }
 
     internal static bool ParseAutoSleepEnabled(ReadOnlySpan<byte> response) =>

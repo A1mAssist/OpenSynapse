@@ -1,10 +1,45 @@
 #if DEBUG
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
+    private static void VerifyIndexedDpi()
+    {
+        var device = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00A6)!;
+        var state = new RazerHidDpiStages(2, [new(1, 400, 450, 0xABCD), new(2, 800, 1000, 0x1234)]);
+        var bytes = RazerHidMouseProtocol.SetDpiStages(device, state, 1).Report;
+        Check(Convert.ToHexString(bytes, 6, 20) == "11040601020200019001C2ABCD01032003E81234", "indexed XY stage write");
+        var viper = ViperProduct184Protocol.CreateSetDpiStagesRequest(new(2, [new(1, 400, 450), new(2, 800, 1000)]));
+        Check(Convert.ToHexString(viper, 6, 20) == "11040601020200019001C2000001032003E80000", "Viper stage write");
+        Check(Convert.ToHexString(viper, 9, 17) == "01020200019001C2000001032003E80000",
+            "Viper ignores read-only metadata when writing");
+        bytes[1] = 2;
+        bytes[8] = 0x86;
+        foreach (byte first in new byte[] { 0, 1 })
+        {
+            bytes[12] = first;
+            bytes[19] = (byte)(first + 1);
+            bytes[6] = 38;
+            bytes[89] = RazerFeatureReport.CalculateCrc(bytes);
+            var read = RazerHidMouseProtocol.ParseDpiStages(device, bytes);
+            Check(read.ActiveStage == 2 && read.Stages.SequenceEqual(state.Stages), "both numbering bases and Z metadata");
+            Check(ViperDpiStagesProtocol.Parse(bytes).Stages[1] == new ViperDpiStage(2, 800, 1000), "Viper 38 byte reply");
+        }
+        foreach (var (offset, value) in new (int, byte)[] { (6, 16), (10, 3), (11, 6), (12, 2), (19, 3), (13, 0) })
+        {
+            var invalid = bytes.ToArray();
+            invalid[offset] = value;
+            if (offset == 13) invalid[14] = 1;
+            invalid[89] = RazerFeatureReport.CalculateCrc(invalid);
+            try { RazerHidMouseProtocol.ParseDpiStages(device, invalid); }
+            catch (Exception e) when (e is InvalidDataException or ArgumentOutOfRangeException) { continue; }
+            throw new InvalidOperationException($"Invalid DPI stage byte accepted at {offset}");
+        }
+    }
+
     private static void VerifyFeatureFrames()
     {
         var request = RazerFeatureReport.CreateRequest(0x1F, 2, 7, 0x80, [1, 0xFE]);

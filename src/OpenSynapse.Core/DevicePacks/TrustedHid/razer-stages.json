@@ -1,0 +1,6 @@
+{
+  "header": { "length": 3, "storage": 0, "active": 1, "count": 2 },
+  "row": { "length": 7, "number": 0, "x": 1, "y": 3, "z": 5, "type": "u16be" },
+  "maxCount": 5, "readBases": [0, 1], "writeBase": 0,
+  "clearMetadata": ["00B8"]
+}
