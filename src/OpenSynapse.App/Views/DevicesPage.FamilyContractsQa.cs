@@ -9,6 +9,15 @@ public sealed partial class DevicesPage
 {
     private static void VerifyFamilyContracts()
     {
+        Check(RazerProductAliases.Canonical(0x0A75) == 0x0A74 && !RazerProductAliases.IsWirelessAlias(0x0A75) &&
+            RazerProductAliases.Canonical(0x0A78) == 0x0A74 && RazerProductAliases.IsWirelessAlias(0x0A78),
+            "alternate wired gamepad vs receiver");
+        Check(RazerProductAliases.Canonical(0x02CA) == 0x02CC && RazerProductAliases.IsBleAlias(0x02CA) &&
+            RazerProductAliases.IsWirelessAlias(0x02CA) && !RazerProductAliases.IsBleAlias(0x02C9) &&
+            RazerProductAliases.Canonical(0x00E4) == 0x00E2 && !RazerProductAliases.IsBleAlias(0x00E4),
+            "BLE keyboard route is not a generic wireless route");
+        Check(RazerProductAliases.Canonical(0xFFFF) == 0xFFFF && !RazerProductAliases.IsWirelessAlias(0xFFFF),
+            "unknown identity remains independent");
         var registry = RazerDeviceRegistry.BuiltIn;
         foreach (var (name, allowed, required) in new[]
         {
