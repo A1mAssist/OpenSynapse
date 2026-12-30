@@ -15,14 +15,12 @@
     "alternateChecksum": { "start": 2 }
   },
   "readReply": {
-    "statusOffset": 1,
-    "statuses": [1, 2]
+    "fields": [{ "offset": 1, "values": [1, 2] }],
+    "alternateChecksum": true
   },
-  "legacyReply": {
-    "versionOffset": 1,
-    "version": 1,
-    "statusOffset": 2,
-    "status": 2
+  "controlReply": {
+    "fields": [{ "offset": 1, "values": [1] }, { "offset": 2, "values": [2] }],
+    "alternateChecksum": false
   },
   "commands": {
     "active-profile": { "id": 5, "size": 5 },

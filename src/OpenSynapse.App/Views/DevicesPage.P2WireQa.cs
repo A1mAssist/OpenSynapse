@@ -30,6 +30,11 @@ public sealed partial class DevicesPage
             Reject<InvalidDataException>(() => RazerHidP2Protocol.ParseTransportFrame(invalid, metadata), $"P2 bad reply at {offset}");
         }
         Reject<InvalidDataException>(() => RazerHidP2Protocol.ParseTransportFrame(reply[..^1], metadata), "P2 truncated reply");
+        var wrongLength = metadata.ToArray();
+        wrongLength[1]++;
+        Reject<ArgumentException>(() => RazerHidP2Protocol.CreateTransportFrame(wrongLength), "P2 read guard rejects wrong length");
+        Reject<InvalidDataException>(() => RazerHidP2Protocol.ParseProfileName(profile), "P2 profile data is not a name");
+        Check(RazerHidP2Protocol.ParseProfileName(name).SequenceEqual(new byte[40]), "P2 name excludes selector");
         metadata[2] = 0;
         Reject<ArgumentException>(() => RazerHidP2Protocol.CreateTransportFrame(metadata), "P2 read guard rejects write flag");
 
