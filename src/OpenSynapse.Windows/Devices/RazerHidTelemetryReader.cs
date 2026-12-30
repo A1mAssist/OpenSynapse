@@ -25,8 +25,9 @@ internal sealed partial class RazerHidTelemetryReader
         CancellationToken cancellationToken = default)
     {
         ResetValidation();
-        // 0xBF also reports 0 for an idle mouse that still answers reads, so it must
-        // not gate the reads. Only a failed pass classifies the link as down below.
+        // Idle but responsive mice can report a down link. Always try real reads first.
+        var batteryTimedOut = false;
+        var linkChecked = false;
         int? batteryPercent = null;
         int? pollingRate = null;
         int? dpiX = null;
@@ -43,6 +44,7 @@ internal sealed partial class RazerHidTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
+                batteryTimedOut = exception is RazerDeviceTimeoutException { IsRetryableBusy: false };
                 errors.Add($"Mouse battery: {exception.Message}");
             }
 
@@ -55,6 +57,15 @@ internal sealed partial class RazerHidTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
+                if (batteryTimedOut && exception is RazerDeviceTimeoutException { IsRetryableBusy: false })
+                {
+                    linkChecked = true;
+                    if (await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false))
+                    {
+                        _wirelessLinkDown = true;
+                        return new(null, null, null, null, null, null, null, [], WirelessLinkDown: true);
+                    }
+                }
                 errors.Add($"Mouse polling rate: {exception.Message}");
             }
 
@@ -111,7 +122,7 @@ internal sealed partial class RazerHidTelemetryReader
             }
 
         _wirelessLinkDown =
-            batteryPercent is null && pollingRate is null && dpiX is null && idleSeconds is null &&
+            !linkChecked && batteryPercent is null && pollingRate is null && dpiX is null && idleSeconds is null &&
             dpiStages is null && lowBatteryThresholdRaw is null && errors.Count > 0 &&
             await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false);
         if (_wirelessLinkDown)

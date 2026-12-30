@@ -198,11 +198,10 @@ public sealed partial class RazerHidDeviceService
             var probeStarted = Stopwatch.StartNew();
             var resolution = await ResolveEndpointPathAsync(
                 definition, ordered.Select(candidate => candidate.DevicePath), cancellationToken).ConfigureAwait(false);
-            if (resolution.Path is null && !resolution.Pending)
+            if (resolution.Path is null && !resolution.Pending && probeStarted.Elapsed < SlowUnresolvedProbe)
             {
-                // A just-enumerated wireless endpoint can still be settling. One delayed
-                // retry lets a transiently busy collection resolve without inventing a
-                // wake command or waiting for the next 10 s poll.
+                // Retry a quick miss while the endpoint settles. A slow pass already
+                // exhausted all collections; let the watch loop or input wake retry it.
                 await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
                 resolution = await ResolveEndpointPathAsync(
                     definition, ordered.Select(candidate => candidate.DevicePath), cancellationToken).ConfigureAwait(false);
