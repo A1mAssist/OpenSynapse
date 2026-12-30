@@ -11,7 +11,9 @@ public sealed partial class RazerFeatureTransport
         bool allowRemainingPacketsMismatch = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        RazerAudioFeatureProtocol.ValidatePreparedRequest(logicalProductId, request.Span);
+        var profile = ReplyProfile(devicePath, logicalProductId, session: false);
+        if (!Replies.ValidPreparedRequest(profile, request.Span))
+            throw new ArgumentException("Prepared HID feature request is invalid.", nameof(request));
         return ExecuteAsync(
             devicePath,
             request.ToArray(),

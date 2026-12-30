@@ -10,9 +10,9 @@ public sealed partial class RazerFeatureTransport
 {
     internal static bool IsNativeCallPending(string devicePath) => HidEndpointGate.IsNativeCallPending(devicePath);
 
-    internal static async ValueTask WaitForLeviathanReadAsync(string devicePath, CancellationToken cancellationToken)
+    private static async ValueTask WaitForReadAsync(string devicePath, int timeoutMs, CancellationToken cancellationToken)
     {
-        await HidEndpointGate.DrainAsync(devicePath, Reply.LeviathanDrainMs, cancellationToken).ConfigureAwait(false);
+        await HidEndpointGate.DrainAsync(devicePath, timeoutMs, cancellationToken).ConfigureAwait(false);
         if (IsNativeCallPending(devicePath)) throw new RazerHidReadPendingException();
     }
 
@@ -251,8 +251,7 @@ public sealed partial class RazerFeatureTransport
                     last[0],
                     frameToken,
                     allowRemainingPacketsMismatch: true,
-                    usesLeviathanReportId: false,
-                    usesMouseDockLinker: UsesMouseDockLinker(devicePath),
+                    devicePath, logicalProductId, session: true,
                     directIo: true, featureIo: featureIo).ConfigureAwait(false);
                 return true;
             }
@@ -275,7 +274,7 @@ public sealed partial class RazerFeatureTransport
                 if (directIo)
                     return await CancellableNativeCall.RunAsync(token => ExecuteOnHandleAsync(
                         handle, request, deviceWait, responseReportId, token,
-                        allowRemainingPacketsMismatch, false, UsesMouseDockLinker(devicePath),
+                        allowRemainingPacketsMismatch, devicePath, logicalProductId, session: true,
                         directIo: true, featureIo: featureIo).GetAwaiter().GetResult(), NativeCallTimeout, cancellationToken,
                         OnPending).ConfigureAwait(false);
                 return await ExecuteOnHandleAsync(
@@ -285,8 +284,7 @@ public sealed partial class RazerFeatureTransport
                     responseReportId,
                     cancellationToken,
                     allowRemainingPacketsMismatch,
-                    usesLeviathanReportId: false,
-                    usesMouseDockLinker: UsesMouseDockLinker(devicePath),
+                    devicePath, logicalProductId, session: true,
                     directIo: false, onPending: OnPending, featureIo: featureIo).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is RazerReportMismatchException or

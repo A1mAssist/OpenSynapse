@@ -6,20 +6,19 @@ namespace OpenSynapse.Windows.Protocols;
 public sealed partial class RazerFeatureTransport
 {
     private static readonly PackJson Policy = TrustedHidData.Load("razer-feature-transport")
-        .Object("transactions", "status", "retry", "foreignLighting");
+        .Object("transactions", "replies", "retry", "foreignLighting");
 
     private static readonly HidTransactionRules Routing = new(Policy["transactions"],
         Enum.GetValues<CatalogFact>().ToDictionary(fact => fact.ToString().ToLowerInvariant(), fact => (ulong)fact));
 
+    private static readonly HidFeatureReplyRules Replies = new(Frame, Policy["replies"]);
+
     private static class Reply
     {
-        private static readonly PackJson Status = Policy["status"].Object("busy", "success", "rejected", "silent", "unsupported");
-        internal static readonly byte Busy = Status["busy"].Byte(), Success = Status["success"].Byte(), Rejected = Status["rejected"].Byte(),
-            Silent = Status["silent"].Byte(), Unsupported = Status["unsupported"].Byte();
         private static readonly PackJson Retry = Policy["retry"].Object("queryAttempts", "readAttempts", "foreignReads", "getMask",
-            "readMs", "queryMs", "keyboardRowMs", "leviathanDrainMs");
+            "readMs", "queryMs", "keyboardRowMs");
         internal static readonly int Queries = Retry["queryAttempts"].Integer(1, 5), Reads = Retry["readAttempts"].Integer(1, 10),
-            ForeignReads = Retry["foreignReads"].Integer(Reads, 16), LeviathanDrainMs = Retry["leviathanDrainMs"].Integer(1, 3000);
+            ForeignReads = Retry["foreignReads"].Integer(Reads, 16);
         internal static readonly TimeSpan ReadDelay = Delay("readMs"), QueryDelay = Delay("queryMs"), RowDelay = Delay("keyboardRowMs");
         private static readonly byte GetMask = (byte)Retry["getMask"].Integer(1, byte.MaxValue);
         private static TimeSpan Delay(string key) => TimeSpan.FromMilliseconds(Retry[key].Integer(1, 100));
@@ -27,9 +26,7 @@ public sealed partial class RazerFeatureTransport
 
         static Reply()
         {
-            if (!IsAcceptedStatus(Busy) || !IsAcceptedStatus(Success) || (GetMask & (GetMask - 1)) != 0 ||
-                new[] { Busy, Success, Rejected, Silent, Unsupported }.Distinct().Count() != 5)
-                throw Status.Error("invalid-feature-status");
+            if ((GetMask & (GetMask - 1)) != 0) throw Retry.Error("invalid-read-mask");
         }
     }
 

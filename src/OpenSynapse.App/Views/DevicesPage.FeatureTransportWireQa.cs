@@ -50,7 +50,7 @@ public sealed partial class DevicesPage
 
         var request = GoldenFeature(0x12, "020780");
         RazerResponseMatch Match(byte[] candidate, bool dock = false, bool leviathan = false) =>
-            ClassifyResponse(request, candidate, 0, leviathan, false, dock);
+            ClassifyResponse(request, candidate, 0, leviathan ? "VID_1532&PID_054A" : dock ? "VID_1532&PID_00A4" : "qa");
         var busy = GoldenFeature(0x11, "020780");
         busy[1] = 1;
         Check(Match(busy) == RazerResponseMatch.BusyReceipt, "stale busy receipt");
@@ -61,9 +61,33 @@ public sealed partial class DevicesPage
         Check(Match(busy, leviathan: true) == RazerResponseMatch.Matched &&
             Match(busy, dock: true) == RazerResponseMatch.Mismatched, "report id exemption is soundbar only");
         busy[0] = 0;
+        busy[6] = 3;
+        var badChecksum = busy[89];
+        Check(Match(busy, dock: true) == RazerResponseMatch.Mismatched && busy[89] == badChecksum,
+            "oversized dock reply rejected before checksum normalization");
         busy[6] = 1;
         Check(Match(busy, dock: true) == RazerResponseMatch.Matched && RazerFeatureReport.Matches(request, busy),
             "dock accepts short replies and normalizes checksum");
+
+        var bad = GoldenFeature(0x12, "020780");
+        bad[89] ^= 1;
+        Check(ClassifyResponse(request, bad, 0, "VID_1234&PID_054A") == RazerResponseMatch.Mismatched &&
+            ClassifyResponse(request, bad, 0, "VID_1532&PID_054A", session: true) == RazerResponseMatch.Mismatched,
+            "physical report-id and checksum exceptions are scoped to one vendor and one-shot route");
+        var audio = GoldenFeature(0xFF, "020780");
+        audio[0] = 16;
+        var reply = audio.ToArray();
+        reply[89] ^= 1;
+        reply[3] = 1;
+        RazerResponseMatch AudioMatch() => ClassifyResponse(audio, reply, 16, "VID_1532&PID_0F66", 0x0F66);
+        Check(AudioMatch() == RazerResponseMatch.Matched &&
+            ClassifyResponse(audio, reply, 16, "VID_1532&PID_0F66") == RazerResponseMatch.Mismatched,
+            "logical audio exception requires an explicit product");
+        reply[2] = 1;
+        Check(AudioMatch() == RazerResponseMatch.Mismatched, "audio must echo even wildcard transactions");
+        reply[2] = audio[2];
+        reply[6] = 81;
+        Check(AudioMatch() == RazerResponseMatch.Mismatched, "audio response cannot exceed frame capacity");
 
         foreach (var hex in new[] { "030F02", "0C0F02", "080F03", "500F03", "030F04" })
             Check(IsForeignLightingResponse(request, GoldenFeature(0x1F, hex)) &&
@@ -95,7 +119,7 @@ public sealed partial class DevicesPage
         byte[] Run(byte[] command, params byte[] statuses)
         {
             writes = reads = 0;
-            return ExecuteOnHandleAsync(handle, command, TimeSpan.Zero, 0, CancellationToken.None, false, false, false,
+            return ExecuteOnHandleAsync(handle, command, TimeSpan.Zero, 0, CancellationToken.None, false, "qa",
                 directIo: true, featureIo: (_, report, write) =>
                 {
                     if (write) writes++;
@@ -111,7 +135,7 @@ public sealed partial class DevicesPage
             "busy reply is polled before reissuing a query");
         var overwritten = GoldenFeature(0x1F, "030F02");
         writes = reads = 0;
-        var resolved = ExecuteOnHandleAsync(handle, request, TimeSpan.Zero, 0, CancellationToken.None, false, false, false,
+        var resolved = ExecuteOnHandleAsync(handle, request, TimeSpan.Zero, 0, CancellationToken.None, false, "qa",
             directIo: true, featureIo: (_, report, write) =>
             {
                 if (write) writes++;

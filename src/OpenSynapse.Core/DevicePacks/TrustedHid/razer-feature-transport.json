@@ -77,10 +77,21 @@
       { "counter": "standard" }
     ]
   },
-  "status": { "busy": 1, "success": 2, "rejected": 3, "silent": 4, "unsupported": 5 },
+  "replies": {
+    "status": { "busy": 1, "success": 2, "rejected": 3, "silent": 4, "unsupported": 5 },
+    "profiles": [
+      { "vendor": "1532", "physical": ["054A"], "sessions": false, "overrideReportId": 7,
+        "dedicatedSequence": true, "drainReadMs": 3000, "ignoreReportId": true, "checksum": "ignore" },
+      { "vendor": "1532", "physical": ["00A4"], "sessions": true,
+        "size": "at-most-request", "checksum": "normalize" },
+      { "vendor": "1532", "logical": ["0F66"], "sessions": false, "requireReportId": 16,
+        "preparedChecksum": [3, 60], "size": "capacity", "exactTransaction": true,
+        "ignoreRemaining": true, "pollSilent": true, "checksum": "ignore" }
+    ]
+  },
   "retry": {
     "queryAttempts": 5, "readAttempts": 10, "foreignReads": 16, "getMask": 128,
-    "readMs": 5, "queryMs": 10, "keyboardRowMs": 1, "leviathanDrainMs": 3000
+    "readMs": 5, "queryMs": 10, "keyboardRowMs": 1
   },
   "foreignLighting": {
     "latched": 63, "fixedBanks": [31, 255, 63], "statuses": [0, 1, 2],

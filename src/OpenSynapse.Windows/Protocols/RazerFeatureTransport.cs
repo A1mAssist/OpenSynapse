@@ -218,7 +218,7 @@ internal enum RazerResponseMatch
 public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 {
     private readonly LocalDiagnosticLog? _diagnosticLog;
-    private static readonly ConcurrentDictionary<string, int[]> _leviathanTransactions =
+    private static readonly ConcurrentDictionary<string, int[]> _dedicatedSequences =
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, int[]> _transactionSequences =
         new(StringComparer.OrdinalIgnoreCase);
@@ -345,10 +345,6 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         }
     }
 
-    internal static bool UsesLeviathanReportId(string devicePath) =>
-        DeviceIdParser.TryParse(devicePath, out _, out var productId) &&
-        RazerHidDeviceCatalog.IsLeviathanV2X(productId);
-
     internal static byte NextTransactionId(ref int sequence) =>
         Routing.Next(ref sequence);
 
@@ -368,21 +364,19 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         // ponytail: paths are bounded by locally attached HID collections; prune only if
         // long-running hot-plug churn ever makes this cache measurably large.
         var gate = HidEndpointGate.For(devicePath);
-        var usesLeviathanReportId = UsesLeviathanReportId(devicePath);
-        var usesMouseDockLinker = UsesMouseDockLinker(devicePath);
+        var profile = ReplyProfile(devicePath, logicalProductId, session: false);
         await gate.WaitAsync(cancellationToken);
         try
         {
-            if (usesLeviathanReportId && Reply.IsGet(request))
-                await WaitForLeviathanReadAsync(devicePath, cancellationToken).ConfigureAwait(false);
+            if (profile.DrainReadMs != 0 && Reply.IsGet(request))
+                await WaitForReadAsync(devicePath, profile.DrainReadMs, cancellationToken).ConfigureAwait(false);
             else
                 ThrowIfNativeCallPending(devicePath);
-            if (usesLeviathanReportId)
+            if (profile.OverrideReportId is { } reportId) request[0] = responseReportId = reportId;
+            if (profile.DedicatedSequence)
             {
-                var sequence = _leviathanTransactions.GetOrAdd(devicePath, static _ => [-1]);
-                request[0] = LeviathanV2XProtocol.ReportId;
-                request[Frame.TransactionOffset] = NextLeviathanTransactionId(ref sequence[0]);
-                responseReportId = LeviathanV2XProtocol.ReportId;
+                var sequence = _dedicatedSequences.GetOrAdd(devicePath, static _ => [-1]);
+                request[Frame.TransactionOffset] = Routing.Next(ref sequence[0]);
             }
             else PrepareStandardTransaction(devicePath, request, logicalProductId, freshDockHandle: true);
 
@@ -392,18 +386,16 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 Task? pending = null;
                 try
                 {
-                    return await ExecuteOnHandleAsync(
+                    return await ExchangeOnHandleAsync(
                         handle,
                         request,
                         deviceWait,
                         responseReportId,
                         cancellationToken,
                         allowRemainingPacketsMismatch,
-                        usesLeviathanReportId,
-                        usesMouseDockLinker,
+                        profile,
                         directIo: false,
                         message => WriteDiagnostic(devicePath, request, message),
-                        usesMarciAudio: RazerAudioFeatureProtocol.IsMarci(logicalProductId),
                         onPending: task => { pending = task; TrackPendingCall(devicePath, task); }).ConfigureAwait(false);
                 }
                 finally { DisposeHandleAfterCall(handle, pending); }
@@ -468,7 +460,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             if (!Lighting.Row(candidate) || Lighting.Row(request)) return false;
         }
 
-        return candidate[0] == request[0] && candidate[Frame.StatusOffset] == Reply.Success && Routing.IsSessionValue(transaction) &&
+        return candidate[0] == request[0] && candidate[Frame.StatusOffset] == Replies.Success && Routing.IsSessionValue(transaction) &&
             Frame.ValidChecksum(candidate) && Lighting.RollingPrefix(candidate);
     }
 
@@ -499,18 +491,23 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
 
     internal delegate (bool Success, int Error) FeatureIo(SafeFileHandle handle, byte[] report, bool write);
 
-    internal static async Task<byte[]> ExecuteOnHandleAsync(
+    internal static Task<byte[]> ExecuteOnHandleAsync(
+        SafeFileHandle handle, byte[] request, TimeSpan deviceWait, byte responseReportId, CancellationToken cancellationToken,
+        bool allowRemainingPacketsMismatch, string devicePath, ushort? logicalProductId = null, bool session = false,
+        bool directIo = false, Action<Task>? onPending = null, FeatureIo? featureIo = null) =>
+        ExchangeOnHandleAsync(handle, request, deviceWait, responseReportId, cancellationToken, allowRemainingPacketsMismatch,
+            ReplyProfile(devicePath, logicalProductId, session), directIo, onPending: onPending, featureIo: featureIo);
+
+    private static async Task<byte[]> ExchangeOnHandleAsync(
         SafeFileHandle handle,
         byte[] request,
         TimeSpan deviceWait,
         byte responseReportId,
         CancellationToken cancellationToken,
         bool allowRemainingPacketsMismatch,
-        bool usesLeviathanReportId,
-        bool usesMouseDockLinker,
+        HidFeatureReplyRules.Profile profile,
         bool directIo = false,
         Action<string>? diagnostic = null,
-        bool usesMarciAudio = false,
         Action<Task>? onPending = null,
         FeatureIo? featureIo = null)
     {
@@ -620,15 +617,15 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
             firstLightingFrame = null;
             rollingLightingStream = false;
             engine.ReadLimit = Reply.Reads;
-            var classification = ClassifyResponse(request, candidate, responseReportId,
-                usesLeviathanReportId, allowRemainingPacketsMismatch, usesMouseDockLinker, usesMarciAudio);
-            if (classification == RazerResponseMatch.BusyReceipt)
+            var classification = Replies.Classify(profile, request, candidate, responseReportId,
+                allowRemainingPacketsMismatch, canPoll: readAttempt < Reply.Reads);
+            if (classification == HidFeatureReplyRules.Result.StaleBusy)
             {
                 // A busy receipt left by an earlier command must not be reported as a
                 // mismatch: it says nothing about the request we just sent.
                 busyResponses++;
                 silentResponses++;
-                lastError = $"The device is busy (0x{Reply.Busy:X2}). want txn=0x{request[Frame.TransactionOffset]:X2}, " +
+                lastError = $"The device is busy (0x{Replies.Busy:X2}). want txn=0x{request[Frame.TransactionOffset]:X2}, " +
                     $"class=0x{request[CommandClassOffset]:X2}, command=0x{request[CommandIdOffset]:X2}; " +
                     $"received txn=0x{candidate[Frame.TransactionOffset]:X2}, class=0x{candidate[CommandClassOffset]:X2}, " +
                     $"command=0x{candidate[CommandIdOffset]:X2}, len={candidate[DataSizeOffset]}.";
@@ -638,7 +635,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 // reply to this request is usually the next one in the buffer.
                 return HidReply.ReadAgain;
             }
-            if (classification == RazerResponseMatch.Mismatched)
+            if (classification == HidFeatureReplyRules.Result.Mismatched)
             {
                 readError = $"status=0x{candidate[Frame.StatusOffset]:X2}, " +
                     $"txn=0x{candidate[Frame.TransactionOffset]:X2} (want 0x{request[Frame.TransactionOffset]:X2}), " +
@@ -649,45 +646,44 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
                 return HidReply.ReadAgain;
             }
 
-            // Synapse polls the same transaction before re-sending; a re-send restarts slow flash commits.
-            if ((candidate[Frame.StatusOffset] == Reply.Busy || (usesMarciAudio && candidate[Frame.StatusOffset] == Reply.Silent)) &&
-                readAttempt < Reply.Reads) return HidReply.ReadAgain;
+            // Poll the same transaction first: a resend restarts slow flash commits.
+            if (classification == HidFeatureReplyRules.Result.Poll) return HidReply.ReadAgain;
 
-            if (candidate[Frame.StatusOffset] == Reply.Success)
+            if (classification == HidFeatureReplyRules.Result.Success)
             {
                 // The firmware answers a successful command without echoing the payload, so
                 // the response arguments are the only evidence of what it actually stored.
                 if (LocalDiagnosticLog.TraceSuccessfulHidRequests)
                 {
-                    diagnostic?.Invoke($"attempt {attempt}: success, status=0x{Reply.Success:X2}, {DescribeResponseArguments(candidate)}");
+                    diagnostic?.Invoke($"attempt {attempt}: success, status=0x{Replies.Success:X2}, {DescribeResponseArguments(candidate)}");
                 }
                 return new(candidate);
             }
-            else if (candidate[Frame.StatusOffset] == Reply.Busy)
+            else if (classification == HidFeatureReplyRules.Result.Busy)
             {
                 // Busy is a resend request for reads and writes alike; it never confirms
                 // that a write reached the device.
-                lastError = $"The device is busy (0x{Reply.Busy:X2}).";
+                lastError = $"The device is busy (0x{Replies.Busy:X2}).";
                 silentResponses++;
                 busyResponses++;
                 diagnostic?.Invoke($"attempt {attempt}: {lastError}; retrying");
             }
-            else if (candidate[Frame.StatusOffset] == Reply.Unsupported)
+            else if (classification == HidFeatureReplyRules.Result.Unsupported)
             {
                 throw new RazerCommandUnsupportedException(
                     $"The device does not support this command. {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}");
             }
-            else if (candidate[Frame.StatusOffset] == Reply.Rejected)
+            else if (classification == HidFeatureReplyRules.Result.Rejected)
             {
                 rejectedResponses++;
-                lastError = $"The device rejected the query (0x{Reply.Rejected:X2}), {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}.";
+                lastError = $"The device rejected the query (0x{Replies.Rejected:X2}), {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}.";
                 diagnostic?.Invoke($"attempt {attempt}: {lastError}");
             }
             else
             {
-                if (candidate[Frame.StatusOffset] == Reply.Silent) silentResponses++;
-                lastError = candidate[Frame.StatusOffset] == Reply.Silent
-                    ? $"The device did not answer this command (0x{Reply.Silent:X2})."
+                if (classification == HidFeatureReplyRules.Result.Silent) silentResponses++;
+                lastError = classification == HidFeatureReplyRules.Result.Silent
+                    ? $"The device did not answer this command (0x{Replies.Silent:X2})."
                     : $"Device response status: 0x{candidate[Frame.StatusOffset]:X2}.";
                 lastError += $" {RazerFeatureResponseDiagnostics.DescribeResponsePrefix(candidate)}";
                 diagnostic?.Invoke($"attempt {attempt}: {lastError}");
@@ -723,7 +719,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         // A dead endpoint fails every command on its path, so busy/silent means the
         // firmware does not answer this command, not that the transport is gone.
         if (busyResponses > 0)
-            throw new RazerDeviceTimeoutException(lastError ?? $"The device is busy (0x{Reply.Busy:X2}).",
+            throw new RazerDeviceTimeoutException(lastError ?? $"The device is busy (0x{Replies.Busy:X2}).",
                 retryableBusy: true);
 
         if (silentResponses == queryAttempts)
