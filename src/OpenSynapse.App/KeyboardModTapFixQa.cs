@@ -21,6 +21,14 @@ internal static class KeyboardModTapFixQa
             if (!passed) failures++;
         }
 
+        Check("Mod Tap separates static, probe-only and legacy support",
+            RazerKeyboardModTap.SupportsStaticHid(0x02B0) && !RazerKeyboardModTap.SupportsStaticHid(0x0269) &&
+            RazerKeyboardModTap.IsHidProbeCandidate(0x0269) && RazerKeyboardModTap.SupportsLegacy(0x02D1) &&
+            !RazerKeyboardModTap.IsHidProbeCandidate(0x02D1));
+        Check("Mod Tap selects layout by model or keyboard reply",
+            RazerKeyboardModTap.GetKeyIds(0x02B0, null) is [62, 64, 129, 57] &&
+            RazerKeyboardModTap.GetKeyIds(0x0269, null) is [62, 64, 59, 57] &&
+            RazerKeyboardModTap.GetDefaultAssignments(0x02B0, 12, true)[2] == new RazerAnalogModTapAssignment(59, true, 81, 250));
         Check("02B0 uses the onboard-profile pointer",
             RazerHidDeviceService.UsesOnboardProfilePointer(0x02B0));
         Check("02B0 profile replay reads the Esc switch, not its shifted tilde output",

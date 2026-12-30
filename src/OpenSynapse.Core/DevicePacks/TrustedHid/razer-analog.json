@@ -56,6 +56,16 @@
       "headerOffsets": [0, 1]
     }
   },
+  "modTapDefaults": {
+    "models": [
+      { "ids": ["02B0"], "mode": "static" },
+      { "ids": ["0257", "0282"], "mode": "probe" },
+      { "ids": ["0269"], "mode": "probe", "layout": 12 },
+      { "ids": ["02D1"], "mode": "legacy" }
+    ],
+    "hold": 250, "codes": [80, 79, 81, 82], "menuIndex": 2,
+    "keys": [62, 64, 129, 57], "alternate": { "layout": 12, "keys": [62, 64, 59, 57] }
+  },
   "readLimit": { "product": "02A7", "keys": 5 },
   "joystickKeys": [18, 31, 32, 33, 17, 19, 20, 26, 21, 35, 61, 44, 58, 60, 16, 2, 3, 4, 5],
   "thresholdUnitsPerMillimeter": 16380,

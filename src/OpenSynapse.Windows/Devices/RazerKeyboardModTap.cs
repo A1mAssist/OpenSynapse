@@ -1,3 +1,4 @@
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
 
@@ -5,48 +6,50 @@ namespace OpenSynapse.Windows.Devices;
 
 public static class RazerKeyboardModTap
 {
-    public const byte JapaneseLayoutId = 12;
-    public const byte NormalMenuKeyId = 129;
-    public const byte JapaneseMenuKeyId = 59;
-    public const byte HoldTime = 250;
+    private static readonly PackJson Defaults = RazerAnalogWire.Definition["modTapDefaults"]
+        .Object("models", "hold", "codes", "menuIndex", "keys", "alternate");
+    private static readonly PackJson Alternate = Defaults["alternate"].Object("layout", "keys");
+    public static readonly byte JapaneseLayoutId = Alternate["layout"].Byte();
+    public static readonly byte HoldTime = (byte)Defaults["hold"].Integer(1, byte.MaxValue);
+    private static readonly byte[] Codes = Defaults["codes"].Array(1, RazerAnalogWire.ModTap.MaxRows)
+        .Select(x => (byte)x.Integer(1, byte.MaxValue)).ToArray();
+    private static readonly IReadOnlyList<byte> Normal = Keys(Defaults["keys"]), Japanese = Keys(Alternate["keys"]);
+    private static readonly int MenuIndex = Defaults["menuIndex"].Integer(0, Codes.Length - 1);
+    public static readonly byte NormalMenuKeyId = Normal[MenuIndex], JapaneseMenuKeyId = Japanese[MenuIndex];
+    private static readonly Dictionary<ushort, (string Mode, bool Alternate)> Models =
+        TrustedHidData.Products(Defaults["models"], row =>
+        {
+            var mode = row.Object("ids", "mode", "layout")["mode"].Text();
+            if (mode is not ("static" or "probe" or "legacy") || row.Has("layout") && row["layout"].Byte() != JapaneseLayoutId)
+                throw row.Error("unsupported-mode-or-layout");
+            return (mode, row.Has("layout"));
+        });
+
+    private static IReadOnlyList<byte> Keys(PackJson data)
+    {
+        var ids = data.Array(Codes.Length, Codes.Length).Select(x => (byte)x.Integer(1, byte.MaxValue)).ToArray();
+        if (ids.Distinct().Count() != ids.Length) throw data.Error("duplicate-key");
+        return Array.AsReadOnly(ids);
+    }
 
     public static bool SupportsStaticHid(ushort productId) =>
-        RazerProductAliases.Canonical(productId) == 0x02B0;
+        Models.GetValueOrDefault(RazerProductAliases.Canonical(productId)).Mode == "static";
 
     public static bool IsHidProbeCandidate(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is 0x0257 or 0x0269 or 0x0282;
+        Models.GetValueOrDefault(RazerProductAliases.Canonical(productId)).Mode == "probe";
 
     public static bool SupportsLegacy(ushort productId) =>
-        RazerProductAliases.Canonical(productId) == 0x02D1;
+        Models.GetValueOrDefault(RazerProductAliases.Canonical(productId)).Mode == "legacy";
 
     public static bool UsesJapaneseLayout(ushort productId, byte? layoutId) =>
-        RazerProductAliases.Canonical(productId) == 0x0269 ||
-        layoutId == JapaneseLayoutId;
+        Models.GetValueOrDefault(RazerProductAliases.Canonical(productId)).Alternate || layoutId == JapaneseLayoutId;
 
-    public static IReadOnlyList<byte> GetKeyIds(ushort productId, byte? layoutId)
-    {
-        var menu = UsesJapaneseLayout(productId, layoutId)
-            ? JapaneseMenuKeyId
-            : NormalMenuKeyId;
-        return [62, 64, menu, 57];
-    }
+    public static IReadOnlyList<byte> GetKeyIds(ushort productId, byte? layoutId) =>
+        UsesJapaneseLayout(productId, layoutId) ? Japanese : Normal;
 
     public static IReadOnlyList<RazerAnalogModTapAssignment> GetDefaultAssignments(
-        ushort productId,
-        byte? layoutId,
-        bool enabled)
-    {
-        var menu = UsesJapaneseLayout(productId, layoutId)
-            ? JapaneseMenuKeyId
-            : NormalMenuKeyId;
-        return
-        [
-            new(62, enabled, 80, HoldTime),
-            new(64, enabled, 79, HoldTime),
-            new(menu, enabled, 81, HoldTime),
-            new(57, enabled, 82, HoldTime),
-        ];
-    }
+        ushort productId, byte? layoutId, bool enabled) =>
+        GetKeyIds(productId, layoutId).Select((key, i) => new RazerAnalogModTapAssignment(key, enabled, Codes[i], HoldTime)).ToArray();
 
     public static bool IsEnabled(RazerAnalogKeyModTapTable table) =>
         table.Entries.Any(entry => entry.Enabled);

@@ -5,7 +5,7 @@ namespace OpenSynapse.Windows.Protocols;
 internal static class RazerAnalogWire
 {
     internal static readonly PackJson Definition = TrustedHidData.Load("razer-analog").Object(
-        "commands", "readLimit", "joystickKeys", "thresholdUnitsPerMillimeter", "bottomUnitsPerMillimeter", "depth", "depthV1");
+        "commands", "modTapDefaults", "readLimit", "joystickKeys", "thresholdUnitsPerMillimeter", "bottomUnitsPerMillimeter", "depth", "depthV1");
     private static readonly PackJson Commands = Definition["commands"].Object(
         "actuation", "rapidTrigger", "modTap", "continuous", "bottomZone", "reportMode", "killSwitch",
         "snapTap", "interrupt", "joystickReport", "joystickMapping");
