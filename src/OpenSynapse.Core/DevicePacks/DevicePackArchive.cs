@@ -13,6 +13,12 @@ public static class DevicePackArchive
     private const int MaxExpandedBytes = 32 * 1024 * 1024;
     private const int MaxItems = 128;
 
+    // Owned by the host. Importing a definition never changes which endpoints are reserved.
+    private static readonly Lazy<HashSet<ushort>> ReservedVendors = new(() => TrustedHidData.Load("endpoint-policy")
+        .Object("reservedVendors")["reservedVendors"].Array(0, 256).Select(x => x.HexId()).ToHashSet());
+
+    public static bool IsReservedVendor(ushort vendorId) => ReservedVendors.Value.Contains(vendorId);
+
     internal static string LocalPath(string path)
     {
         var fullPath = Path.GetFullPath(path);
@@ -148,7 +154,7 @@ public static class DevicePackArchive
         return Pack(declarations, template.Compile(capabilities, declarations));
     }
 
-    private static PackMatch ParseMatch(PackJson match)
+    internal static PackMatch ParseMatch(PackJson match)
     {
         match.Object("transport", "model", "vid", "pid", "usagePage", "usage", "featureReportLength", "reportId", "interfaceNumber");
         var transport = match["transport"].Text();
@@ -172,7 +178,7 @@ public static class DevicePackArchive
         return new(min, max, step, dpi["independentAxes"].Boolean());
     }
 
-    private static PackCapabilities ParseCapabilities(PackJson capabilities, bool allowOfflineDpiEncoder, bool fixture)
+    internal static PackCapabilities ParseCapabilities(PackJson capabilities, bool allowOfflineDpiEncoder, bool fixture)
     {
         capabilities.Object(CapabilityIds.BatteryGet, CapabilityIds.CurrentDpiGet, CapabilityIds.CurrentDpiSet,
             CapabilityIds.DpiStagesGet, CapabilityIds.DpiStagesSet, CapabilityIds.PollingRateGet, CapabilityIds.PollingRateSet);
