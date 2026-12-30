@@ -123,7 +123,10 @@ public static class RazerProtocol40HeadsetProtocol
         {
             throw new ArgumentException("A Chroma colour array must be RGB triplets.", nameof(rgb));
         }
-        if (rgb.Length > ColorCapacity) throw new ArgumentOutOfRangeException(nameof(rgb));
+        if (rgb.Length > ColorCapacity)
+        {
+            throw new ArgumentException("The RGB payload would overlap the report checksum.", nameof(rgb));
+        }
         var packet = RazerMatrixWire.Extended.Encode("regional-effect", new(Storage: LiveProfile, Zone: AllRegions,
             Effect: effect, Mode: Flags, Speed: rate, Count: (byte)(rgb.Length / 3)), rgb);
         return Frame.Encode(LightingTransaction, packet.Command, packet.Payload);

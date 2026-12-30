@@ -322,6 +322,9 @@ public sealed partial class DevicesPage
         Wire(RazerProtocol40HeadsetProtocol.CreateChromaConnect(), "020001000000000087");
         Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaBrightness(50), "020001000000030F0400007F");
         Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, [10, 20, 30]), "020001000900090F020000010009010A141E");
+        var colors = Enumerable.Range(1, 45).Select(value => (byte)value).ToArray();
+        Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, colors),
+            "020001003300330F0200000100090F" + Convert.ToHexString(colors));
 
         Wire(RazerProtocol40HeadsetProtocol.CreateSetChromaBrightness(200), "020001000000030F040000FF");
         Check(RazerProtocol40HeadsetProtocol.TapSpeeds.SequenceEqual(new ushort[] { 30, 60, 90, 120 }) &&
@@ -329,14 +332,15 @@ public sealed partial class DevicesPage
         foreach (var speed in RazerProtocol40HeadsetProtocol.TapSpeeds)
             Check(RazerProtocol40HeadsetProtocol.ReadTapSpeed(RazerProtocol40HeadsetProtocol.CreateSetTapSpeed(speed).AsSpan(9)) == speed,
                 "touch speed request and readback");
-        Reject(() => RazerProtocol40HeadsetProtocol.CreateSetTapSpeed(31), "milliseconds");
-        Reject(() => RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, new byte[48]), "rgb");
-        Reject(() => RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, [1, 2]), "rgb");
+        Reject<ArgumentOutOfRangeException>(() => RazerProtocol40HeadsetProtocol.CreateSetTapSpeed(31), "milliseconds");
+        // The six-byte effect prefix plus 16 colours would overwrite the checksum at byte 62.
+        foreach (var length in new[] { 2, 48, 51 })
+            Reject<ArgumentException>(() => RazerProtocol40HeadsetProtocol.CreateSetChromaEffect(1, 9, new byte[length]), "rgb");
 
-        static void Reject(Action action, string parameter)
+        static void Reject<T>(Action action, string parameter) where T : ArgumentException
         {
             try { action(); }
-            catch (ArgumentException error) when (error.ParamName == parameter) { return; }
+            catch (T error) when (error.GetType() == typeof(T) && error.ParamName == parameter) { return; }
             throw new InvalidOperationException($"Invalid protocol40 {parameter} accepted");
         }
 
