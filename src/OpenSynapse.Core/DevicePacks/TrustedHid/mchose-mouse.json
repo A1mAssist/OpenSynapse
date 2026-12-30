@@ -1,6 +1,6 @@
 {
   "interrupt": {
-    "commandOffset": 1, "headerError": "g3.header",
+    "errors": "mchose", "commandOffset": 1, "headerError": "g3.header",
     "battery": {
       "request": { "bytes": [85, 48, 165, 11, 46, 1, 1, 1], "length": 64 }, "responseId": 170,
       "percentOffset": 8, "chargingOffset": 9
@@ -18,7 +18,7 @@
     }
   },
   "inverted-feature": {
-    "commandOffset": 1, "invertFrom": 1, "headerError": "l7.header",
+    "errors": "mchose", "commandOffset": 1, "invertFrom": 1, "headerError": "l7.header",
     "battery": {
       "request": { "bytes": [17, 6], "length": 21 }, "responseId": 17,
       "identity": { "offset": 2, "bytes": [83, 82, 176, 0], "error": "l7.identity" },

@@ -79,7 +79,7 @@ internal sealed class HidFeatureFrame
         var capacity = _checksumOffset - _payload;
         if (!AcceptsStatus(report) || report[_size] < minimumLength || report[_size] > capacity ||
             !(ValidChecksum(report) || ValidChecksum(report, withTransaction: true)))
-            throw new InvalidDataException("RazerHid response is invalid or unsuccessful.");
+            throw new InvalidDataException("HID response is invalid or unsuccessful.");
         return report.Slice(_payload, fullCapacity ? capacity : report[_size]);
     }
 

@@ -1,8 +1,8 @@
 {
   "compx.power": { "mouse": "power", "keyboard": "power", "source": "receiver-power" },
   "mchose.keyboard-power": { "keyboard": "power", "source": "receiver-power" },
-  "mchose.l7": { "mouse": "linked", "layout": "inverted-feature" },
-  "mchose.g3": { "mouse": "linked", "layout": "interrupt" },
+  "mchose.l7": { "mouse": "linked", "source": "mchose-mouse", "layout": "inverted-feature" },
+  "mchose.g3": { "mouse": "linked", "source": "mchose-mouse", "layout": "interrupt" },
   "asus.rog-xy": { "mouse": "paged", "source": "rog-mouse" },
   "asus.rog-scalar": { "mouse": "paged", "source": "rog-mouse" },
   "logitech.hidpp": { "mouse": "indexed", "source": "logitech-hidpp" },

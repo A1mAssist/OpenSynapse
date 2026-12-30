@@ -22,7 +22,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
             {
                 var definition = spec["definition"];
                 if (keyboard) definition.Object("keyboard");
-                else definition.Object("snapshot", "indexed", "paged");
+                else definition.Object("snapshot", "indexed", "paged", "linked");
                 if (definition.Element.EnumerateObject().Count() != 1) throw definition.Error("one-layout-required");
                 var kind = definition.Element.EnumerateObject().Single().Name;
                 return new(kind, definition[kind], parameters);
@@ -38,7 +38,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
         }
         if (major != 1) throw spec["major"].Error("unsupported-version");
         var entry = templates[name].Object("mouse", "keyboard", "layout", "source", "versionField");
-        var data = entry.Has("source") ? TrustedHidData.Load(entry["source"].Identifier()) : default;
+        var data = TrustedHidData.Load(entry["source"].Identifier());
         return new(entry[category].Identifier(), data, parameters, entry.Has("layout") ? entry["layout"].Identifier() : name,
             entry.Has("versionField") ? entry["versionField"].Text() : null);
     }
@@ -56,7 +56,7 @@ internal readonly record struct HidReportTemplate(string Kind, PackJson Data, Pa
         {
             "keyboard" => HidKeyboardOperations.Compile(Data, Parameters, caps),
             "power" => HidBatteryFields.Compile(Parameters, Data[Layout!], caps),
-            "linked" => MchoseMouseProtocol.Parse(Parameters, declarations, Layout!),
+            "linked" => HidLinkedFields.Compile(Layout is null ? Data : Data[Layout], Parameters, declarations),
             "paged" => HidStagePages.Compile(Data, Parameters, declarations, Layout),
             "indexed" => HidIndexedOperations.Compile(Data, Parameters, declarations),
             "legacy-battery" => new(HidBatteryFields.Parse(Parameters, declarations).Read),

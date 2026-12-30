@@ -28,11 +28,11 @@ internal static class MchoseMouseQa
                     return request;
                 }), "mchose.power");
             }
-            else CheckFeature(reader, name == "l7-usb" ? 3 : 4);
+            else CheckFeature((DeclarativeHidProtocol)reader, name == "l7-usb" ? 3 : 4);
         }
     }
 
-    private static void CheckFeature(IOfflineMouseProtocol reader, int selected)
+    private static void CheckFeature(DeclarativeHidProtocol reader, int selected)
     {
         var battery = Convert.FromHexString("11F9ACAD4FFFFEFDF3FAF7B6FEFFFFFFFFFFFFFFFF");
         OfflineMouseQa.Reject(() => reader.Replay(_ => battery[..^1]), "l7.header");
@@ -48,6 +48,12 @@ internal static class MchoseMouseQa
         if (state is not { BatteryPercent: 73, Charging: true, PollingRate: 500, Stages.ActiveStage: 1 } ||
             state.Stages.Stages.Single() != new PackDpiStage(1, 400, 400) || battery[1] != 0xF9)
             throw new InvalidOperationException("L7 inverted link fields or reply ownership");
+        OfflineMouseQa.Reject(() => reader.EncodeRate(request =>
+        {
+            var reply = Reply(request);
+            if (reply.Length == 65) reply[selected == 3 ? 4 : 3] = 0x9F;
+            return reply;
+        }, 500), "mchose.other-rate");
         code = 0x9F;
         OfflineMouseQa.Reject(() => reader.Replay(Reply), "mchose.config");
         battery[12] = 0xFD;

@@ -25,7 +25,7 @@ internal sealed class HidDpiValueLayout
     internal (int X, int Y) ReadWords(ReadOnlySpan<byte> data, bool byteEncoding)
     {
         if (data.Length < (byteEncoding ? 2 : _readLength))
-            throw new InvalidDataException("Razer DPI response is too short.");
+            throw new InvalidDataException("DPI response is too short.");
         if (byteEncoding)
             return (ReadByte(data[0]), ReadByte(data[1]));
         return (ReadU16X(data), (data[_y] << 8) | data[_y + 1]);
@@ -45,7 +45,7 @@ internal sealed class HidDpiValueLayout
 
     internal (int X, int Y) ReadP1Pair(ReadOnlySpan<byte> response)
     {
-        if (response.Length < 2) throw new InvalidDataException("Razer DPI response is too short.");
+        if (response.Length < 2) throw new InvalidDataException("DPI response is too short.");
         return (ReadP1(response[0]), ReadP1(response[1]));
     }
 

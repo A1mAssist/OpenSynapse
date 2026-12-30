@@ -51,7 +51,7 @@ internal sealed class HidAssignmentLayout
     internal byte[] ReadData(ReadOnlySpan<byte> slot, int size)
     {
         if (size > MaxData || slot.Length < Data + size)
-            throw new InvalidDataException("RazerHid returned an invalid assignment data length.");
+            throw new InvalidDataException("HID report returned an invalid assignment data length.");
         return slot.Slice(Data, size).ToArray();
     }
 }
