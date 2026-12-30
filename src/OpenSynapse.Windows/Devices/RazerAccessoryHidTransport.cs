@@ -1,4 +1,4 @@
-using System.ComponentModel;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -11,10 +11,7 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 internal sealed class RazerAccessoryHidTransport(string devicePath)
 {
-    private const int MaxOutAttempts = 20;
-    private const int MaxInAttempts = 10;
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(5);
-    private static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ExchangeTimeout = HidFeatureIo.ShortFeature.Timeout;
     private readonly SemaphoreSlim _gate = RazerFeatureTransport.EndpointGate(devicePath);
 
     public async Task<byte[]> QueryAsync(
@@ -88,41 +85,11 @@ internal sealed class RazerAccessoryHidTransport(string devicePath)
     }
 
     private byte[] QueryCore(byte[] request, Func<byte[], bool> isMatch,
-        bool validateStatus, CancellationToken cancellationToken)
-    {
-        try
-        {
-            string? lastReadError = null;
-            for (var outAttempt = 0; outAttempt < MaxOutAttempts; outAttempt++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                using var handle = HidFeatureIo.OpenReadWrite(devicePath, "Could not open the accessory feature channel.");
-                cancellationToken.ThrowIfCancellationRequested();
-                HidFeatureIo.Write(handle, request, "Accessory feature write failed.");
-
-                for (var inAttempt = 0; inAttempt < MaxInAttempts; inAttempt++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    Thread.Sleep(RetryDelay);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var response = new byte[request.Length];
-                    response[0] = request[0];
-                    if (HidFeatureIo.Transfer(handle, response, write: false) is (false, var error))
-                    {
-                        lastReadError = new Win32Exception(error, "Accessory feature read failed.").Message;
-                        continue;
-                    }
-
-                    if (!isMatch(response)) continue;
-                    if (IsSuccessfulResponse(request, response, validateStatus)) return response;
-                }
-            }
-
-            throw new TimeoutException(
-                lastReadError ?? "The accessory did not return a matching feature report.");
-        }
-        catch (OperationCanceledException) { throw; }
-    }
+        bool validateStatus, CancellationToken cancellationToken) =>
+        HidFeatureIo.Query(devicePath, request,
+            response => isMatch(response) && IsSuccessfulResponse(request, response, validateStatus) ? new(response) : HidReply.ReadAgain,
+            "Could not open the accessory feature channel.", "Accessory feature write failed.", "Accessory feature read failed.",
+            (error, _) => error ?? "The accessory did not return a matching feature report.", cancellationToken);
 
     internal static bool IsSuccessfulResponse(byte[] request, byte[] response, bool validateStatus = true) =>
         RazerAccessoryProtocol.AcceptsReply(request, response, validateStatus);

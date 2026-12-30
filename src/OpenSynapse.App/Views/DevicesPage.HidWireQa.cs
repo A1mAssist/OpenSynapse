@@ -293,7 +293,16 @@ public sealed partial class DevicesPage
             Check(request.BuilderName == "mapping." + name && request.Report.SequenceEqual(Expected(wire)), $"mapping wire: {name}");
     }
 
-    private static void VerifyProtocol40WireData()
+    private sealed class StaleFeatureIo : IRazerMxicHeadsetFeatureIo
+    {
+        public int Sends, Reads;
+        public byte[] Reply = [];
+        public void Send(byte[] report) { Sends++; Reply[2] = report[2]; }
+        public byte[] Read() => ++Reads == 1 ? new byte[64] : Reply;
+        public void Dispose() { }
+    }
+
+    private static async Task VerifyProtocol40WireDataAsync()
     {
         Wire(RazerProtocol40HeadsetProtocol.CreateConnect(), "020060000000000087");
         Wire(RazerProtocol40HeadsetProtocol.CreateGetBattery(), "020060000000000780");
@@ -349,6 +358,17 @@ public sealed partial class DevicesPage
         }
         Check(!RazerProtocol40HeadsetProtocol.TryReadValue(response.AsSpan(0, 63), request, out _) &&
             RazerProtocol40HeadsetProtocol.ReadTapSpeed([1, 1, 0, 90]) == 90, "protocol40 short frame and tap speed");
+
+        var io = new StaleFeatureIo { Reply = response.ToArray() };
+        await using var channel = new RazerMxicHeadsetFeatureTransport(io);
+        var result = await channel.QueryAsync(request, [0xFF], default);
+        Check(result is [62] && io is { Sends: 1, Reads: 2 }, "stale feature: poll without resending");
+        try
+        {
+            await channel.QueryAsync(request, [0xFE], default);
+            throw new InvalidOperationException("accepted mismatched selector");
+        }
+        catch (InvalidDataException) { Check(io is { Sends: 2, Reads: 3 }, "terminal selector error must stop polling"); }
 
         static byte[] Expected(string wire)
         {

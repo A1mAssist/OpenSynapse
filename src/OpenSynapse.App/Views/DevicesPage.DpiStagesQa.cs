@@ -197,7 +197,7 @@ public sealed partial class DevicesPage
         await VerifyReadProbeAdmissionAsync();
         VerifyStandardHidCommands();
         VerifyMappingWireData();
-        VerifyProtocol40WireData();
+        await VerifyProtocol40WireDataAsync();
         VerifyProtocol25WireData();
         VerifyGipDialectData();
         await VerifyOnboardMacroWireDataAsync();

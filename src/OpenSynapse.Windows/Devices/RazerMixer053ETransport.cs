@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -26,10 +27,8 @@ internal interface IRazerMixer053ETransport : IAsyncDisposable
 /// </summary>
 internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
 {
-    private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(10);
-    private const int MaxFeatureReadAttempts = 20;
-    private const int MaxStatusReadAttempts = 3;
+    private static readonly HidFeaturePolling Feature = HidFeaturePolling.Load("mixerFeature");
+    private static readonly HidFeaturePolling Status = HidFeaturePolling.Load("mixerStatus");
 
     private readonly SafeFileHandle _handle;
     private readonly SemaphoreSlim _gate;
@@ -87,30 +86,25 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
             }, cancellationToken).ConfigureAwait(false);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(ResponseTimeout);
+            timeout.CancelAfter(Feature.Timeout);
             try
             {
-                for (var attempt = 0; attempt < MaxFeatureReadAttempts; attempt++)
+                return await new HidReportEngine(1, Feature.Reads).ExchangeAsync(null, async () =>
                 {
                     var candidate = new byte[RazerMixer053EProtocol.FeatureReportLength];
                     candidate[0] = RazerMixer053EProtocol.FeatureReportId;
                     var success = await RunNativeAsync(
                         () => HidFeatureIo.Transfer(_handle, candidate, write: false).Success,
                         timeout.Token).ConfigureAwait(false);
-                    if (success && isMatch(candidate))
-                    {
-                        return candidate;
-                    }
-
-                    await Task.Delay(ReadRetryDelay, timeout.Token).ConfigureAwait(false);
-                }
+                    if (success && isMatch(candidate)) return new(candidate);
+                    await Task.Delay(Feature.Delay, timeout.Token).ConfigureAwait(false);
+                    return HidReply.ReadAgain;
+                }, timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 return null;
             }
-
-            return null;
         }
         finally
         {
@@ -159,26 +153,19 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            for (var attempt = 0; attempt < MaxStatusReadAttempts; attempt++)
+            var engine = new HidReportEngine(1, Status.Reads);
+            return await engine.ExchangeAsync(null, async () =>
             {
                 ThrowIfUnavailable();
                 var report = new byte[RazerMixer053EProtocol.StatusReportLength];
                 report[0] = RazerMixer053EProtocol.StatusReportId;
                 var success = await RunNativeAsync(
                     () => NativeMethods.HidD_GetInputReport(_handle, report, report.Length),
-                    cancellationToken).ConfigureAwait(false);
-                if (success && report[0] == RazerMixer053EProtocol.StatusReportId)
-                {
-                    return report;
-                }
-
-                if (attempt + 1 < MaxStatusReadAttempts)
-                {
-                    await Task.Delay(ReadRetryDelay, cancellationToken).ConfigureAwait(false);
-                }
-            }
-
-            return null;
+                    cancellationToken, Status.Timeout).ConfigureAwait(false);
+                if (success && report[0] == RazerMixer053EProtocol.StatusReportId) return new(report);
+                if (engine.Read < Status.Reads) await Task.Delay(Status.Delay, cancellationToken).ConfigureAwait(false);
+                return HidReply.ReadAgain;
+            }, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -193,8 +180,8 @@ internal sealed class RazerMixer053ETransport : IRazerMixer053ETransport
         RazerFeatureTransport.ThrowIfNativeCallPending(_devicePath);
     }
 
-    private Task<T> RunNativeAsync<T>(Func<T> call, CancellationToken cancellationToken) =>
-        CancellableNativeCall.RunAsync(call, ResponseTimeout, cancellationToken, pending =>
+    private Task<T> RunNativeAsync<T>(Func<T> call, CancellationToken cancellationToken, TimeSpan? timeout = null) =>
+        CancellableNativeCall.RunAsync(call, timeout ?? Feature.Timeout, cancellationToken, pending =>
         {
             _pending = pending;
             RazerFeatureTransport.TrackPendingCall(_devicePath, pending);

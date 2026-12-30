@@ -1,4 +1,4 @@
-using System.ComponentModel;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -17,10 +17,7 @@ internal interface IRazerProtocol25FeatureTransport
 internal sealed class RazerProtocol25FeatureTransport(string devicePath)
     : IRazerProtocol25FeatureTransport
 {
-    private const int MaxOutAttempts = 20;
-    private const int MaxInAttempts = 10;
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(5);
-    private static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ExchangeTimeout = HidFeatureIo.ShortFeature.Timeout;
     private readonly SemaphoreSlim _gate = RazerFeatureTransport.EndpointGate(devicePath);
 
     public async Task<byte[]> QueryAsync(byte[] request, CancellationToken cancellationToken)
@@ -50,61 +47,22 @@ internal sealed class RazerProtocol25FeatureTransport(string devicePath)
         }
     }
 
-    private byte[] QueryCore(byte[] request, CancellationToken cancellationToken)
-    {
-        try
+    private byte[] QueryCore(byte[] request, CancellationToken cancellationToken) =>
+        HidFeatureIo.Query(devicePath, request, response =>
         {
-            string? lastReadError = null;
-            byte[]? lastResponse = null;
-            for (var outAttempt = 0; outAttempt < MaxOutAttempts; outAttempt++)
+            if (!RazerProtocol25FeatureProtocol.Matches(request, response)) return HidReply.ReadAgain;
+            return RazerProtocol25FeatureProtocol.Disposition(response) switch
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                using var handle = HidFeatureIo.OpenReadWrite(devicePath, "Could not open the protocol-25 audio feature channel.");
-                cancellationToken.ThrowIfCancellationRequested();
-                HidFeatureIo.Write(handle, request, "Protocol-25 audio feature write failed.");
-
-                for (var inAttempt = 0; inAttempt < MaxInAttempts; inAttempt++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    Thread.Sleep(RetryDelay);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var response = new byte[request.Length];
-                    response[0] = request[0];
-                    if (HidFeatureIo.Transfer(handle, response, write: false) is (false, var error))
-                    {
-                        lastReadError = new Win32Exception(error, "Protocol-25 audio feature read failed.").Message;
-                        continue;
-                    }
-                    lastResponse = response;
-                    if (!RazerProtocol25FeatureProtocol.Matches(request, response))
-                    {
-                        continue;
-                    }
-
-                    switch (RazerProtocol25FeatureProtocol.Disposition(response))
-                    {
-                        case FeatureReplyDisposition.Success:
-                            return response;
-                        case FeatureReplyDisposition.ReadAgain:
-                            continue;
-                        case FeatureReplyDisposition.SendAgain:
-                            break;
-                        case FeatureReplyDisposition.Unsupported:
-                            throw new NotSupportedException("The audio device does not support this command.");
-                        default:
-                            throw new InvalidOperationException(
-                                $"Protocol-25 audio command failed with status 0x{RazerProtocol25FeatureProtocol.GetStatus(response):X2}.");
-                    }
-
-                    break;
-                }
-            }
-
-            throw new TimeoutException(
-                (lastReadError ?? "The audio device did not return a matching protocol-25 response.") +
-                $" Request header={Convert.ToHexString(request.AsSpan(0, 9))};" +
-                $" last response header={(lastResponse is null ? "none" : Convert.ToHexString(lastResponse.AsSpan(0, 9)))}.");
-        }
-        catch (OperationCanceledException) { throw; }
-    }
+                FeatureReplyDisposition.Success => new(response),
+                FeatureReplyDisposition.ReadAgain => HidReply.ReadAgain,
+                FeatureReplyDisposition.SendAgain => HidReply.SendAgain,
+                FeatureReplyDisposition.Unsupported => throw new NotSupportedException("The audio device does not support this command."),
+                _ => throw new InvalidOperationException(
+                    $"Protocol-25 audio command failed with status 0x{RazerProtocol25FeatureProtocol.GetStatus(response):X2}."),
+            };
+        }, "Could not open the protocol-25 audio feature channel.", "Protocol-25 audio feature write failed.",
+        "Protocol-25 audio feature read failed.", (error, last) =>
+            (error ?? "The audio device did not return a matching protocol-25 response.") +
+            $" Request header={Convert.ToHexString(request.AsSpan(0, 9))};" +
+            $" last response header={(last is null ? "none" : Convert.ToHexString(last.AsSpan(0, 9)))}.", cancellationToken);
 }

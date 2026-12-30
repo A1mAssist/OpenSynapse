@@ -18,8 +18,7 @@ internal interface IRazerMxicHeadsetFeatureIo : IDisposable
 /// </summary>
 internal sealed class RazerMxicHeadsetFeatureTransport : IRazerMxicHeadsetTransport
 {
-    private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(40);
+    private static readonly HidFeaturePolling Polling = HidFeaturePolling.Load("protocol40");
     private readonly IRazerMxicHeadsetFeatureIo _io;
     private readonly SemaphoreSlim _gate;
     private readonly string? _path;
@@ -81,23 +80,17 @@ internal sealed class RazerMxicHeadsetFeatureTransport : IRazerMxicHeadsetTransp
                 .ConfigureAwait(false);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(ResponseTimeout);
+            timeout.CancelAfter(Polling.Timeout);
             // The first feature read after a write can still return the previous buffer,
             // so retry until the transaction/class/id triplet matches.
-            for (var attempt = 0; attempt < 6; attempt++)
+            return await Polling.PollAsync(() => RunNativeAsync(_io.Read, timeout.Token), reply =>
             {
-                await Task.Delay(RetryDelay, timeout.Token).ConfigureAwait(false);
-                var reply = await RunNativeAsync(_io.Read, timeout.Token).ConfigureAwait(false);
-                if (RazerProtocol40HeadsetProtocol.TryReadValue(reply, report, out var value))
-                {
-                    if (!RazerProtocol40HeadsetProtocol.Frame.IsRead(report)) return value;
-                    if (!value.AsSpan().StartsWith(expectedHeader))
-                        throw new InvalidDataException("rzDevice40 response selectors did not match.");
-                    return value[expectedHeader.Length..];
-                }
-            }
-
-            return null;
+                if (!RazerProtocol40HeadsetProtocol.TryReadValue(reply, report, out var value)) return null;
+                if (!RazerProtocol40HeadsetProtocol.Frame.IsRead(report)) return value;
+                if (!value.AsSpan().StartsWith(expectedHeader))
+                    throw new InvalidDataException("rzDevice40 response selectors did not match.");
+                return value[expectedHeader.Length..];
+            }, timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -120,7 +113,7 @@ internal sealed class RazerMxicHeadsetFeatureTransport : IRazerMxicHeadsetTransp
         try
         {
             return await CancellableNativeCall
-                .RunAsync(call, ResponseTimeout, cancellationToken, pending =>
+                .RunAsync(call, Polling.Timeout, cancellationToken, pending =>
                 {
                     _pending = pending;
                     if (_path is not null) RazerFeatureTransport.TrackPendingCall(_path, pending);

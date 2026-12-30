@@ -1,3 +1,4 @@
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -11,10 +12,10 @@ internal sealed class RazerRipsawTransport(string devicePath)
         return CancellableNativeCall.RunAsync(() =>
         {
             using var handle = HidFeatureIo.OpenReadWrite(devicePath, "Could not open Ripsaw HD.");
-            HidFeatureIo.Write(handle, request, "Ripsaw HD feature write failed.");
-            cancellationToken.ThrowIfCancellationRequested();
-            return HidFeatureIo.Read(handle, RazerRipsawProtocol.ReportLength, RazerRipsawProtocol.ReportId,
-                "Ripsaw HD feature read failed.");
+            return new HidReportEngine(1, 1).Exchange(
+                () => HidFeatureIo.Write(handle, request, "Ripsaw HD feature write failed."),
+                () => new(HidFeatureIo.Read(handle, RazerRipsawProtocol.ReportLength, RazerRipsawProtocol.ReportId,
+                    "Ripsaw HD feature read failed.")), cancellationToken)!;
         }, RazerRipsawProtocol.Timeout, cancellationToken);
     }
 }

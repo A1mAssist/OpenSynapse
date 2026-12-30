@@ -1,0 +1,7 @@
+{
+  "shortFeature": { "sends": 20, "reads": 10, "delayMs": 5, "timeoutMs": 3000 },
+  "protocol40": { "sends": 1, "reads": 6, "delayMs": 40, "timeoutMs": 1000 },
+  "valkyrieT3": { "sends": 1, "reads": 10, "delayMs": 20, "timeoutMs": 1000 },
+  "mixerFeature": { "sends": 1, "reads": 20, "delayMs": 10, "timeoutMs": 1000 },
+  "mixerStatus": { "sends": 1, "reads": 3, "delayMs": 10, "timeoutMs": 1000 }
+}

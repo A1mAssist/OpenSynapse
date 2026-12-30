@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -96,26 +97,17 @@ internal sealed class RazerAvnera65Transport : IRazerAvnera65Transport
             ThrowIfIoFailed();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(ResponseTimeout);
-            for (var attempt = 0; attempt < ResponseAttempts; attempt++)
-            {
-                await RunIoAsync(token =>
+            return await new HidReportEngine(ResponseAttempts, ResponseReads).ExchangeAsync(
+                async () => await RunIoAsync(token =>
                 {
                     _io.Send(report, token);
                     return true;
-                }, timeout.Token).ConfigureAwait(false);
-
-                for (var read = 0; read < ResponseReads; read++)
+                }, timeout.Token).ConfigureAwait(false), async () =>
                 {
                     await Task.Delay(PollDelay, timeout.Token).ConfigureAwait(false);
                     var reply = await RunIoAsync(_ => _io.Read(), timeout.Token).ConfigureAwait(false);
-                    if (RazerAvnera65Protocol.Matches(reply, expectedHeader))
-                    {
-                        return reply;
-                    }
-                }
-            }
-
-            return null;
+                    return RazerAvnera65Protocol.Matches(reply, expectedHeader) ? new(reply) : HidReply.ReadAgain;
+                }, timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

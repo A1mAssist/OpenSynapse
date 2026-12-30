@@ -16,7 +16,7 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
     // a state query, so transports for the same device share one gate.
     private readonly IRazerValkyrieT3FeatureIo _io;
     private readonly SemaphoreSlim _gate;
-    private static readonly TimeSpan NativeCallTimeout = TimeSpan.FromSeconds(1);
+    private static readonly HidFeaturePolling Polling = HidFeaturePolling.Load("valkyrieT3");
     private byte _transaction;
     private bool _disposed;
     private Task? _pending;
@@ -76,13 +76,9 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
             // Keep ownership until the synchronous HID call has actually completed.
             await RunNativeAsync(() => { _io.Send(request); return true; }, cancellationToken)
                 .ConfigureAwait(false);
-            for (var attempt = 0; attempt < 10; attempt++)
+            return await Polling.PollAsync(() => RunNativeAsync(_io.Read, cancellationToken), reply =>
             {
-                await Task.Delay(20, cancellationToken).ConfigureAwait(false);
-                var reply = await RunNativeAsync(_io.Read, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!RazerValkyrieT3Protocol.Matches(request, reply)) continue;
-                if (RazerValkyrieT3Protocol.ShouldRetry(reply)) continue;
+                if (!RazerValkyrieT3Protocol.Matches(request, reply) || RazerValkyrieT3Protocol.ShouldRetry(reply)) return null;
                 var payload = RazerValkyrieT3Protocol.ReadPayload(reply);
                 // Getters echo profile/group. Setters still require the command ACK,
                 // but the bundle does not require an echoed data payload for them.
@@ -90,8 +86,8 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
                 if (!payload.AsSpan().StartsWith(expectedHeader))
                     throw new InvalidDataException("Valkyrie T3 response profile/group mismatch.");
                 return payload[expectedHeader.Length..];
-            }
-            throw new InvalidOperationException("Valkyrie T3 returned no matching successful ACK.");
+            }, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("Valkyrie T3 returned no matching successful ACK.");
         }
         finally { _gate.Release(); }
     }
@@ -111,7 +107,7 @@ internal sealed class RazerValkyrieT3Transport : IRazerMxicHeadsetTransport
     {
         try
         {
-            return await CancellableNativeCall.RunAsync(call, NativeCallTimeout, cancellationToken, pending =>
+            return await CancellableNativeCall.RunAsync(call, Polling.Timeout, cancellationToken, pending =>
                 {
                     _pending = pending;
                     if (_path is not null) RazerFeatureTransport.TrackPendingCall(_path, pending);

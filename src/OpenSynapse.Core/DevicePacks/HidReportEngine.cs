@@ -37,6 +37,11 @@ internal sealed class HidReportEngine(int sends, int reads)
         return null;
     }
 
+    // Native calls on a cancellable worker must stay on that thread. Both callbacks complete inline.
+    internal byte[]? Exchange(Action? send, Func<HidReply> receive, CancellationToken token) =>
+        ExchangeAsync(send is null ? null : () => { send(); return new(true); }, () => new(receive()), token)
+            .GetAwaiter().GetResult();
+
     internal static HidReportState Run(HidReportSequence.Step[] steps, Func<byte[], HidReportExchange, byte[]> exchange,
         ushort input, Func<string, string>? responseError, (int Offset, byte Value)? address)
     {
@@ -48,7 +53,7 @@ internal sealed class HidReportEngine(int sends, int reads)
             var frame = report.Request.Encode(state.Reply, input);
             if (address is { } slot) frame[slot.Offset] = slot.Value;
             // The atomic callback may reuse the request buffer. Keep an original only for echo validation.
-            ValueTask<HidReply> Receive()
+            HidReply Receive()
             {
                 var reply = exchange(report.EchoesRequest ? [.. frame] : frame, report);
                 try
@@ -57,15 +62,14 @@ internal sealed class HidReportEngine(int sends, int reads)
                     foreach (var (index, min, max) in step.Guards)
                         if (reply[index] < min || reply[index] > max) throw new InvalidDataException($"response.guard[{index}]");
                     step.Decode?.Invoke(state, reply);
-                    return new(new HidReply(reply));
+                    return new(reply);
                 }
                 catch (InvalidDataException error) when (responseError is not null)
                 {
                     throw new InvalidDataException(responseError(error.Message), error);
                 }
             }
-            // Receive is synchronous and has no asynchronous transport or retry hook.
-            state.Reply = transaction.ExchangeAsync(null, Receive, default).GetAwaiter().GetResult()!;
+            state.Reply = transaction.Exchange(null, Receive, default)!;
         }
         return state;
     }
