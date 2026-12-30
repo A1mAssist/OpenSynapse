@@ -1,3 +1,4 @@
+using Elsa = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Elsa;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -12,7 +13,8 @@ internal sealed class RazerElsaTransport(string devicePath, int inputLength, int
 
     internal async Task<byte[]> QueryAsync(byte[] request, bool acknowledgement, CancellationToken cancellationToken)
     {
-        if (request.Length != 65 || request[0] != 0 || request[2] != 1 || inputLength is not (64 or 65) || outputLength < 65)
+        if (request.Length != Elsa.Output || request[0] != Elsa.ReportId || request[Elsa.RequestId] != Elsa.CommandId ||
+            !Elsa.Supports(inputLength, outputLength))
             throw new ArgumentException("Elsa needs a 65-byte report-0 request and a 64-byte input payload.");
         if (!await _gate.WaitAsync(Timeout, cancellationToken).ConfigureAwait(false))
             throw new TimeoutException("Elsa still has a pending HID operation.");
@@ -34,7 +36,7 @@ internal sealed class RazerElsaTransport(string devicePath, int inputLength, int
                     if (!ReadFile(handle, input, input.Length, out var read, IntPtr.Zero))
                         throw new Win32Exception(Marshal.GetLastWin32Error(), "Elsa input report failed.");
                     var response = NormalizeInput(input.AsSpan(0, read));
-                    if (!RazerThermalAccessoryProtocol.MatchesHanbo(response, request[1], request[2])) continue;
+                    if (!RazerThermalAccessoryProtocol.MatchesHanbo(response, request[Elsa.RequestClass], request[Elsa.RequestId])) continue;
                     if (acknowledgement) RazerThermalAccessoryProtocol.ValidateHanboAck(response);
                     return response;
                 }
@@ -49,8 +51,8 @@ internal sealed class RazerElsaTransport(string devicePath, int inputLength, int
 
     internal static byte[] NormalizeInput(ReadOnlySpan<byte> report) => report.Length switch
     {
-        64 => report.ToArray(),
-        65 when report[0] == 0 => report[1..].ToArray(),
+        var length when length == Elsa.Input => report.ToArray(),
+        var length when length == Elsa.Input + 1 && report[0] == Elsa.ReportId => report[1..].ToArray(),
         _ => throw new InvalidDataException("Elsa input must contain exactly 64 payload bytes."),
     };
 

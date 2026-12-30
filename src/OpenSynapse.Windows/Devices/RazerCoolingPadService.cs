@@ -297,9 +297,9 @@ public sealed partial class RazerCoolingPadService
         bool hyperBoost = false)
     {
         // Also revoke writes waiting for the shared HID endpoint, including rollback.
-        var fanWrite = request[7] == 0x0D && request[8] is 0x01 or 0x10;
+        var fanWrite = RazerThermalAccessoryWire.Pad.IsFanWrite(request);
         var userWrites = _userFanWrites.Token;
-        var lighting = request[7] == RazerCoolingPadProtocol.ChromaClass;
+        var lighting = request[RazerFeatureReport.CommandClassOffset] == RazerCoolingPadProtocol.ChromaClass;
         using var linked = lighting || (fanWrite && !hyperBoost)
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lighting ? _lightingLifetime.Token : userWrites)
             : null;

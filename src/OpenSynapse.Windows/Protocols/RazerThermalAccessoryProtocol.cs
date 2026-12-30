@@ -1,3 +1,7 @@
+using Wire = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire;
+using Elsa = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Elsa;
+using Pwm = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Pwm;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal enum RazerThermalChannelKind { Fan, Pump }
@@ -33,16 +37,16 @@ internal static class RazerThermalAccessoryProtocol
     internal const byte PwmModeNormal = 6;
     internal const byte PwmModePerformance = 7;
 
-    internal static byte[] CreateHanboGetDeviceInfo() => CreateElsa(0x01);
-    internal static byte[] CreateHanboGetFanInfo() => CreateElsa(0x20);
-    internal static byte[] CreateHanboGetPumpInfo() => CreateElsa(0x12);
-    internal static byte[] CreateHanboGetFanCurve() => CreateElsa(0x24);
-    internal static byte[] CreateHanboGetPumpCurve() => CreateElsa(0x16);
-    internal static byte[] CreateHanboSetFan(int mode, int speed) => CreateHanboSet(0x22, mode, speed);
-    internal static byte[] CreateHanboSetPump(int mode, int speed) => CreateHanboSet(0x14, mode, speed);
-    internal static byte[] CreateHanboGetLedBrightness() => CreateElsa(0x72);
+    internal static byte[] CreateHanboGetDeviceInfo() => CreateElsa(Elsa.Info);
+    internal static byte[] CreateHanboGetFanInfo() => CreateElsa(Elsa.FanInfo);
+    internal static byte[] CreateHanboGetPumpInfo() => CreateElsa(Elsa.PumpInfo);
+    internal static byte[] CreateHanboGetFanCurve() => CreateElsa(Elsa.FanCurve);
+    internal static byte[] CreateHanboGetPumpCurve() => CreateElsa(Elsa.PumpCurve);
+    internal static byte[] CreateHanboSetFan(int mode, int speed) => CreateHanboSet(Elsa.SetFan, mode, speed);
+    internal static byte[] CreateHanboSetPump(int mode, int speed) => CreateHanboSet(Elsa.SetPump, mode, speed);
+    internal static byte[] CreateHanboGetLedBrightness() => CreateElsa(Elsa.Brightness);
     internal static byte[] CreateHanboSetLedBrightness(int device, int brightness) =>
-        CreateElsa(0x70, [checked((byte)device), checked((byte)brightness), 0]);
+        CreateElsa(Elsa.SetBrightness, Elsa.PairPayload(device, brightness));
 
     // rzDeviceElsa.getCPUGPUTemperature: class 0xC0/0x01, reply 0xC1/0x02.
     // The payload is [cpu integer, cpu decimal, gpu integer, gpu decimal, 0].
@@ -52,157 +56,155 @@ internal static class RazerThermalAccessoryProtocol
     {
         if (cpuCelsius is < 0 or > 255) throw new ArgumentOutOfRangeException(nameof(cpuCelsius));
         if (gpuCelsius is < 0 or > 255) throw new ArgumentOutOfRangeException(nameof(gpuCelsius));
-        return CreateElsa(0xC0, [checked((byte)cpuCelsius), 0, checked((byte)gpuCelsius), 0, 0]);
+        return CreateElsa(Elsa.Temperature, Elsa.Temperatures(cpuCelsius, gpuCelsius));
     }
 
     // Elsa curves contain nine temperatures, not temperature/duty pairs.
     internal static byte[] CreateHanboSetFanCurve(IReadOnlyList<byte> temperatures, byte mode = 0) =>
-        CreateCurveRequest(0x26, temperatures, mode);
+        CreateCurveRequest(Elsa.SetFanCurve, temperatures, mode);
     internal static byte[] CreateHanboSetPumpCurve(IReadOnlyList<byte> temperatures, byte mode = 0) =>
-        CreateCurveRequest(0x18, temperatures, mode);
+        CreateCurveRequest(Elsa.SetPumpCurve, temperatures, mode);
 
     internal static byte[] CreateElsa(byte commandClass, ReadOnlySpan<byte> arguments = default)
     {
-        if (arguments.Length > 62) throw new ArgumentOutOfRangeException(nameof(arguments));
-        var report = new byte[65];
-        report[0] = 0; // claimInterface/report ID from Hanbo's product configuration.
-        report[1] = commandClass;
-        report[2] = 1;
-        arguments.CopyTo(report.AsSpan(3));
+        if (arguments.Length > Elsa.Output - Elsa.Payload) throw new ArgumentOutOfRangeException(nameof(arguments));
+        var report = new byte[Elsa.Output];
+        report[0] = Elsa.ReportId; // claimInterface/report ID from Hanbo's product configuration.
+        report[Elsa.RequestClass] = commandClass;
+        report[Elsa.RequestId] = Elsa.CommandId;
+        arguments.CopyTo(report.AsSpan(Elsa.Payload));
         return report;
     }
 
     internal static bool MatchesHanbo(byte[] response, byte requestClass, byte requestId) =>
-        response.Length == 64 && response[0] == requestClass + 1 && response[1] == requestId + 1;
+        response.Length == Elsa.Input && response[Elsa.ResponseClass] == requestClass + Elsa.ClassDelta &&
+        response[Elsa.ResponseId] == requestId + Elsa.IdDelta;
 
     internal static void ValidateHanboAck(byte[] response)
     {
-        if (response.Length != 64 || response[2] != 1)
+        if (response.Length != Elsa.Input || response[Elsa.Ack] != Elsa.Success)
             throw new InvalidOperationException("Hanbo rejected the command.");
     }
 
     internal static int ReadHanboEdition(byte[] response)
     {
-        RequireElsa(response, 0x01);
-        return response[26] | (response[27] << 8);
+        RequireElsa(response, Elsa.Info);
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(Elsa.Edition));
     }
 
     internal static RazerThermalChannel ReadHanboFan(byte[] response)
     {
-        RequireElsa(response, 0x20);
-        return new(response[2], "Fans", RazerThermalChannelKind.Fan,
-            RazerAccessoryProtocol.ReadUInt16BigEndian(response, 6),
-            response[8], response[9], response[4], response[3] == 1);
+        RequireElsa(response, Elsa.FanInfo);
+        return new(response[Elsa.FanIndex], "Fans", RazerThermalChannelKind.Fan,
+            RazerAccessoryProtocol.ReadUInt16BigEndian(response, Elsa.FanSpeed),
+            response[Elsa.FanTarget], response[Elsa.FanActual], response[Elsa.FanMode], response[Elsa.FanConnected] == 1);
     }
 
     internal static RazerThermalChannel ReadHanboPump(byte[] response)
     {
-        RequireElsa(response, 0x12);
+        RequireElsa(response, Elsa.PumpInfo);
         return new(2, "Pump", RazerThermalChannelKind.Pump,
-            RazerAccessoryProtocol.ReadUInt16BigEndian(response, 7),
-            response[9], response[10], response[3], response[2] == 1)
+            RazerAccessoryProtocol.ReadUInt16BigEndian(response, Elsa.PumpSpeed),
+            response[Elsa.PumpTarget], response[Elsa.PumpActual], response[Elsa.PumpMode], response[Elsa.PumpConnected] == 1)
         {
-            TemperatureC = response[5] == 255 ? null : response[5] + response[6] / 10d,
+            TemperatureC = response[Elsa.PumpWhole] == Elsa.Unavailable ? null : response[Elsa.PumpWhole] + response[Elsa.PumpFraction] / 10d,
         };
     }
 
     internal static (int Pump, int Fan) ReadHanboLedBrightness(byte[] response)
     {
-        RequireElsa(response, 0x72);
-        return (response[2], response[3]);
+        RequireElsa(response, Elsa.Brightness);
+        return (response[Elsa.PumpLed], response[Elsa.FanLed]);
     }
 
     internal static IReadOnlyList<byte> ReadCurve(byte[] response)
     {
-        if (response.Length != 64 || response[0] is not (0x17 or 0x25) || response[1] != 2)
+        if (!MatchesHanbo(response, Elsa.PumpCurve, Elsa.CommandId) && !MatchesHanbo(response, Elsa.FanCurve, Elsa.CommandId))
             throw new InvalidDataException("Invalid Elsa curve response.");
-        return response[2..11];
+        return response.AsSpan(Elsa.CurveStart, CurvePointCount).ToArray();
     }
 
     // PWM_PC_FAN ports 26..33 use the PWM polling module's -21 offset.
     // UI channels 1..8 therefore select thermal objects Fan1..Fan8 (5..12).
     internal static byte PwmThermalId(int channelNumber) =>
         channelNumber is >= 1 and <= PwmChannelCount
-            ? (byte)(channelNumber + 4)
+            ? (byte)(Pwm.FirstId + channelNumber - 1)
             : throw new ArgumentOutOfRangeException(nameof(channelNumber));
 
     internal static byte[] CreatePwmGetFanSpeed(byte classId, byte thermalId) =>
-        RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 6, 0x0D, 0x81, [classId, thermalId]);
+        Pwm.Create(Pwm.Speed, Wire.Selector(classId, thermalId));
 
     internal static byte[] CreatePwmSetFanSpeed(byte classId, byte thermalId, int rpm) =>
-        RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 6, 0x0D, 0x01,
-            [classId, thermalId, checked((byte)ToPwmUnits(rpm))]);
+        Pwm.Create(Pwm.SetSpeed, Wire.Selector(classId, thermalId, checked((byte)ToPwmUnits(rpm))));
 
     internal static byte[] CreatePwmGetFanInformation(byte classId) =>
-        RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 8, 0x0D, 0x83, [classId]);
+        Pwm.Create(Pwm.Info, [classId]);
 
     // Shared rzDevice25 protocol: setThermalFanDutyCycle / getThermalFanDutyCycle.
     // Duty is percentage 0..100 and is distinct from the RPM 0D:01 path.
     internal static byte[] CreatePwmGetDutyCycle(byte classId, byte thermalId) =>
-        RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 3, 0x0D, 0x8D, [classId, thermalId]);
+        Pwm.Create(Pwm.Duty, Wire.Selector(classId, thermalId));
 
     internal static byte[] CreatePwmSetDutyCycle(byte classId, byte thermalId, int dutyPercent)
     {
         if (dutyPercent is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(dutyPercent), dutyPercent, "PWM duty is 0..100%.");
-        return RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 3, 0x0D, 0x0D,
-            [classId, thermalId, checked((byte)dutyPercent)]);
+        return Pwm.Create(Pwm.SetDuty, Wire.Selector(classId, thermalId, checked((byte)dutyPercent)));
     }
 
     internal static int ReadPwmDutyCycle(byte[] response, byte expectedClass, byte expectedThermal)
     {
         var data = RazerAccessoryProtocol.Arguments(response);
-        if (data.Length < 3 || data[0] != expectedClass || data[1] != expectedThermal)
+        if (!Wire.IsFan(data, expectedClass, expectedThermal))
             throw new InvalidDataException("PWM duty response has an unexpected thermal object.");
-        if (data[2] > 100)
-            throw new InvalidDataException($"PWM duty response {data[2]}% is out of range.");
-        return data[2];
+        if (data[Wire.Value] > 100)
+            throw new InvalidDataException($"PWM duty response {data[Wire.Value]}% is out of range.");
+        return data[Wire.Value];
     }
 
     // getThermalFanMode / setThermalFanMode use the shared 0D:82 / 0D:02 pair.
     internal static byte[] CreatePwmGetMode(byte classId, byte thermalId) =>
-        RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 4, 0x0D, 0x82, [classId, thermalId]);
+        Pwm.Create(Pwm.Mode, Wire.Selector(classId, thermalId));
 
     internal static byte[] CreatePwmSetMode(byte classId, byte thermalId, byte mode)
     {
         if (mode is < PwmModeManual or > PwmModePerformance)
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "PWM mode must be 4..7.");
-        return RazerAccessoryProtocol.CreateRequest(65, 7, 0x1F, 4, 0x0D, 0x02,
-            [classId, thermalId, mode, 0]);
+        return Pwm.Create(Pwm.SetMode, Wire.Selector(classId, thermalId, mode));
     }
 
     internal static byte ReadPwmMode(byte[] response, byte expectedClass, byte expectedThermal)
     {
         var data = RazerAccessoryProtocol.Arguments(response);
-        if (data.Length < 3 || data[0] != expectedClass || data[1] != expectedThermal)
+        if (!Wire.IsFan(data, expectedClass, expectedThermal))
             throw new InvalidDataException("PWM mode response has an unexpected thermal object.");
-        if (data[2] is < PwmModeManual or > PwmModePerformance)
-            throw new InvalidDataException($"PWM mode response 0x{data[2]:X2} is out of range.");
-        return data[2];
+        if (data[Wire.Value] is < PwmModeManual or > PwmModePerformance)
+            throw new InvalidDataException($"PWM mode response 0x{data[Wire.Value]:X2} is out of range.");
+        return data[Wire.Value];
     }
 
     internal static (int CurrentRpm, int TargetRpm) ReadPwmSpeed(byte[] response, byte expectedClass, byte expectedThermal)
     {
         var data = RazerAccessoryProtocol.Arguments(response);
-        if (data.Length < 6 || data[0] != expectedClass || data[1] != expectedThermal)
+        if (data.Length < Pwm.Speed.Size || !Wire.IsFan(data, expectedClass, expectedThermal))
             throw new InvalidDataException("PWM fan response has an unexpected thermal object.");
-        return (RazerAccessoryProtocol.ReadUInt16BigEndian(data, 4),
-            RazerAccessoryProtocol.ReadUInt16BigEndian(data, 2));
+        return (RazerAccessoryProtocol.ReadUInt16BigEndian(data, Pwm.Current),
+            RazerAccessoryProtocol.ReadUInt16BigEndian(data, Pwm.Target));
     }
 
     internal static int ToPwmUnits(int rpm)
     {
-        if (rpm is < 0 or > PwmMaximumRpm || rpm % PwmRpmPerUnit != 0)
+        if (rpm is < 0 or > PwmMaximumRpm || rpm % Pwm.RpmUnit != 0)
             throw new ArgumentOutOfRangeException(nameof(rpm), rpm,
                 $"PWM speed must be 0..{PwmMaximumRpm} RPM in {PwmRpmPerUnit} RPM steps.");
-        return rpm / PwmRpmPerUnit;
+        return rpm / Pwm.RpmUnit;
     }
 
     private static byte[] CreateHanboSet(byte commandClass, int mode, int speed)
     {
         if (mode is < 0 or > 3) throw new ArgumentOutOfRangeException(nameof(mode));
         if (speed is < 0 or > MaximumHanboDuty) throw new ArgumentOutOfRangeException(nameof(speed));
-        return CreateElsa(commandClass, [(byte)mode, (byte)speed, 0]);
+        return CreateElsa(commandClass, Elsa.PairPayload(mode, speed));
     }
 
     private static byte[] CreateCurveRequest(byte commandClass, IReadOnlyList<byte> temperatures, byte mode)
@@ -211,15 +213,15 @@ internal static class RazerThermalAccessoryProtocol
         if (temperatures.Count != CurvePointCount || temperatures.Any(value => value > 100))
             throw new ArgumentException("Elsa curves need nine temperatures in 0..100 C.", nameof(temperatures));
         if (mode > 3) throw new ArgumentOutOfRangeException(nameof(mode));
-        var payload = new byte[12];
-        payload[0] = mode;
-        for (var index = 0; index < temperatures.Count; index++) payload[index + 2] = temperatures[index];
+        var payload = new byte[Elsa.CurveLength];
+        payload[Elsa.CurveMode] = mode;
+        for (var index = 0; index < temperatures.Count; index++) payload[index + Elsa.Points] = temperatures[index];
         return CreateElsa(commandClass, payload);
     }
 
     private static void RequireElsa(byte[] response, byte requestClass)
     {
-        if (!MatchesHanbo(response, requestClass, 1))
+        if (!MatchesHanbo(response, requestClass, Elsa.CommandId))
             throw new InvalidDataException("Invalid Elsa response header or length.");
     }
 }

@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+using Egpu = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Egpu;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -196,8 +198,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
     private async Task<RazerEgpuFanMode> ReadFanModeAsync(CancellationToken cancellationToken)
     {
         var response = await QueryAsync(
-            RazerEgpuFanProtocol.GetFanModeDataSize,
-            RazerEgpuFanProtocol.GetFanModeCommand,
+            Egpu.Mode,
             RazerEgpuFanProtocol.CreateGetFanModeArguments(),
             cancellationToken).ConfigureAwait(false);
         return RazerEgpuFanProtocol.ReadFanMode(response);
@@ -206,8 +207,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
     private async Task<int> ReadFanSpeedAsync(CancellationToken cancellationToken)
     {
         var response = await QueryAsync(
-            RazerEgpuFanProtocol.GetFanSpeedDataSize,
-            RazerEgpuFanProtocol.GetFanSpeedCommand,
+            Egpu.Speed,
             RazerEgpuFanProtocol.CreateGetFanSpeedArguments(),
             cancellationToken).ConfigureAwait(false);
         return RazerEgpuFanProtocol.ReadFanSpeed(response);
@@ -217,8 +217,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var response = await QueryAsync(
-            RazerEgpuFanProtocol.GetFanInformationDataSize,
-            RazerEgpuFanProtocol.GetFanInformationCommand,
+            Egpu.Info,
             RazerEgpuFanProtocol.CreateGetFanInformationArguments(),
             cancellationToken).ConfigureAwait(false);
         return RazerEgpuFanProtocol.ReadFanInformation(response);
@@ -227,8 +226,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
     internal async Task<double?> ReadChassisTemperatureAsync(CancellationToken cancellationToken)
     {
         var response = await QueryAsync(
-            RazerEgpuFanProtocol.GetThermalReadingDataSize,
-            RazerEgpuFanProtocol.GetThermalReadingCommand,
+            Egpu.Temperature,
             RazerEgpuFanProtocol.CreateThermalReadingArguments(),
             cancellationToken).ConfigureAwait(false);
         return RazerEgpuFanProtocol.ReadChassisTemperature(response);
@@ -239,8 +237,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         await QueryAsync(
-            RazerEgpuFanProtocol.SetFanModeDataSize,
-            RazerEgpuFanProtocol.SetFanModeCommand,
+            Egpu.SetMode,
             RazerEgpuFanProtocol.CreateSetFanModeArguments(mode),
             cancellationToken).ConfigureAwait(false);
     }
@@ -248,8 +245,7 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
     private async Task<int> SetFanSpeedAsync(int rpm, CancellationToken cancellationToken)
     {
         await QueryAsync(
-            RazerEgpuFanProtocol.SetFanSpeedDataSize,
-            RazerEgpuFanProtocol.SetFanSpeedCommand,
+            Egpu.SetSpeed,
             RazerEgpuFanProtocol.CreateSetFanSpeedArguments(rpm),
             cancellationToken).ConfigureAwait(false);
 
@@ -299,19 +295,15 @@ internal sealed class RazerEgpuFanService : IAsyncDisposable
     }
 
     private Task<byte[]> QueryAsync(
-        byte dataSize,
-        byte commandId,
+        HidFeatureCommand command,
         ReadOnlyMemory<byte> arguments,
         CancellationToken cancellationToken) =>
         _client.QueryAsync(
-            dataSize,
-            RazerEgpuFanProtocol.CommandClass,
-            commandId,
+            command.Size, command.Class, command.Id,
             arguments,
             response => RazerAccessoryProtocol.MatchesCommand(
                 response,
-                RazerEgpuFanProtocol.CommandClass,
-                commandId),
+                command.Class, command.Id),
             cancellationToken);
 
     public ValueTask DisposeAsync() => _client.DisposeAsync();

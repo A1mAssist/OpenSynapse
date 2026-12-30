@@ -1,3 +1,6 @@
+using Wire = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire;
+using Egpu = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Egpu;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal enum RazerEgpuFanMode : byte
@@ -22,24 +25,6 @@ internal readonly record struct RazerEgpuFanCurvePoint(int TemperatureCelsius, i
 internal static class RazerEgpuFanProtocol
 {
     internal const ushort ProductId = 0x0F51;
-    internal const byte CommandClass = 0x0D;
-    internal const byte ClassId = 0x00;
-    internal const byte ThermalId = 0x06;
-
-    internal const byte SetFanSpeedCommand = 0x01;
-    internal const byte SetFanModeCommand = 0x02;
-    internal const byte GetFanSpeedCommand = 0x81;
-    internal const byte GetFanModeCommand = 0x82;
-    internal const byte GetFanInformationCommand = 0x83;
-    internal const byte GetThermalReadingCommand = 0x85;
-
-    internal const byte SetFanSpeedDataSize = 6;
-    internal const byte GetFanSpeedDataSize = 6;
-    internal const byte SetFanModeDataSize = 6;
-    internal const byte GetFanModeDataSize = 4;
-    internal const byte GetFanInformationDataSize = 12;
-    internal const byte GetThermalReadingDataSize = 80;
-
     internal const int MinimumCurveRpm = 1000;
     internal const int MaximumCurveRpm = 2800;
 
@@ -140,7 +125,7 @@ internal static class RazerEgpuFanProtocol
     internal static int ImplicitLowerTemperature(RazerEgpuTemperatureSource source) =>
         source == RazerEgpuTemperatureSource.Gpu ? 30 : 20;
 
-    internal static byte[] CreateGetFanSpeedArguments() => [ClassId, ThermalId];
+    internal static byte[] CreateGetFanSpeedArguments() => Wire.Selector(Egpu.ClassId, Egpu.ThermalId);
 
     internal static byte[] CreateSetFanSpeedArguments(int rpm)
     {
@@ -149,55 +134,55 @@ internal static class RazerEgpuFanProtocol
             throw new ArgumentOutOfRangeException(nameof(rpm));
         }
 
-        var arguments = new byte[4];
-        arguments[0] = ClassId;
-        arguments[1] = ThermalId;
-        RazerAccessoryProtocol.WriteUInt16BigEndian(arguments, 2, rpm);
+        var arguments = new byte[Wire.Value + 2];
+        arguments[Wire.Class] = Egpu.ClassId;
+        arguments[Wire.Id] = Egpu.ThermalId;
+        RazerAccessoryProtocol.WriteUInt16BigEndian(arguments, Wire.Value, rpm);
         return arguments;
     }
 
-    internal static byte[] CreateGetFanModeArguments() => [ClassId, ThermalId];
+    internal static byte[] CreateGetFanModeArguments() => Wire.Selector(Egpu.ClassId, Egpu.ThermalId);
 
     internal static byte[] CreateSetFanModeArguments(RazerEgpuFanMode mode) =>
-        [ClassId, ThermalId, (byte)mode];
+        Wire.Selector(Egpu.ClassId, Egpu.ThermalId, (byte)mode);
 
-    internal static byte[] CreateGetFanInformationArguments() => [ThermalId];
+    internal static byte[] CreateGetFanInformationArguments() => [Egpu.ThermalId];
 
     internal static byte[] CreateThermalReadingArguments() => [];
 
     internal static int ReadFanSpeed(ReadOnlySpan<byte> response)
     {
-        var arguments = ReadArguments(response, minimumLength: 4);
-        if (arguments[0] != ClassId || arguments[1] != ThermalId)
+        var arguments = ReadArguments(response, minimumLength: Wire.Value + 2);
+        if (!Wire.IsFan(arguments, Egpu.ClassId, Egpu.ThermalId))
         {
             throw new InvalidDataException("Core X V2 fan speed response has the wrong fan identity.");
         }
 
-        return RazerAccessoryProtocol.ReadUInt16BigEndian(arguments, 2);
+        return RazerAccessoryProtocol.ReadUInt16BigEndian(arguments, Wire.Value);
     }
 
     internal static RazerEgpuFanMode ReadFanMode(ReadOnlySpan<byte> response)
     {
-        var arguments = ReadArguments(response, minimumLength: 3);
-        if (arguments[0] != ClassId || arguments[1] != ThermalId)
+        var arguments = ReadArguments(response, minimumLength: Wire.Value + 1);
+        if (!Wire.IsFan(arguments, Egpu.ClassId, Egpu.ThermalId))
         {
             throw new InvalidDataException("Core X V2 fan mode response has the wrong fan identity.");
         }
 
-        return arguments[2] switch
+        return arguments[Wire.Value] switch
         {
             (byte)RazerEgpuFanMode.Auto => RazerEgpuFanMode.Auto,
             (byte)RazerEgpuFanMode.Manual => RazerEgpuFanMode.Manual,
             (byte)RazerEgpuFanMode.ForceAuto => RazerEgpuFanMode.ForceAuto,
-            _ => throw new InvalidDataException($"Core X V2 returned unsupported fan mode {arguments[2]}."),
+            _ => throw new InvalidDataException($"Core X V2 returned unsupported fan mode {arguments[Wire.Value]}."),
         };
     }
 
     internal static (int MinimumRpm, int MaximumRpm) ReadFanInformation(ReadOnlySpan<byte> response)
     {
-        var arguments = ReadArguments(response, minimumLength: 12);
-        var minimum = arguments[6] * 100;
-        var maximum = arguments[10] * 100;
+        var arguments = ReadArguments(response, minimumLength: Egpu.Info.Size);
+        var minimum = arguments[Egpu.Minimum] * Egpu.RangeUnit;
+        var maximum = arguments[Egpu.Maximum] * Egpu.RangeUnit;
         if (minimum <= 0 || maximum <= 0 || minimum > maximum)
         {
             throw new InvalidDataException(
@@ -209,14 +194,14 @@ internal static class RazerEgpuFanProtocol
 
     internal static double? ReadChassisTemperature(ReadOnlySpan<byte> response)
     {
-        var arguments = ReadArguments(response, minimumLength: 1);
-        var count = arguments[0];
-        if (count == 0 || arguments.Length < count + 1)
+        var arguments = ReadArguments(response, minimumLength: Egpu.Sensors);
+        var count = arguments[Egpu.SensorCount];
+        if (count == 0 || arguments.Length < count + Egpu.Sensors)
         {
             return null;
         }
 
-        return arguments[1];
+        return arguments[Egpu.Sensors];
     }
 
     internal static int EvaluateCurve(
