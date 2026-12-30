@@ -1649,8 +1649,9 @@
                       <StackPanel Spacing="14">
                         <TextBlock local:Localized.Uid="Loc_E45684D3DA" Style="{StaticResource BladeCardTitleStyle}" />
                         <StackPanel Spacing="6">
-                          <TextBlock local:Localized.Uid="BladePerformancePowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
-                          <controls:SegmentedControl ItemsSource="{Binding Blade.PerformancePowerProfileOptions}" SelectedIndex="{Binding Blade.PerformancePowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetPerformancePowerProfile}" HorizontalAlignment="Left" />
+                          <TextBlock x:Name="PerformancePowerLabel" local:Localized.Uid="BladePerformancePowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                          <controls:SegmentedControl IsCompact="True" UseDropDownWhenNarrow="True" HorizontalAlignment="Left" AutomationProperties.LabeledBy="{Binding ElementName=PerformancePowerLabel}"
+                                                     ItemsSource="{Binding Blade.PerformancePowerProfileOptions}" SelectedIndex="{Binding Blade.PerformancePowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetPerformancePowerProfile}" />
                         </StackPanel>
                         <TextBlock Text="{Binding Blade.PerformanceModeText}" FontSize="24" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                         <ContentPresenter Content="{Binding Telemetry}" ContentTemplate="{StaticResource CpuLiveMetricsTemplate}" Visibility="{Binding Telemetry.HasCpuLiveMetrics, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -1751,8 +1752,9 @@
                    <Border x:Name="BladeInternalDisplayCard" MinHeight="260" EffectiveViewportChanged="BladeDisplayViewportChanged" Style="{StaticResource CardStyle}" Padding="16" Tag="DeviceGroupPerformance">
                      <StackPanel x:Load="False" x:Name="BladeDisplaySettingsContent" Spacing="8">
                        <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="Loc_A44CD62B33" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
-                       <TextBlock local:Localized.Uid="BladeRefreshRatePowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
-                       <controls:SegmentedControl ItemsSource="{Binding Blade.RefreshRatePowerProfileOptions}" SelectedIndex="{Binding Blade.RefreshRatePowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Display.CanSetInternalDisplayRefreshRate}" HorizontalAlignment="Left" />
+                       <TextBlock x:Name="RefreshRatePowerLabel" local:Localized.Uid="BladeRefreshRatePowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                       <controls:SegmentedControl IsCompact="True" UseDropDownWhenNarrow="True" HorizontalAlignment="Left" AutomationProperties.LabeledBy="{Binding ElementName=RefreshRatePowerLabel}"
+                                                  ItemsSource="{Binding Blade.RefreshRatePowerProfileOptions}" SelectedIndex="{Binding Blade.RefreshRatePowerProfileIndex, Mode=TwoWay}" IsEnabled="{Binding Display.CanSetInternalDisplayRefreshRate}" />
                        <Border x:Name="BladeNativeModeCard" Visibility="{Binding Blade.NativeDisplayModeVisibility}"><Grid x:Name="BladeNativeModeControls" x:Load="False" ColumnDefinitions="*,Auto" ColumnSpacing="16">
                          <StackPanel Spacing="4">
                            <TextBlock x:Name="BladeNativeDisplayModeLabel" local:Localized.Uid="BladeNativeDisplayModeTitle" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
@@ -1863,7 +1865,7 @@
                             <TextBlock Text="{Binding Blade.StatusText}" Foreground="{StaticResource MutedBrush}" />
                             <TextBlock x:Name="LightingPowerLabel" local:Localized.Uid="BladeLightingPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" />
                           </StackPanel>
-                          <controls:SegmentedControl x:Name="KeyboardPower" UseDropDownWhenNarrow="True" ItemsSource="{Binding Blade.LightingPowerProfileOptions}" SelectedIndex="{Binding Blade.LightingPowerProfileIndex, Mode=TwoWay}"
+                          <controls:SegmentedControl x:Name="KeyboardPower" IsCompact="True" UseDropDownWhenNarrow="True" ItemsSource="{Binding Blade.LightingPowerProfileOptions}" SelectedIndex="{Binding Blade.LightingPowerProfileIndex, Mode=TwoWay}"
                                                      IsEnabled="{Binding Blade.CanSetLightingPowerProfile}" HorizontalAlignment="Left" />
                           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24">
                             <ToggleSwitch local:Localized.Uid="BladeLightingEnabled" VerticalAlignment="Bottom" IsOn="{Binding Blade.LightingEnabled, Mode=TwoWay}" IsEnabled="{Binding Blade.CanSetLightingSettings}" Toggled="AutoApplyBladeLightingSettingsToggled" />
@@ -1948,7 +1950,7 @@
                             <TextBlock Text="{Binding Blade.LogoText}" Foreground="{StaticResource AccentBrush}" />
                             <TextBlock x:Name="LogoPowerLabel" local:Localized.Uid="BladeLogoPowerProfileLabel" Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
                           </StackPanel>
-                          <controls:SegmentedControl x:Name="LogoPower" UseDropDownWhenNarrow="True" ItemsSource="{Binding Blade.LogoPowerProfileOptions}" SelectedIndex="{Binding Blade.LogoPowerProfileIndex, Mode=TwoWay}"
+                          <controls:SegmentedControl x:Name="LogoPower" IsCompact="True" UseDropDownWhenNarrow="True" HorizontalAlignment="Left" ItemsSource="{Binding Blade.LogoPowerProfileOptions}" SelectedIndex="{Binding Blade.LogoPowerProfileIndex, Mode=TwoWay}"
                                                      IsEnabled="{Binding Blade.CanSetLogoPowerProfile}" />
                           <ComboBox x:Name="LogoModeCombo" Tag="logo" SelectionChanged="AutoApplyComboSelectionChanged" IsEnabled="{Binding Blade.CanSetLogo}" HorizontalAlignment="Stretch" />
                         </StackPanel>
