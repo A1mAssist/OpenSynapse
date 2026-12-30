@@ -446,7 +446,7 @@ public sealed partial class RazerHidSpecialLightingService
         // The Billie/Mabel dongle classes set isDongleCommand=false in the bundle,
         // so their lighting frames carry the 0x80 direction byte. The wired classes
         // and AudioValkyrieDongle keep it at zero.
-        var isDongle = connection.ProductId is 0x0568 or 0x056C or 0x0574 or 0x0588;
+        var isDongle = RazerKrakenWire.V4.IsDongle(connection.ProductId);
         var isBarracudaXChroma = connection.ProductId == 0x0574;
         var device = KrakenDevices[connection.ProductId];
         IReadOnlyList<byte[]> reports = settings.Effect switch
@@ -495,7 +495,7 @@ public sealed partial class RazerHidSpecialLightingService
                 // old colour, so the handshake only runs once per device path.
                 // AudioMabelT3CDongle (0574) has no 02 00 00 connect step in its
                 // bundle; sending it makes the headset answer 0x05 and drop.
-                if (connection.ProductId != 0x0574)
+                if (!isBarracudaXChroma)
                 {
                     reportsToSend.Add(RazerHidKrakenV4Protocol.CreateConnect(isDongle));
                 }
@@ -576,7 +576,7 @@ public sealed partial class RazerHidSpecialLightingService
             foreach (var report in reports)
             {
                 await _sendOutput(devicePath, report, cancellationToken).ConfigureAwait(false);
-                await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(RazerKrakenWire.V4.Interval, cancellationToken).ConfigureAwait(false);
             }
 
             _diagnostic?.Invoke("kraken lighting session=shared-output-only");
@@ -613,17 +613,14 @@ public sealed partial class RazerHidSpecialLightingService
 
         try
         {
-            var firstIsConnect = reports.Count > 0 &&
-                reports[0].Length == RazerHidKrakenV4Protocol.ReportLength &&
-                reports[0][7] == 0x00 && reports[0][8] == 0x00 &&
-                reports[0][10] == 0x02 && reports[0][11] == 0x00 && reports[0][12] == 0x00;
+            var firstIsConnect = reports.Count > 0 && RazerKrakenWire.V4.IsConnect(reports[0]);
             for (var index = 0; index < reports.Count; index++)
             {
                 var report = reports[index];
                 if (sendHandshake && index == 0 && firstIsConnect)
                 {
                     await transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
-                    await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(RazerKrakenWire.V4.ConnectDelay, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -631,14 +628,14 @@ public sealed partial class RazerHidSpecialLightingService
                         transport, report,
                         cancellationToken)
                     .ConfigureAwait(false);
-                await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(RazerKrakenWire.V4.Interval, cancellationToken).ConfigureAwait(false);
             }
 
             if (sendHandshake)
             {
                 // The takeover animation drops the first effect; repeat the frame
                 // and effect pair on the same session so the first click sticks.
-                await Task.Delay(TimeSpan.FromMilliseconds(1500), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(RazerKrakenWire.V4.Takeover, cancellationToken).ConfigureAwait(false);
                 _diagnostic?.Invoke("kraken lighting retry=1");
                 foreach (var report in reports.Skip(Math.Max(0, reports.Count - 2)))
                 {
@@ -677,12 +674,13 @@ public sealed partial class RazerHidSpecialLightingService
                 throw new RazerDeviceTimeoutException(
                     "The headset did not answer the lighting command.");
             }
+            var status = response[RazerKrakenWire.V4.Status];
             _diagnostic?.Invoke(
-                $"kraken lighting response status=0x{response[1]:X2} report=[{Convert.ToHexString(response)}]");
-            if (response[1] != 0x02)
+                $"kraken lighting response status=0x{status:X2} report=[{Convert.ToHexString(response)}]");
+            if (status != RazerKrakenWire.V4.Success)
             {
                 throw new RazerDeviceTimeoutException(
-                    $"The headset rejected the lighting command with status 0x{response[1]:X2}.");
+                    $"The headset rejected the lighting command with status 0x{status:X2}.");
             }
             return;
         }

@@ -117,13 +117,11 @@ public sealed partial class RazerHeadsetAudioService
     {
         // The bundle retries the whole transaction and polls for the 0x61/command
         // response; a single HID read can otherwise consume an unrelated event.
-        for (var attempt = 0; attempt < 3; attempt++)
+        for (var attempt = 0; attempt < RazerKrakenBaseProtocol.Attempts; attempt++)
         {
             var response = await QueryKrakenBaseAsync(request, cancellationToken)
                 .ConfigureAwait(false);
-            if (response.Length >= 2 &&
-                response[0] == RazerKrakenBaseProtocol.HapticsResponsePrefix &&
-                response[1] == expectedCommand)
+            if (RazerKrakenBaseProtocol.MatchesHaptics(response, expectedCommand))
             {
                 return response;
             }
