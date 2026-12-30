@@ -10,10 +10,21 @@
     "noa": { "length": 65, "reportId": 8, "checksum": { "start": 3 } },
     "noa-short": { "length": 64, "reportId": 8, "checksum": { "start": 3 } }
   },
-  "productVariants": {
-    "0532": "noa",
-    "0548": "noa",
-    "05A3": "noa-short"
+  "products": [
+    { "ids": ["0532", "0548"], "variant": "noa", "eq": "noa", "bass": true },
+    { "ids": ["05A3"], "variant": "noa-short", "eq": "noa", "bass": true },
+    { "ids": ["0570"], "eq": "carol", "power": "battery" },
+    { "ids": ["05A2"], "eq": "carol", "power": "external" },
+    { "ids": ["058E", "05A6"], "eq": "eight", "bass": true, "mic": true, "micVolume": true, "audioInput": true },
+    { "ids": ["058C"], "eq": "eight", "mic": true, "micVolume": true },
+    { "ids": ["056A"], "mic": true },
+    { "ids": ["056F"], "mic": true, "audioInput": true }
+  ],
+  "noa": { "radiusDb": 12, "maximum": 100 },
+  "carol": {
+    "presets": [1, 2, 3, 16], "bandScale": 10,
+    "scalar": [0], "autoSleep": [0, 1, 2], "secondsBE": [0], "charging": [0, 1],
+    "batteryId": 0, "chargingStates": [1, 4, 5]
   },
   "status": {
     "offset": 1,

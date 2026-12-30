@@ -11,15 +11,17 @@ internal enum FeatureReplyDisposition { Success, ReadAgain, SendAgain, Unsupport
 /// </summary>
 internal static class RazerProtocol25FeatureProtocol
 {
-    private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol25");
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-protocol25").Object(
+        "frame", "variants", "products", "noa", "carol", "status", "carolSelectorEcho", "commands");
     private static readonly HidShortFeatureFrame Frame = new(Definition["frame"], RazerFeatureReport.Length);
     private static readonly Dictionary<string, HidShortFeatureFrame.Variant> Variants = Definition["variants"].Element
         .EnumerateObject().ToDictionary(x => x.Name, x => Frame.ParseVariant(Definition["variants"][x.Name]));
     private static readonly HidShortFeatureFrame.Variant Standard = Variants["standard"];
-    private static readonly Dictionary<ushort, HidShortFeatureFrame.Variant> ProductVariants = Definition["productVariants"].Element
-        .EnumerateObject().ToDictionary(x => Convert.ToUInt16(x.Name, 16), x => Variants[Definition["productVariants"][x.Name].Identifier()]);
-    private static readonly Dictionary<string, HidFeatureCommand> Commands = Definition["commands"].Element
-        .EnumerateObject().ToDictionary(x => x.Name, x => HidFeatureCommand.Parse(Definition["commands"][x.Name]));
+    private static readonly Dictionary<ushort, Product> Products = LoadProducts();
+    private static readonly PackJson Noa = Definition["noa"].Object("radiusDb", "maximum");
+    private static readonly int RadiusDb = Noa["radiusDb"].Integer(1, 127), Maximum = Noa["maximum"].Integer(1, 255);
+    internal static readonly PackJson Carol = Definition["carol"];
+    private static readonly HidCommandSet Commands = new(Definition["commands"]);
     private static readonly PackJson Status = Definition["status"].Object("offset", "success", "readAgain", "sendAgain", "unsupported");
     private static readonly int StatusOffset = Status["offset"].Integer(1, RazerFeatureReport.ArgumentsOffset - 1);
     private static readonly Dictionary<byte, FeatureReplyDisposition> Statuses = LoadStatuses();
@@ -40,40 +42,48 @@ internal static class RazerProtocol25FeatureProtocol
 
     internal static HidFeatureCommand Command(string name) => Commands[name];
 
-    internal static byte[] CreateCommand(byte transactionId, string name, params byte[] arguments)
+    internal static byte[] CreateCommand(byte transactionId, string name, params byte[] arguments) =>
+        Commands.Request(transactionId, name, arguments);
+
+    private readonly record struct Product(HidShortFeatureFrame.Variant Variant, string? Eq, string? Power,
+        bool Bass, bool Mic, bool MicVolume, bool AudioInput);
+
+    private static Dictionary<ushort, Product> LoadProducts()
     {
-        var command = Command(name);
-        return RazerFeatureReport.CreateRequest(transactionId, command.Size, command.Class, command.Id, arguments);
+        var products = new Dictionary<ushort, Product>();
+        foreach (var entry in Definition["products"].Array(1, 256))
+        {
+            entry.Object("ids", "variant", "eq", "power", "bass", "mic", "micVolume", "audioInput");
+            bool Has(string key) => entry.Has(key) && entry[key].Boolean();
+            var variant = entry.Has("variant") ? Variants[entry["variant"].Identifier()] : Standard;
+            var eq = entry.Has("eq") ? entry["eq"].Identifier() : null;
+            var power = entry.Has("power") ? entry["power"].Identifier() : null;
+            if (eq is not (null or "noa" or "carol" or "eight") || power is not (null or "battery" or "external") ||
+                (eq == "carol") != (power != null)) throw entry.Error("unsupported-audio-profile");
+            var product = new Product(variant, eq, power, Has("bass"), Has("mic"), Has("micVolume"), Has("audioInput"));
+            foreach (var id in entry["ids"].Array(1, 256))
+                if (!products.TryAdd(id.HexId(), product)) throw id.Error("duplicate-product");
+        }
+        return products;
     }
 
-    internal static bool UsesTenBandEqualizer(ushort productId) =>
-        productId is 0x0532 or 0x0548 or 0x05A3 || RazerCarolAudioProtocol.IsSupported(productId);
-
-    internal static bool SupportsHidEqualizer(ushort productId) =>
-        productId is 0x0532 or 0x0548 or 0x05A3 or 0x058E or 0x05A6 or 0x058C ||
-        RazerCarolAudioProtocol.IsSupported(productId);
-
-    internal static bool SupportsHidBass(ushort productId) =>
-        productId is 0x0532 or 0x0548 or 0x05A3 or 0x058E or 0x05A6;
-
-    internal static bool SupportsHidMicrophone(ushort productId) =>
-        productId is 0x056A or 0x056F or 0x058E or 0x05A6 or 0x058C;
-
-    internal static bool SupportsHidMicVolume(ushort productId) =>
-        productId is 0x058E or 0x05A6 or 0x058C;
-
-    internal static bool SupportsHidAudioInput(ushort productId) =>
-        productId is 0x056F or 0x058E or 0x05A6;
-
-    internal static bool UsesNoaEqualizer(ushort productId) => productId is 0x0532 or 0x0548 or 0x05A3;
+    private static Product For(ushort id) => Products.GetValueOrDefault(id);
+    internal static bool UsesTenBandEqualizer(ushort productId) => For(productId).Eq is "noa" or "carol";
+    internal static bool SupportsHidEqualizer(ushort productId) => For(productId).Eq is not null;
+    internal static bool SupportsHidBass(ushort productId) => For(productId).Bass;
+    internal static bool SupportsHidMicrophone(ushort productId) => For(productId).Mic;
+    internal static bool SupportsHidMicVolume(ushort productId) => For(productId).MicVolume;
+    internal static bool SupportsHidAudioInput(ushort productId) => For(productId).AudioInput;
+    internal static bool UsesNoaEqualizer(ushort productId) => For(productId).Eq == "noa";
+    internal static string? CarolPower(ushort productId) => For(productId).Power;
 
     // Noa uses a percentage scale: 50 is flat. Match the middleware's floor/ceil pair.
     internal static byte EncodeNoaEqBand(double decibels) => double.IsFinite(decibels)
-        ? (byte)Math.Floor((Math.Clamp(decibels, -12, 12) + 12) * 100 / 24)
+        ? (byte)Math.Floor((Math.Clamp(decibels, -RadiusDb, RadiusDb) + RadiusDb) * Maximum / (2 * RadiusDb))
         : throw new ArgumentOutOfRangeException(nameof(decibels));
 
-    internal static double DecodeNoaEqBand(byte level) => level <= 100
-        ? Math.Ceiling(level * 24d / 100 - 12)
+    internal static double DecodeNoaEqBand(byte level) => level <= Maximum
+        ? Math.Ceiling(level * (2d * RadiusDb) / Maximum - RadiusDb)
         : throw new InvalidDataException($"Invalid Noa EQ level: {level}.");
 
     internal static byte[] CreateRequest(ushort productId, byte[] report91)
@@ -102,7 +112,7 @@ internal static class RazerProtocol25FeatureProtocol
         response.Length == Standard.Length && response[0] == Standard.ReportId;
 
     private static HidShortFeatureFrame.Variant VariantFor(ushort productId) =>
-        ProductVariants.GetValueOrDefault(productId, Standard);
+        Products.TryGetValue(productId, out var product) ? product.Variant : Standard;
 
     private static Dictionary<byte, FeatureReplyDisposition> LoadStatuses()
     {
