@@ -4,7 +4,6 @@ namespace OpenSynapse.App.Views;
 internal sealed class SettingApplyQueue
 {
     private readonly LinkedList<(object Key, Func<Task> Apply)> _pending = new();
-    private bool _running;
     internal Task WhenIdle { get; private set; } = Task.CompletedTask;
 
     internal void Enqueue(object key, Func<Task> apply)
@@ -16,21 +15,24 @@ internal sealed class SettingApplyQueue
             return;
         }
         _pending.AddLast((key, apply));
-        if (_running) return;
-        _running = true;
-        WhenIdle = DrainAsync();
+        if (!WhenIdle.IsCompleted) return;
+        // The first apply can re-enter panel cleanup before it reaches an await.
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        WhenIdle = idle.Task;
+        _ = DrainAsync(idle);
     }
 
-    private async Task DrainAsync()
+    private async Task DrainAsync(TaskCompletionSource idle)
     {
-        try
+        Exception? failure = null;
+        while (_pending.First is { } next)
         {
-            while (_pending.First is { } next)
-            {
-                _pending.RemoveFirst();
-                await next.Value.Apply();
-            }
+            _pending.RemoveFirst();
+            try { await next.Value.Apply(); }
+            catch (Exception error) { failure ??= error; }
         }
-        finally { _running = false; }
+        if (failure is OperationCanceledException cancelled) idle.SetCanceled(cancelled.CancellationToken);
+        else if (failure is not null) idle.SetException(failure);
+        else idle.SetResult();
     }
 }
