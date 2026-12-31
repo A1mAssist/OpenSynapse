@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyTitle>OpenSynapse Setup</AssemblyTitle>
+  </PropertyGroup>
   <Import Project="Wizard.props" />
   <ItemGroup Condition="'$(WizardBuild)' == 'Machine'">
     <EmbeddedResource Include="$(PayloadFile)" LogicalName="Payload.setup" />

@@ -6,6 +6,9 @@
     <PlatformTarget>x64</PlatformTarget>
     <LangVersion>latest</LangVersion>
     <RootNamespace>OpenSynapse.Setup</RootNamespace>
+    <Product>OpenSynapse</Product>
+    <Company>A1mAssist</Company>
+    <Copyright>Copyright © 2026 A1mAssist</Copyright>
     <EnableDefaultItems>false</EnableDefaultItems>
     <Assets>$(MSBuildThisFileDirectory)..\OpenSynapse.App\Assets</Assets>
     <ApplicationIcon>$(Assets)\OpenSynapse.ico</ApplicationIcon>
@@ -13,6 +16,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(WizardBuild)' != 'Machine'">
     <AssemblyName>$(MSBuildProjectName).Preview</AssemblyName>
+    <AssemblyTitle>$(AssemblyTitle) (Preview)</AssemblyTitle>
     <DefineConstants>$(DefineConstants);PREVIEW</DefineConstants>
     <ApplicationManifest>$(MSBuildThisFileDirectory)preview.manifest</ApplicationManifest>
   </PropertyGroup>

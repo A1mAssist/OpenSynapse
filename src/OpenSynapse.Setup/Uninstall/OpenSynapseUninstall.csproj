@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="..\Wizard.props" />
   <PropertyGroup>
+    <AssemblyTitle>OpenSynapse Uninstaller</AssemblyTitle>
     <DefineConstants>$(DefineConstants);UNINSTALLER</DefineConstants>
   </PropertyGroup>
+  <Import Project="..\Wizard.props" />
 </Project>
