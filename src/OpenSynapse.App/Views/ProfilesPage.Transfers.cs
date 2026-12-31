@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Profiles;
 using Windows.Storage.Pickers;
 
@@ -11,54 +12,92 @@ public sealed partial class ProfilesPage
     private async void ImportProfilesClick(object sender, RoutedEventArgs e) =>
         await RunTransferAsync(async () =>
         {
-            if (await PickImportAsync() is not { } imported) return;
-            var content = new StackPanel { Spacing = 12, MinWidth = 340 };
-            content.Children.Add(new TextBlock { Text = AppStrings.Text("ProfileImportHint"), TextWrapping = TextWrapping.Wrap });
-            var replace = new CheckBox { Content = AppStrings.Text("ProfileImportReplace") };
-            content.Children.Add(replace);
-            var rows = new List<(string Source, CheckBox Selected, TextBox Name)>();
-            var used = new HashSet<string>(ViewModel.Profiles.ProfileNames, StringComparer.OrdinalIgnoreCase);
-            foreach (var source in imported.Profiles.Keys)
-            {
-                var name = source;
-                for (var suffix = 2; !used.Add(name); suffix++) name = $"{source} ({suffix})";
-                var selected = new CheckBox { IsChecked = true, Content = source };
-                var box = new TextBox { Text = name, MaxLength = 64 };
-                content.Children.Add(selected);
-                content.Children.Add(box);
-                rows.Add((source, selected, box));
-            }
-            replace.Checked += (_, _) => { foreach (var row in rows) row.Name.Text = row.Source; };
-            var error = new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)Application.Current.Resources["DangerBrush"] };
-            content.Children.Add(error);
-            var dialog = new ContentDialog { Title = AppStrings.Text("ProfileImport/Text"),
-                Content = new ScrollViewer { Content = content, MaxHeight = 460 },
-                PrimaryButtonText = AppStrings.Text("ProfileImportAction"),
-                CloseButtonText = AppStrings.Text("Text_949856B3"), XamlRoot = XamlRoot };
-            Dictionary<string, string>? names = null;
-            dialog.PrimaryButtonClick += (_, args) =>
-            {
-                try
-                {
-                    names = rows.Where(row => row.Selected.IsChecked == true)
-                        .ToDictionary(row => row.Source, row => ProfileCatalog.ValidateName(row.Name.Text));
-                    // Run the same validation as the commit while keeping the dialog open on error.
-                    ProfileTransfer.Merge(ViewModel.Profiles.Snapshot(), imported, names, replace.IsChecked == true);
-                }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-                { args.Cancel = true; error.Text = ex.Message; }
-            };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || names is null) return;
-            if (replace.IsChecked == true)
-            {
-                var overwritten = names.Values.Where(name => ViewModel.Profiles.ProfileNames.Contains(
-                    name, StringComparer.OrdinalIgnoreCase)).ToArray();
-                if (overwritten.Length > 0 && !await ConfirmRestoreAsync(
-                    AppStrings.Text("ProfileReplaceConfirm") + "\n\n" + string.Join("\n", overwritten))) return;
-            }
-            await ViewModel.Profiles.ImportSelectionAsync(imported, names, replace.IsChecked == true, Lifetime);
+            if (await PickImportAsync() is { } imported) await ReviewImportAsync(new(), imported);
         });
+
+    private async void ImportSynapseClick(object sender, RoutedEventArgs e) =>
+        await RunTransferAsync(async () =>
+        {
+            if (Host is null) return;
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            picker.FileTypeFilter.Add(".synapse4");
+            Host.InitializePicker(picker);
+            var paths = (await picker.PickMultipleFilesAsync()).Select(file => file.Path).ToArray();
+            if (paths.Length == 0 || !IsLoaded) return;
+            var devices = ViewModel.RazerHid.CurrentConnections.ToArray();
+            var keyboards = ViewModel.Accessories.KeyboardDevices.Select(row => row.Connection).ToArray();
+            var token = Lifetime;
+            var migration = await Task.Run(() => SynapseProfileImport.Read(paths, devices, keyboards, token), token);
+            if (IsLoaded && !token.IsCancellationRequested) await ReviewImportAsync(new(), migration.Document, migration);
+        });
+
+    private async Task ReviewImportAsync(ContentDialog dialog, ProfileDocument imported, SynapseProfileImport? migration = null)
+    {
+        var fromSynapse = migration != null;
+        var content = new StackPanel { Spacing = 12, MinWidth = 340 };
+        content.Children.Add(new TextBlock { Text = AppStrings.Text(fromSynapse ? "SynapseImportHint" : "ProfileImportHint"),
+            TextWrapping = TextWrapping.Wrap });
+        var replace = new CheckBox { Content = AppStrings.Text("ProfileImportReplace") };
+        if (!fromSynapse) content.Children.Add(replace);
+        var rows = new List<(string Source, CheckBox Selected, TextBox Name)>();
+        var used = new HashSet<string>(ViewModel.Profiles.ProfileNames, StringComparer.OrdinalIgnoreCase);
+        foreach (var source in imported.Profiles.Keys)
+        {
+            var name = SynapseProfileImport.UniqueName(source, used);
+            used.Add(name);
+            var selected = new CheckBox { IsChecked = true, Content = source };
+            var box = new TextBox { Text = name, MaxLength = 64 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, source);
+            var group = new StackPanel { Spacing = 4, Children = { selected } };
+            if (migration != null) group.Children.Add(new TextBlock { Text = migration.Details[source],
+                TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["MutedBrush"] });
+            group.Children.Add(box);
+            content.Children.Add(group);
+            rows.Add((source, selected, box));
+            selected.Checked += SelectionChanged;
+            selected.Unchecked += SelectionChanged;
+            void SelectionChanged(object sender, RoutedEventArgs args)
+            {
+                box.IsEnabled = selected.IsChecked == true;
+                dialog.IsPrimaryButtonEnabled = rows.Any(row => row.Selected.IsChecked == true);
+            }
+        }
+        if (migration?.Skipped.Count > 0)
+            content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
+                Text = AppStrings.Text("SynapseImportSkipped") + "\n" + string.Join("\n", migration.Skipped) });
+        replace.Checked += (_, _) => { foreach (var row in rows) row.Name.Text = row.Source; };
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed,
+            Foreground = (Brush)Application.Current.Resources["DangerBrush"] };
+        content.Children.Add(error);
+        dialog.Title = AppStrings.Text(fromSynapse ? "SynapseImport/Text" : "ProfileImport/Text").TrimEnd('…');
+        dialog.Content = new ScrollViewer { Content = content, MaxHeight = 460 };
+        dialog.PrimaryButtonText = rows.Count == 0 ? "" : AppStrings.Text("ProfileImportAction");
+        dialog.CloseButtonText = AppStrings.Text(rows.Count == 0 ? "ProfileConfirm" : "Text_949856B3");
+        if (fromSynapse && rows.Count > 0) dialog.DefaultButton = ContentDialogButton.Primary;
+        dialog.XamlRoot = XamlRoot;
+        Dictionary<string, string>? names = null;
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            try
+            {
+                names = rows.Where(row => row.Selected.IsChecked == true)
+                    .ToDictionary(row => row.Source, row => ProfileCatalog.ValidateName(row.Name.Text));
+                // Run the same validation as the commit while keeping the dialog open on error.
+                ProfileTransfer.Merge(ViewModel.Profiles.Snapshot(), imported, names, replace.IsChecked == true);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            { args.Cancel = true; error.Text = ex.Message; error.Visibility = Visibility.Visible; }
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || names is null) return;
+        if (replace.IsChecked == true)
+        {
+            var overwritten = names.Values.Where(name => ViewModel.Profiles.ProfileNames.Contains(
+                name, StringComparer.OrdinalIgnoreCase)).ToArray();
+            if (overwritten.Length > 0 && !await ConfirmRestoreAsync(
+                AppStrings.Text("ProfileReplaceConfirm") + "\n\n" + string.Join("\n", overwritten))) return;
+        }
+        await ViewModel.Profiles.ImportSelectionAsync(imported, names, replace.IsChecked == true, Lifetime);
+    }
 
     private async void RestoreProfilesClick(object sender, RoutedEventArgs e) =>
         await RunTransferAsync(async () =>

@@ -1,6 +1,10 @@
 #if DEBUG
 using System.Reflection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
@@ -112,6 +116,56 @@ public sealed partial class ProfilesPage
         static void Require(bool condition, string error)
         {
             if (!condition) throw new InvalidOperationException(error);
+        }
+    }
+
+    internal async Task VerifySynapseImportAsync()
+    {
+        var profiles = ViewModel.Profiles;
+        var store = new ProfileStore(AppDataPaths.Combine("profile-library-qa.json"));
+        const string mouse = """{"dpi":{"x":800,"y":800},"dpiStages":{"stages":[{"x":400,"y":400,"visible":true},{"visible":false},{"x":1250,"y":1500,"visible":true}],"active":3,"enable":true},"pollingRate":500,"pollingRateWireless":1000}""";
+        const string keyboard = """{"name":"<QA>","gamingMode":{"state":1,"isAltTabDisabled":true},"quickEffects":{"selectedEffectId":1,"selectedEffectSetting":{"color1":"#ff1122"}},"brightness":{"value":65,"isEnabled":true}}""";
+        var paths = new[] { "mouse", "keyboard" }.Select(name => AppDataPaths.Combine(name + ".synapse4")).ToArray();
+        await WriteAsync(paths[0], 229, "MOUSE", mouse, "b920b36544e169a29b605ebbb467c1c9");
+        await WriteAsync(paths[1], 720, "KEYBOARD", keyboard, "55274e447b82721e7031ccf139c4d67c");
+        var device = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00E6)!,
+            "qa", "qa-mouse", RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability>
+            {
+                RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite,
+                RazerHidBackendCapability.DpiWrite, RazerHidBackendCapability.PollingRateWrite,
+            }, new Dictionary<OpenSynapse.Windows.Protocols.RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        var result = await Task.Run(() => SynapseProfileImport.Read(paths, [device],
+            [new("qa", 0x02D0, "Keyboard", 91, false)], default));
+        if (result.Skipped.Count != 2 || result.Document.Profiles.Count != 2 ||
+            SynapseProfileImport.Read(paths, [device, device], [], default).Document.Profiles.Count != 0)
+            throw new InvalidOperationException("Synapse: checksum, device matching or duplicate names");
+        var active = profiles.ActiveProfileName;
+        var dialog = new ContentDialog();
+        var pending = ReviewImportAsync(dialog, result.Document, result);
+        await App.CaptureDialogQaAsync(dialog, "synapse-import");
+        var root = (DependencyObject)dialog.Content;
+        var boxes = DevicesPage.DpiQaDescendants(root).OfType<CheckBox>().ToArray();
+        foreach (var box in boxes) box.IsChecked = false;
+        if (boxes.Length != 2 || dialog.IsPrimaryButtonEnabled) throw new InvalidOperationException("Synapse: empty selection");
+        foreach (var box in boxes) box.IsChecked = true;
+        while (VisualTreeHelper.GetParent(root) is { } parent && parent is not ContentDialog) root = parent;
+        var button = DevicesPage.DpiQaDescendants(root).OfType<Button>().Single(b => b.Name == "PrimaryButton");
+        ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
+        await pending.WaitAsync(TimeSpan.FromSeconds(8));
+        var saved = await store.LoadAsync();
+        var dpi = saved.Profiles["QA"].Devices[ProfileResolver.GetDeviceKey(device.ToDescriptor())].Viper;
+        var keys = saved.Profiles["QA (2)"].Devices["1532:02D0"];
+        if (saved.ActiveProfileName != active || ProfileResolver.GetDpiTarget(dpi) != (1250, 1500) ||
+            dpi.DpiStages?.ActiveStage != 2 || dpi.PollingRateHertz != 1000 ||
+            keys.Keyboard.GameModeDisableAltTab != true || keys.Chroma is not { BrightnessPercent: 65, PrimaryColor: "ff1122" } ||
+            !ProfileSummaryBuilder.Build(saved, saved.Profiles["QA (2)"]).SelectMany(g => g.Items)
+                .Any(i => i.LabelKey == "ProfileSummary_Item_Lighting"))
+            throw new InvalidOperationException("Synapse: saved selection, DPI, polling, game mode or lighting");
+
+        static Task WriteAsync(string path, int productId, string category, string json, string hash)
+        {
+            var payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
+            return File.WriteAllTextAsync(path, $$$"""{"productId":{{{productId}}},"category":"{{{category}}}","profiles":[{"name":"QA","payload":"{{{payload}}}","hash":"{{{hash}}}"},{"name":"Bad","payload":"{{{payload}}}","hash":"00000000000000000000000000000000"}]}""");
         }
     }
 }

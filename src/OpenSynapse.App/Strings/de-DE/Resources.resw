@@ -6265,4 +6265,9 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>Einrichtung überspringen</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>Die Geräteerkennung läuft noch. Versuche es gleich noch einmal oder ändere dies später in den Einstellungen.</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Das aktive Tastaturprofil konnte nicht bestätigt werden. Wähle unter „Onboard-Profile“ ein Profil und klicke auf „Aktivieren“. Wechsle dann erneut das Softwareprofil.</value></data>
+  <data name="SynapseImport.Text" xml:space="preserve"><value>Aus Synapse 4 importieren…</value></data>
+  <data name="SynapseImportHint" xml:space="preserve"><value>Nur die aufgeführten Einstellungen werden hinzugefügt. Vorhandene Profile und die aktive Auswahl bleiben unverändert. Tastenzuweisungen, Makros und Studio-Ebenen sind ausgenommen.</value></data>
+  <data name="SynapseImportSkipped" xml:space="preserve"><value>Übersprungen: nicht lesbar, ungültige Prüfsumme oder keine kompatiblen Einstellungen.</value></data>
+  <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: Nur ein passendes Gerät (PID {1}) anschließen, aktualisieren und erneut versuchen.</value></data>
+  <data name="SynapseImportLimit" xml:space="preserve"><value>Maximal 32 Dateien mit insgesamt 128 Profilen und höchstens 8 MB pro Datei auswählen.</value></data>
 </root>

@@ -7223,4 +7223,9 @@
   <data name="SetupSkipAll" xml:space="preserve"><value>Skip setup</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>Device detection is still running. Retry shortly, or skip this step and use Settings later.</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Could not confirm the active keyboard preset. Under Onboard profiles, select a preset and click Activate, then try switching software profiles again.</value></data>
+  <data name="SynapseImport.Text" xml:space="preserve"><value>Import from Synapse 4…</value></data>
+  <data name="SynapseImportHint" xml:space="preserve"><value>Only the settings listed below will be added. Existing profiles and the active selection stay unchanged. Key mappings, macros and Studio layers are not included.</value></data>
+  <data name="SynapseImportSkipped" xml:space="preserve"><value>Skipped: unreadable files, invalid checksums or no compatible settings.</value></data>
+  <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: Connect just one matching device (PID {1}), refresh and retry.</value></data>
+  <data name="SynapseImportLimit" xml:space="preserve"><value>Select up to 32 files with 128 profiles in total, at most 8 MB per file.</value></data>
 </root>

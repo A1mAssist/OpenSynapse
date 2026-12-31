@@ -30,6 +30,7 @@
         <DropDownButton Grid.Column="1" local:Localized.Uid="ProfileTransferMenu" IsEnabled="{Binding CanRefresh}">
           <DropDownButton.Flyout><MenuFlyout>
             <MenuFlyoutItem local:Localized.Uid="ProfileImport" Click="ImportProfilesClick" />
+            <MenuFlyoutItem local:Localized.Uid="SynapseImport" Click="ImportSynapseClick" />
             <MenuFlyoutItem local:Localized.Uid="ProfileBackup" Click="BackupProfilesClick" />
             <MenuFlyoutSeparator />
             <MenuFlyoutItem local:Localized.Uid="ProfileRestore" Click="RestoreProfilesClick" />

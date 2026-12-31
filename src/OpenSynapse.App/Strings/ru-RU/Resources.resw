@@ -11917,4 +11917,9 @@
   <data name="SetupSkipAll" xml:space="preserve"><value>Пропустить настройку</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>Поиск устройств ещё идёт. Повторите попытку позже или пропустите этот шаг и измените параметры в настройках.</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Не удалось определить активный профиль клавиатуры. В разделе «Встроенные профили» выберите профиль и нажмите «Активировать». Затем повторите переключение программного профиля.</value></data>
+  <data name="SynapseImport.Text" xml:space="preserve"><value>Импорт из Synapse 4…</value></data>
+  <data name="SynapseImportHint" xml:space="preserve"><value>Будут добавлены только перечисленные настройки. Существующие профили и активный выбор не изменятся. Назначения клавиш, макросы и слои Studio не переносятся.</value></data>
+  <data name="SynapseImportSkipped" xml:space="preserve"><value>Пропущено: ошибка чтения, неверная контрольная сумма или нет совместимых настроек.</value></data>
+  <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: подключите только одно подходящее устройство (PID {1}), обновите список и повторите попытку.</value></data>
+  <data name="SynapseImportLimit" xml:space="preserve"><value>Выберите до 32 файлов по 8 МБ каждый, не более 128 профилей в сумме.</value></data>
 </root>

@@ -151,6 +151,14 @@ public partial class App
             _profileUiPreview!.Content = new Border { Background = (Brush)Resources["CanvasBrush"], Child = preview };
             if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_CHECKS") is { Length: > 0 } output)
             {
+                if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_PREVIEW") == "synapse-import")
+                {
+                    await WaitForDialogQaAsync(() => page.IsLoaded);
+                    await page.VerifySynapseImportAsync();
+                    await File.WriteAllTextAsync(output, "PASS: Synapse import");
+                    _profileUiPreview.Close();
+                    return;
+                }
                 await page.VerifyProfileLibraryAsync();
                 await VerifyPageSectionsAsync();
                 await DevicesPage.VerifyDeviceSectionsAsync(model);
@@ -160,6 +168,8 @@ public partial class App
         }
         catch (Exception error)
         {
+            if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_PROFILE_UI_CHECKS") is { Length: > 0 } output)
+                await File.WriteAllTextAsync(output, "FAIL: " + error);
             _profileUiPreview!.Content = new Microsoft.UI.Xaml.Controls.TextBlock { Text = error.ToString() };
         }
     }

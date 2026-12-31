@@ -6244,4 +6244,9 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>Ignorer la configuration</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>La détection est en cours. Réessayez dans un instant ou modifiez cette option plus tard dans les paramètres.</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Impossible de confirmer le profil actif du clavier. Dans « Profils embarqués », sélectionnez un profil et cliquez sur « Activer », puis réessayez de changer de profil logiciel.</value></data>
+  <data name="SynapseImport.Text" xml:space="preserve"><value>Importer depuis Synapse 4…</value></data>
+  <data name="SynapseImportHint" xml:space="preserve"><value>Seuls les réglages indiqués sont ajoutés. Les profils existants et la sélection active restent inchangés. Les affectations de touches, macros et calques Studio sont exclus.</value></data>
+  <data name="SynapseImportSkipped" xml:space="preserve"><value>Éléments ignorés : lecture ou vérification impossible, ou aucun réglage compatible.</value></data>
+  <data name="SynapseImportDevice" xml:space="preserve"><value>{0} : connectez un seul appareil correspondant (PID {1}), actualisez et réessayez.</value></data>
+  <data name="SynapseImportLimit" xml:space="preserve"><value>Sélectionnez au maximum 32 fichiers et 128 profils au total, avec une limite de 8 Mo par fichier.</value></data>
 </root>

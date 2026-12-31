@@ -6244,4 +6244,9 @@
   <data name="SetupSkipAll" xml:space="preserve"><value>설정 건너뛰기</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>장치를 감지하고 있습니다. 잠시 후 다시 시도하거나 나중에 설정에서 변경하세요.</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>키보드의 활성 프로필을 확인할 수 없습니다. ‘온보드 프로필’에서 프로필을 선택하고 ‘활성화’를 누른 다음 소프트웨어 프로필 전환을 다시 시도하세요.</value></data>
+  <data name="SynapseImport.Text" xml:space="preserve"><value>Synapse 4에서 가져오기…</value></data>
+  <data name="SynapseImportHint" xml:space="preserve"><value>아래에 표시된 설정만 추가합니다. 기존 프로필과 현재 선택은 그대로 유지됩니다. 키 매핑, 매크로, Studio 레이어는 제외됩니다.</value></data>
+  <data name="SynapseImportSkipped" xml:space="preserve"><value>읽기 또는 검증에 실패했거나 호환되는 설정이 없어 건너뛰었습니다.</value></data>
+  <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: 해당 장치(PID {1})를 한 대만 연결하고 새로 고친 후 다시 시도하세요.</value></data>
+  <data name="SynapseImportLimit" xml:space="preserve"><value>한 번에 최대 32개 파일과 총 128개 프로필을 선택할 수 있습니다. 파일당 최대 8 MB입니다.</value></data>
 </root>

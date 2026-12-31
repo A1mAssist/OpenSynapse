@@ -159,18 +159,16 @@ public static class ProfileSummaryBuilder
         AddMixer(mixer, settings.Mixer, ProfileSummaryScope.Device);
         AddKiyo(kiyo, settings.Kiyo, ProfileSummaryScope.Device);
         AddDisplay(display, settings.Display, ProfileSummaryScope.Device);
+        if (!HasLighting(settings.Lighting) && settings.Chroma is { BrightnessPercent: not null } or { Effect.Length: > 0 })
+            lighting.Add("ProfileSummary_Item_Lighting", ProfileSummaryScope.Device);
         AddLighting(
             lighting,
             settings.Lighting,
             settings.LightingZones,
             ProfileSummaryScope.Device,
             deviceKey,
-            settings.LightingEnabled is not null
-                ? "ProfileSummary_Item_LightingSwitch"
-                : null,
-            settings.ChromaOverrideEnabled is not null
-                ? "ProfileSummary_Item_ChromaOverride"
-                : null);
+            settings.LightingEnabled is not null ? "ProfileSummary_Item_LightingSwitch" : null,
+            settings.ChromaOverrideEnabled is not null ? "ProfileSummary_Item_ChromaOverride" : null);
     }
 
     private static void AddPowerLayer(

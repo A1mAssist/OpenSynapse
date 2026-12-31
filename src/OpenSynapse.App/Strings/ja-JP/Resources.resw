@@ -6265,4 +6265,9 @@
   <data name="SetupSkipAll" xml:space="preserve"><value>設定をスキップ</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>デバイスの検出中です。しばらくしてから再試行するか、後から「設定」で変更してください。</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>キーボードの現在のプロファイルを確認できません。「オンボード プロファイル」でプロファイルを選び、「有効化」をクリックしてから、ソフトウェア プロファイルの切り替えを再試行してください。</value></data>
+  <data name="SynapseImport.Text" xml:space="preserve"><value>Synapse 4 からインポート…</value></data>
+  <data name="SynapseImportHint" xml:space="preserve"><value>下記の設定のみ追加します。既存のプロファイルと現在の選択は変更しません。キー割り当て、マクロ、Studio のレイヤーは対象外です。</value></data>
+  <data name="SynapseImportSkipped" xml:space="preserve"><value>読み取り不可、検証エラー、または対応する設定がないためスキップしました。</value></data>
+  <data name="SynapseImportDevice" xml:space="preserve"><value>{0}：該当するデバイス（PID {1}）を 1 台だけ接続し、更新してから再試行してください。</value></data>
+  <data name="SynapseImportLimit" xml:space="preserve"><value>一度に最大 32 ファイル、合計 128 プロファイルまで選択できます。各ファイルの上限は 8 MB です。</value></data>
 </root>

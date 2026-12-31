@@ -53,7 +53,7 @@ public partial class App
         if (!condition()) throw new TimeoutException("Dialog did not reach its expected state.");
     }
 
-    private static async Task CaptureDialogQaAsync(ContentDialog dialog, string name)
+    internal static async Task CaptureDialogQaAsync(ContentDialog dialog, string name)
     {
         await Task.Delay(350);
         var view = (FrameworkElement)dialog.Content;
