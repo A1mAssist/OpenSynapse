@@ -22,7 +22,7 @@ internal sealed class PackMouseProfileApplier(
     // has replay permission yet; the memory-only fixture exercises the entire path in QA.
     internal static bool SupportsReplay(PackMouseSession session)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         return session.Writable && session.Device is { ProtocolFamily: DeviceProtocolFamilies.DevicePack, Category: DeviceCategory.Mouse } &&
             (session.ReportReplay || FixtureMouse.Supports(session.Pack));
 #else

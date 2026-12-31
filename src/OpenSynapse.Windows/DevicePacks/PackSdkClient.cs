@@ -7,7 +7,7 @@ using OpenSynapse.Core.DevicePacks;
 namespace OpenSynapse.Windows.DevicePacks;
 
 /// <summary>Offline-only, host-owned adapter. A pack cannot select a program, command or transport.</summary>
-internal sealed class PackSdkClient
+internal sealed partial class PackSdkClient
 {
     internal const string WorkerSwitch = "--device-pack-sdk-worker";
     private const byte Version = 1;
@@ -98,10 +98,8 @@ internal sealed class PackSdkClient
         {
             if (Marshal.ReadByte(memory) != Version) return 64;
             var command = Marshal.ReadByte(memory, 1);
-#if DEBUG
-            if (command == 250) TerminateProcess(-1, 90);
-            if (command == 251) Thread.Sleep(Timeout.Infinite);
-            if (command == 252) return 0;
+#if OPENSYNAPSE_PRIVATE_QA
+            if (SimulateWorkerFailure(command)) return 0;
 #endif
             var codec = Codecs.SingleOrDefault(item => item._command == command);
             if (codec is null || Marshal.ReadInt16(memory, 2) != codec.Payload) return 65;
@@ -134,28 +132,4 @@ internal sealed class PackSdkClient
     private static extern nint MapViewOfFile(nint section, uint access, uint high, uint low, nuint bytes);
     [DllImport("kernel32.dll")]
     private static extern bool UnmapViewOfFile(nint memory);
-
-#if DEBUG
-    [DllImport("kernel32.dll")]
-    private static extern bool TerminateProcess(nint currentProcess, int code);
-
-    internal void VerifyIsolation(byte[] data)
-    {
-        Reject<InvalidDataException>(() => Exchange(data, 2, _command, default), "sdk.rejected:64");
-        Reject<InvalidDataException>(() => Exchange(data, Version, 0, default), "sdk.rejected:65");
-        Reject<InvalidDataException>(() => Exchange(data[..^1], Version, _command, default), "sdk.rejected:65");
-        Reject<InvalidDataException>(() => Exchange(new byte[Payload], Version, _command, default), "sdk.rejected:66");
-        Reject<IOException>(() => Exchange(data, Version, 250, default), "sdk.worker:90");
-        Reject<InvalidDataException>(() => Exchange(data, Version, 252, default), "sdk.reply");
-        Reject<TimeoutException>(() => Exchange(data, Version, 251, default), "sdk.deadline");
-        Reject<InvalidDataException>(() => ParseReply([Version, _command, 8, 0, 1, 1, 0, 0, 1, 0, 1, 0]), "sdk.stages");
-
-        static void Reject<T>(Action operation, string reason) where T : Exception
-        {
-            try { operation(); }
-            catch (T error) when (error.Message == reason) { return; }
-            throw new InvalidOperationException(reason);
-        }
-    }
-#endif
 }

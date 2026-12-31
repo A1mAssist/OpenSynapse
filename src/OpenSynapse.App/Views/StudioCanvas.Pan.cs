@@ -11,7 +11,7 @@ public sealed partial class StudioCanvas
     private void CanvasKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Space) return;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         PointerQaLog($"space-down focus={FocusState}");
 #endif
         _spaceHeld = true;
@@ -22,7 +22,7 @@ public sealed partial class StudioCanvas
     private void CanvasKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Space) return;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         PointerQaLog("space-up");
 #endif
         _spaceHeld = false;
@@ -33,7 +33,7 @@ public sealed partial class StudioCanvas
     private bool TryBeginPan(PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(Scroller);
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         PointerQaLog($"pan-probe space={_spaceHeld} middle={point.Properties.IsMiddleButtonPressed} tool={_tool}");
 #endif
         if (!_spaceHeld && !point.Properties.IsMiddleButtonPressed) return false;
@@ -48,7 +48,7 @@ public sealed partial class StudioCanvas
         CancelPendingZoomView();
         _panOffsetX = Scroller.HorizontalOffset;
         _panOffsetY = Scroller.VerticalOffset;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         PointerQaLog($"pan-begin captured={Surface.CapturePointer(e.Pointer)}");
 #else
         Surface.CapturePointer(e.Pointer);

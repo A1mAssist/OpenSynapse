@@ -495,7 +495,7 @@ public sealed partial class MainWindow
         try
         {
             await page.ShowDeviceAsync(source);
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             if (_deviceBoundQa is { } bound) await bound(source);
 #endif
         }

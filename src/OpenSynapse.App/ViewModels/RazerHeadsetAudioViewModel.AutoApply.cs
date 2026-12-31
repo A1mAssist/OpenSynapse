@@ -44,41 +44,6 @@ internal enum HeadsetAudioSetting
 }
 public sealed partial class RazerHeadsetAudioViewModel
 {
-#if DEBUG
-    internal void SetAudioPreviewState(RazerHeadsetAudioState audio)
-    {
-        ApplyState(audio);
-        SetProbeState(RazerHeadsetProbeState.Ready);
-    }
-
-    internal void SetAutoApplyPreviewStatus(string status) => OperationStatusText = status;
-
-    internal void SetAutoApplyPreviewState(RazerHeadsetAudioState audio, ThxAudioState thx)
-    {
-        ApplyState(audio);
-        ApplyThxStatus(new ThxAudioStatus(ThxAudioAvailability.Available, null, thx));
-        SetProbeState(RazerHeadsetProbeState.Ready);
-        NotifyThxStatus();
-    }
-
-    internal void VerifyThxRepairPreview()
-    {
-        ApplyThxStatus(new(ThxAudioAvailability.ComponentsUnavailable, "ThxOperationRejected", null));
-        if (CanInstallThx) throw new InvalidOperationException("A rejected operation offered component repair.");
-        ApplyThxStatus(new(ThxAudioAvailability.ComponentsUnavailable, "ThxHelperMissing", null));
-        if (_thxStatus?.Availability == ThxHeadsetAvailability.Available || _thxState is not null)
-            throw new InvalidOperationException("A failed native read was presented as an available THX device.");
-        ApplyThxStatus(new(ThxAudioAvailability.ComponentsUnavailable, "ThxNativeFailure", null));
-        if (!CanInstallThx || ThxInstallerVisibility != Visibility.Visible ||
-            ThxControlsVisibility != Visibility.Collapsed)
-            throw new InvalidOperationException("Native initialization failure did not offer repair with controls disabled.");
-    }
-
-    internal Func<CancellationToken, Task<string?>>? PrepareAutoApplyProfileCheck(Action onWrite) =>
-        PrepareAudioSetting(HeadsetAudioSetting.ThxSpatial, !ThxSpatialEnabled,
-            value => ThxSpatialEnabled = value, _ => { onWrite(); return Task.CompletedTask; });
-#endif
-
     // Only readback or a successful write may advance a group's confirmed value.
     private readonly Dictionary<HeadsetAudioSetting, object> _confirmedAudioSettings = [];
     private Action? _confirmAudioWrite;

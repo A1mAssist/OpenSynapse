@@ -13,7 +13,7 @@ namespace OpenSynapse.Windows.Lighting;
 /// 60 seconds. Progressive loading publishes the first frame immediately and
 /// fills the remaining slots on one background worker.
 /// </summary>
-public sealed class StudioVideoPlayback : IStudioMediaSampler
+public sealed partial class StudioVideoPlayback : IStudioMediaSampler
 {
     private const int PreferredFrameIntervalMilliseconds = 250;
     private const int MaxFrameCount = 240;
@@ -210,47 +210,6 @@ public sealed class StudioVideoPlayback : IStudioMediaSampler
         var index = (row * FrameSize + column) * 4;
         color = new StudioRgb(bgra[index + 2], bgra[index + 1], bgra[index]);
         return true;
-    }
-
-    /// <summary>Builds a playback from evenly spaced BGRA frames; used by tests.</summary>
-    internal static StudioVideoPlayback FromFrames(TimeSpan interval, IReadOnlyList<byte[]> frames)
-    {
-        if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
-        if (frames.Count == 0) throw new ArgumentException("At least one frame is required.", nameof(frames));
-
-        var snapshot = new byte[frames.Count][];
-        for (var index = 0; index < frames.Count; index++)
-        {
-            var pixels = frames[index];
-            if (pixels.Length != FrameLength)
-            {
-                throw new ArgumentException("Frames must be 32 x 32 BGRA buffers.", nameof(frames));
-            }
-
-            snapshot[index] = pixels;
-        }
-
-        return new StudioVideoPlayback(snapshot, interval);
-    }
-
-    /// <summary>Creates the same progressive state machine with a deterministic decoder.</summary>
-    internal static StudioVideoPlayback CreateProgressiveForTesting(
-        TimeSpan interval,
-        int frameCount,
-        byte[] firstFrame,
-        Func<int, CancellationToken, Task<byte[]?>> decodeFrame,
-        CancellationToken cancellationToken = default)
-    {
-        if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
-        if (frameCount < 1) throw new ArgumentOutOfRangeException(nameof(frameCount));
-        if (firstFrame.Length != FrameLength) throw new ArgumentException("Frames must be 32 x 32 BGRA buffers.", nameof(firstFrame));
-        ArgumentNullException.ThrowIfNull(decodeFrame);
-
-        var playback = new StudioVideoPlayback(interval, frameCount, firstFrame);
-        playback._backgroundLoad = Task.Run(
-            () => playback.DecodeRemainingAsync(decodeFrame, cancellationToken),
-            CancellationToken.None);
-        return playback;
     }
 
     private static async Task<StudioVideoPlayback?> CreateProgressiveCoreAsync(

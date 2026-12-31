@@ -43,7 +43,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         var applied = await RunWriteCoreAsync(
             async token =>
             {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
                 if (_onboardEqQaWrite is { } preview) snapshot = await preview(target, bands, token);
                 else
 #endif
@@ -182,7 +182,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private async Task<RazerHeadsetEqSnapshot> WriteOnboardEqAsync(byte preset, IReadOnlyList<byte> bands, CancellationToken token)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (_onboardEqQaWrite is { } preview) return await preview(preset, bands, token);
 #endif
         if (IsValkyrie)
@@ -214,7 +214,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         if ((_connection.ProductId is 0x0565 or 0x056E) &&
             (banks.Count > 0 || ReadBandLevels(profile.EqBands) is not null))
         {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             if (_onboardEqQaWrite is null)
 #endif
             {

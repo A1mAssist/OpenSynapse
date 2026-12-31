@@ -1,9 +1,9 @@
-#if !DEBUG
+#if !OPENSYNAPSE_PRIVATE_QA
 using OpenSynapse.Core.Lighting;
 
 namespace OpenSynapse.App.Views;
 
-/// <summary>Release no-ops for the DEBUG-only load timing hooks.</summary>
+/// <summary>Default behavior without optional load timing.</summary>
 public sealed partial class LightingStudioPage
 {
     private void StartStudioTimingIfRequested()

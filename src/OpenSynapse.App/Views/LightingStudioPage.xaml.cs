@@ -38,12 +38,6 @@ public sealed partial class LightingStudioPage : UserControl
     private Task<bool>? _editorLoad;
     private bool _bindingInspector;
     private bool _syncingZoomPicker;
-#if DEBUG
-    private StudioCanvasBenchmark? _studioBenchmark;
-    private bool _studioBenchmarkOwnsCanvas;
-    private bool _studioSelectionQa;
-#endif
-
     internal MainWindow Host { get; set; } = null!;
 
     private enum LayerDropPlacement
@@ -243,10 +237,8 @@ public sealed partial class LightingStudioPage : UserControl
         _viewModel?.EnsureLayerRows();
         if (_viewModel?.IsPlaying == true) StartPreview();
 
-#if DEBUG
-        AttachStudioSelectionDump();
-        if (StartStudioSelectionQaIfRequested() || StartStudioBenchmarkIfRequested()) return;
-        _ = RunStudioViewportQaIfRequestedAsync();
+#if OPENSYNAPSE_PRIVATE_QA
+        if (StartPrivateStudioSession()) return;
 #endif
         StudioTimingMark("navigate-exit");
     }
@@ -330,7 +322,7 @@ public sealed partial class LightingStudioPage : UserControl
 
     private void RenderPreview()
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (_studioBenchmarkOwnsCanvas || _studioSelectionQa)
         {
             _timer.Stop();

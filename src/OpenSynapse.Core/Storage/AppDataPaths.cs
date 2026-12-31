@@ -7,15 +7,14 @@ namespace OpenSynapse.Core.Storage;
 /// User data deliberately lives outside the Velopack-managed install root.
 /// Velopack removes %LOCALAPPDATA%\OpenSynapse during MSI uninstall/upgrade.
 /// </summary>
-public static class AppDataPaths
+public static partial class AppDataPaths
 {
     public const string VendorName = "A1mAssist";
     public const string FolderName = "OpenSynapse";
 
-    public static string Root =>
-        Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE") is { Length: > 0 } instance
-            ? Path.Combine(Path.GetTempPath(), VendorName, FolderName, "QA", instance)
-            : ProductionRoot;
+#if !OPENSYNAPSE_PRIVATE_QA || !NET
+    public static string Root => ProductionRoot;
+#endif
 
     public static string ProductionRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), VendorName, FolderName);

@@ -146,12 +146,14 @@ try {
     } finally { $stream.Dispose() }
 
     $null = New-Item -ItemType Directory -Path $preview
-    Build-Wizard $setup Preview
+    $privateReview = !$ci -and (Test-Path 'tests/PrivateQa/OpenSynapse.Setup/Wizard.Review.cs')
+    Build-Wizard $setup Preview @("-p:OpenSynapsePrivateQa=$privateReview")
     Build-Wizard $uninstall Preview
+    $arguments = if ($privateReview) { '--qa', ('"' + $preview + '"') } else { '--verify-msi' }
     $review = Start-Process -FilePath "$preview/OpenSynapse.Setup.Preview.exe" -WindowStyle Hidden -PassThru -Wait `
-        -ArgumentList '--qa', ('"' + $preview + '"'), ('"' + $msi + '"'), $product
-    if ($review.ExitCode -ne 0 -or (Get-Content "$preview/wizard.status" -Raw) -ne 'PASS') {
-        throw "Wizard checks failed. See $preview/wizard.status."
+        -ArgumentList (@($arguments) + @(('"' + $msi + '"'), $product))
+    if ($review.ExitCode -ne 0 -or ($privateReview -and (Get-Content "$preview/wizard.status" -Raw) -ne 'PASS')) {
+        throw "Installer verification failed (exit $($review.ExitCode))."
     }
     $destination = if ($ci) { "$out/final" } else { "$out/unsigned" }
     $null = New-Item -ItemType Directory -Path $destination

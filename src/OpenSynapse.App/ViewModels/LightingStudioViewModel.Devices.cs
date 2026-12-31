@@ -116,7 +116,7 @@ public sealed partial class LightingStudioViewModel
     private async Task LoadAllVisualsAsync()
     {
         if (_disposed != 0) return;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (OfflineVisuals)
         {
             foreach (var device in Devices)
@@ -364,7 +364,7 @@ public sealed partial class LightingStudioViewModel
         }
 
         if (option.IsSingleZone
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             || OfflineVisuals
 #endif
             )
@@ -431,7 +431,7 @@ public sealed partial class LightingStudioViewModel
     private async Task LoadDeviceImagesAsync()
     {
         if (_disposed != 0) return;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (OfflineVisuals) return;
 #endif
         _imagesCancellation?.Cancel();

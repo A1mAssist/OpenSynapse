@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="..\tests\PrivateQa\PrivateQa.targets"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\tests\PrivateQa\PrivateQa.targets') and
+                     (('$(Configuration)' == 'Debug' and '$(OpenSynapsePrivateQa)' != 'false') or
+                      ('$(WizardBuild)' == 'Preview' and '$(OpenSynapsePrivateQa)' == 'true' and '$(MSBuildProjectName)' == 'OpenSynapse.Setup'))" />
+</Project>

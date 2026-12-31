@@ -35,7 +35,7 @@ internal sealed class DevicePackWorkspace
 
     private static bool Admitted(DevicePack pack)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (FixtureMouse.Supports(pack)) return true;
 #endif
         return pack.Matches is [var match] && UsbPackMouse.Supports(pack, match);

@@ -24,12 +24,6 @@ public sealed partial class LightingStudioViewModel
     }
 
     private readonly PackStudioOutputRouter _packOutputs;
-#if DEBUG
-    private static bool OfflineVisuals => Environment.GetEnvironmentVariable("OPENSSYNAPSE_DEVICE_PACK_QA") == "1" ||
-        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_SCOPE_QA_OUT"));
-    internal StudioWorldRenderer OutputWorldQa => _outputWorld;
-#endif
-
     private void PackOutputFailed(StudioDeviceOption device, PackStudioOutput lease, Exception error) =>
         _dispatcher?.TryEnqueue(async () =>
         {

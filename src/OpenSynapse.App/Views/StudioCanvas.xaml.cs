@@ -162,15 +162,8 @@ public sealed partial class StudioCanvas : UserControl
         ApplyZoom();
         ReapplyFrames();
         UpdateSelectionVisuals();
-#if DEBUG
-        var dump = Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_DUMP");
-        if (!string.IsNullOrEmpty(dump))
-        {
-            var hosts = string.Join(" | ", _hosts.Select(host =>
-                $"{host.InstanceId} x={host.BaseX:0.#} y={host.BaseY:0.#} w={host.Width:0.#} h={host.Height:0.#} rot={host.Rotation} kids={host.Element.Children.Count} leds={_ledEntries.Count}"));
-            File.AppendAllText(dump,
-                $"{Environment.NewLine}canvas zoom={_zoom} surface={Surface.Width:0}x{Surface.Height:0} hosts={_hosts.Count} offset={Scroller.HorizontalOffset:0.#},{Scroller.VerticalOffset:0.#} viewport={Scroller.ViewportWidth:0}x{Scroller.ViewportHeight:0} :: {hosts}");
-        }
+#if OPENSYNAPSE_PRIVATE_QA
+        DumpHosts();
 #endif
     }
 
@@ -248,7 +241,7 @@ public sealed partial class StudioCanvas : UserControl
     {
         if (sender is not Path { Tag: StudioVisualLed led } element) return;
         Focus(FocusState.Programmatic);
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         PointerQaLog($"led-press space={_spaceHeld} middle={e.GetCurrentPoint(element).Properties.IsMiddleButtonPressed} tool={_tool}");
 #endif
         if (TryBeginPan(e)) return;
@@ -356,7 +349,7 @@ public sealed partial class StudioCanvas : UserControl
         if (!_panActive && !_penActive && _moveHost is null && !_marqueeActive) return;
         var point = e.GetCurrentPoint(Surface).Position;
         var panPoint = e.GetCurrentPoint(Scroller).Position;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (_panActive) PointerQaLog($"pan-move {panPoint.X:0},{panPoint.Y:0} offset={Scroller.HorizontalOffset:0}");
 #endif
         if (_panActive) { PanTo(panPoint); e.Handled = true; return; }
@@ -368,7 +361,7 @@ public sealed partial class StudioCanvas : UserControl
     {
         var point = e.GetCurrentPoint(Surface).Position;
         var panPoint = e.GetCurrentPoint(Scroller).Position;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (_panActive) PointerQaLog($"pan-release {panPoint.X:0},{panPoint.Y:0} offset={Scroller.HorizontalOffset:0}");
 #endif
         if (_panActive) { PanTo(panPoint); EndPan(e); e.Handled = true; return; }

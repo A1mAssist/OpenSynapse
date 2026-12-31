@@ -112,7 +112,7 @@ internal sealed class PackStudioOutput(PackLightPort port, Action<PackStudioOutp
         try
         {
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             if (port.BeforeFrame is { } delay)
                 await delay().WaitAsync(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
 #endif

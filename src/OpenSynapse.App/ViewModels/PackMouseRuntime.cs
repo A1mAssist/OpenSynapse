@@ -6,7 +6,7 @@ using OpenSynapse.Windows.DevicePacks;
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>Dispatcher-owned projection of admitted endpoints into the existing device list.</summary>
-internal sealed class PackMouseRuntime : IDisposable
+internal sealed partial class PackMouseRuntime : IDisposable
 {
     private readonly DevicePackWorkspace _registry;
     private readonly Func<PackMouseSession, PackMouseEditor> _edit;
@@ -32,9 +32,6 @@ internal sealed class PackMouseRuntime : IDisposable
     internal IReadOnlyList<PackMouseViewModel> Rows => _rows;
     internal bool IsScanning => _scan is { IsCancellationRequested: false };
     internal event Action? ScanChanged;
-#if DEBUG
-    internal Func<DevicePack, CancellationToken, Task<IReadOnlyList<PackEndpoint>>>? OfflineUsb { get; set; }
-#endif
     private readonly List<PackMouseViewModel> _rows = [];
     internal IReadOnlyList<PackMouseEditor> Editors() => _live.Count == 0 ? [] : _live.Values.ToArray();
     internal string? DeviceName(string key) => _live.Values.FirstOrDefault(mouse => mouse.Device.InstanceId is not null &&
@@ -127,7 +124,7 @@ internal sealed class PackMouseRuntime : IDisposable
         try
         {
             IReadOnlyList<PackEndpoint> endpoints;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             if (FixtureMouse.Supports(pack))
                 endpoints = FixtureMouse.Endpoints(pack);
             else if (OfflineUsb is not null) endpoints = await OfflineUsb(pack, token);

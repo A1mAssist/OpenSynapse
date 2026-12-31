@@ -6,7 +6,7 @@ using OpenSynapse.Core.Profiles;
 namespace OpenSynapse.Windows.DevicePacks;
 
 /// <summary>One connection generation. Callers resume on the owning dispatcher; readers run native I/O off it.</summary>
-internal sealed class PackMouseSession : IDisposable
+internal sealed partial class PackMouseSession : IDisposable
 {
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _serial = new(1, 1);
@@ -22,13 +22,13 @@ internal sealed class PackMouseSession : IDisposable
         Endpoint = endpoint;
         Generation = generation;
         _reader = endpoint.Open();
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (_reader is FixtureMouse && !Core.Storage.LightingHardwareControlPolicy.IsDisabled &&
             pack.Matches is [{ Model: "spectrum" }] && FixtureMouse.Supports(pack) && endpoint.Device.InstanceId is { } instance)
             Light = new(pack.Lighting!, instance);
 #endif
         var caps = pack.Capabilities;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (ReportReplay) caps = caps with { WriteDpi = caps.CurrentDpi, VolatileDpi = true };
 #endif
         Capabilities = caps with
@@ -52,11 +52,6 @@ internal sealed class PackMouseSession : IDisposable
     internal PackLightPort? Light { get; }
     internal PackCapabilities Capabilities { get; }
     internal PackEndpoint Endpoint { get; }
-#if DEBUG
-    internal FixtureMouse? Fixture => _reader as FixtureMouse;
-    internal SelectorMouse? Selector => _reader as SelectorMouse;
-    internal bool ReportReplay => _reader is ReportReplayMouse;
-#endif
     internal DeviceDescriptor Device => Endpoint.Device;
     internal long Generation { get; }
     internal PackMouseState State { get; private set; } = new();

@@ -187,32 +187,6 @@ public sealed partial class MainWindow
         ":" + _viewModel.Accessories.SelectedHeadsetAudioConnection?.HasControlInterface +
         "#" + _viewModel.CoolingPad.StudioSignature;
 
-#if DEBUG
-    /// <summary>Lets background UI QA open a page without synthesizing pointer input.</summary>
-    private void StartPageIfRequested()
-    {
-        var page = Environment.GetEnvironmentVariable("OPENSSYNAPSE_START_PAGE");
-        if (string.IsNullOrWhiteSpace(page)) return;
-        if (int.TryParse(Environment.GetEnvironmentVariable("OPENSSYNAPSE_START_PAGE_DELAY_MS"), out var delay) &&
-            delay > 0)
-        {
-            var timer = _dispatcherQueue.CreateTimer();
-            timer.Interval = TimeSpan.FromMilliseconds(delay);
-            timer.IsRepeating = false;
-            timer.Tick += (_, _) =>
-            {
-                timer.Stop();
-                Environment.SetEnvironmentVariable("OPENSSYNAPSE_START_PAGE_DELAY_MS", null);
-                StartPageIfRequested();
-            };
-            timer.Start();
-            return;
-        }
-
-        _ = NavigateAsync(page, topicId: Environment.GetEnvironmentVariable("OPENSSYNAPSE_HELP_TOPIC"));
-    }
-#endif
-
     private void NavigationChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (_suppressDeviceNavigationInvoke || _syncingDeviceNavigation || PageHost is null ||
@@ -432,14 +406,8 @@ public sealed partial class MainWindow
                 : defaultHeight,
             minimumHeight,
             maxHeight);
-#if DEBUG
-        width = QaWindowDimension("OPENSSYNAPSE_QA_WINDOW_WIDTH", width, scale, minimumWidth, maxWidth);
-        height = QaWindowDimension("OPENSSYNAPSE_QA_WINDOW_HEIGHT", height, scale, minimumHeight, maxHeight);
-        if (App.StartupQaMode == "visible")
-        {
-            AppWindow.MoveAndResize(new(-20000, -20000, width, height));
-            return;
-        }
+#if OPENSYNAPSE_PRIVATE_QA
+        if (TrySetWindowBounds(ref width, ref height, scale, minimumWidth, minimumHeight, maxWidth, maxHeight)) return;
 #endif
         var bounds = new RectInt32(
             workArea.X + Math.Max(0, (workArea.Width - width) / 2),
@@ -448,16 +416,4 @@ public sealed partial class MainWindow
             height);
         AppWindow.MoveAndResize(bounds);
     }
-
-#if DEBUG
-    private static int QaWindowDimension(
-        string variable,
-        int fallback,
-        double scale,
-        int minimum,
-        int maximum) =>
-        int.TryParse(Environment.GetEnvironmentVariable(variable), out var logical) && logical > 0
-            ? Math.Clamp((int)Math.Round(logical * scale), minimum, maximum)
-            : fallback;
-#endif
 }

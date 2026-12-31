@@ -6,7 +6,7 @@ using OpenSynapse.App.ViewModels;
 namespace OpenSynapse.App.Views;
 
 /// <summary>Keep recently visited controls warm, independently of the small section hosts.</summary>
-internal sealed class DevicePanelCache
+internal sealed partial class DevicePanelCache
 {
     internal const int IdleMilliseconds = 3 * 60 * 1000;
     private readonly Dictionary<FrameworkElement, Entry> _entries = [];
@@ -51,10 +51,6 @@ internal sealed class DevicePanelCache
             load();
         }
     }
-
-#if DEBUG
-    internal FrameworkElement? Loaded(string name) => _entries.Keys.SingleOrDefault(body => body.Name == name);
-#endif
 
     internal void Track(FrameworkElement body, Func<bool> visible, Action forget)
     {

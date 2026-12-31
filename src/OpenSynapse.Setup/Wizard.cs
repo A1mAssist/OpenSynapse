@@ -29,10 +29,6 @@ public partial class Wizard : Window
     private bool _restart;
     private bool _closeOnCancel;
     private string _log;
-#if PREVIEW
-    private bool _forceFailure;
-    private bool _review;
-#endif
 
     private Wizard(WizardContext context)
     {
@@ -81,21 +77,25 @@ public partial class Wizard : Window
     [STAThread]
     public static int Main(string[] args)
     {
+#if PREVIEW
+        if (args.FirstOrDefault() == "--verify-msi")
+        {
+            if (args.Length != 3) return 2;
+            try
+            {
+                var msi = MsiPackage.Read(args[1], args[2], typeof(Wizard).Assembly.GetName().Version);
+                return msi.LegacyClose ? 1 : 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        }
+#endif
         try
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
 #if PREVIEW
-            var qa = (args.Length == 2 || args.Length == 4) && args[0] == "--qa";
-            if (qa)
-            {
-                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                app.Dispatcher.BeginInvoke(new Action(async () =>
-                {
-                    try { await ReviewAsync(args); app.Shutdown(); }
-                    catch (Exception ex) { File.WriteAllText(Path.Combine(args[1], "wizard.status"), ex.ToString()); app.Shutdown(1); }
-                }));
-                return app.Run();
-            }
+#if OPENSYNAPSE_PRIVATE_QA
+            if (RunPrivatePreview(app, args) is int code) return code;
+#endif
 #if UNINSTALLER
             const bool uninstall = true;
 #else
@@ -166,8 +166,10 @@ public partial class Wizard : Window
         try
         {
 #if PREVIEW
+#if OPENSYNAPSE_PRIVATE_QA
             if (_review && _forceFailure) await Task.Delay(120, token);
             else
+#endif
             {
                 await Task.Delay(600, token);
                 _progress.Update(0, 16);
@@ -177,7 +179,10 @@ public partial class Wizard : Window
                     _progress.Update(2, 1);
                 }
             }
-            result = _forceFailure ? new InstallResult(false, "预览：操作没有完成，请重试。") : new InstallResult(true, null);
+            result = new InstallResult(true, null);
+#if OPENSYNAPSE_PRIVATE_QA
+            if (_forceFailure) result = new InstallResult(false, "预览：操作没有完成，请重试。");
+#endif
 #else
             result = await Task.Run(() => MachineInstall.Run(_context, desktop, startup, delete, token, _progress));
 #endif

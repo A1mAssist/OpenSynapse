@@ -385,7 +385,7 @@ public sealed partial class PresetEditorWindow
     private void RenderPreviewNow()
     {
         if (!CanRenderPreview || NoPreviewText is null) return;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         _qaPreviewRenders++;
 #endif
         if (_compiled is null)

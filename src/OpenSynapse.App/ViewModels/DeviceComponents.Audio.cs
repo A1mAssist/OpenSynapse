@@ -140,27 +140,4 @@ internal static partial class DeviceComponents
         return new(ComponentStatus.Failed, AppStrings.Text(error == "ThxInstallerCancelled"
             ? "SettingAutoApplyCancelled" : "SeirenMiniInstallFailed"));
     }
-
-#if DEBUG
-    internal static void VerifyBladeAudioComponents()
-    {
-        if (SupportsPawnIo(0xFFFF, false, true) || SupportsPawnIo(0x02C6, false, true) ||
-            SupportsPawnIo(0x02C7, true, false) || !SupportsPawnIo(0x0270, true, false) ||
-            AmdPackage(0x0270) is not null || AmdPackage(0x02C7) is not null || AmdPackage(0x02C6) is null)
-            throw new InvalidOperationException("Blade CPU components do not match the model and CPU.");
-
-        var nari = ThxHeadsetAdmission.GetProfile(0x051A)!;
-        ComponentStatus Nari(ThxServiceHealth service, bool native) =>
-            HeadsetStatus(ThxHeadsetAdmission.Evaluate(nari, service, native, passive: true)).Status;
-        if (Nari(ThxServiceHealth.Stopped, true) != ComponentStatus.Installed ||
-            Nari(ThxServiceHealth.Stopped, false) != ComponentStatus.Missing ||
-            Nari(ThxServiceHealth.Running, false) != ComponentStatus.Missing ||
-            Nari(ThxServiceHealth.ImageMissing, true) != ComponentStatus.Repair ||
-            HeadsetStatus(new(ThxHeadsetAvailability.ServiceMissing, "ThxRebootRequired", true)).Status != ComponentStatus.Restart)
-            throw new InvalidOperationException("THX inventory confused an idle service, missing DLL, damaged service or reboot.");
-        if (BladeServiceStatus(ThxAudioAdmission.ResolveHostProfile("RZ09-0581")!, ThxServiceHealth.Missing).Status != ComponentStatus.Unavailable ||
-            CheckSeiren(Guid.Empty.ToString()).Status != ComponentStatus.Unavailable)
-            throw new InvalidOperationException("Offered a component without a supported installer or microphone container.");
-    }
-#endif
 }

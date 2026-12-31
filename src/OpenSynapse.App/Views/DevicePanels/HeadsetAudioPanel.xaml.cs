@@ -33,11 +33,8 @@ public sealed partial class HeadsetAudioPanel : UserControl
 
     private RazerHeadsetAudioViewModel? ViewModel => DataContext as RazerHeadsetAudioViewModel;
 
-#if DEBUG
-    internal HeadsetAudioSession? QaSession { get; set; }
-#endif
     private bool HasOperationRunner => Accessories is not null
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         || QaSession is not null
 #endif
         ;
@@ -45,7 +42,7 @@ public sealed partial class HeadsetAudioPanel : UserControl
     private Task RunOperationAsync(RazerHeadsetAudioViewModel target,
         Func<RazerHeadsetAudioViewModel, CancellationToken, Task> action, CancellationToken token)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (QaSession is { } session && ReferenceEquals(session.ViewModel, target))
             return session.RunAsync(action, token);
 #endif
@@ -76,7 +73,7 @@ public sealed partial class HeadsetAudioPanel : UserControl
 
     private async void HeadsetAudioRefreshClick(object sender, RoutedEventArgs e)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (QaSession is not null) { await RunAsync((vm, token) => vm.LoadAsync(token)); return; }
 #endif
         await (Accessories?.RefreshSelectedHeadsetAudioAsync(Lifetime) ?? Task.CompletedTask);

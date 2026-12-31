@@ -141,12 +141,4 @@ public sealed partial class GpuRecoveryPanel : UserControl
         }
         catch (Exception exception) { StatusText.Text = AppStrings.FormatText("GpuRecoveryShortcutError", exception.Message); }
     }
-
-#if DEBUG
-    internal void InitializePreview()
-    {
-        _available = true;
-        RefreshStatus();
-    }
-#endif
 }

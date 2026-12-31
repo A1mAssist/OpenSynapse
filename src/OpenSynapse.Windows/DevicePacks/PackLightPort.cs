@@ -4,7 +4,7 @@ using OpenSynapse.Core.Lighting;
 namespace OpenSynapse.Windows.DevicePacks;
 
 // Only the in-memory protocol has a verified acquisition and release contract.
-internal sealed class PackLightPort(PackLighting definition, string instanceId)
+internal sealed partial class PackLightPort(PackLighting definition, string instanceId)
 {
     internal string Id { get; } = instanceId;
     internal PackLighting Definition { get; } = definition;
@@ -55,16 +55,11 @@ internal sealed class PackLightPort(PackLighting definition, string instanceId)
             _frame = frame = Definition.Encode(colors, color);
             _next = elapsed + TimeSpan.FromSeconds(1d / Definition.Fps);
         }
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         Presented?.Invoke(elapsed, frame);
 #endif
         return true;
     }
-#if DEBUG
-    internal byte[]? Frame { get { lock (_gate) return _frame; } }
-    internal Action<TimeSpan, byte[]>? Presented { get; set; }
-    internal Func<Task>? BeforeFrame { get; set; }
-#endif
     internal void Release(object owner)
     {
         lock (_gate)

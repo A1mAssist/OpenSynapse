@@ -9,9 +9,6 @@ public sealed partial class DisplayWorkspace
     private WindowsBladeDisplayColorController? _colorController;
     private BladeDisplayColorSnapshot? _colorSnapshot;
     private bool _colorBusy;
-#if DEBUG
-    private bool _colorPreview;
-#endif
     private int _colorProfileIndex = -1;
     private string _colorStatusText = AppStrings.Text("BladeColorNotRead");
 
@@ -36,7 +33,7 @@ public sealed partial class DisplayWorkspace
             ? Path.GetFileNameWithoutExtension(id[4..]) : "—"));
     public bool IsColorBusy => _colorBusy;
     private bool IsColorPreview =>
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         _colorPreview;
 #else
         false;
@@ -164,13 +161,4 @@ public sealed partial class DisplayWorkspace
             nameof(CanInstallColor), nameof(CanRestoreColor), nameof(InstallColorVisibility), nameof(RestoreColorVisibility) })
             OnPropertyChanged(property);
     }
-
-#if DEBUG
-    internal void SetColorPreviewSnapshot(BladeDisplayColorSnapshot snapshot)
-    {
-        _colorPreview = true;
-        ApplyColorSnapshot(snapshot);
-        NotifyColorState();
-    }
-#endif
 }

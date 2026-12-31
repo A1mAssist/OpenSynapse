@@ -1,7 +1,7 @@
 #!/bin/sh
 staged=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR)
 
-if printf '%s\n' "$staged" | grep -Ei '^(tests/|razer-webhid/|analysis[/_]|docs/(device-packs|evidence)/|device-data(/|$)|tools/DiagnosticsReadoutQa/)|(^|/)\.work/'; then
+if printf '%s\n' "$staged" | grep -Ei '^(tests/|razer-webhid/|analysis[/_]|docs/(device-packs|evidence)/|device-data(/|$)|tools/DiagnosticsReadoutQa/|src/.*qa([./]|.*\.cs$))|(^|/)\.work/'; then
     echo "pre-commit: keep private tests, analysis and device data out of the application repository"
     exit 1
 fi

@@ -28,7 +28,7 @@ public sealed partial class LightingStudioPage
     // A single edit or discovery pass can raise many notifications. Rebuild only the final state.
     private void RequestPreview(bool canvas = false, bool region = false, bool inspector = false)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (_studioBenchmarkOwnsCanvas || _studioSelectionQa) return;
 #endif
         if (!CanPreview) return;
@@ -83,7 +83,7 @@ public sealed partial class LightingStudioPage
         _previewSuspended = true;
         _timer.Stop();
         StopStudioTiming();
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         _studioBenchmark?.Stop();
 #endif
         _viewModel?.SetPreviewActive(false);

@@ -17,17 +17,15 @@ namespace OpenSynapse.XtuHelper;
 
 // The Intel SDK uses .NET Framework WCF. Keep its static state and native dependencies
 // in a disposable child process, never in WinUI or the service itself.
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     private static void Main(string[] args)
     {
         Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
-        if (args.Contains("--qa-xtu-tuning", StringComparer.OrdinalIgnoreCase))
-        {
-            Exit(XtuTuningQa.Run());
-            return;
-        }
+#if OPENSYNAPSE_PRIVATE_QA
+        if (TryRunPrivateCommand(args)) return;
+#endif
 
         try
         {

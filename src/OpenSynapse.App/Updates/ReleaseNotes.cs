@@ -11,10 +11,6 @@ internal static partial class ReleaseNotes
 {
     private static bool _showing;
 
-#if DEBUG
-    internal static ContentDialog? ActiveDialog { get; private set; }
-#endif
-
     internal static Task<bool> TryShowAsync(XamlRoot root, bool firstRun, Func<bool> canShow) =>
         ShowAsync(root, firstRun, canShow);
 
@@ -35,13 +31,13 @@ internal static partial class ReleaseNotes
             var shown = false;
             var save = Task.CompletedTask;
             dialog.Opened += OnOpened;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             ActiveDialog = dialog;
 #endif
             try { await dialog.ShowAsync(); }
             finally
             {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
                 ActiveDialog = null;
 #endif
                 dialog.Opened -= OnOpened;

@@ -44,8 +44,11 @@ public partial class App
             or COMException or InvalidCastException or XamlParseException or ArgumentException)
         {
             _diagnosticLog.TryWrite(DiagnosticLogLevel.Error, "launch", $"WinUI resource initialization failed: {error}");
-            if (!Environment.GetCommandLineArgs().Contains("--silent", StringComparer.OrdinalIgnoreCase) &&
-                string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
+            var silent = Environment.GetCommandLineArgs().Contains("--silent", StringComparer.OrdinalIgnoreCase);
+#if OPENSYNAPSE_PRIVATE_QA
+            silent |= !string.IsNullOrEmpty(TestInstance);
+#endif
+            if (!silent)
             {
                 // No XAML or localized strings are available here.
                 var message = AppLanguageSettings.Effective switch

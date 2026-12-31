@@ -98,13 +98,8 @@ public sealed partial class StudioCanvas
         var targetX = Math.Max(0, (minX + maxX) / 2 * factor - viewportWidth / 2);
         var targetY = Math.Max(0, (minY + maxY) / 2 * factor - viewportHeight / 2);
         Scroller.ChangeView(targetX, targetY, null, true);
-#if DEBUG
-        var dump = Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_DUMP");
-        if (!string.IsNullOrEmpty(dump))
-        {
-            File.AppendAllText(dump,
-                $"{Environment.NewLine}fit zoom={_zoom:0.##} box=({minX:0.#},{minY:0.#})-({maxX:0.#},{maxY:0.#}) viewport={viewportWidth:0}x{viewportHeight:0} target={targetX:0.#},{targetY:0.#} offset={Scroller.HorizontalOffset:0.#},{Scroller.VerticalOffset:0.#}");
-        }
+#if OPENSYNAPSE_PRIVATE_QA
+        DumpFit(minX, minY, maxX, maxY, viewportWidth, viewportHeight, targetX, targetY);
 #endif
     }
 

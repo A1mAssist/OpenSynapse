@@ -51,18 +51,6 @@ public sealed partial class NotificationOsdWindow : Window
     private long _lastRenderAt;
     private bool _closed;
 
-#if DEBUG
-    internal IReadOnlyList<OsdNotification> CurrentNotifications => _state.Items;
-    internal bool IsExpiryTimerRunning => _expiryTimer.IsRunning;
-    internal int DebugRenderCount;
-    internal int DebugMoveResizeCount;
-    internal int DebugTopmostCount;
-    internal int DebugHideCount;
-    internal int DebugEntranceCount;
-    internal bool DebugEntranceSettled => !_animationTimer.IsRunning && EntranceOffset.Y == 0;
-    internal bool DebugExitingWithContent => _exiting && Notifications.Items.Count > 0 && EntranceOffset.Y > 0;
-#endif
-
     public NotificationOsdWindow()
     {
         InitializeComponent();
@@ -236,7 +224,7 @@ public sealed partial class NotificationOsdWindow : Window
             {
                 _ = ShowWindow(_handle, SwShowNoActivate);
                 _isShown = true;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
                 DebugTopmostCount++;
 #endif
                 _ = SetWindowPos(_handle, HwndTopmost, 0, 0, 0, 0,
@@ -247,7 +235,7 @@ public sealed partial class NotificationOsdWindow : Window
                 string.Join(". ", items.Select(item => $"{item.Title}. {item.Body}")));
             FrameworkElementAutomationPeer.FromElement(OsdRoot)?
                 .RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             DebugRenderCount++;
 #endif
         }
@@ -272,7 +260,7 @@ public sealed partial class NotificationOsdWindow : Window
         _fromOpacity = _opacity;
         _animationStart = Stopwatch.GetTimestamp();
         _animationTimer.Start();
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (!_isShown) DebugEntranceCount++;
 #endif
     }
@@ -303,7 +291,7 @@ public sealed partial class NotificationOsdWindow : Window
         _exiting = false;
         Notifications.ItemsSource = null;
         SetOpacity(1);
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         DebugHideCount++;
 #endif
         AutomationProperties.SetName(OsdRoot, string.Empty);
@@ -333,7 +321,7 @@ public sealed partial class NotificationOsdWindow : Window
             return;
         }
 
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         DebugMoveResizeCount++;
 #endif
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));

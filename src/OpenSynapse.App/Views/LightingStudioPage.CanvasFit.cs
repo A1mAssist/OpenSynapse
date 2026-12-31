@@ -25,13 +25,8 @@ public sealed partial class LightingStudioPage
         if (_viewModel is null) return;
         var timingStarted = Stopwatch.GetTimestamp();
         var visuals = _viewModel.DeviceVisuals;
-#if DEBUG
-        var dumpPath = Environment.GetEnvironmentVariable("OPENSSYNAPSE_STUDIO_DUMP");
-        if (!string.IsNullOrEmpty(dumpPath))
-        {
-            File.AppendAllText(dumpPath,
-                $"{Environment.NewLine}page visuals={visuals.Count} selected={_viewModel.SelectedDevice?.Name} canvas={DeviceCanvas.Visibility}");
-        }
+#if OPENSYNAPSE_PRIVATE_QA
+        DumpCanvas(visuals.Count);
 #endif
         if (visuals.Count == 0)
         {

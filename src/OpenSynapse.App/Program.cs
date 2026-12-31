@@ -14,7 +14,7 @@ using Velopack.Windows;
 
 namespace OpenSynapse.App;
 
-public static class Program
+public static partial class Program
 {
     private static LocalDiagnosticLog? _serviceLog;
 
@@ -67,16 +67,9 @@ public static class Program
             Environment.Exit(ProbeDkmTable());
         }
 
-        if (args.Contains("--qa-keyboard-modtap", StringComparer.OrdinalIgnoreCase))
-        {
-            Environment.Exit(KeyboardModTapFixQa.Run());
-        }
-
-        if (args.Contains("--qa-xtu-recovery", StringComparer.OrdinalIgnoreCase)) Environment.Exit(XtuRecoveryQa.Run());
-        if (args.Contains("--qa-blade-nvidia-recovery", StringComparer.OrdinalIgnoreCase))
-        {
-            Environment.Exit(BladeNvidiaPowerCeilingRecoveryQa.Run());
-        }
+#if OPENSYNAPSE_PRIVATE_QA
+        RunPrivateCommand(args);
+#endif
 
         if (OpenSynapseServiceHost.TryRun(args))
         {

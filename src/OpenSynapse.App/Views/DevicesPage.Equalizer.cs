@@ -13,14 +13,10 @@ public sealed partial class DevicesPage
     private bool _observingDpi;
     private bool _triggerRefreshQueued;
     private readonly DispatcherTimer _dpiHint = new() { Interval = TimeSpan.FromMilliseconds(100) };
-#if DEBUG
-    internal bool PollingForQa => _devicePollTimer.IsEnabled && _observingDpi;
-#endif
-
     private void InitializeDevicePolling()
     {
-#if DEBUG
-        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_NAVIGATION_QA") == "empty") _razerDriversRequested = true;
+#if OPENSYNAPSE_PRIVATE_QA
+        InitializePrivatePolling();
 #endif
         _devicePollTimer.Tick += async (_, _) => await PollVisibleDeviceAsync(triggersOnly: false);
         _dpiHint.Tick += (_, _) => { _dpiHint.Stop(); QueueTriggerRefresh(); };

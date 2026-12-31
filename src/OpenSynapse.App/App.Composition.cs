@@ -21,37 +21,18 @@ public partial class App
 {
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-#if DEBUG
-        if (TryLaunchTrayMenuQa()) return;
-        if (TryLaunchDevicePackQa()) return;
-        if (TryLaunchReadmeScreenshotQa()) return;
-        if (TryLaunchMacroAgentQa()) return;
-        if (TryLaunchMacroPreviewQa()) return;
-        if (TryLaunchTaskbarStartupQa()) return;
-        if (TryLaunchProfileKeyQa()) return;
-        if (TryLaunchProfileSwitchQa()) return;
-        if (TryLaunchPresetPerformanceQa()) return;
-        if (TryLaunchMappingReviewQa()) return;
-        if (TryLaunchMappingDiagramQa()) return;
-        if (TryLaunchKeypadMappingQa()) return;
-        if (TryLaunchProfileUiPreview()) return;
-        if (TryLaunchSeirenMiniQa()) return;
-        if (TryLaunchSettingAutoApplyQa()) return;
-        if (TryLaunchNavigationPaneQa()) return;
-        if (TryLaunchStudioScopeQa()) return;
-        if (TryLaunchSurfaceCalibrationQa()) return;
-        if (TryLaunchNotificationOsdQa()) return;
-        if (TryLaunchGpuRecoveryQa()) return;
+#if OPENSYNAPSE_PRIVATE_QA
+        if (TryLaunchPrivateSession()) return;
 #endif
         var silentLaunch = Environment.GetCommandLineArgs()
             .Skip(1)
             .Any(argument => StringComparer.OrdinalIgnoreCase.Equals(argument, "--silent"));
         var isElevated = ProcessIntegrityLevel.IsElevated(ProcessIntegrityLevel.Current());
         // An elevated launch must replace the tray instance; otherwise it exits before device discovery.
-        // UI automation uses a separate mutex so it never replaces the user tray instance.
-        var instanceName = Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE") is { Length: > 0 } testInstance
-            ? $@"Local\OpenSynapse.QA.{testInstance}"
-            : ElevatedMacroProtocol.HostInstanceName;
+        var instanceName = ElevatedMacroProtocol.HostInstanceName;
+#if OPENSYNAPSE_PRIVATE_QA
+        if (TestInstance is { Length: > 0 } id) instanceName = PrivateInstanceName(id);
+#endif
         var replaceExisting = isElevated && !silentLaunch &&
             !SingleInstanceGuard.IsExistingElevated(instanceName);
         bool acquired;

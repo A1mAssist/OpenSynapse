@@ -34,11 +34,6 @@
     <Compile Remove="Runtime\DeviceApplicationSwitchCoordinator.cs;Runtime\DeviceApplicationSwitchState.cs" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <Content Include="..\..\docs\device-packs\**\*.json" Link="DevicePackQa\%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
-  </ItemGroup>
-
   <!-- .NET 10 keeps a diagnostics-only CCW list that grows on every COM marshal.
        Disabling the debugger registry keeps it flat (dotnet/runtime#129191). -->
   <ItemGroup Condition="'$(Configuration)' == 'Release'">

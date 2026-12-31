@@ -53,7 +53,7 @@ internal static partial class DeviceComponents
     internal static async Task<IReadOnlyList<ComponentOption>> ScanAsync(MainViewModel model, CancellationToken token,
         IReadOnlySet<ushort>? added = null)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (QaOptions is not null) return QaOptions;
 #endif
         var items = new List<ComponentOption>();

@@ -15,10 +15,6 @@ public sealed partial class FirstRunSetup : ContentDialog
     private bool _checkingDevices;
     private HashSet<string>? _scannedDevices;
     internal bool StartTour => Guide.IsChecked == true;
-#if DEBUG
-    internal static FirstRunSetup? Active { get; private set; }
-#endif
-
     internal FirstRunSetup(MainWindow window, CancellationToken token)
     {
         _window = window;
@@ -36,7 +32,7 @@ public sealed partial class FirstRunSetup : ContentDialog
         Silent.IsOn = Model.Profiles.IsSilentStartupEnabled;
         Opened += (_, _) => Model.PropertyChanged += OnDevicesChanged;
         Closed += (_, _) => Model.PropertyChanged -= OnDevicesChanged;
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         Opened += (_, _) => Active = this;
         Closed += (_, _) => Active = null;
 #endif

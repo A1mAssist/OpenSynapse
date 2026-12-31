@@ -461,7 +461,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private async Task WriteEqPresetHardwareAsync(byte preset, CancellationToken cancellationToken)
     {
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (_onboardEqQaSelect is { } preview) { await preview(preset, cancellationToken); return; }
 #endif
         switch (_connection.Transport)

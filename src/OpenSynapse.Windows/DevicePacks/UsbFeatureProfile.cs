@@ -4,7 +4,7 @@ namespace OpenSynapse.Windows.DevicePacks;
 
 // This catalog is host-owned. Imported archives can provide the same snapshot grammar for replay,
 // never the authorization to open collections or to select a sandbox command.
-internal sealed class UsbFeatureProfile
+internal sealed partial class UsbFeatureProfile
 {
     internal static IReadOnlyList<UsbFeatureProfile> Trusted { get; } = Load();
     private readonly string _id;
@@ -47,7 +47,7 @@ internal sealed class UsbFeatureProfile
             Sdk = ("--device-pack-" + sdk["option"].Identifier(), (byte)sdk["command"].Integer(1, 249),
                 sdk["prefix"].Integer(1, Snapshot.ResultLength));
         }
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         if (row.Has("offline")) _offline = row["offline"].Object("restore", "solid", "rgbOffsets");
 #endif
     }
@@ -75,43 +75,4 @@ internal sealed class UsbFeatureProfile
     internal void Identify(Func<byte[], byte, byte[]> exchange) => Snapshot.Identify.Run(exchange);
     internal PackMouseState ReadState(PackCapabilities caps, Func<byte[], byte, byte[]> exchange) =>
         Snapshot.Read(caps).Run(exchange).Mouse;
-
-#if DEBUG
-    private readonly PackJson? _offline;
-
-    // These edits are checked against a known full baseline and cannot reach the read-only transport.
-    internal byte[] EncodeOffline(byte[] baseline, byte? stage = null, int? hz = null, (byte R, byte G, byte B)? color = null)
-    {
-        if (_offline is not { } layout || baseline.Length != Target.FeatureReportLength)
-            throw new InvalidDataException("config.baseline-length");
-        var state = Snapshot.Decode(baseline, Limits);
-        if (state.Stages is null || state.PollingRate is null) throw new InvalidDataException("config.baseline");
-        byte[] result = [.. baseline];
-        int Offset(PackJson offset) => offset.Integer(1, Snapshot.ResultLength - 1);
-        void Set(PackJson field)
-        {
-            field.Object("offset", "value");
-            result[Offset(field["offset"])] = field["value"].Byte();
-        }
-        void Patch(HidByteField field, int value) =>
-            result[field.Offset] = (byte)((result[field.Offset] & ~field.Mask) | value);
-        Set(layout["restore"]);
-        if (stage is { } selected)
-        {
-            if (selected < 1 || selected > state.Stages.Stages.Length) throw new ArgumentOutOfRangeException(nameof(stage));
-            var field = Snapshot.ActiveField!.Value;
-            Patch(field, selected << field.Shift);
-        }
-        if (hz is { } rate) Patch(Snapshot.RateField!.Value, Snapshot.Rates!.Encode(rate));
-        if (color is { } rgb)
-        {
-            Set(layout["solid"]);
-            var offsets = layout["rgbOffsets"].Array(3, 3);
-            result[Offset(offsets[0])] = rgb.R;
-            result[Offset(offsets[1])] = rgb.G;
-            result[Offset(offsets[2])] = rgb.B;
-        }
-        return result;
-    }
-#endif
 }

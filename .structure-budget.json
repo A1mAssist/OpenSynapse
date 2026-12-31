@@ -3,10 +3,6 @@
   "newFilePublicMemberLimit": 100,
   "files": [
     {
-      "path": "src/OpenSynapse.App/App.MappingReviewQa.cs",
-      "maxLines": 658
-    },
-    {
       "path": "src/OpenSynapse.App/BladeFanCurvePlot.xaml.cs",
       "maxLines": 721
     },

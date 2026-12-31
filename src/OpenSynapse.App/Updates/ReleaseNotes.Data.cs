@@ -106,27 +106,4 @@ internal static partial class ReleaseNotes
         result.RemoveAll(item => item.Lines.Count == 0);
         return result;
     }
-
-#if DEBUG
-    internal static void VerifyReleaseNotes()
-    {
-        static void Check(bool passed, string name)
-        {
-            if (!passed) throw new InvalidOperationException($"Release notes: {name}");
-        }
-        Check(Decide("1.8.3", null, true) == Launch.RecordBaseline, "first run");
-        Check(Decide("1.8.3", null, false) == Launch.Show, "legacy upgrade");
-        Check(Decide("1.8.3", "1.8.3", false) == Launch.Skip, "reinstall");
-        Check(Decide("1.8.3", "1.8.4", true) == Launch.Skip, "keep high-water mark");
-        Check(Decide("1.8.4-beta10", "1.8.4-beta9", false) == Launch.Show, "beta ordering");
-        Check(Decide("1.8.4-beta9", "1.8.4-beta10", false) == Launch.Skip, "beta downgrade");
-        Check(Decide("1.8.4", "1.8.4-beta10", false) == Launch.Show, "beta to stable");
-        const string log = "## [Unreleased]\n- Draft\n## [1.8.3] - 2026-12-27\n### A\n- One\n### B\n- Two\n## [1.8.2]\n- Old";
-        var stable = Parse(new StringReader(log), "1.8.3");
-        Check(stable.Count == 2 && stable[0].Lines is ["### A", "- One", "### B", "- Two"], "complete sections");
-        Check(Parse(new StringReader(log), "1.8.4-beta10")[0].Lines is ["- Draft"], "unreleased beta");
-        Check(Parse(new StringReader(log), "1.8.4")[0].Version == "1.8.3", "no stable draft");
-        Check(ReadHistory(true).Count > 0 && ReadHistory(false).Count > 0, "embedded changelogs");
-    }
-#endif
 }

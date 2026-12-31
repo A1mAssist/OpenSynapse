@@ -115,7 +115,7 @@ public sealed partial class MainWindow : Window
         RootLayout.Loaded += (_, _) =>
         {
             Localized.RefreshTree(RootLayout);
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
             StartPageIfRequested();
 #endif
             // The first activation can run before XAML has a XamlRoot. Reapply the saved
@@ -162,7 +162,7 @@ public sealed partial class MainWindow : Window
             displayPowerDiagnostic,
             () => _behaviorSettings.TurnOffPeripheralLightingOnShutdown,
             () => _behaviorSettings.TurnOffPeripheralLightingOnDisplayOff);
-#if DEBUG
+#if OPENSYNAPSE_PRIVATE_QA
         // The startup fixture owns its simulated display even on a locked build machine.
         if (App.StartupQaMode is not null) _displayPowerNotification = null;
 #endif

@@ -9,6 +9,8 @@ coverage/
 
 # Local investigations, standalone projects and private tests
 /tests/
+/src/**/*Qa*.cs
+/src/**/*Qa/
 /analysis/
 /analysis_*.txt
 **/.work/
