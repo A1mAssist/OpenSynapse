@@ -372,13 +372,20 @@ public sealed partial class RazerKeyboardService
         };
     }
 
-    public async Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken = default)
+    public Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken = default) =>
+        SetPollingRateAsync(hertz, cancellationToken, null);
+
+    internal async Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken, byte? expectedProfileId)
     {
         Polling.ValidateRate(hertz);
 
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
-        _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
+        // Older keyboards can use slot zero. A draft for a known preset must never fall back to it.
+        _profileId = expectedProfileId.HasValue
+            ? await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false)
+            : await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         var profileId = _profileId;
+        EnsureWritableProfile(profileId, expectedProfileId);
         var previous = ReadPollingResponse(
             await QueryAsync(
                 transaction => PollingReadRequest(transaction, profileId),
@@ -636,9 +643,7 @@ public sealed partial class RazerKeyboardService
         if (_productId == 0x02D0)
         {
             var active = await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false);
-            if (expectedProfileId is { } expected && active != expected)
-                throw new InvalidOperationException("The active onboard profile changed. Read the keyboard again.");
-            EnsureWritableProfile(active);
+            EnsureWritableProfile(active, expectedProfileId);
             verifiedProfile = active;
         }
         if (UsesKeyTable(buttonId))

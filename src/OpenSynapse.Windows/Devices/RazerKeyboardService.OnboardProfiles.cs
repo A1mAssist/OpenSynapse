@@ -74,8 +74,10 @@ public sealed partial class RazerKeyboardService
         }
     }
 
-    private void EnsureWritableProfile(byte profile)
+    private void EnsureWritableProfile(byte profile, byte? expectedProfileId = null)
     {
+        if (expectedProfileId is { } expected && profile != expected)
+            throw new InvalidOperationException("The active onboard profile changed. Read the keyboard again.");
         if (IsFactoryPreset(_productId, profile))
             throw new InvalidOperationException("The factory-default keyboard profile is read-only.");
     }

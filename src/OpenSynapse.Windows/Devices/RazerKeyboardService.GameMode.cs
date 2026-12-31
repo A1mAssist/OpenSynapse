@@ -190,9 +190,12 @@ public sealed partial class RazerKeyboardService
         }
     }
 
-    public async Task SetGameModeOptionsAsync(
+    public Task SetGameModeOptionsAsync(
         RazerKeyboardGameModeOptions options,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => SetGameModeOptionsAsync(options, cancellationToken, null);
+
+    internal async Task SetGameModeOptionsAsync(
+        RazerKeyboardGameModeOptions options, CancellationToken cancellationToken, byte? expectedProfileId)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (!SupportsCustomGameModeOptions(_productId))
@@ -202,6 +205,7 @@ public sealed partial class RazerKeyboardService
 
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         var profileId = await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false);
+        EnsureWritableProfile(profileId, expectedProfileId);
         var state = await ReadGameModeOptionsCoreAsync(profileId, cancellationToken).ConfigureAwait(false);
         // Synapse writes PC switches in bits 0..3 and preserves the Mac selection in
         // bits 4..7. Windows and the reserved bit stay set for every profile update.

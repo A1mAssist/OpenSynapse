@@ -22,18 +22,18 @@ public sealed partial class RazerKeyboardViewModel
                 GameModeDisableWindowsKey, GameModeDisableAltTab, GameModeDisableAltF4),
             new GameModeOptionsState(
                 _appliedGameModeDisableWindowsKey, _appliedGameModeDisableAltTab, _appliedGameModeDisableAltF4),
-            GameModeOptionsVisibility == Microsoft.UI.Xaml.Visibility.Visible,
+            GameModeOptionsVisibility == Microsoft.UI.Xaml.Visibility.Visible && CanEditPresetSettings,
             value =>
             {
                 GameModeDisableWindowsKey = value.DisableWindowsKey;
                 GameModeDisableAltTab = value.DisableAltTab;
                 GameModeDisableAltF4 = value.DisableAltF4;
             },
-            ApplyGameModeOptionsAsync, token);
+            ApplyGameModeOptionsAsync, token, ActivePreset);
 
     internal Func<Task<string?>>? PreparePollingAutoApply(CancellationToken token) =>
-        PrepareKeyboardAutoApply(SelectedPollingIndex, _appliedPollingIndex, _hasPolling,
-            value => SelectedPollingIndex = value, ApplyPollingAsync, token);
+        PrepareKeyboardAutoApply(SelectedPollingIndex, _appliedPollingIndex, _hasPolling && CanEditPresetSettings,
+            value => SelectedPollingIndex = value, ApplyPollingAsync, token, ActivePreset);
 
     internal Func<Task<string?>>? PrepareBrightnessAutoApply(CancellationToken token) =>
         double.IsFinite(Brightness) && Brightness is >= 0 and <= 100
@@ -42,7 +42,7 @@ public sealed partial class RazerKeyboardViewModel
             : null;
 
     private Func<Task<string?>>? PrepareKeyboardAutoApply<T>(T draft, T confirmed, bool supported,
-        Action<T> restoreDraft, Func<CancellationToken, Task> apply, CancellationToken token)
+        Action<T> restoreDraft, Func<CancellationToken, Task> apply, CancellationToken token, byte? preset = null)
     {
         if (!supported || IsBusy || _restoringProfile || EqualityComparer<T>.Default.Equals(draft, confirmed))
             return null;
@@ -51,6 +51,7 @@ public sealed partial class RazerKeyboardViewModel
         return async () =>
         {
             if (token.IsCancellationRequested || IsBusy || _restoringProfile ||
+                preset.HasValue && preset != ActivePreset ||
                 !ReferenceEquals(profile, _getProfile?.Invoke()) ||
                 profileName != (ProfileNameOverride?.Invoke() ?? profile?.ActiveProfileName))
                 return AppStrings.Text("SettingAutoApplyCancelled");

@@ -92,7 +92,7 @@ public sealed partial class RazerKeyboardViewModel
                 .ConfigureAwait(false);
         }
 
-        if (keyboard.PollingRateHertz is int rate && _hasPolling)
+        if (keyboard.PollingRateHertz is int rate && _hasPolling && !IsFactoryPresetActive)
         {
             var index = Array.IndexOf(PollingRates, rate);
             if (index >= 0 && index != SelectedPollingIndex)
@@ -100,7 +100,7 @@ public sealed partial class RazerKeyboardViewModel
                 SelectedPollingIndex = index;
                 if (await WriteProfileSettingAsync(
                         "keyboard.polling-rate",
-                        (service, token) => service.SetPollingRateAsync(rate, token),
+                        (service, token) => service.SetPollingRateAsync(rate, token, ActivePreset),
                         cancellationToken,
                         errors))
                 {

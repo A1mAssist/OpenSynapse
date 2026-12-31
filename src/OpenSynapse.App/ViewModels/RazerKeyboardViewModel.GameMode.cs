@@ -50,7 +50,8 @@ public sealed partial class RazerKeyboardViewModel
 
     private async Task ApplyGameModeOptionsCoreAsync(CancellationToken cancellationToken)
     {
-        if (GameModeOptionsVisibility != Visibility.Visible) return;
+        if (GameModeOptionsVisibility != Visibility.Visible || IsFactoryPresetActive) return;
+        var preset = ActivePreset;
         GameModeDisableWindowsKey = true;
         var previous = new GameModeOptionsState(
             true, _appliedGameModeDisableAltTab, _appliedGameModeDisableAltF4);
@@ -63,7 +64,7 @@ public sealed partial class RazerKeyboardViewModel
             current.DisableAltTab,
             current.DisableAltF4);
         if (!await RunWriteResultAsync(
-                (service, token) => service.SetGameModeOptionsAsync(desired, token),
+                (service, token) => service.SetGameModeOptionsAsync(desired, token, preset),
                 cancellationToken).ConfigureAwait(true))
         {
             AdvanceGameModeVersion();
@@ -109,7 +110,7 @@ public sealed partial class RazerKeyboardViewModel
                     (service, rollbackToken) => service.SetGameModeOptionsAsync(
                         new RazerKeyboardGameModeOptions(
                             previous.DisableWindowsKey, previous.DisableAltTab, previous.DisableAltF4),
-                        rollbackToken),
+                        rollbackToken, preset),
                     token);
                 AdvanceGameModeVersion();
             },
@@ -150,7 +151,7 @@ public sealed partial class RazerKeyboardViewModel
         CancellationToken cancellationToken,
         List<string>? errors)
     {
-        if (!_gameModeOptionsAvailable ||
+        if (!_gameModeOptionsAvailable || IsFactoryPresetActive ||
             keyboard.GameModeDisableWindowsKey is null &&
             keyboard.GameModeDisableAltTab is null &&
             keyboard.GameModeDisableAltF4 is null)
@@ -170,7 +171,7 @@ public sealed partial class RazerKeyboardViewModel
         AdvanceGameModeVersion();
         if (!await WriteProfileSettingAsync(
                 "keyboard.game-mode-options",
-                (service, token) => service.SetGameModeOptionsAsync(desired, token),
+                (service, token) => service.SetGameModeOptionsAsync(desired, token, ActivePreset),
                 cancellationToken,
                 errors))
         {

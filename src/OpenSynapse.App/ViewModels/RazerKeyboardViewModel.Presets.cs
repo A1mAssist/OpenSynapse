@@ -59,6 +59,9 @@ public sealed partial class RazerKeyboardViewModel
 
     public Visibility PresetProfileVisibility => HasPresetProfiles ? Visibility.Visible : Visibility.Collapsed;
     private bool HasPresetProfiles => _connection.DisplayProductId == 0x02D0;
+    private byte? ActivePreset => HasPresetProfiles ? _analog?.ActiveProfileId : null;
+    private bool IsFactoryPresetActive => ActivePreset is { } slot && RazerKeyboardService.IsFactoryPreset(_connection.DisplayProductId, slot);
+    public bool CanEditPresetSettings => CanEdit && (!HasPresetProfiles || _analog is not { IsBusy: true } && !IsFactoryPresetActive);
     public IReadOnlyList<string> PresetProfileOptions { get; private set; } = [];
     public int PresetProfileIndex => _presetProfileIds is { } ids && _analog?.ActiveProfileId is { } slot
         ? Array.IndexOf(ids, slot) : -1;
@@ -74,12 +77,27 @@ public sealed partial class RazerKeyboardViewModel
     {
         var editor = new KeyboardAnalogViewModel(layout, OpenService, HasPresetProfiles ? () => CanEdit && !IsWirelessIdle : null);
         if (!HasPresetProfiles) return editor;
+        byte? lastSlot = null;
         editor.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(KeyboardAnalogViewModel.IsBusy))
+            {
                 OnPropertyChanged(nameof(CanSwitchPresetProfile));
+                OnPropertyChanged(nameof(CanEditPresetSettings));
+            }
             if (args.PropertyName != nameof(KeyboardAnalogViewModel.ActiveProfileId)) return;
+            if (lastSlot.HasValue && lastSlot != editor.ActiveProfileId)
+            {
+                // Discard deferred edits before the normal refresh reads the new slot's values.
+                AdvanceGameModeVersion();
+                SelectedPollingIndex = _appliedPollingIndex;
+                GameModeDisableAltTab = _appliedGameModeDisableAltTab;
+                GameModeDisableAltF4 = _appliedGameModeDisableAltF4;
+                _nextWirelessIdleRetryAt = 0;
+            }
+            lastSlot = editor.ActiveProfileId;
             OnPropertyChanged(nameof(PresetProfileIndex));
+            OnPropertyChanged(nameof(CanEditPresetSettings));
             OnPropertyChanged(nameof(CanSwitchPresetProfile));
             _mapping?.RefreshOnboardProfileAccess();
         };
@@ -177,6 +195,7 @@ public sealed partial class RazerKeyboardViewModel
 
     private void RefreshPresetAccess()
     {
+        OnPropertyChanged(nameof(CanEditPresetSettings));
         if (!HasPresetProfiles) return;
         OnPropertyChanged(nameof(CanSwitchPresetProfile));
         _analog?.RefreshProfileAccess();
