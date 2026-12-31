@@ -44,6 +44,7 @@ public sealed class RazerKiyoViewModel : INotifyPropertyChanged, IDisposable
     private RazerKiyoValue? _focus;
     private RazerKiyoValue? _zoom;
     private bool _isBusy;
+    private bool _disposed;
     private bool _whiteBalanceAuto;
     private bool _focusAuto;
     private bool _applyingPreset;
@@ -81,7 +82,7 @@ public sealed class RazerKiyoViewModel : INotifyPropertyChanged, IDisposable
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public bool IsConnected => _service is not null;
+    public bool IsConnected => !_disposed && _service is not null;
     public string Name => _service?.Name ?? RazerKiyoService.DeviceName;
     public string CategoryText => AppStrings.Text("KiyoCategory");
     public string Identity => _service?.Identity ?? $"VID_1532 / PID_{RazerKiyoDevices.DefaultProductId:X4}";
@@ -166,16 +167,17 @@ public sealed class RazerKiyoViewModel : INotifyPropertyChanged, IDisposable
         get => _isBusy;
         private set
         {
-            if (!SetField(ref _isBusy, value))
+            if (_disposed && !value)
             {
+                _isBusy = false;
+                Dispose();
                 return;
             }
-
-            NotifyEditorState();
+            if (SetField(ref _isBusy, value)) NotifyEditorState();
         }
     }
 
-    public bool CanEdit => _service is { IsAvailable: true } && !IsBusy;
+    public bool CanEdit => !_disposed && !IsBusy && _service is { IsAvailable: true };
     public bool CanEditBrightness => CanEdit &&
         _brightness is not null &&
         (_service?.Api.HasFlag(RazerKiyoApi.WriteBrightness) ?? false);
@@ -288,35 +290,31 @@ public sealed class RazerKiyoViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (IsBusy)
-        {
-            return;
-        }
-
+        if (IsBusy || _disposed) return;
         IsBusy = true;
         try
         {
-            if (_service is { IsAvailable: false })
+            // Keep the unavailable row visible during rediscovery. Resume on the XAML thread.
+            if (_service is not { IsAvailable: true })
             {
-                _service.Dispose();
-                _service = null;
+                var replacement = await _connect(cancellationToken);
+                _service?.Dispose();
+                _service = replacement;
             }
-
-            // The refresh loop calls this from the UI thread, and every continuation
-            // below raises PropertyChanged on XAML bindings. ConfigureAwait(false)
-            // moved those notifications to the thread pool and WinUI rejected them with
-            // RPC_E_WRONG_THREAD (0x8001010E).
-            _service ??= await _connect(cancellationToken).ConfigureAwait(true);
-            if (_service is null)
-            {
-                return;
-            }
+            if (_disposed || _service is not { } service) return;
 
             OnPropertyChanged(nameof(Name));
             OnPropertyChanged(nameof(Identity));
-            Apply(await Task.Run(_service.ReadSnapshot, cancellationToken).ConfigureAwait(true));
+            var snapshot = await Task.Run(service.ReadSnapshot, cancellationToken);
+            if (_disposed) return;
+            cancellationToken.ThrowIfCancellationRequested();
+            Apply(snapshot);
             await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
-            Apply(await Task.Run(_service.ReadSnapshot, cancellationToken).ConfigureAwait(true));
+            if (_disposed) return;
+            snapshot = await Task.Run(service.ReadSnapshot, cancellationToken);
+            if (_disposed) return;
+            cancellationToken.ThrowIfCancellationRequested();
+            Apply(snapshot);
             SetError(string.Empty);
             _statusText = AppStrings.Text("KiyoStatusRead");
             OnPropertyChanged(nameof(StatusText));
@@ -324,12 +322,11 @@ public sealed class RazerKiyoViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception exception) when (IsExpected(exception))
         {
             // Keep the service so a transient read failure does not remove the device page.
-            SetError(AppStrings.FormatText("KiyoErrorRead", exception.Message));
+            if (!_disposed) SetError(AppStrings.FormatText("KiyoErrorRead", exception.Message));
         }
         finally
         {
             IsBusy = false;
-            NotifyEditorState();
         }
     }
 
@@ -495,6 +492,8 @@ public sealed class RazerKiyoViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        if (IsBusy) return; // Do not unload the native DLL under an in-flight read or write.
         _service?.Dispose();
         _service = null;
     }

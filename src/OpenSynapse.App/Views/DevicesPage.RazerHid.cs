@@ -134,10 +134,9 @@ public sealed partial class DevicesPage : UserControl
                 if (!pad.IsConnected) SelectDevice("none");
                 break;
             case RazerKiyoViewModel kiyo:
+                if (!ReferenceEquals(kiyo, ViewModel.Kiyo) || !kiyo.IsConnected) { SelectDevice("none"); break; }
                 SelectDevice("kiyo");
-                await kiyo.RefreshAsync(token);
-                token.ThrowIfCancellationRequested();
-                if (!kiyo.IsConnected) SelectDevice("none");
+                _ = ViewModel.RefreshSelectedKiyoAsync(Lifetime);
                 break;
             case DeviceRowViewModel row when DeviceProtocolFamilies.IsBlade(row.ProtocolFamily):
                 SelectDevice("blade");

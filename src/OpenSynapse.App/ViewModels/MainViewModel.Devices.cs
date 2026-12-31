@@ -231,6 +231,18 @@ public sealed partial class MainViewModel
         await RefreshAccessoryAsync("ap-ble", RefreshApBleAsync, cancellationToken);
     }
 
+    // Camera initialization can replay settings. Only device membership, never a page,
+    // should change if the read finishes after the user navigates away.
+    internal async Task RefreshSelectedKiyoAsync(CancellationToken lifetime)
+    {
+        if (Kiyo.IsBusy || lifetime.IsCancellationRequested) return;
+        var identity = Kiyo.Identity;
+        try { await RefreshAccessoryAsync("kiyo", Kiyo.RefreshAsync, lifetime); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+        if (!lifetime.IsCancellationRequested && Volatile.Read(ref _disposed) == 0 &&
+            (!Kiyo.IsConnected || Kiyo.Identity != identity)) RefreshDeviceLists();
+    }
+
     private async Task RefreshAccessoryAsync(
         string label,
         Func<CancellationToken, Task> refresh,
