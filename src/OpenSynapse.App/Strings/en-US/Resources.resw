@@ -7208,4 +7208,18 @@
   <data name="ComponentUsePawnIo" xml:space="preserve"><value>Reads CPU sensors and supports advanced power controls.</value></data>
   <data name="ComponentUseAmd" xml:space="preserve"><value>Controls AMD CPU power using the manufacturer’s driver.</value></data>
   <data name="ComponentUseColor" xml:space="preserve"><value>Enables factory color modes on the built-in display.</value></data>
+  <data name="SetupWelcome" xml:space="preserve"><value>Welcome to OpenSynapse</value></data>
+  <data name="SetupWelcomeBody" xml:space="preserve"><value>Connect your devices, choose any drivers or components you need, then set your startup and theme preferences. You can also do this later in Settings.</value></data>
+  <data name="SetupDevices" xml:space="preserve"><value>Connected devices</value></data>
+  <data name="SetupDeviceCount" xml:space="preserve"><value>Devices found: {0}</value></data>
+  <data name="SetupNoDevices" xml:space="preserve"><value>No devices found yet. Connect a device and refresh, or connect it later.</value></data>
+  <data name="SetupComponents" xml:space="preserve"><value>Optional components</value></data>
+  <data name="SetupPreferences" xml:space="preserve"><value>Preferences</value></data>
+  <data name="SetupComplete" xml:space="preserve"><value>Setup complete</value></data>
+  <data name="SetupCompleteBody" xml:space="preserve"><value>Choose a device under Devices to start customizing it. For new devices, check Settings → Components to find and install optional components.</value></data>
+  <data name="SetupTour" xml:space="preserve"><value>Show the device tour when I finish</value></data>
+  <data name="SetupSave" xml:space="preserve"><value>Save and continue</value></data>
+  <data name="SetupSkip" xml:space="preserve"><value>Skip this step</value></data>
+  <data name="SetupSkipAll" xml:space="preserve"><value>Skip setup</value></data>
+  <data name="SetupBusy" xml:space="preserve"><value>Device detection is still running. Retry shortly, or skip this step and use Settings later.</value></data>
 </root>

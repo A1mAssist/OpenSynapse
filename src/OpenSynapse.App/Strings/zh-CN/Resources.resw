@@ -7649,4 +7649,18 @@
   <data name="ComponentUsePawnIo" xml:space="preserve"><value>读取 CPU 传感器，支持高级功耗调节。</value></data>
   <data name="ComponentUseAmd" xml:space="preserve"><value>通过原厂组件调节 AMD CPU 功耗。</value></data>
   <data name="ComponentUseColor" xml:space="preserve"><value>启用内置屏幕的原厂色彩模式。</value></data>
+  <data name="SetupWelcome" xml:space="preserve"><value>欢迎使用 OpenSynapse</value></data>
+  <data name="SetupWelcomeBody" xml:space="preserve"><value>连接好设备后，你可以选择需要的驱动和组件，再设置开机启动和主题。跳过也没关系，稍后可在“设置”中更改。</value></data>
+  <data name="SetupDevices" xml:space="preserve"><value>检测设备</value></data>
+  <data name="SetupDeviceCount" xml:space="preserve"><value>已检测到 {0} 台设备。</value></data>
+  <data name="SetupNoDevices" xml:space="preserve"><value>暂未发现设备。连接设备后点击“刷新”，也可以稍后再连接。</value></data>
+  <data name="SetupComponents" xml:space="preserve"><value>可选组件</value></data>
+  <data name="SetupPreferences" xml:space="preserve"><value>基础偏好</value></data>
+  <data name="SetupComplete" xml:space="preserve"><value>设置完成</value></data>
+  <data name="SetupCompleteBody" xml:space="preserve"><value>在“设备”中选择设备即可开始调整。以后连接新设备时，可在“设置 → 组件管理”中检查和安装所需组件。</value></data>
+  <data name="SetupTour" xml:space="preserve"><value>完成后查看设备操作引导</value></data>
+  <data name="SetupSave" xml:space="preserve"><value>保存并继续</value></data>
+  <data name="SetupSkip" xml:space="preserve"><value>跳过此步</value></data>
+  <data name="SetupSkipAll" xml:space="preserve"><value>跳过设置</value></data>
+  <data name="SetupBusy" xml:space="preserve"><value>设备仍在检测中。请稍后重试，或跳过此步后在“设置”中更改。</value></data>
 </root>

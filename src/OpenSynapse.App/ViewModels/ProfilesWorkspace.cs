@@ -486,69 +486,40 @@ public sealed partial class ProfilesWorkspace : INotifyPropertyChanged
         }
     }
 
-    public async Task SetStartupEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
-    {
-        if (!CanSetStartup || cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
+    public Task SetStartupEnabledAsync(bool enabled, CancellationToken cancellationToken = default) =>
+        SetStartupPreferencesAsync(enabled, null, cancellationToken);
 
-        if (!await TryEnterOperationAsync(cancellationToken))
-        {
-            return;
-        }
+    public Task SetSilentStartupEnabledAsync(bool enabled, CancellationToken cancellationToken = default) =>
+        SetStartupPreferencesAsync(null, enabled, cancellationToken);
+
+    // Setup commits both switches in one Run entry; Settings can still edit either one separately.
+    internal async Task<bool> SetStartupPreferencesAsync(bool? startup, bool? silent, CancellationToken cancellationToken)
+    {
+        if (!CanSetStartup || (startup is null && !CanSetSilentStartup) || cancellationToken.IsCancellationRequested)
+            return false;
+
+        if (!await TryEnterOperationAsync(cancellationToken)) return false;
         _setBusy(true);
         try
         {
-            _startupManager!.SetEnabled(enabled, _executablePath!, IsSilentStartupEnabled);
+            if (startup is null && !IsStartupEnabled) return false;
+            var enabled = startup ?? IsStartupEnabled;
+            var hidden = enabled && (silent ?? IsSilentStartupEnabled);
+            _startupManager!.SetEnabled(enabled, _executablePath!, hidden);
             IsStartupEnabled = enabled;
-            if (!enabled)
-            {
-                IsSilentStartupEnabled = false;
-            }
+            IsSilentStartupEnabled = hidden;
             _persistStartup?.Invoke(IsStartupEnabled, IsSilentStartupEnabled);
-            ProfileStatusText = enabled ? AppStrings.Text("Text_62E1155B") : AppStrings.Text("Text_8FAB6EC0");
+            ProfileStatusText = AppStrings.Text(startup is null
+                ? hidden ? "SilentStartupEnabled" : "SilentStartupDisabled"
+                : enabled ? "Text_62E1155B" : "Text_8FAB6EC0");
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
         {
             _setDeviceOperationError(AppStrings.FormatText("StartupError", exception.Message));
             ProfileStatusText = AppStrings.FormatText("StartupSettingFailed", exception.Message);
             RefreshStartupState();
-        }
-        finally
-        {
-            _setBusy(false);
-            _deviceOperationGate.Release();
-        }
-    }
-
-    public async Task SetSilentStartupEnabledAsync(
-        bool enabled,
-        CancellationToken cancellationToken = default)
-    {
-        if (!CanSetSilentStartup || cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
-
-        if (!await TryEnterOperationAsync(cancellationToken))
-        {
-            return;
-        }
-        _setBusy(true);
-        try
-        {
-            _startupManager!.SetEnabled(true, _executablePath!, enabled);
-            IsSilentStartupEnabled = enabled;
-            _persistStartup?.Invoke(IsStartupEnabled, IsSilentStartupEnabled);
-            ProfileStatusText = AppStrings.Text(
-                enabled ? "SilentStartupEnabled" : "SilentStartupDisabled");
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
-        {
-            _setDeviceOperationError(AppStrings.FormatText("StartupError", exception.Message));
-            ProfileStatusText = AppStrings.FormatText("StartupSettingFailed", exception.Message);
-            RefreshStartupState();
+            return false;
         }
         finally
         {

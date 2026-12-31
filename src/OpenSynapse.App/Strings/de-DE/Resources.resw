@@ -6250,4 +6250,18 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="ComponentUsePawnIo" xml:space="preserve"><value>Liest CPU-Sensoren aus und unterstützt erweiterte Leistungseinstellungen.</value></data>
   <data name="ComponentUseAmd" xml:space="preserve"><value>Steuert die AMD-CPU-Leistung über den Herstellertreiber.</value></data>
   <data name="ComponentUseColor" xml:space="preserve"><value>Aktiviert werkseitige Farbmodi für das interne Display.</value></data>
+  <data name="SetupWelcome" xml:space="preserve"><value>Willkommen bei OpenSynapse</value></data>
+  <data name="SetupWelcomeBody" xml:space="preserve"><value>Schließe deine Geräte an, wähle die gewünschten Treiber und Komponenten aus und passe Autostart und Design an. Du kannst das auch später in den Einstellungen tun.</value></data>
+  <data name="SetupDevices" xml:space="preserve"><value>Verbundene Geräte</value></data>
+  <data name="SetupDeviceCount" xml:space="preserve"><value>Gefundene Geräte: {0}</value></data>
+  <data name="SetupNoDevices" xml:space="preserve"><value>Noch keine Geräte gefunden. Schließe ein Gerät an und aktualisiere die Liste oder fahre ohne Gerät fort.</value></data>
+  <data name="SetupComponents" xml:space="preserve"><value>Optionale Komponenten</value></data>
+  <data name="SetupPreferences" xml:space="preserve"><value>Grundeinstellungen</value></data>
+  <data name="SetupComplete" xml:space="preserve"><value>Einrichtung abgeschlossen</value></data>
+  <data name="SetupCompleteBody" xml:space="preserve"><value>Wähle unter „Geräte“ ein Gerät aus, um es anzupassen. Weitere Komponenten für neue Geräte findest du unter „Einstellungen → Komponenten“.</value></data>
+  <data name="SetupTour" xml:space="preserve"><value>Anschließend Geräteführung anzeigen</value></data>
+  <data name="SetupSave" xml:space="preserve"><value>Speichern und weiter</value></data>
+  <data name="SetupSkip" xml:space="preserve"><value>Überspringen</value></data>
+  <data name="SetupSkipAll" xml:space="preserve"><value>Einrichtung überspringen</value></data>
+  <data name="SetupBusy" xml:space="preserve"><value>Die Geräteerkennung läuft noch. Versuche es gleich noch einmal oder ändere dies später in den Einstellungen.</value></data>
 </root>

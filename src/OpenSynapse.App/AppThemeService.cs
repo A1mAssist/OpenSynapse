@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.App.Controls;
 using OpenSynapse.Core.Storage;
 using Windows.UI;
 using Windows.UI.ViewManagement;
@@ -35,6 +36,33 @@ internal static class AppThemeService
     public static AppThemeMode Mode => _mode;
     public static bool IsLightTheme { get; private set; }
     public static event Action? ThemeChanged;
+
+    internal static void ConfigurePicker(SegmentedControl picker, AppBehaviorSettings? settings)
+    {
+        picker.SetOptions(new("ThemeModeSystem/Content", Glyph: "\uE770"),
+            new("ThemeModeLight/Content", Glyph: "\uE706"), new("ThemeModeDark/Content", Glyph: "\uE708"));
+        picker.SelectedIndex = (int)(settings?.GetThemeMode() ?? Mode);
+    }
+
+    internal static void SaveSelection(SegmentedControl picker, AppBehaviorSettings settings)
+    {
+        var selected = AppThemePolicy.Normalize((AppThemeMode)picker.SelectedIndex);
+        var previous = settings.GetThemeMode();
+        if (selected == previous) return;
+        try
+        {
+            settings.SetThemeMode(selected);
+            settings.Save();
+            SetTheme(selected);
+        }
+        catch
+        {
+            settings.SetThemeMode(previous);
+            picker.SelectedIndex = (int)previous;
+            SetTheme(previous);
+            throw;
+        }
+    }
 
     public static void Initialize(AppThemeMode mode)
     {

@@ -6229,4 +6229,18 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="ComponentUsePawnIo" xml:space="preserve"><value>Lecture des capteurs du processeur et réglages avancés de puissance.</value></data>
   <data name="ComponentUseAmd" xml:space="preserve"><value>Réglage de la puissance du processeur AMD avec le pilote du fabricant.</value></data>
   <data name="ComponentUseColor" xml:space="preserve"><value>Active les modes de couleur d’usine de l’écran intégré.</value></data>
+  <data name="SetupWelcome" xml:space="preserve"><value>Bienvenue dans OpenSynapse</value></data>
+  <data name="SetupWelcomeBody" xml:space="preserve"><value>Connectez vos appareils, choisissez les pilotes et composants utiles, puis configurez le démarrage et le thème. Vous pouvez aussi le faire plus tard dans les paramètres.</value></data>
+  <data name="SetupDevices" xml:space="preserve"><value>Appareils connectés</value></data>
+  <data name="SetupDeviceCount" xml:space="preserve"><value>Appareils détectés : {0}</value></data>
+  <data name="SetupNoDevices" xml:space="preserve"><value>Aucun appareil détecté. Connectez un appareil et actualisez la liste, ou connectez-le plus tard.</value></data>
+  <data name="SetupComponents" xml:space="preserve"><value>Composants facultatifs</value></data>
+  <data name="SetupPreferences" xml:space="preserve"><value>Préférences</value></data>
+  <data name="SetupComplete" xml:space="preserve"><value>Configuration terminée</value></data>
+  <data name="SetupCompleteBody" xml:space="preserve"><value>Choisissez un appareil dans « Appareils » pour le personnaliser. Pour les nouveaux appareils, consultez Paramètres → Composants.</value></data>
+  <data name="SetupTour" xml:space="preserve"><value>Afficher la visite guidée des appareils</value></data>
+  <data name="SetupSave" xml:space="preserve"><value>Enregistrer et continuer</value></data>
+  <data name="SetupSkip" xml:space="preserve"><value>Ignorer cette étape</value></data>
+  <data name="SetupSkipAll" xml:space="preserve"><value>Ignorer la configuration</value></data>
+  <data name="SetupBusy" xml:space="preserve"><value>La détection est en cours. Réessayez dans un instant ou modifiez cette option plus tard dans les paramètres.</value></data>
 </root>

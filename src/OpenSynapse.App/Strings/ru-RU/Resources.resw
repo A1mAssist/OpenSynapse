@@ -11902,4 +11902,18 @@
   <data name="ComponentUsePawnIo" xml:space="preserve"><value>Чтение датчиков процессора и расширенное управление питанием.</value></data>
   <data name="ComponentUseAmd" xml:space="preserve"><value>Управление питанием процессора AMD через драйвер производителя.</value></data>
   <data name="ComponentUseColor" xml:space="preserve"><value>Заводские цветовые режимы встроенного экрана.</value></data>
+  <data name="SetupWelcome" xml:space="preserve"><value>Добро пожаловать в OpenSynapse</value></data>
+  <data name="SetupWelcomeBody" xml:space="preserve"><value>Подключите устройства, выберите нужные драйверы и компоненты, затем настройте автозапуск и тему. Это можно сделать позже в настройках.</value></data>
+  <data name="SetupDevices" xml:space="preserve"><value>Подключённые устройства</value></data>
+  <data name="SetupDeviceCount" xml:space="preserve"><value>Найдено устройств: {0}</value></data>
+  <data name="SetupNoDevices" xml:space="preserve"><value>Устройства пока не найдены. Подключите устройство и обновите список или сделайте это позже.</value></data>
+  <data name="SetupComponents" xml:space="preserve"><value>Дополнительные компоненты</value></data>
+  <data name="SetupPreferences" xml:space="preserve"><value>Основные настройки</value></data>
+  <data name="SetupComplete" xml:space="preserve"><value>Настройка завершена</value></data>
+  <data name="SetupCompleteBody" xml:space="preserve"><value>Выберите устройство в разделе «Устройства» для настройки. Компоненты для новых устройств можно установить в разделе «Настройки → Компоненты».</value></data>
+  <data name="SetupTour" xml:space="preserve"><value>После настройки показать обзор управления устройствами</value></data>
+  <data name="SetupSave" xml:space="preserve"><value>Сохранить и далее</value></data>
+  <data name="SetupSkip" xml:space="preserve"><value>Пропустить шаг</value></data>
+  <data name="SetupSkipAll" xml:space="preserve"><value>Пропустить настройку</value></data>
+  <data name="SetupBusy" xml:space="preserve"><value>Поиск устройств ещё идёт. Повторите попытку позже или пропустите этот шаг и измените параметры в настройках.</value></data>
 </root>

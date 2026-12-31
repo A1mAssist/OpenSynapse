@@ -501,32 +501,14 @@ public sealed partial class SettingsPage : UserControl
     private void ThemeModeSelectionChanged(object? sender, EventArgs e)
     {
         if (!_behaviorUiReady) return;
-        var selected = ThemeModePicker.SelectedIndex switch
-        {
-            (int)AppThemeMode.Light => AppThemeMode.Light,
-            (int)AppThemeMode.Dark => AppThemeMode.Dark,
-            _ => AppThemeMode.System,
-        };
-        var settings = Host.BehaviorSettings;
-        var previous = settings.GetThemeMode();
-        if (selected == previous)
-        {
-            return;
-        }
-
         try
         {
-            settings.SetThemeMode(selected);
-            settings.Save();
-            AppThemeService.SetTheme(selected);
+            AppThemeService.SaveSelection(ThemeModePicker, Host.BehaviorSettings);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or
             InvalidOperationException or System.Security.SecurityException)
         {
-            settings.SetThemeMode(previous);
-            ThemeModePicker.SelectedIndex = (int)previous;
-            AppThemeService.SetTheme(previous);
             ViewModel.ReportApplicationError(AppStrings.FormatText("BehaviorSettingError",
                 exception.Message));
         }

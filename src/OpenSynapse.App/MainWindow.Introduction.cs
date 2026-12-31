@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Windowing;
+using OpenSynapse.App.Controls;
 using OpenSynapse.App.Updates;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
@@ -461,8 +462,18 @@ public sealed partial class MainWindow
                 var firstRun = !HasSeenIntroduction;
                 var shown = await ReleaseNotes.TryShowAsync(RootLayout.XamlRoot, firstRun, () => CanShowLaunchDialog);
                 if (!shown && !CanShowLaunchDialog) return;
+                if (firstRun)
+                {
+                    using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+                    var setup = new FirstRunSetup(this, lifetime.Token);
+                    var result = await setup.ShowAsync();
+                    lifetime.Cancel();
+                    if (_exitRequested || _lifetime.IsCancellationRequested) return;
+                    CompleteIntroduction();
+                    RememberComponentDevices();
+                    if (result == ContentDialogResult.Primary && setup.StartTour) ShowIntroduction();
+                }
                 _launchPromptChecked = true;
-                if (firstRun) await ShowIntroductionStepAsync(0);
                 if (firstRun || shown) return;
             }
 

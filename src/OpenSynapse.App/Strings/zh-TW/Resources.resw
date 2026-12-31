@@ -6680,4 +6680,18 @@
   <data name="ComponentUsePawnIo" xml:space="preserve"><value>讀取 CPU 感測器，支援進階功耗調整。</value></data>
   <data name="ComponentUseAmd" xml:space="preserve"><value>透過原廠元件調整 AMD CPU 功耗。</value></data>
   <data name="ComponentUseColor" xml:space="preserve"><value>啟用內建螢幕的原廠色彩模式。</value></data>
+  <data name="SetupWelcome" xml:space="preserve"><value>歡迎使用 OpenSynapse</value></data>
+  <data name="SetupWelcomeBody" xml:space="preserve"><value>連接裝置後，你可以選擇需要的驅動程式和元件，再設定開機啟動與佈景主題。也可以先略過，稍後在「設定」中變更。</value></data>
+  <data name="SetupDevices" xml:space="preserve"><value>偵測裝置</value></data>
+  <data name="SetupDeviceCount" xml:space="preserve"><value>已偵測到 {0} 台裝置。</value></data>
+  <data name="SetupNoDevices" xml:space="preserve"><value>尚未找到裝置。連接裝置後按「重新整理」，也可以稍後再連接。</value></data>
+  <data name="SetupComponents" xml:space="preserve"><value>選用元件</value></data>
+  <data name="SetupPreferences" xml:space="preserve"><value>基本偏好設定</value></data>
+  <data name="SetupComplete" xml:space="preserve"><value>設定完成</value></data>
+  <data name="SetupCompleteBody" xml:space="preserve"><value>在「裝置」中選擇裝置即可開始調整。日後連接新裝置時，可在「設定 → 元件管理」中檢查並安裝所需元件。</value></data>
+  <data name="SetupTour" xml:space="preserve"><value>完成後查看裝置操作導覽</value></data>
+  <data name="SetupSave" xml:space="preserve"><value>儲存並繼續</value></data>
+  <data name="SetupSkip" xml:space="preserve"><value>略過此步</value></data>
+  <data name="SetupSkipAll" xml:space="preserve"><value>略過設定</value></data>
+  <data name="SetupBusy" xml:space="preserve"><value>仍在偵測裝置。請稍後再試，或略過此步後在「設定」中變更。</value></data>
 </root>

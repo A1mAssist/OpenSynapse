@@ -6250,4 +6250,18 @@
   <data name="ComponentUsePawnIo" xml:space="preserve"><value>CPU センサーの読み取りと電力の詳細設定に対応します。</value></data>
   <data name="ComponentUseAmd" xml:space="preserve"><value>純正ドライバーで AMD CPU の電力を調整します。</value></data>
   <data name="ComponentUseColor" xml:space="preserve"><value>内蔵ディスプレイの工場出荷時のカラーモードを有効にします。</value></data>
+  <data name="SetupWelcome" xml:space="preserve"><value>OpenSynapse へようこそ</value></data>
+  <data name="SetupWelcomeBody" xml:space="preserve"><value>デバイスを接続し、必要なドライバーとコンポーネントを選んでから、起動方法やテーマを設定します。後から「設定」で変更することもできます。</value></data>
+  <data name="SetupDevices" xml:space="preserve"><value>接続デバイス</value></data>
+  <data name="SetupDeviceCount" xml:space="preserve"><value>検出されたデバイス：{0} 台</value></data>
+  <data name="SetupNoDevices" xml:space="preserve"><value>デバイスが見つかりません。接続して更新するか、後で接続してください。</value></data>
+  <data name="SetupComponents" xml:space="preserve"><value>オプションのコンポーネント</value></data>
+  <data name="SetupPreferences" xml:space="preserve"><value>基本設定</value></data>
+  <data name="SetupComplete" xml:space="preserve"><value>設定が完了しました</value></data>
+  <data name="SetupCompleteBody" xml:space="preserve"><value>「デバイス」で調整するデバイスを選んでください。新しいデバイスのコンポーネントは「設定 → コンポーネント」で確認、インストールできます。</value></data>
+  <data name="SetupTour" xml:space="preserve"><value>完了後にデバイスの操作ガイドを表示</value></data>
+  <data name="SetupSave" xml:space="preserve"><value>保存して続行</value></data>
+  <data name="SetupSkip" xml:space="preserve"><value>スキップ</value></data>
+  <data name="SetupSkipAll" xml:space="preserve"><value>設定をスキップ</value></data>
+  <data name="SetupBusy" xml:space="preserve"><value>デバイスの検出中です。しばらくしてから再試行するか、後から「設定」で変更してください。</value></data>
 </root>
