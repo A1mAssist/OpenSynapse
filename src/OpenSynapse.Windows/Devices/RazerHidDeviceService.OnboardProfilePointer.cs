@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
@@ -12,20 +12,14 @@ public sealed partial class RazerHidDeviceService
 {
     private static readonly IReadOnlySet<ushort> OnboardProfilePointerProducts =
         new HashSet<ushort> { 0x02A6, 0x02A7, 0x02B0, 0x02CF };
-    private static readonly TimeSpan OnboardProfilePointerMapTtl = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan OnboardProfilePointerReadbackDelay = TimeSpan.FromMilliseconds(200);
-    private static readonly Guid AllOnesProfileGuid = new("ffffffff-ffff-ffff-ffff-ffffffffffff");
-    // Factory firmware puts this literal in the GUID field of the working copy.
-    private static readonly Guid LastUseSynapse = new("Last-Use Synapse"u8);
     private const int OnboardProfilePointerReadbackAttempts = 8;
 
-    private readonly ConcurrentDictionary<string, OnboardProfilePointerMap> _onboardProfilePointerMaps =
-        new(StringComparer.OrdinalIgnoreCase);
-
-    private sealed record OnboardProfilePointerMap(
-        DateTimeOffset RefreshedAt,
-        Guid LastPointerGuid,
-        IReadOnlyList<(byte Slot, Guid Guid)> Profiles);
+    private readonly ConditionalWeakTable<RazerHidDeviceConnection, CachedPresets> _onboardProfilePointerMaps = new();
+    private sealed record CachedPresets(Guid Pointer, long Generation, OnboardPresetMap Map)
+    {
+        internal long Created { get; } = Environment.TickCount64;
+    }
 
     /// <summary>
     /// The Huntsman V3 Pro family keeps the last-used profile GUID in slot 1; the real
@@ -34,13 +28,8 @@ public sealed partial class RazerHidDeviceService
     public static bool UsesOnboardProfilePointer(ushort productId) =>
         OnboardProfilePointerProducts.Contains(RazerProductAliases.Canonical(productId));
 
-    private static bool IsUsableProfilePointerGuid(Guid guid) =>
-        guid != Guid.Empty && guid != AllOnesProfileGuid && guid != LastUseSynapse;
-
-    private void InvalidateOnboardProfilePointerMap(RazerHidDeviceConnection connection)
-    {
-        _onboardProfilePointerMaps.TryRemove(connection.InstanceId, out _);
-    }
+    private void InvalidateOnboardProfilePointerMap(RazerHidDeviceConnection connection) =>
+        _onboardProfilePointerMaps.Remove(connection);
 
     private async Task<byte> ReadKeyboardMappingSlotAsync(RazerHidDeviceConnection connection, CancellationToken token,
         bool forWrite = true)
@@ -69,6 +58,16 @@ public sealed partial class RazerHidDeviceService
         RazerHidDeviceConnection connection, CancellationToken cancellationToken, bool allowCachedSlot = true)
     {
         RequireReady(connection);
+        var generation = GetCalibrationConnectionGeneration(connection);
+        if (connection.IsDisconnected) throw new IOException("The keyboard was disconnected.");
+        var slot = await ResolvePointerSlotAsync(connection, generation, cancellationToken, allowCachedSlot).ConfigureAwait(false);
+        CheckPointerLink(connection, generation);
+        return slot;
+    }
+
+    private async Task<byte> ResolvePointerSlotAsync(RazerHidDeviceConnection connection, long generation,
+        CancellationToken cancellationToken, bool allowCachedSlot)
+    {
         Guid pointer;
         try
         {
@@ -82,11 +81,11 @@ public sealed partial class RazerHidDeviceService
                 .ConfigureAwait(false);
         }
 
-        if (pointer == LastUseSynapse)
+        if (pointer == OnboardPresetMap.FactoryMarker)
             return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken, allowCachedSlot: false)
                 .ConfigureAwait(false);
 
-        if (!IsUsableProfilePointerGuid(pointer))
+        if (!OnboardPresetMap.IsUsable(pointer))
         {
             WriteDiagnostic(connection.Definition.ProductId,
                 "onboard pointer active: slot-1 pointer GUID is empty; falling back.");
@@ -94,18 +93,24 @@ public sealed partial class RazerHidDeviceService
                 .ConfigureAwait(false);
         }
 
-        var map = await GetOnboardProfilePointerMapAsync(connection, pointer, cancellationToken)
-            .ConfigureAwait(false);
-        var matches = map.Profiles.Where(item => item.Guid == pointer).Select(item => item.Slot).ToArray();
+        if (!_onboardProfilePointerMaps.TryGetValue(connection, out var cached) || cached.Pointer != pointer ||
+            cached.Generation != generation || Environment.TickCount64 - cached.Created >= 30_000)
+        {
+            var map = await ReadPresetsAsync(connection, null, cancellationToken).ConfigureAwait(false);
+            CheckPointerLink(connection, generation);
+            cached = new(pointer, generation, map);
+            _onboardProfilePointerMaps.AddOrUpdate(connection, cached);
+        }
+        var matches = cached.Map.MatchingSlots(pointer);
         if (matches.Length == 1)
         {
             WriteDiagnostic(connection.Definition.ProductId,
-                $"onboard pointer active: slot={matches[0]} (pointer match, guid={pointer:N}, profiles={map.Profiles.Count})");
+                $"onboard pointer active: slot={matches[0]} (pointer match, guid={pointer:N}, profiles={cached.Map.Count})");
             return matches[0];
         }
 
         WriteDiagnostic(connection.Definition.ProductId,
-            $"onboard pointer active: pointer matches {matches.Length} profiles (guid={pointer:N}, profiles={map.Profiles.Count}); falling back.");
+            $"onboard pointer active: pointer matches {matches.Length} profiles (guid={pointer:N}, profiles={cached.Map.Count}); falling back.");
         return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken, allowCachedSlot)
             .ConfigureAwait(false);
     }
@@ -160,30 +165,18 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    private async Task<OnboardProfilePointerMap> GetOnboardProfilePointerMapAsync(
-        RazerHidDeviceConnection connection, Guid pointerGuid, CancellationToken cancellationToken)
+    private async Task<OnboardPresetMap> ReadPresetsAsync(RazerHidDeviceConnection connection,
+        byte? requiredSlot, CancellationToken token)
     {
-        if (_onboardProfilePointerMaps.TryGetValue(connection.InstanceId, out var cached) &&
-            cached.LastPointerGuid == pointerGuid &&
-            DateTimeOffset.UtcNow - cached.RefreshedAt < OnboardProfilePointerMapTtl)
-        {
-            return cached;
-        }
+        var ids = await GetOnboardProfileIdsAsync(connection, token).ConfigureAwait(false) ?? [];
+        return await OnboardPresetMap.ReadAsync(ids, requiredSlot,
+            slot => ReadOnboardProfileGuidAsync(connection, slot, token)).ConfigureAwait(false);
+    }
 
-        var ids = await GetOnboardProfileIdsAsync(connection, cancellationToken).ConfigureAwait(false) ?? [];
-        var profiles = new List<(byte Slot, Guid Guid)>();
-        foreach (var id in ids.Where(id => id >= 2).Distinct().OrderBy(id => id))
-        {
-            var guid = await ReadOnboardProfileGuidAsync(connection, id, cancellationToken).ConfigureAwait(false);
-            if (IsUsableProfilePointerGuid(guid))
-            {
-                profiles.Add((id, guid));
-            }
-        }
-
-        var map = new OnboardProfilePointerMap(DateTimeOffset.UtcNow, pointerGuid, profiles);
-        _onboardProfilePointerMaps[connection.InstanceId] = map;
-        return map;
+    private void CheckPointerLink(RazerHidDeviceConnection connection, long generation)
+    {
+        if (!HasCurrentLink(connection, generation))
+            throw new IOException("The keyboard connection changed during onboard profile selection.");
     }
 
     private async Task<byte[]> ReadOnboardProfileStructureAsync(
@@ -244,45 +237,24 @@ public sealed partial class RazerHidDeviceService
                 nameof(profileId), "Slot 1 is the last-used profile pointer, not a selectable profile.");
         }
 
-        var ids = await GetOnboardProfileIdsAsync(connection, cancellationToken).ConfigureAwait(false) ?? [];
-        var slots = ids.Where(id => id >= 2).Distinct().OrderBy(id => id).ToArray();
-        if (!slots.Contains(profileId))
+        var generation = GetCalibrationConnectionGeneration(connection);
+        Task CheckLink()
         {
-            throw new InvalidOperationException(
-                $"Onboard profile {profileId} is not present on this device.");
+            CheckPointerLink(connection, generation);
+            return Task.CompletedTask;
         }
-
-        var profiles = new List<(byte Slot, Guid Guid)>();
-        foreach (var slot in slots)
-        {
-            var guid = await ReadOnboardProfileGuidAsync(connection, slot, cancellationToken).ConfigureAwait(false);
-            if (IsUsableProfilePointerGuid(guid))
-            {
-                profiles.Add((slot, guid));
-            }
-        }
-
-        var target = profiles.Where(item => item.Slot == profileId).ToArray();
-        if (target.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"Onboard profile {profileId} has no usable profile identity.");
-        }
-        var targetGuid = target[0].Guid;
-        if (profiles.Count(item => item.Guid == targetGuid) != 1)
-        {
-            throw new InvalidOperationException(
-                $"Onboard profile {profileId} shares its identity with another onboard profile.");
-        }
+        CheckPointerLink(connection, generation);
+        var profiles = await ReadPresetsAsync(connection, profileId, cancellationToken).ConfigureAwait(false);
+        var targetGuid = profiles.RequireUnique(profileId);
 
         var snapshot = await ReadOnboardProfileStructureAsync(
                 connection, 1, requireComplete: true, cancellationToken)
             .ConfigureAwait(false);
+        CheckPointerLink(connection, generation);
         var previousGuid = RazerOnboardProfileProtocol.DecodeProfileGuid(snapshot);
         if (previousGuid == targetGuid)
         {
-            _onboardProfilePointerMaps[connection.InstanceId] =
-                new OnboardProfilePointerMap(DateTimeOffset.UtcNow, targetGuid, profiles);
+            _onboardProfilePointerMaps.AddOrUpdate(connection, new(targetGuid, generation, profiles));
             return;
         }
 
@@ -295,11 +267,11 @@ public sealed partial class RazerHidDeviceService
             await ExecuteWithoutResultAsync(connection,
                 new RazerHidRequest("razer_onboard_set_profile_pointer_reset",
                     RazerOnboardProfileProtocol.CreateNewProfileRequest(MiddlewareTransactionId, 1)),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken, CheckLink).ConfigureAwait(false);
             createCompleted = true;
-            await WriteOnboardProfileStructureAsync(connection, 1, pointerStructure, cancellationToken)
+            await WriteOnboardProfileStructureAsync(connection, 1, pointerStructure, CheckLink, cancellationToken)
                 .ConfigureAwait(false);
-            await VerifyOnboardProfilePointerAsync(connection, targetGuid, cancellationToken).ConfigureAwait(false);
+            await VerifyOnboardProfilePointerAsync(connection, targetGuid, generation, cancellationToken).ConfigureAwait(false);
         }
         catch (NotSupportedException exception) when (!createCompleted)
         {
@@ -314,14 +286,14 @@ public sealed partial class RazerHidDeviceService
         if (failure is not null)
         {
             InvalidateOnboardProfilePointerMap(connection);
-            if (restoreNeeded)
+            if (restoreNeeded && HasCurrentLink(connection, generation))
             {
                 try
                 {
                     await WriteOnboardProfileStructureAsync(
-                        connection, 1, snapshot, CancellationToken.None).ConfigureAwait(false);
+                        connection, 1, snapshot, CheckLink, CancellationToken.None).ConfigureAwait(false);
                     await VerifyOnboardProfilePointerAsync(
-                        connection, previousGuid, CancellationToken.None).ConfigureAwait(false);
+                        connection, previousGuid, generation, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception restoreFailure)
                 {
@@ -333,12 +305,11 @@ public sealed partial class RazerHidDeviceService
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        _onboardProfilePointerMaps[connection.InstanceId] =
-            new OnboardProfilePointerMap(DateTimeOffset.UtcNow, targetGuid, profiles);
+        _onboardProfilePointerMaps.AddOrUpdate(connection, new(targetGuid, generation, profiles));
     }
 
     private async Task WriteOnboardProfileStructureAsync(
-        RazerHidDeviceConnection connection, byte profileId, byte[] structure, CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, byte profileId, byte[] structure, Func<Task> checkLink, CancellationToken cancellationToken)
     {
         for (var offset = 0; offset < structure.Length; offset += RazerOnboardProfileProtocol.ProfileNameChunkSize)
         {
@@ -346,13 +317,13 @@ public sealed partial class RazerHidDeviceService
             var request = RazerOnboardProfileProtocol.CreateSetProfileNameRequest(
                 MiddlewareTransactionId, profileId, offset, structure.Length, structure.AsSpan(offset, size));
             await ExecuteWithoutResultAsync(connection,
-                new RazerHidRequest("razer_onboard_set_profile_name", request), cancellationToken)
+                new RazerHidRequest("razer_onboard_set_profile_name", request), cancellationToken, checkLink)
                 .ConfigureAwait(false);
         }
     }
 
     private async Task VerifyOnboardProfilePointerAsync(
-        RazerHidDeviceConnection connection, Guid expected, CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, Guid expected, long generation, CancellationToken cancellationToken)
     {
         Exception? lastFailure = null;
         for (var attempt = 0; attempt < OnboardProfilePointerReadbackAttempts; attempt++)
@@ -361,11 +332,13 @@ public sealed partial class RazerHidDeviceService
             {
                 await Task.Delay(OnboardProfilePointerReadbackDelay, cancellationToken).ConfigureAwait(false);
             }
+            CheckPointerLink(connection, generation);
             try
             {
                 var actual = await ReadOnboardProfileGuidAsync(connection, 1, cancellationToken).ConfigureAwait(false);
                 if (actual == expected)
                 {
+                    CheckPointerLink(connection, generation);
                     return;
                 }
                 lastFailure = new IOException(

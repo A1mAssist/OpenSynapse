@@ -67,11 +67,14 @@ internal static class RazerHidDeviceConnectionSiblings
             changed = true;
         }
 
+        static bool TracksSession(RazerHidDeviceConnection device) => device.Definition.Category == DeviceCategory.Mouse ||
+            RazerHidDeviceService.UsesOnboardProfilePointer(device.Definition.ProductId);
         var current = Collapse(discovered);
         for (var i = 0; i < current.Length; i++)
         {
-            if (current[i].Definition.Category != DeviceCategory.Mouse) continue;
+            if (!TracksSession(current[i])) continue;
             var mouse = current[i] = previous.FirstOrDefault(old => ConnectionMatches(old, current[i])) ?? current[i];
+            if (mouse.Definition.Category != DeviceCategory.Mouse) continue;
             mouse.DpiSiblingKey = null;
             if (!WindowsHidDiscovery.IsUsableSerial(mouse.MouseSerial)) continue;
             var own = mouse.PairedDpiKey ?? ProfileResolver.GetDeviceKey(mouse.ToDescriptor());
@@ -81,7 +84,7 @@ internal static class RazerHidDeviceConnectionSiblings
                 ushort.TryParse(product, System.Globalization.NumberStyles.HexNumber, null, out var other) &&
                 IsSibling(mouse.Definition.ProductId, other)) mouse.DpiSiblingKey = matches[0].Key;
         }
-        foreach (var old in previous.Where(c => c.Definition.Category == DeviceCategory.Mouse && !current.Contains(c)))
+        foreach (var old in previous.Where(c => TracksSession(c) && !current.Contains(c)))
         {
             old.IsDisconnected = true;
             old.ForgetDpi();

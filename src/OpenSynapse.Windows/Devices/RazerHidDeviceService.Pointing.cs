@@ -212,7 +212,7 @@ public sealed partial class RazerHidDeviceService
     private Task CheckDpiLinkAsync(RazerHidDeviceConnection connection, long generation, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (connection.IsDisconnected || IsCalibrationLinkDown(connection) || generation != GetCalibrationConnectionGeneration(connection))
+        if (!HasCurrentLink(connection, generation))
             throw new RazerDeviceTimeoutException("DPI connection changed.", wirelessLinkDown: true);
         return Task.CompletedTask;
     }

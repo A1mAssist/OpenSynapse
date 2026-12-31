@@ -669,7 +669,7 @@
     },
     {
       "pattern": "src/OpenSynapse.Windows/Devices/RazerHidDeviceService*.cs",
-      "maxLines": 11023,
+      "maxLines": 10675,
       "maxPublicMembers": 218
     },
     {

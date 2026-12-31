@@ -26,6 +26,9 @@ public sealed partial class RazerHidDeviceService
     internal bool IsCalibrationLinkDown(RazerHidDeviceConnection connection) =>
         _disconnectedCalibrationLinks.ContainsKey(CalibrationLinkKey(connection));
 
+    private bool HasCurrentLink(RazerHidDeviceConnection connection, long generation) =>
+        !connection.IsDisconnected && !IsCalibrationLinkDown(connection) && generation == GetCalibrationConnectionGeneration(connection);
+
     private static string CalibrationLinkKey(RazerHidDeviceConnection connection) =>
         $"{connection.Definition.ProductId:X4}:{connection.InstanceId}:{connection.DevicePath}";
 
