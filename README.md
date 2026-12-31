@@ -111,9 +111,10 @@ Firmware determines whether you can toggle PL2, change the turbo time window or 
 
 ## Build
 
-Building requires Windows 11 x64, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Windows SDK `10.0.26100`.
+Building requires Windows 11 x64, Git, PowerShell 7.4+, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Windows SDK `10.0.26100`. From a Git clone, prepare the [device catalog](CONTRIBUTING.md#device-catalog) once before building.
 
 ```powershell
+./scripts/prepare-device-data.ps1
 dotnet restore OpenSynapse.slnx
 dotnet build OpenSynapse.slnx -c Release
 dotnet build src/OpenSynapse.App/OpenSynapse.App.csproj -c Release -p:Platform=x64

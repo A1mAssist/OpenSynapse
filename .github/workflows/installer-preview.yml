@@ -21,6 +21,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Prepare device data
+        shell: pwsh
+        run: ./scripts/prepare-device-data.ps1
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:

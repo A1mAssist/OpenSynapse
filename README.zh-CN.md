@@ -111,9 +111,10 @@ PL2 开关、睿频时间窗和核心电压偏移取决于固件开放的选项�
 
 ## 构建
 
-需要 Windows 11 x64、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 Windows SDK `10.0.26100`。
+需要 Windows 11 x64、Git、PowerShell 7.4+、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 Windows SDK `10.0.26100`。用 Git 克隆仓库后，首次构建前先准备[设备数据](CONTRIBUTING.md#device-catalog)。
 
 ```powershell
+./scripts/prepare-device-data.ps1
 dotnet restore OpenSynapse.slnx
 dotnet build OpenSynapse.slnx -c Release
 dotnet build src/OpenSynapse.App/OpenSynapse.App.csproj -c Release -p:Platform=x64

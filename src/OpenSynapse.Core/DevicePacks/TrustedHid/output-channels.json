@@ -1,4 +1,0 @@
-{
-  "stream": { "method": "stream", "timeoutMs": 2000 },
-  "feature": { "method": "feature", "timeoutMs": 2000 }
-}

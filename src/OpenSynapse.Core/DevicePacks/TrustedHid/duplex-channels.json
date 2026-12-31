@@ -1,7 +1,0 @@
-{
-  "writeTimeoutMs": 2000,
-  "stopTimeoutMs": 1000,
-  "audio": { "minimumReply": 64, "beforeWriteMs": 10, "replyTimeoutMs": 1000, "rejectionSamples": 3 },
-  "flash": { "writeIntervalMs": 5, "replyTimeoutMs": 1000 },
-  "control": { "readDelayMs": 5, "statusTimeoutMs": 250, "replyTimeoutMs": 1000, "sends": 3, "backoffMs": 10 }
-}

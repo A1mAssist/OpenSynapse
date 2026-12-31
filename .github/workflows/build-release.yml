@@ -38,6 +38,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Prepare device data
+        shell: pwsh
+        run: ./scripts/prepare-device-data.ps1
+
       - name: Check structure budget
         shell: pwsh
         run: ./scripts/check-structure.ps1

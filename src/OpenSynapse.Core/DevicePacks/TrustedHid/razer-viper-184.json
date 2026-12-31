@@ -1,7 +1,0 @@
-{
-  "minDpi": 100, "maxDpi": 30000, "dpiStep": 50,
-  "idleSeconds": { "min": 60, "max": 900, "readStep": 60 },
-  "profile": 1,
-  "buttons": [1, 2, 3, 4, 5, 9, 10, 96],
-  "buttonCodes": [1, 2, 3, 4, 5, 9, 10]
-}

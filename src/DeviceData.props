@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <OpenSynapseDeviceDataRoot Condition="'$(OpenSynapseDeviceDataRoot)' == ''">$(MSBuildThisFileDirectory)..\device-data</OpenSynapseDeviceDataRoot>
+    <DeviceDataDir>$(OpenSynapseDeviceDataRoot)\src\$(MSBuildProjectName)</DeviceDataDir>
+    <!-- Wildcards silently omit missing files. Do not ship less than the public baseline. -->
+    <MinimumDeviceFiles Condition="'$(MSBuildProjectName)' == 'OpenSynapse.Core'">66</MinimumDeviceFiles>
+    <MinimumDeviceFiles Condition="'$(MSBuildProjectName)' == 'OpenSynapse.Windows'">56</MinimumDeviceFiles>
+    <MinimumDeviceFiles Condition="'$(MSBuildProjectName)' == 'OpenSynapse.App'">43</MinimumDeviceFiles>
+  </PropertyGroup>
+  <Target Name="CheckDeviceData" BeforeTargets="PrepareForBuild">
+    <Error Condition="@(DeviceDefinition->Count()) &lt; $(MinimumDeviceFiles)"
+           Text="Incomplete device data: $(DeviceDataDir). Expected at least $(MinimumDeviceFiles) files, found @(DeviceDefinition->Count()). Run ./scripts/prepare-device-data.ps1 for a fresh checkout or set OpenSynapseDeviceDataRoot to a complete catalog." />
+    <Error Condition="!Exists('%(DeviceDefinition.FullPath)')" Text="Missing device resource: %(DeviceDefinition.FullPath)" />
+  </Target>
+</Project>

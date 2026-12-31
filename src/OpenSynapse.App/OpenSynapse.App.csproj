@@ -42,6 +42,7 @@
                                     Trim="true" />
   </ItemGroup>
 
+  <Import Project="..\DeviceData.props" />
   <ItemGroup>
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="OpenSynapse.CHANGELOG.md" WithCulture="false" />
     <EmbeddedResource Include="..\..\CHANGELOG.zh-CN.md" LogicalName="OpenSynapse.CHANGELOG.zh-CN.md" WithCulture="false" />
@@ -55,17 +56,14 @@
     <Content Include="Assets\SynapseFanLow.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\SynapseFanHigh.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\OpenSynapse.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\LightingLayouts\*.json"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\LightingLayouts\studio-manifests.zip"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
+    <DeviceDefinition Include="$(DeviceDataDir)\Assets\LightingLayouts\*.json;$(DeviceDataDir)\Assets\LightingLayouts\studio-manifests.zip"
+                      Link="Assets\LightingLayouts\%(Filename)%(Extension)" />
     <Content Include="Assets\Fonts\TitilliumWeb-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\TitilliumWeb-SemiBold.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\TitilliumWeb-Bold.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Native\Razer\Mappings\*.json"
+    <DeviceDefinition Include="$(DeviceDataDir)\Native\Razer\Mappings\*.json" Link="Native\Razer\Mappings\%(Filename)%(Extension)" />
+    <Content Include="@(DeviceDefinition)"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Native\IntelMSR.bin"

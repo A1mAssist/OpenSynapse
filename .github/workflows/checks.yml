@@ -26,6 +26,16 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Reject local-only files in the source tree
+        shell: pwsh
+        run: |
+          $private = git ls-files --cached --ignored --exclude-from=.gitignore
+          if ($private) { throw "Local-only files in Git: $private" }
+
+      - name: Prepare device data
+        shell: pwsh
+        run: ./scripts/prepare-device-data.ps1
+
       - name: Check structure budget
         shell: pwsh
         run: ./scripts/check-structure.ps1

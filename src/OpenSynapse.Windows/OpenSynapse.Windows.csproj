@@ -27,11 +27,13 @@
     <InternalsVisibleTo Include="OpenSynapse.ThxHelper" />
   </ItemGroup>
 
+  <Import Project="..\DeviceData.props" />
   <ItemGroup>
-    <EmbeddedResource Include="Devices\\Manifests\\*.json" />
-    <EmbeddedResource Include="Devices\\RazerHid\\*.json" />
-    <EmbeddedResource Include="Devices\\RazerHid\\keypad-*.png" />
-    <EmbeddedResource Include="Devices\\RazerDriverPackages.json" />
-    <EmbeddedResource Include="Devices\\RazerDualDongleCompatibility.json" />
+    <DeviceDefinition Include="$(DeviceDataDir)\Devices\Manifests\*.json" Link="Devices\Manifests\%(Filename)%(Extension)" />
+    <DeviceDefinition Include="$(DeviceDataDir)\Devices\RazerHid\*.json;$(DeviceDataDir)\Devices\RazerHid\keypad-*.png"
+                      Link="Devices\RazerHid\%(Filename)%(Extension)" />
+    <DeviceDefinition Include="$(DeviceDataDir)\Devices\RazerDriverPackages.json;$(DeviceDataDir)\Devices\RazerDualDongleCompatibility.json"
+                      Link="Devices\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="@(DeviceDefinition)" />
   </ItemGroup>
 </Project>

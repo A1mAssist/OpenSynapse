@@ -19,7 +19,7 @@ Before changing a Razer capability, report, parser, or macro, lighting, battery,
 Commit only files needed to build, test, document, or license the project:
 
 - source code and project files;
-- device manifests and verified runtime configuration;
+- application configuration and the build script for the separate device catalog;
 - documentation, localized screenshots, product artwork, and third-party license files;
 
 The private test tree and device-specific fixtures are kept locally and are
@@ -36,6 +36,12 @@ Do not commit:
 - new user-visible strings hard-coded in C# or XAML. Add a stable English PascalCase key to both locale resource files and use `AppStrings.Text`, `AppStrings.Texts`, or `AppStrings.FormatText`; XAML fallback text is allowed only with `Localized.Uid`. Do not add new `AppStrings.Get("中文文案")` calls.
 
 Release binaries belong on GitHub Releases, not in Git history.
+
+## Device catalog
+
+Keep the separate catalog checkout in `device-data/` or set `OpenSynapseDeviceDataRoot` to its absolute path. Do not add it as a submodule or commit catalog files, device samples or local tests here.
+
+Without a checkout, run `./scripts/prepare-device-data.ps1` from a Git clone. It exports only the published device resources from the pinned pre-split revision into an ignored directory. A shallow clone needs access to `origin` for that revision. The script never updates an existing directory. CI uses this frozen baseline, not unpublished changes to the local catalog.
 
 ## Screenshots and documentation
 

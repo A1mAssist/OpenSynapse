@@ -43,9 +43,10 @@ belong in an app-level session/service object, not in view-only state.
 
 ## Device data and protocols
 
-Chassis definitions are driven by the 42 Blade manifests under
-`src/OpenSynapse.Windows/Devices/Manifests`. RazerHid catalog and mapping data
-live in the JSON resources under `src/OpenSynapse.Windows/Devices/RazerHid`.
+The [device catalog](../CONTRIBUTING.md#device-catalog) supplies protocol definitions,
+model manifests, driver metadata, keypad artwork, mappings and lighting layouts.
+The build reads data files only, preserving the embedded names and the app's
+output paths. No catalog checkout is needed on an end user's machine.
 Model differences should be expressed in those resources or a protocol-family
 capability contract before adding a PID-specific branch in a ViewModel.
 

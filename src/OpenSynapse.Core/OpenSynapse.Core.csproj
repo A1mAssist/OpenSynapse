@@ -11,9 +11,11 @@
     <InternalsVisibleTo Include="OpenSynapse.Windows" />
   </ItemGroup>
 
+  <Import Project="..\DeviceData.props" />
   <ItemGroup>
     <EmbeddedResource Include="Lighting\Presets\*.oschroma" />
-    <EmbeddedResource Include="DevicePacks\TrustedHid\*.json" />
+    <DeviceDefinition Include="$(DeviceDataDir)\DevicePacks\TrustedHid\*.json" />
+    <EmbeddedResource Include="@(DeviceDefinition)" Link="DevicePacks\TrustedHid\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
