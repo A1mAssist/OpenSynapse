@@ -50,19 +50,12 @@ internal sealed class MachineInstall : IDisposable
             if (!uninstall && context.Blocked == null)
             {
                 context.Startup = context.Personal ? UserIntegration.ReadStartup(Folder) : StartupIntent.Unknown;
-                context.Desktop = installed != null && (Shortcut(Environment.SpecialFolder.CommonDesktopDirectory) ||
-                    context.Personal && Shortcut(Environment.SpecialFolder.DesktopDirectory));
+                context.Desktop = installed != null &&
+                    (!context.Personal || UserIntegration.ReadDesktopShortcut() != false);
             }
             return session;
         }
         catch { session.Dispose(); throw; }
-    }
-
-    private static bool Shortcut(Environment.SpecialFolder folder)
-    {
-        var path = Environment.GetFolderPath(folder);
-        return path.Length != 0 && (File.Exists(Path.Combine(path, "OpenSynapse.lnk")) ||
-            File.Exists(Path.Combine(path, "OpenSynapse.App.lnk")));
     }
 
     private static string CheckState(WizardContext context, MsiPackage installed)
@@ -144,7 +137,7 @@ internal sealed class MachineInstall : IDisposable
             try { File.AppendAllText(log, Environment.NewLine + "Uninstaller cleanup: " + ex.Message); }
             catch (Exception) { /* The product is already removed. */ }
         }
-        var message = UserIntegration.Complete(context, intent, delete);
+        var message = UserIntegration.Complete(context, intent, desktop, delete);
         return new InstallResult(true, result.Message + message, result.Code, log, restart: result.Restart);
     }
 

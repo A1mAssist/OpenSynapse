@@ -132,6 +132,12 @@ public partial class Wizard
         Require(refusedLink, "A junction cannot be traversed by setup");
         var fixture = Path.Combine(folder, Guid.NewGuid().ToString("N"));
         File.WriteAllText(fixture, "{\"ThemeMode\":1,\"Keep\":[1,2]}");
+        Require(UserIntegration.ReadDesktopShortcut(fixture) != false, "An older install without a saved shortcut choice defaults on upgrade");
+        UserIntegration.SaveIntent(fixture, StartupIntent.Unknown, true);
+        Require(UserIntegration.ReadDesktopShortcut(fixture) == true && File.ReadAllText(fixture).Contains("ThemeMode"),
+            "The desktop preference persists without changing an unknown startup setting");
+        UserIntegration.SaveIntent(fixture, StartupIntent.Silent, false);
+        Require(UserIntegration.ReadDesktopShortcut(fixture) == false, "An explicit opt-out stays off on later upgrades");
         UserIntegration.SaveIntent(fixture, StartupIntent.Silent);
         Require(File.ReadAllText(fixture).Contains("\"StartSilent\":true"), "Silent startup persists");
         UserIntegration.SaveIntent(fixture, StartupIntent.Off);
