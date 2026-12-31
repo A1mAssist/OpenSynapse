@@ -28,6 +28,24 @@ internal static partial class HidWireQa
               result[1] == new RazerWirelessDeviceConnectionStatus(0, 0x0123), "receiver entries");
         Check(Radio.ParseMultipleDeviceWirelessConnectionStatusV2(Frame("0100BF00", 6, 2), links).Count == 0, "empty receiver");
         var receiver = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00B3)!;
+        var transport = new ReceiverStatusQaTransport();
+        var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
+        List<RazerHidDeviceConnection> ReadChildren(string key, byte[]? reply)
+        {
+            transport.Reply = reply;
+            var children = new List<RazerHidDeviceConnection>();
+            service.AddLinkedConnectionsAsync(children, receiver, $"HID#VID_1532&PID_00B3#{key}", [], key, default)
+                .GetAwaiter().GetResult();
+            return children;
+        }
+        var asleep = Frame("0400BF010000B8", 6, 2);
+        Check(ReadChildren("a", asleep).Single().InstanceId == "a#linked-00B8" &&
+            ReadChildren("b", asleep).Single().InstanceId == "b#linked-00B8", "same-model receiver children");
+        Check(ReadChildren("a", null).Single().IsPlaceholder && ReadChildren("a", Frame("0100BF00", 6, 1)).Single().IsPlaceholder,
+            "missing or busy status retains pairing");
+        Check(ReadChildren("a", Frame("0100BF00", 6, 2)).Count == 0 && ReadChildren("a", null).Count == 0 &&
+            ReadChildren("b", null).Single().IsPlaceholder, "confirmed empty status clears only that receiver");
+
         const string prefix = "razer_chroma_misc_set_hyperpolling_wireless_dongle_";
         receiver = receiver.WithCapabilitiesAndTransactions(receiver.SourceCapabilities, new Dictionary<string, byte>
         {
@@ -61,6 +79,21 @@ internal static partial class HidWireQa
         {
             if (!valid) throw new InvalidOperationException($"Pairing wire QA failed: {label}.");
         }
+    }
+
+    private sealed class ReceiverStatusQaTransport : IRazerFeatureTransport
+    {
+        internal byte[]? Reply;
+
+        public Task<byte[]> QueryPreparedForProductAsync(string devicePath, ushort logicalProductId, ReadOnlyMemory<byte> request,
+            TimeSpan deviceWait, CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false) =>
+            logicalProductId == 0x00B3 && Radio.IsWirelessStatusRequest(request.Span)
+                ? Task.FromResult(Reply ?? throw new TimeoutException())
+                : throw new ArgumentException("Expected the receiver status GET.");
+
+        public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass, byte commandId,
+            ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, CancellationToken cancellationToken,
+            bool allowRemainingPacketsMismatch = false) => throw new ArgumentException("Expected a product-specific GET.");
     }
 }
 #endif

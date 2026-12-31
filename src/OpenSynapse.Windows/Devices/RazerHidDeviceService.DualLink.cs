@@ -21,20 +21,21 @@ public sealed partial class RazerHidDeviceService
     private readonly ConcurrentDictionary<string, FrozenSet<ushort>> _linkedChildProducts =
         new(StringComparer.OrdinalIgnoreCase);
 
-    internal async Task<IReadOnlyList<RazerWirelessDeviceConnectionStatus>> ReadLinkedStatusesAsync(
+    // A completed empty list clears pairings. No usable reply must keep the previous snapshot.
+    internal async Task<IReadOnlyList<RazerWirelessDeviceConnectionStatus>?> ReadLinkedStatusesAsync(
         RazerHidDeviceDefinition parentDefinition,
         string devicePath,
         CancellationToken cancellationToken)
     {
         if (!IsLinkedDeviceParent(parentDefinition.ProductId))
         {
-            return [];
+            return null;
         }
 
         var cacheKey = $"{devicePath}|{parentDefinition.ProductId:X4}";
         if (_linkedStatusUnsupported.ContainsKey(cacheKey))
         {
-            return [];
+            return null;
         }
 
         // 00A4's linker answers the dock transaction. Every other host starts on the
@@ -57,6 +58,7 @@ public sealed partial class RazerHidDeviceService
                         devicePath, parentDefinition.ProductId, request, parentDefinition.DeviceWait, cancellationToken).ConfigureAwait(false);
                     var statuses = RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(
                         response, request);
+                    if (response[1] != RazerFeatureTransport.Replies.Success) return null;
                     WriteDiagnostic(parentDefinition.ProductId,
                         $"linked-device status list: count={statuses.Count} entries=" +
                         $"[{string.Join(", ", statuses.Select(status => $"{status.Status}:{status.ProductId:X4}"))}]");
@@ -76,7 +78,7 @@ public sealed partial class RazerHidDeviceService
             _linkedStatusUnsupported.TryAdd(cacheKey, true);
             WriteDiagnostic(parentDefinition.ProductId,
                 $"linked-device query unsupported: {exception.Message}");
-            return [];
+            return null;
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or
             InvalidOperationException or InvalidDataException or TimeoutException or
@@ -84,7 +86,7 @@ public sealed partial class RazerHidDeviceService
         {
             WriteDiagnostic(parentDefinition.ProductId,
                 $"linked-device query failed: {exception.GetType().Name}: {exception.Message}");
-            return [];
+            return null;
         }
     }
 
@@ -95,6 +97,7 @@ public sealed partial class RazerHidDeviceService
     {
         var statuses = await ReadLinkedStatusesAsync(
             parentDefinition, devicePath, cancellationToken).ConfigureAwait(false);
+        if (statuses is null) return [];
         // The bundle treats FFFF as empty; these ids alone do not identify
         // the target of a subsequent command on the parent's collection.
         return statuses
@@ -128,6 +131,7 @@ public sealed partial class RazerHidDeviceService
             {
                 var statuses = await ReadLinkedStatusesAsync(
                     parent.Definition, parent.DevicePath!, timeout.Token).ConfigureAwait(false);
+                if (statuses is null) continue;
                 if (statuses.Any(status => status.Status == RazerPairingProtocol.WirelessLinkConnected &&
                         children.Contains(status.ProductId)))
                     return true;
@@ -379,17 +383,19 @@ public sealed partial class RazerHidDeviceService
         var statusPaths = resolvedPath is null
             ? candidates.Select(candidate => candidate.DevicePath).Distinct(StringComparer.OrdinalIgnoreCase)
             : new[] { resolvedPath };
-        IReadOnlyList<RazerWirelessDeviceConnectionStatus> statuses = [];
+        IReadOnlyList<RazerWirelessDeviceConnectionStatus>? statuses = null;
         foreach (var path in statusPaths)
         {
-            statuses = await ReadLinkedStatusesAsync(
+            var reply = await ReadLinkedStatusesAsync(
                 dockDefinition, path, cancellationToken).ConfigureAwait(false);
+            if (reply is null) continue;
+            statuses = reply;
             if (statuses.Count == 0)
                 continue;
             resolvedPath = path;
             break;
         }
-        if (statuses.Count == 0)
+        if (statuses is null)
         {
             AddRememberedLinkedConnections(results, dockDefinition, parentDeviceKey);
             return;
