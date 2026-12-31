@@ -84,6 +84,14 @@ public sealed partial class RazerCoolingPadViewModel
 
     public bool CanApplyCurve => CanApply && _performanceMonitor is not null;
 
+    /// <summary>
+    /// NumberBox spin buttons must stay enabled while an auto-apply is saving.
+    /// Disabling the owning ItemsControl under the pointer and re-enabling it on
+    /// completion can leave its RepeatButton repeating clicks on hover, editing
+    /// the value again and starting another save indefinitely.
+    /// </summary>
+    public bool CanEditCurvePoints => IsConnected && !_disposed && !FanLocked && _performanceMonitor is not null;
+
     private static ObservableCollection<CoolingPadCurvePointViewModel> CreateDefaultCurvePoints()
     {
         var points = RazerCoolingPadCurve.CpuPoints(RazerCoolingPadCurveMode.Balanced);

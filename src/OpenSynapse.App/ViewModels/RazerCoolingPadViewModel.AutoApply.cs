@@ -4,33 +4,37 @@ public sealed partial class RazerCoolingPadViewModel
 {
     private const int FanAutoApplyDelayMs = 350;
     private bool _suppressFanAutoApply;
-    private CancellationTokenSource? _fanAutoApplyCts;
+    private (CancellationTokenSource Cts, object Context)? _pendingFanEdit;
+
+    private bool EditingCustomCurve => SelectedFanControlIndex == 1 && SelectedCurveModeIndex == 4;
+    private bool HasPendingCustomCurve => _pendingFanEdit is { } edit && EditingCustomCurve &&
+        Equals(edit.Context, EditContext);
 
     private void CancelFanAutoApply()
     {
-        _fanAutoApplyCts?.Cancel();
-        _fanAutoApplyCts = null;
+        _pendingFanEdit?.Cts.Cancel();
+        _pendingFanEdit = null;
     }
 
     private void ScheduleCustomCurveEdit()
     {
-        if (SelectedFanControlIndex == 1 && SelectedCurveModeIndex == 4) ScheduleFanAutoApply();
+        if (EditingCustomCurve) ScheduleFanAutoApply(allowWhileBusy: true);
     }
 
     /// <summary>Coalesce slider, selector and curve-grid edits into one auto-apply.</summary>
-    private void ScheduleFanAutoApply()
+    private void ScheduleFanAutoApply(bool allowWhileBusy = false)
     {
-        if (_suppressFanAutoApply || !CanApply) return;
+        if (_suppressFanAutoApply || !(allowWhileBusy ? CanEditCurvePoints : CanApply)) return;
 
-        _fanAutoApplyCts?.Cancel();
+        CancelFanAutoApply();
         var cts = new CancellationTokenSource();
-        _fanAutoApplyCts = cts;
-        _ = RunFanAutoApplyAsync(cts);
+        var context = EditContext;
+        _pendingFanEdit = (cts, context);
+        _ = RunFanAutoApplyAsync(cts, context);
     }
 
-    private async Task RunFanAutoApplyAsync(CancellationTokenSource cts)
+    private async Task RunFanAutoApplyAsync(CancellationTokenSource cts, object context)
     {
-        var context = EditContext;
         var control = SelectedFanControlIndex;
         var gear = SelectedFixedModeIndex;
         var fixedRpm = FixedPresetRpmFor(Gears[gear]);
@@ -46,7 +50,7 @@ public sealed partial class RazerCoolingPadViewModel
                 curve != SelectedCurveModeIndex || source != SelectedCurveSourceIndex) return;
 
             // From here the write/save transaction owns cancellation and rollback.
-            _fanAutoApplyCts = null;
+            _pendingFanEdit = null;
             if (control == 1) await ApplyCurveAsync(cts.Token);
             else await ApplyFixedModeCoreAsync(fixedRpm, cts.Token, settled);
         }
@@ -59,7 +63,7 @@ public sealed partial class RazerCoolingPadViewModel
         }
         finally
         {
-            if (ReferenceEquals(_fanAutoApplyCts, cts)) _fanAutoApplyCts = null;
+            if (ReferenceEquals(_pendingFanEdit?.Cts, cts)) _pendingFanEdit = null;
             cts.Dispose();
         }
     }

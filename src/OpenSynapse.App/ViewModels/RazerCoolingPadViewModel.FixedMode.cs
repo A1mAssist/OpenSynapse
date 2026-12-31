@@ -329,7 +329,7 @@ public sealed partial class RazerCoolingPadViewModel
             _hasFirmwareMode = firmware.HasValue;
             var ramping = _awaitingFixedTargetRpm is { } expected && expected != targetRpm &&
                 Environment.TickCount64 - _awaitingFixedTargetAt < FixedTargetAwaitTimeoutMs;
-            if (!_curveActive && !FanLocked && !ramping)
+            if (!_curveActive && !HasPendingCustomCurve && !FanLocked && !ramping)
             {
                 ResetButtonCycle();
                 bool Matches(RazerCoolingPadCoolingMode mode) => mode.ModeId <= 2 && mode.Rpm == targetRpm &&
