@@ -130,7 +130,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return;
         }
 
-        CancelFanAutoApply();
+        if (!HasPendingCustomCurve) CancelFanAutoApply();
         IsBusy = true;
         try
         {
@@ -240,7 +240,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         PowerSourceKind powerSource,
         CancellationToken cancellationToken = default)
     {
-        CancelFanAutoApply();
+        if (powerSource != _lastPowerSource || !HasPendingCustomCurve) CancelFanAutoApply();
         // Power/profile notifications may arrive while a page operation is awaiting
         // the device. Let it finish before resolving and replaying the profile.
         while (IsBusy)
@@ -291,7 +291,8 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         var smart = Enum.TryParse<RazerCoolingPadSmartMode>(profile.CoolingPad.FanMode, true, out var smartMode) &&
             Enum.IsDefined(smartMode);
         var leavingCurve = _curveActive && !custom && !smart;
-        var replay = _physicalGearSelected ? CoolingPadProfileApplier.Replay.PhysicalButton :
+        // A same-profile replay can still restore lighting, but the newer draft owns the fan.
+        var replay = _physicalGearSelected || HasPendingCustomCurve ? CoolingPadProfileApplier.Replay.PreserveFan :
             restoreFan ? CoolingPadProfileApplier.Replay.HyperBoostExit :
             leavingCurve ? CoolingPadProfileApplier.Replay.CurveExit :
             changed ? CoolingPadProfileApplier.Replay.ProfileChange : CoolingPadProfileApplier.Replay.Refresh;
@@ -317,7 +318,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             return false;
         }
         _fanProfileName = name;
-        if (replay == CoolingPadProfileApplier.Replay.PhysicalButton) return true;
+        if (replay == CoolingPadProfileApplier.Replay.PreserveFan || HasPendingCustomCurve) return true;
         if (leavingCurve) StopCurveAndSelectManual();
         if (confirmed is { } manualRpm)
         {

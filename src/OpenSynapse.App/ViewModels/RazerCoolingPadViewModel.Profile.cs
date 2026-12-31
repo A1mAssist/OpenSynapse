@@ -194,6 +194,7 @@ public sealed partial class RazerCoolingPadViewModel
 
     private void ResetCurveDraft()
     {
+        CancelFanAutoApply();
         var defaults = RazerCoolingPadCurve.CpuPoints(RazerCoolingPadCurveMode.Balanced);
         var suppress = _suppressFanAutoApply;
         _suppressFanAutoApply = true;
