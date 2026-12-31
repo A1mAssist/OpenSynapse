@@ -43,14 +43,14 @@ belong in an app-level session/service object, not in view-only state.
 
 ## Device data and protocols
 
-The [device catalog](../CONTRIBUTING.md#device-catalog) supplies protocol definitions,
-model manifests, driver metadata, keypad artwork, mappings and lighting layouts.
-The build reads data files only, preserving the embedded names and the app's
-output paths. No catalog checkout is needed on an end user's machine.
+The [device repository](../CONTRIBUTING.md#device-catalog) supplies vendor wire codecs,
+calibration tables, model manifests, driver metadata, keypad artwork, mappings and
+lighting layouts. The Windows project compiles the trusted codecs at build time.
+Runtime device packs supply data only. End users don't need the repository.
 Model differences should be expressed in those resources or a protocol-family
 capability contract before adding a PID-specific branch in a ViewModel.
 
-Protocol code belongs in `Windows/Protocols`; stateful device operations belong
+Shared HID transport and recovery belong in `Windows/Protocols`; stateful device operations belong
 in `Windows/Devices`; policy and parsing that can run without Windows APIs
 belong in `Core`.
 

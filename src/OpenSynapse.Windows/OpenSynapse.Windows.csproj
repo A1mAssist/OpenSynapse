@@ -28,6 +28,20 @@
   </ItemGroup>
 
   <Import Project="..\DeviceData.props" />
+  <!-- Compile only the trusted source checkout, never an alternate data root or an imported pack. -->
+  <PropertyGroup>
+    <ProtocolSource>$(MSBuildThisFileDirectory)..\..\device-data\src\OpenSynapse.Windows</ProtocolSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(ProtocolSource)\Protocols\*.cs" Link="Protocols\%(Filename)%(Extension)" />
+    <Compile Include="$(ProtocolSource)\Devices\RazerCalibrationCatalogData.cs" Link="Devices\RazerCalibrationCatalogData.cs" />
+    <Compile Include="$(ProtocolSource)\Macros\RazerOnboardMacroProtocol.cs" Link="Macros\RazerOnboardMacroProtocol.cs" />
+    <Compile Include="$(ProtocolSource)\Lighting\RazerIot\RazerIotProtocol.cs" Link="Lighting\RazerIot\RazerIotProtocol.cs" />
+  </ItemGroup>
+  <Target Name="CheckProtocolSource" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(ProtocolSource)\Protocols\RazerFeatureReport.cs')"
+           Text="Missing protocol sources. Run ./scripts/prepare-device-data.ps1 or supply the trusted device-data checkout." />
+  </Target>
   <ItemGroup>
     <DeviceDefinition Include="$(DeviceDataDir)\Devices\Manifests\*.json" Link="Devices\Manifests\%(Filename)%(Extension)" />
     <DeviceDefinition Include="$(DeviceDataDir)\Devices\RazerHid\*.json;$(DeviceDataDir)\Devices\RazerHid\keypad-*.png"

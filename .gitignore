@@ -27,6 +27,18 @@ coverage/
 /src/OpenSynapse.Windows/Devices/RazerDualDongleCompatibility.json
 /src/OpenSynapse.App/Assets/LightingLayouts/
 /src/OpenSynapse.App/Native/Razer/Mappings/
+/src/OpenSynapse.Windows/Devices/RazerCalibrationCatalogData.cs
+/src/OpenSynapse.Windows/Macros/RazerOnboardMacroProtocol.cs
+/src/OpenSynapse.Windows/Lighting/RazerIot/RazerIotProtocol.cs
+/src/OpenSynapse.Windows/Protocols/Razer*.cs
+/src/OpenSynapse.Windows/Protocols/Blade*.cs
+/src/OpenSynapse.Windows/Protocols/Viper*.cs
+/src/OpenSynapse.Windows/Protocols/BlackShark*.cs
+/src/OpenSynapse.Windows/Protocols/Leviathan*.cs
+!/src/OpenSynapse.Windows/Protocols/BladeRecovery*.cs
+!/src/OpenSynapse.Windows/Protocols/BladeMappingInputRuntime*.cs
+!/src/OpenSynapse.Windows/Protocols/BladeSoftwareModeCoordinator.cs
+!/src/OpenSynapse.Windows/Protocols/*AudioMute*.cs
 
 # Local build and release bundles
 artifacts/

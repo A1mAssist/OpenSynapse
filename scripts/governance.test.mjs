@@ -63,3 +63,9 @@ test('structure excludes temporary build workspaces', t => {
   const result = structure(t, { 'Setup/.work/preview/Generated.cs': 'line\n'.repeat(601) }, {});
   assert.equal(result.code, 0, result.output);
 });
+test('structure applies the same budget to external protocol sources', t => {
+  const result = structure(t, { 'Example.cs': 'line', '../device-data/src/Codec.cs': 'line\n'.repeat(3) },
+    { files: [{ path: 'src/Codec.cs', maxLines: 2 }] });
+  assert.equal(result.code, 1, result.output);
+  assert.match(result.output, /src\/Codec.cs over budget: 3 > 2/);
+});

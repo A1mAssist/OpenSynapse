@@ -39,9 +39,9 @@ Release binaries belong on GitHub Releases, not in Git history.
 
 ## Device catalog
 
-Keep the separate catalog checkout in `device-data/` or set `OpenSynapseDeviceDataRoot` to its absolute path. Do not add it as a submodule or commit catalog files, device samples or local tests here.
+Keep the trusted device repository in `device-data/`. It supplies C# protocol implementations as well as device definitions. Do not put downloaded device packs there. To substitute data files only, set `OpenSynapseDeviceDataRoot` to an absolute path. This does not change where protocol source is compiled from.
 
-Without a checkout, run `./scripts/prepare-device-data.ps1` from a Git clone. It exports only the published device resources from the pinned pre-split revision into an ignored directory. A shallow clone needs access to `origin` for that revision. The script never updates an existing directory. CI uses this frozen baseline, not unpublished changes to the local catalog.
+Without a checkout, run `./scripts/prepare-device-data.ps1` from a Git clone. It exports the published protocol sources and resources from the pinned pre-split revision into an ignored directory. A shallow clone needs access to `origin` for that revision. The script never updates an existing directory. CI uses this frozen baseline, not unpublished changes to the local catalog.
 
 ## Screenshots and documentation
 

@@ -28,12 +28,17 @@ $DefaultGroupPatterns = @(
     'src/OpenSynapse.Windows/Devices/RazerGamepadService*.cs'
 )
 
-$files = Get-ChildItem (Join-Path $root 'src') -Recurse -Include *.cs, *.xaml |
+$sourceRoots = @(Join-Path $root 'src')
+$catalog = Join-Path $root 'device-data'
+if (Test-Path "$catalog/src") { $sourceRoots += Join-Path $catalog 'src' }
+$files = Get-ChildItem -LiteralPath $sourceRoots -Recurse -File |
+    Where-Object { $_.Extension -in '.cs', '.xaml' } |
     Where-Object { $_.FullName -notmatch '[\\/](obj|bin|artifacts|\.work)[\\/]' } |
     ForEach-Object {
         $lines = Get-Content $_.FullName
         [pscustomobject]@{
-            Path          = $_.FullName.Replace("$root\", '').Replace('\', '/')
+            Path          = $_.FullName.Replace("$catalog\", '').Replace("$root\", '').Replace('\', '/')
+            FullName      = $_.FullName
             Lines         = $lines.Count
             PublicMembers = @($lines | Where-Object { $_ -match '^    public\s' }).Count
         }
@@ -171,7 +176,7 @@ foreach ($rule in @(
         $_.Path -like "$($rule.Prefix)/*.cs"
     })) {
         $lineNumber = 0
-        foreach ($line in Get-Content -LiteralPath (Join-Path $root $file.Path)) {
+        foreach ($line in Get-Content -LiteralPath $file.FullName) {
             $lineNumber++
             if ($line -match $rule.Pattern) {
                 $failures += "$($rule.Label) dependency violation at $($file.Path):${lineNumber}: $line"
