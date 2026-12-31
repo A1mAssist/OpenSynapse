@@ -39,8 +39,15 @@ internal static partial class HidWireQa
             return children;
         }
         var asleep = Frame("0400BF010000B8", 6, 2);
-        Check(ReadChildren("a", asleep).Single().InstanceId == "a#linked-00B8" &&
-            ReadChildren("b", asleep).Single().InstanceId == "b#linked-00B8", "same-model receiver children");
+        var child = ReadChildren("a", asleep).Single();
+        var other = ReadChildren("b", asleep).Single();
+        Check(child.InstanceId == "a#linked-00B8" && other.InstanceId == "b#linked-00B8", "same-model receiver children");
+        var parent = new RazerHidDeviceConnection(receiver, null, "a", RazerHidEndpointState.RecognizedButUnresolved,
+            RazerHidDeviceService.GetCapabilities(receiver), RazerHidDeviceService.GetLightingZoneCapabilities(receiver), null);
+        transport.Reply = Frame("0400BF010100B8", 6, 2);
+        Check(!service.HasReconnectedLinkedDeviceAsync([parent, other]).GetAwaiter().GetResult() &&
+            service.HasReconnectedLinkedDeviceAsync([parent, child]).GetAwaiter().GetResult(),
+            "unresolved receiver checks only its own child's linker");
         Check(ReadChildren("a", null).Single().IsPlaceholder && ReadChildren("a", Frame("0100BF00", 6, 1)).Single().IsPlaceholder,
             "missing or busy status retains pairing");
         Check(ReadChildren("a", Frame("0100BF00", 6, 2)).Count == 0 && ReadChildren("a", null).Count == 0 &&
