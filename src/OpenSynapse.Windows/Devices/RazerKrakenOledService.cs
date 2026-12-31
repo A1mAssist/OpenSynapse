@@ -20,18 +20,21 @@ internal sealed class RazerKrakenOledService : IRazerOledService
         var connections = await RazerHeadsetAudioService
             .FindAllAsync(diagnostic, cancellationToken)
             .ConfigureAwait(false);
-        var connection = connections.FirstOrDefault(
-            item => item.ProductId == productId &&
-                item.Transport == RazerHeadsetAudioTransport.Billie64);
-        if (connection is null)
+        var matches = connections.Where(item => item.ProductId == productId).ToArray();
+        return matches.Length == 1 ? Open(matches[0], diagnostic) : null;
+    }
+
+    internal static RazerKrakenOledService? Open(RazerHeadsetAudioConnection connection, Action<string>? diagnostic)
+    {
+        if (connection.ProductId is not (0x0567 or 0x0568) || !connection.HasControlInterface ||
+            connection.Transport != RazerHeadsetAudioTransport.Billie64 || string.IsNullOrWhiteSpace(connection.DevicePath))
         {
-            diagnostic?.Invoke(
-                $"Kraken OLED {productId:X4} found no 64-byte Billie channel.");
+            diagnostic?.Invoke($"Kraken OLED {connection.ProductId:X4} found no 64-byte Billie channel.");
             return null;
         }
 
         return new RazerKrakenOledService(
-            new RazerValkyrieHeadsetService(productId, connection.DevicePath, diagnostic));
+            new RazerValkyrieHeadsetService(connection.ProductId, connection.DevicePath, diagnostic));
     }
 
     public Task<RazerControlPodState> ReadStateAsync(

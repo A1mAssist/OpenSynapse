@@ -48,6 +48,12 @@ public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyC
     private string _statusText = string.Empty;
     private string _errorText = string.Empty;
 
+    internal RazerControlPodAccessoryViewModel(RazerHeadsetAudioConnection connection, Action<string>? diagnostic)
+        : this(connection.ProductId, token => Task.Run<IRazerOledService?>(
+            () => RazerKrakenOledService.Open(connection, diagnostic), token), diagnostic)
+    {
+    }
+
     internal RazerControlPodAccessoryViewModel(ushort productId, Action<string>? diagnostic = null)
         : this(productId, CreateConnect(productId, diagnostic), diagnostic)
     {

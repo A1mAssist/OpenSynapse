@@ -75,6 +75,12 @@ internal static partial class HidWireQa
         Check(RazerOledWire.Name(0x0D) == "SetHomeScreenActiveItem" && RazerOledWire.Name(0x15) == "SetHomeScreenImageState",
             "keyboard OLED restore command lookup");
 
+        var dongle = new RazerHeadsetAudioConnection("qa-billie", 0x0568, "OLED", 0,
+            Transport: RazerHeadsetAudioTransport.Billie64);
+        Check(RazerKrakenOledService.Open(dongle with { HasControlInterface = false }, null) is null &&
+            RazerKrakenOledService.Open(dongle with { Transport = RazerHeadsetAudioTransport.Feature91 }, null) is null &&
+            RazerKrakenOledService.Open(dongle with { ProductId = 0x056C }, null) is null,
+            "OLED cannot substitute a different receiver for an unavailable or unsupported selection");
         var billie = Billie.CreateSetHomeScreenActiveItem(4);
         Check(billie.Length == 64 && Convert.ToHexString(billie, 0, 10) == "02006000000001170D04" &&
             !billie.AsSpan(10).ContainsAnyExcept((byte)0), "Billie single-byte active item");
