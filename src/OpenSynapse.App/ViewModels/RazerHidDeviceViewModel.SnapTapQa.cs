@@ -150,6 +150,7 @@ public sealed partial class RazerHidDeviceViewModel
                 payload[1] == 0 && payload[2] == 0, "Removing the final Snap Tap pair did not clear it.");
             var unavailableZones = new HashSet<RazerHidLedZone>();
             foreach (var failure in new Exception[] { new InvalidDataException("QA truncated"),
+                new NotSupportedException("QA rejected", new RazerCommandRejectedException("0x03")),
                 new RazerDeviceTimeoutException("QA busy"), new IOException("QA disconnected") })
             {
                 await vm.ReadZoneAsync(RazerHidLedZone.Backlight, unavailableZones,

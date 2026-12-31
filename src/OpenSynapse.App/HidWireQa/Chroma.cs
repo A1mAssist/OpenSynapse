@@ -1,4 +1,5 @@
 #if DEBUG
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 using Modern = OpenSynapse.Windows.Protocols.RazerChromaStandardProtocol;
 using Legacy = OpenSynapse.Windows.Protocols.RazerLegacyChromaProtocol;
@@ -76,6 +77,8 @@ internal static partial class HidWireQa
         Check(old.EffectId == 2 && old.Flags == 2 && old.Rate == 9 && old.Colors.SequenceEqual(colors), "prefixed effect reply");
         Check(Legacy.ReadFirstRegionId(Frame("050F800A01020304")) == 10 && Legacy.ReadFirstRegionId(Frame("040F800A")) is null,
             "complete region records only");
+        Check(Legacy.ReadRegionIds(Frame("0B0F800001020304040102030409")).SequenceEqual(new byte[] { 0, 4 }),
+            "skip partial trailing region");
         Check(Legacy.ReadDirectBrightnessPercent(Frame("030F84030480")) == 51 &&
             Legacy.ReadPerLedBrightnessPercent(Frame("030383030480")) == 50, "opposite legacy rounding");
         Reject<ArgumentOutOfRangeException>(() => Legacy.SetEffect(tx, RazerChromaEffect.Fire, []), "legacy software effect");
@@ -124,6 +127,27 @@ internal static partial class HidWireQa
             RazerChromaWire.Regional.Decode(2) == RazerHidLightingEffect.BreathingDual &&
             RazerChromaWire.Regional.Decode(8) == RazerHidLightingEffect.Custom && RazerChromaWire.Regional.Decode(7) is null,
             "soundbar RGB and restricted effect map");
+
+        if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled) return;
+        var catalog = RazerHidDeviceCatalog.BuiltIn;
+        var mouse = catalog.Find(0x1532, 0x00CB)!;
+        var connection = new RazerHidDeviceConnection(mouse, "qa-regions", "qa-regions", RazerHidEndpointState.Resolved,
+            RazerHidDeviceService.GetCapabilities(mouse), RazerHidDeviceService.GetLightingZoneCapabilities(mouse), null);
+        var transport = new ViewModels.RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport(request => request[8] switch
+        {
+            0x80 => Frame("0F0F80000000000001000000000400000000", 2, request[2]),
+            0x84 when request[10] == 4 => Frame("030F8401045A", 2, request[2]),
+            0x84 => throw new RazerCommandRejectedException("Rejected brightness region."),
+            0x04 when request[10] == 0 => Frame("030F04010050", 2, request[2]),
+            _ => throw new InvalidOperationException("Unexpected brightness command."),
+        });
+        var service = new RazerHidDeviceService(catalog, transport);
+        Check(service.GetBrightnessAsync(connection).GetAwaiter().GetResult() == 90 &&
+            service.GetBrightnessAsync(connection).GetAwaiter().GetResult() == 90, "split-zone brightness");
+        service.SetBrightnessAsync(connection, 80).GetAwaiter().GetResult();
+        (byte, byte)[] expected = [(0x80, 0), (0x84, 1), (0x84, 4), (0x84, 4), (4, 0)];
+        Check(transport.Requests.Select(r => (r[8], r[10])).SequenceEqual(expected),
+            "only cache an accepted brightness read; writes still broadcast");
     }
 }
 #endif

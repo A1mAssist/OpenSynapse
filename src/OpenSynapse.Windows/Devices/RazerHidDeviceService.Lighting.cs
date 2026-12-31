@@ -36,40 +36,74 @@ public sealed partial class RazerHidDeviceService
         }
 
         var request = RazerHidLightingProtocol.GetBrightness(connection.Definition, storage, zone);
-        byte[] response;
+        if (zone != RazerHidLedZone.All || request.BuilderName != LightingRoutes.RegionRead.Name)
+            return RazerChromaWire.ReadLightingBrightness(request.BuilderName,
+                await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false));
+
+        return await ReadAllBrightnessAsync(connection, storage ?? connection.Definition.DefaultStorage, request,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<byte> ReadAllBrightnessAsync(RazerHidDeviceConnection connection, RazerHidStorage bank,
+        RazerHidRequest request, CancellationToken cancellationToken)
+    {
+        // On split-zone mice All can be a write-only broadcast. Prefer the firmware's region order.
+        var cacheable = bank == connection.Definition.DefaultStorage;
+        var first = cacheable ? connection.BrightnessReadRegion : null;
+        var zones = connection.LightingZones.Values.Where(z => z.CanReadBrightness && z.Zone != RazerHidLedZone.All);
+        if (first is null && !zones.Any()) first = 0;
+        Exception? failure = null;
+        if (first is { } id)
+        {
+            if (await TryReadAsync(id).ConfigureAwait(false) is { } brightness) return brightness;
+            if (cacheable) connection.BrightnessReadRegion = null;
+        }
+
+        byte[] reported = [];
         try
         {
-            response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
+            CheckConnection();
+            var regions = await ExecuteAsync(connection, new RazerHidRequest(LightingRoutes.Regions,
+                RazerLegacyChromaProtocol.GetRegionIds(MiddlewareTransactionId)), cancellationToken).ConfigureAwait(false);
+            reported = RazerLegacyChromaProtocol.ReadRegionIds(regions);
         }
-        catch (Exception exception) when (
-            (exception is NotSupportedException or RazerDeviceTimeoutException) &&
-            !IsWirelessLinkDownFailure(exception) &&
-            zone == RazerHidLedZone.All &&
-            request.BuilderName == LightingRoutes.RegionRead.Name)
+        catch (Exception error) when (CanTryAnotherRegion(error))
         {
-            // Some firmware answers the all-LED selector with busy/silent; a concrete zone still answers.
-            var fallback = connection.LightingZones.Values
-                .Where(item => item.Zone != RazerHidLedZone.All && item.CanReadBrightness)
-                .MinBy(item => item.Zone);
-            if (fallback is not null)
-            {
-                request = RazerHidLightingProtocol.GetBrightness(connection.Definition, storage, fallback.Zone);
-            }
-            else
-            {
-                // Resolve All to the first firmware-reported region for reads only.
-                var regions = await ExecuteAsync(connection,
-                    new RazerHidRequest(
-                        LightingRoutes.Regions,
-                        RazerLegacyChromaProtocol.GetRegionIds(MiddlewareTransactionId)),
-                    cancellationToken).ConfigureAwait(false);
-                if (RazerLegacyChromaProtocol.ReadFirstRegionId(regions) is not { } region || region == 0) throw;
-                request = RazerHidLightingProtocol.RegionBrightness(connection.Definition,
-                    storage ?? connection.Definition.DefaultStorage, region);
-            }
-            response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
+            // Region enumeration is optional; declared zones can still answer.
         }
-        return RazerChromaWire.ReadLightingBrightness(request.BuilderName, response);
+        foreach (var region in reported.Where(r => r != 0).Concat(zones.Select(z => (byte)z.Zone).Order())
+                     .Append((byte)0).Distinct())
+        {
+            if (region != first && await TryReadAsync(region).ConfigureAwait(false) is { } value) return value;
+        }
+        throw failure!;
+
+        static bool CanTryAnotherRegion(Exception error) =>
+            error is NotSupportedException or RazerDeviceTimeoutException { WirelessLinkDown: false };
+
+        void CheckConnection()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (connection.IsDisconnected) throw new RazerDeviceTimeoutException(WirelessLinkDownMessage, wirelessLinkDown: true);
+        }
+
+        async Task<byte?> TryReadAsync(byte region)
+        {
+            CheckConnection();
+            try
+            {
+                var read = region == 0 ? request : RazerHidLightingProtocol.RegionBrightness(connection.Definition, bank, region);
+                var response = await ExecuteAsync(connection, read, cancellationToken).ConfigureAwait(false);
+                var value = RazerChromaWire.ReadLightingBrightness(read.BuilderName, response);
+                if (cacheable) connection.BrightnessReadRegion = region;
+                return value;
+            }
+            catch (Exception error) when (CanTryAnotherRegion(error))
+            {
+                if (failure is null or NotSupportedException { InnerException: null }) failure = error;
+                return null;
+            }
+        }
     }
 
     public async Task SetBrightnessAsync(

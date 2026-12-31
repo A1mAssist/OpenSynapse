@@ -340,6 +340,7 @@ public sealed class RazerHidDeviceConnection
 
     // Firmware reports the active lighting region per physical connection; never reuse it after reconnect.
     internal byte? LightingRegionId { get; set; }
+    internal byte? BrightnessReadRegion { get; set; }
 
     /// <summary>
     /// The polling-rate command family the firmware accepted on this connection. A

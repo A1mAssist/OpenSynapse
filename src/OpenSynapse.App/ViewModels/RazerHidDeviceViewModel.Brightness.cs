@@ -102,7 +102,7 @@ public sealed partial class RazerHidDeviceViewModel
                             if (SelectedLightingZone == zone && SelectedLightingPowerState == power && Brightness == brightness)
                                 Brightness = actual;
                         }
-                        catch (NotSupportedException)
+                        catch (NotSupportedException error) when (error.InnerException is not RazerCommandRejectedException)
                         {
                             _unsupportedBrightnessReads.Add(zone);
                             OnLightingSelectionChanged();

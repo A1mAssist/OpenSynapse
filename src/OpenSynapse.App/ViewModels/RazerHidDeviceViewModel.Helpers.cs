@@ -146,7 +146,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (NotSupportedException exception)
+        catch (NotSupportedException exception) when (exception.InnerException is not RazerCommandRejectedException)
         {
             onNotSupported?.Invoke();
             ErrorText = LocalizeProtocolError(exception);
@@ -183,12 +183,12 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         {
             await read();
         }
-        catch (NotSupportedException)
+        catch (NotSupportedException exception) when (exception.InnerException is not RazerCommandRejectedException)
         {
             unsupported.Add(zone);
             OnLightingSelectionChanged();
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or InvalidDataException or IOException)
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or InvalidDataException or IOException or NotSupportedException)
         {
             if (IsOptionalReadIdle(exception))
             {
@@ -303,6 +303,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 RazerDeviceTimeoutException { WirelessLinkDown: true } =>
                     AppStrings.Text("RazerHidDeviceWirelessIdle"),
                 InvalidDataException => AppStrings.Text("RazerHidProtocolMalformedResponse"),
+                NotSupportedException { InnerException: RazerCommandRejectedException } => AppStrings.Text("RazerHidProtocolQueryFailed"),
                 NotSupportedException => AppStrings.Text("RazerHidProtocolUnsupported"),
                 RazerDeviceTimeoutException or RazerReportMismatchException when capability is { } unanswered =>
                     AppStrings.FormatText("RazerHidCapabilityUnanswered",

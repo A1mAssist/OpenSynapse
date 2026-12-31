@@ -156,4 +156,12 @@ public static class RazerLegacyChromaProtocol
         var data = Wire.Arguments(response, 0);
         return data.Length >= Wire.RegionRecordSize ? data[Wire.RegionId] : null;
     }
+
+    internal static byte[] ReadRegionIds(ReadOnlySpan<byte> response)
+    {
+        var data = Wire.Arguments(response, 0);
+        var ids = new byte[data.Length / Wire.RegionRecordSize];
+        for (var i = 0; i < ids.Length; i++) ids[i] = data[i * Wire.RegionRecordSize + Wire.RegionId];
+        return ids;
+    }
 }
