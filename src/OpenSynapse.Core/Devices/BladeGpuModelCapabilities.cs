@@ -31,7 +31,9 @@ public static class BladeGpuModelCapabilities
             [0x028A] = BladeDisplayMuxCapabilities.Hybrid | BladeDisplayMuxCapabilities.Discrete,
             [0x028B] = BladeDisplayMuxCapabilities.Hybrid | BladeDisplayMuxCapabilities.Discrete,
             [0x028C] = BladeDisplayMuxCapabilities.Hybrid | BladeDisplayMuxCapabilities.Discrete,
+            [0x029D] = BladeDisplayMuxCapabilities.Hybrid | BladeDisplayMuxCapabilities.Discrete,
             [0x029E] = BladeDisplayMuxCapabilities.Hybrid | BladeDisplayMuxCapabilities.Discrete,
+            [0x02B6] = BladeDisplayMuxCapabilities.Hybrid | BladeDisplayMuxCapabilities.Discrete,
         }.ToFrozenDictionary();
 
     private static readonly FrozenSet<ushort> DedicatedGpuPnpSwitchProductIds =
