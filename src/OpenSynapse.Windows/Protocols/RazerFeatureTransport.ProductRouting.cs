@@ -12,13 +12,14 @@ public sealed partial class RazerFeatureTransport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         var profile = ReplyProfile(devicePath, logicalProductId, session: false);
-        if (!Replies.ValidPreparedRequest(profile, request.Span))
+        var report = Pipeline.Snapshot(request);
+        if (!Replies.ValidPreparedRequest(profile, report))
             throw new ArgumentException("Prepared HID feature request is invalid.", nameof(request));
         return ExecuteAsync(
             devicePath,
-            request.ToArray(),
+            report,
             deviceWait,
-            request.Span[0],
+            report[0],
             cancellationToken,
             allowRemainingPacketsMismatch,
             logicalProductId);

@@ -18,7 +18,7 @@ internal static class RazerFilterControlTransport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(controlDevicePath);
         ArgumentNullException.ThrowIfNull(report);
-        return new(Output.SendFeatureAsync(controlDevicePath, report.ToArray(), cancellationToken));
+        return new(Output.SendFeatureAsync(controlDevicePath, report, cancellationToken));
     }
 
     internal static byte[] Transfer(string controlDevicePath, byte[] input, int outputLength, uint controlCode)

@@ -18,6 +18,13 @@ internal sealed partial class HidFeaturePipeline
         return new(this, path, logical, _lookup(path, logical), persistent, paced, diagnostic, openHandle, transfer);
     }
 
+    internal byte[] Snapshot(ReadOnlyMemory<byte> request)
+    {
+        if (request.Length != Frame.Length)
+            throw new ArgumentException($"An HID report must contain {Frame.Length} bytes.", nameof(request));
+        return request.ToArray();
+    }
+
     // The same exchange owns both short-lived and persistent handles. A binding freezes
     // the catalog facts, but the transaction decision still depends on each command.
     internal sealed class Endpoint(HidFeaturePipeline owner, string path, ushort? logical,
@@ -153,16 +160,17 @@ internal sealed partial class HidFeaturePipeline
         {
             ValidateBatch(requests);
             using var lease = owner._enterOperation(path);
-            // Every row has a reply. Consume each before issuing the next command.
+            // Freeze every row before the first write. The caller may reuse its buffers while the gate is busy.
             var frame = owner.Frame;
-            foreach (var row in requests)
+            var batch = requests.Select(row =>
             {
                 var size = row[frame.SizeOffset];
                 var request = frame.Encode(row[frame.TransactionOffset], new(size, row[frame.ClassOffset], row[frame.IdOffset]),
                     row.AsSpan(frame.PayloadOffset, size));
-                await QueryAsync(request, delay, persistent ? row[0] : (byte)0, token,
-                    allowRemainingPacketsMismatch: true).ConfigureAwait(false);
-            }
+                return (request, responseId: persistent ? row[0] : (byte)0);
+            }).ToArray();
+            foreach (var (request, responseId) in batch)
+                await QueryAsync(request, delay, responseId, token, allowRemainingPacketsMismatch: true).ConfigureAwait(false);
         }
 
         internal Task SendBatchFastAsync(IReadOnlyList<byte[]> requests, TimeSpan deviceWait, CancellationToken token)
@@ -192,9 +200,7 @@ internal sealed partial class HidFeaturePipeline
         private byte[] Copy(ReadOnlyMemory<byte> request)
         {
             ThrowIfDisposed();
-            if (request.Length != owner.Frame.Length)
-                throw new ArgumentException($"An HID report must contain {owner.Frame.Length} bytes.", nameof(request));
-            return request.ToArray();
+            return owner.Snapshot(request);
         }
 
         private void ValidateBatch(IReadOnlyList<byte[]> requests)

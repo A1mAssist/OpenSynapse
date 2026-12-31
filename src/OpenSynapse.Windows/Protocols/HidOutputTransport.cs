@@ -29,6 +29,7 @@ internal sealed class HidOutputTransport(Func<string, IDisposable> enterOperatio
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         plan.Validate(report.Length, query);
         var deadline = plan.Timeout ?? timeout ?? throw new ArgumentException("The channel requires an endpoint timeout.");
+        var frame = plan.Frame(report);
         var gate = HidEndpointGate.For(path);
         var lease = enterOperation(path);
         Task? pending = null;
@@ -39,7 +40,6 @@ internal sealed class HidOutputTransport(Func<string, IDisposable> enterOperatio
             try
             {
                 HidEndpointGate.ThrowIfNativeCallPending(path);
-                var frame = plan.Frame(report);
                 async ValueTask<HidReply> Attempt()
                 {
                     var result = await CancellableNativeCall.RunAsync(

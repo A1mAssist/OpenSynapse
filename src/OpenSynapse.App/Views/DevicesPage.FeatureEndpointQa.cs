@@ -54,7 +54,18 @@ public sealed partial class DevicesPage
         var set = GoldenFeature(0x12, "020704");
         var rows = new[] { control, set };
         await using var temporary = Bind(oneShot);
-        await temporary.SendBatchAsync(rows, TimeSpan.Zero, default);
+        var gate = HidEndpointGate.For(oneShot);
+        var queuedRows = new[] { control.ToArray(), set.ToArray() };
+        await gate.WaitAsync();
+        Task batch;
+        try
+        {
+            batch = temporary.SendBatchAsync(queuedRows, TimeSpan.Zero, default);
+            control.CopyTo(queuedRows[1], 0);
+        }
+        finally { gate.Release(); }
+        await batch;
+        Check(writes[1].AsSpan(3).SequenceEqual(set.AsSpan(3)), "queued batch retains the original second command");
         Check(handles.Count == 2 && handles.All(h => h.IsClosed) && writes[0][2] == 0 && writes[1][2] == 1 &&
             writes.All(row => row[0] == 7) && reads.SequenceEqual(new byte[] { 7, 7 }),
             "short-lived handles keep the path counter, report override and every acknowledgement");

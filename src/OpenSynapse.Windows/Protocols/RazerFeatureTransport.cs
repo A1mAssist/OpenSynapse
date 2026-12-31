@@ -273,10 +273,11 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         CancellationToken cancellationToken,
         bool allowRemainingPacketsMismatch = false)
     {
-        RazerFeatureReport.ValidatePreparedStarlightRequest(request.Span);
+        var report = Pipeline.Snapshot(request);
+        RazerFeatureReport.ValidatePreparedStarlightRequest(report);
         return ExecuteAsync(
             devicePath,
-            request.ToArray(),
+            report,
             deviceWait,
             responseReportId: 0,
             cancellationToken,
@@ -291,14 +292,14 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         bool allowRemainingPacketsMismatch = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        RazerFeatureReport.ValidatePreparedRequest(request.Span);
+        var report = Pipeline.Snapshot(request);
+        RazerFeatureReport.ValidatePreparedRequest(report);
         // A prepared request carries its own HID report id; the reply echoes it.
-        var responseReportId = request.Span[0];
         return ExecuteAsync(
             devicePath,
-            request.ToArray(),
+            report,
             deviceWait,
-            responseReportId,
+            report[0],
             cancellationToken,
             allowRemainingPacketsMismatch);
     }

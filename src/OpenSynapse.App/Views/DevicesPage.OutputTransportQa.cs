@@ -71,7 +71,18 @@ public sealed partial class DevicesPage
         Reject<InvalidDataException>(() => Control());
         Check(writes.Count == 3 && reads == 9 && closes == 3, "poll cap and terminal wrong report ID");
         output.SendAsync(path, ControlWire.CreateWriteRequest(1, 77), ControlWire.Transport, default).GetAwaiter().GetResult();
-        output.SendOutputAsync(path, request).GetAwaiter().GetResult();
+        var gate = HidEndpointGate.For(path);
+        var queued = request.ToArray();
+        gate.Wait();
+        Task send;
+        try
+        {
+            send = output.SendOutputAsync(path, queued);
+            queued[0] ^= 1;
+        }
+        finally { gate.Release(); }
+        send.GetAwaiter().GetResult();
+        Check(writes[^1].SequenceEqual(request), "queued output owns its original bytes");
         output.SendFeatureAsync(path, request).GetAwaiter().GetResult();
         Check(modes[^3] == (HidOutputMethod.Control, false) && modes[^2] == (HidOutputMethod.Stream, false) &&
             modes[^1] == (HidOutputMethod.Feature, false) && closes == 6 && reads == 9, "write-only channels never read");
