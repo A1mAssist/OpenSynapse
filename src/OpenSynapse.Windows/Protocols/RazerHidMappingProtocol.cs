@@ -235,7 +235,7 @@ internal static class RazerHidMappingProtocol
     internal static byte[]? PrepareAssignmentData(bool mouse, byte functionId, byte[] data)
     {
         if (!mouse) return data;
-        // A legacy snapshot with only the high byte cannot identify a media usage.
+        // Older snapshots kept just the high byte. Leave the onboard action intact rather than guess.
         if (functionId == RazerHidMappingFunctions.MediaKeys && data.Length == 1) return null;
         return NormalizeButtonData(functionId, data);
     }

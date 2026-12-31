@@ -672,7 +672,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     internal bool StartupScanPending
     {
         get => field || PackMice.IsScanning;
-        set { field = value; NotifyScanChanged(); }
+        set { if (field != value) { field = value; NotifyScanChanged(); } }
     }
 
     private void NotifyScanChanged()
