@@ -9,10 +9,16 @@ internal sealed class StartupDeviceRecovery(DateTimeOffset startedAt)
         ? retryAt > now ? retryAt - now : TimeSpan.Zero
         : null;
 
-    internal bool TryRetry(DateTimeOffset now, bool pending)
+    internal bool TryRetry(DateTimeOffset now, bool pending, bool scanning = false)
     {
         if (!pending) _retryAt = null;
         if (_retryAt is not { } retryAt || now < retryAt) return false;
+        // A slow pack scan is neither a successful discovery nor a failed attempt.
+        if (scanning)
+        {
+            _retryAt = now.AddSeconds(2);
+            return false;
+        }
         _retryAt = null;
         Attempts++;
         return true;

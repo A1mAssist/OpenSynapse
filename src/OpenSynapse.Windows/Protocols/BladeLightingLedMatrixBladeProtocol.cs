@@ -10,31 +10,17 @@ public static class BladeLightingLedMatrixBladeProtocol
     public const int Rows = 6;
     public const int Columns = 16;
 
-    private const byte EffectCommandClass = 0x03;
-    private const byte EffectCommandId = 0x0A;
-
-    private const byte EffectOff = 0x00;
-    private const byte EffectBreathing = 0x03;
-    private const byte EffectSpectrum = 0x04;
-    private const byte EffectStatic = 0x06;
-    private const byte EffectWave = 0x01;
-    private const byte EffectReactive = 0x02;
-
     public static byte[] CreateOffRequest(byte transactionId) =>
-        CreateEffectRequest(transactionId, [EffectOff]);
+        CreateEffectRequest(transactionId, RazerHidLightingEffect.Off);
 
     public static byte[] CreateSpectrumRequest(byte transactionId) =>
-        CreateEffectRequest(transactionId, [EffectSpectrum]);
+        CreateEffectRequest(transactionId, RazerHidLightingEffect.Spectrum);
 
     public static byte[] CreateStaticRequest(byte transactionId, RazerRgb color) =>
-        CreateEffectRequest(
-            transactionId,
-            [EffectStatic, color.Red, color.Green, color.Blue]);
+        CreateEffectRequest(transactionId, RazerHidLightingEffect.Static, new(Primary: color));
 
     public static byte[] CreateBreathingSingleRequest(byte transactionId, RazerRgb color) =>
-        CreateEffectRequest(
-            transactionId,
-            [EffectBreathing, 0x01, color.Red, color.Green, color.Blue]);
+        CreateEffectRequest(transactionId, RazerHidLightingEffect.BreathingSingle, new(Primary: color));
 
     public static byte[] CreateWaveRequest(byte transactionId, BladeWaveDirection direction)
     {
@@ -43,7 +29,7 @@ public static class BladeLightingLedMatrixBladeProtocol
             throw new ArgumentOutOfRangeException(nameof(direction));
         }
 
-        return CreateEffectRequest(transactionId, [EffectWave, (byte)direction]);
+        return CreateEffectRequest(transactionId, RazerHidLightingEffect.Wave, new(Direction: (byte)direction));
     }
 
     public static byte[] CreateReactiveRequest(byte transactionId, byte speed, RazerRgb color)
@@ -53,15 +39,13 @@ public static class BladeLightingLedMatrixBladeProtocol
             throw new ArgumentOutOfRangeException(nameof(speed));
         }
 
-        return CreateEffectRequest(
-            transactionId,
-            [EffectReactive, speed, color.Red, color.Green, color.Blue]);
+        return RazerMatrixWire.Standard.Encode("blade-reactive", new(Speed: speed, Primary: color)).Create(transactionId);
     }
 
     public static byte[][] CreateMatrixFrameRequests(IReadOnlyList<RazerRgb> frame)
     {
-        byte transactionId = 0;
-        return CreateMatrixFrameRequests(frame, Rows, Columns, () => transactionId++);
+        int sequence = -1;
+        return CreateMatrixFrameRequests(frame, Rows, Columns, () => RazerFeatureTransport.Routing.NextSession(ref sequence));
     }
 
     public static byte[][] CreateMatrixFrameRequests(
@@ -96,11 +80,6 @@ public static class BladeLightingLedMatrixBladeProtocol
         return requests;
     }
 
-    private static byte[] CreateEffectRequest(byte transactionId, byte[] payload) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            checked((byte)payload.Length),
-            EffectCommandClass,
-            EffectCommandId,
-            payload);
+    private static byte[] CreateEffectRequest(byte transactionId, RazerHidLightingEffect effect, RazerMatrixWire.Fields fields = default) =>
+        RazerMatrixWire.Standard.Encode(effect, fields).Create(transactionId);
 }

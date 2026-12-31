@@ -1,16 +1,17 @@
 using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Protocols;
+using Wire = OpenSynapse.Windows.Protocols.BlackSharkWire;
 using static OpenSynapse.Windows.Protocols.BlackSharkV3ProProtocol;
 
 namespace OpenSynapse.Windows.Devices;
 
 internal sealed record BlackSharkEqSlot(byte[] Order, int[] Levels)
 {
-    internal byte Position => Order[0];
-    internal bool Active => Order[3] == 1;
-    internal byte CloudPresetId => Order[4];
-    internal bool Custom => Order[5] == 1;
+    internal byte Position => Order[Wire.Position];
+    internal bool Active => Order[Wire.Active] == 1;
+    internal byte CloudPresetId => Order[Wire.CloudPreset];
+    internal bool Custom => Order[Wire.Custom] == 1;
 }
 
 internal sealed record BlackSharkSpeakerOutput(BlackSharkEqSlot[] Slots, bool FirmwareEqEnabled, ThxAudioStatus? Thx);
@@ -33,12 +34,12 @@ public sealed partial class BlackSharkHeadsetService
         var slots = new List<BlackSharkEqSlot>();
         for (byte position = 0; position < BlackSharkEqualizerSettings.SlotCount; position++)
         {
-            var order = await ReadEqDataAsync(GetEqOrder, position, token).ConfigureAwait(false);
-            if (order[0] == 0xFF) continue; // The firmware marks unpopulated positions with FF.
-            if (order[2] > 1 || order[3] > 1 || order[5] > 1)
+            var order = await ReadEqDataAsync("eq-order", position, token).ConfigureAwait(false);
+            if (order[Wire.Position] == Wire.Empty) continue; // The firmware marks unpopulated positions with FF.
+            if (order[Wire.Enabled] > 1 || order[Wire.Active] > 1 || order[Wire.Custom] > 1)
                 throw new InvalidDataException($"Invalid EQ order flags at slot {position + 1}.");
-            var reply = await ReadEqDataAsync(GetEqCurve, position, token).ConfigureAwait(false);
-            var levels = reply[1..].Select(value => (int)RazerValkyrieHeadsetProtocol.DecodeEqBandLevel(value)).ToArray();
+            var reply = await ReadEqDataAsync("eq-bands-with-profile", position, token).ConfigureAwait(false);
+            var levels = reply[Wire.CurveStart..].Select(value => (int)RazerValkyrieHeadsetProtocol.DecodeEqBandLevel(value)).ToArray();
             if (levels.Any(value => Math.Abs(value) > BlackSharkEqualizerSettings.MaxGain))
                 throw new InvalidDataException($"Invalid EQ gain at slot {position + 1}.");
             slots.Add(new(order, levels));
@@ -47,10 +48,10 @@ public sealed partial class BlackSharkHeadsetService
         return slots.ToArray();
     }
 
-    private async Task<byte[]> ReadEqDataAsync(byte command, byte position, CancellationToken token)
+    private async Task<byte[]> ReadEqDataAsync(string command, byte position, CancellationToken token)
     {
-        var reply = await _transport.SendAsync(Create(command, 1, _connection.Wireless, position), token).ConfigureAwait(false);
-        return reply?.Arguments ?? throw new IOException($"EQ slot {position + 1}, command 0x{command:X2}: no reply.");
+        var reply = await _transport.SendAsync(Wire.Encode(command, _connection.Wireless, [position]), token).ConfigureAwait(false);
+        return reply?.Arguments ?? throw new IOException($"EQ slot {position + 1}, command 0x{Wire.Opcode(command):X2}: no reply.");
     }
 
     internal async Task<BlackSharkSpeakerOutput> ApplySpeakerEqAsync(BlackSharkEqualizerSettings settings,
@@ -79,12 +80,12 @@ public sealed partial class BlackSharkHeadsetService
                 var order = slot.Order.ToArray();
                 if (settings.ActiveSlot is byte selected)
                 {
-                    order[3] = (byte)(slot.Position == selected ? 1 : 0);
-                    if (slot.Position == selected) order[2] = 1;
+                    order[Wire.Active] = (byte)(slot.Position == selected ? 1 : 0);
+                    if (slot.Position == selected) order[Wire.Enabled] = 1;
                 }
                 var curve = settings.Curves.GetValueOrDefault(slot.Position);
                 var levels = curve?.Levels ?? slot.Levels;
-                if (curve is not null) order[5] = curve.Custom ? (byte)1 : (byte)0;
+                if (curve is not null) order[Wire.Custom] = curve.Custom ? (byte)1 : (byte)0;
                 var curveChanged = !levels.SequenceEqual(slot.Levels);
                 if (curveChanged || !order.SequenceEqual(slot.Order))
                     edits.Add((slot, new(order, levels), curveChanged));
@@ -193,13 +194,13 @@ public sealed partial class BlackSharkHeadsetService
 
     private async Task<bool> ReadFirmwareEqEnabledAsync(CancellationToken token)
     {
-        var result = await _transport.SendAsync(Create(GetSpeakerEqEnabled, 0, _connection.Wireless), token);
+        var result = await _transport.SendAsync(Wire.Encode("hardware-eq", _connection.Wireless), token);
         return result?.Arguments[0] switch { 0 => false, 1 => true, _ => throw new IOException("Cannot read the firmware EQ switch.") };
     }
 
     private async Task SetFirmwareEqEnabledAsync(bool enabled, CancellationToken token)
     {
-        await WriteEqDataAsync(SetSpeakerEqEnabled, [enabled ? (byte)1 : (byte)0], token);
+        await WriteEqDataAsync("set-hardware-eq", [enabled ? (byte)1 : (byte)0], token);
         if (await ReadFirmwareEqEnabledAsync(token) != enabled) throw new IOException("Firmware EQ switch readback failed.");
     }
 
@@ -247,17 +248,17 @@ public sealed partial class BlackSharkHeadsetService
     {
         try
         {
-            await WriteEqDataAsync(EqBatch, [1], token).ConfigureAwait(false);
+            await WriteEqDataAsync("eq-batch", [Wire.BatchBegin], token).ConfigureAwait(false);
             foreach (var edit in edits)
             {
                 var slot = restoring ? edit.Before : edit.After;
                 if (edit.CurveChanged)
-                    await WriteEqDataAsync(SetEqCurve, [slot.Position, .. slot.Levels.Select(value =>
+                    await WriteEqDataAsync("set-eq-bands-with-profile", [slot.Position, .. slot.Levels.Select(value =>
                         RazerValkyrieHeadsetProtocol.EncodeEqBandLevel(checked((sbyte)value)))], token).ConfigureAwait(false);
-                await WriteEqDataAsync(SetEqOrder, slot.Order, token).ConfigureAwait(false);
+                await WriteEqDataAsync("set-eq-order", slot.Order, token).ConfigureAwait(false);
             }
         }
-        finally { await WriteEqDataAsync(EqBatch, [2], CancellationToken.None).ConfigureAwait(false); }
+        finally { await WriteEqDataAsync("eq-batch", [Wire.BatchEnd], CancellationToken.None).ConfigureAwait(false); }
 
         for (var attempt = 0; ; attempt++)
         {
@@ -273,6 +274,6 @@ public sealed partial class BlackSharkHeadsetService
         }
     }
 
-    private Task WriteEqDataAsync(byte command, byte[] data, CancellationToken token) =>
-        _transport.WriteAsync(Create(command, checked((byte)data.Length), _connection.Wireless, data), token);
+    private Task WriteEqDataAsync(string command, byte[] data, CancellationToken token) =>
+        _transport.WriteAsync(Wire.Encode(command, _connection.Wireless, data), token);
 }

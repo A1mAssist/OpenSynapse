@@ -72,7 +72,7 @@ public sealed partial class RazerHidDeviceService
         {
             var response = await _executor.ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
             // A receiver-status reply alone does not prove that the paired mouse has woken.
-            if (!(request.Report[7] == 0 && request.Report[8] == 0xBF) &&
+            if (!RazerPairingProtocol.IsWirelessStatusRequest(request.Report) &&
                 _disconnectedCalibrationLinks.TryRemove(CalibrationLinkKey(connection), out _))
             {
                 _calibrationLinkGenerations.AddOrUpdate(CalibrationLinkKey(connection), 1, static (_, value) => value + 1);

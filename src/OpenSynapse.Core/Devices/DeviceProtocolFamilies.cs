@@ -15,4 +15,5 @@ public static class DeviceProtocolFamilies
     public const string Blade2023 = "blade-671";
     public const string Blade2020 = "blade-597";
     public const string Viper = "viper-184";
+    public const string DevicePack = "device-pack";
 }

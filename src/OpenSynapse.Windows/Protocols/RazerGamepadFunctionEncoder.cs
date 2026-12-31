@@ -1,3 +1,5 @@
+using Payload = OpenSynapse.Windows.Protocols.RazerGamepadProtocol.AssignmentPayload;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>The HID modifier bits used by the keyboard function data.</summary>
@@ -175,14 +177,10 @@ public sealed record RazerGamepadFunctionData(
 public static class RazerGamepadFunctionEncoder
 {
     public static RazerGamepadFunctionData Off() =>
-        new(RazerGamepadFunction.Off, 0, new byte[5]);
+        RazerGamepadProtocol.EncodeAssignment(RazerGamepadFunction.Off);
 
-    public static RazerGamepadFunctionData Button(RazerGamepadButtonId button)
-    {
-        var data = new byte[5];
-        data[0] = (byte)button;
-        return new(RazerGamepadFunction.ButtonCode, 1, data);
-    }
+    public static RazerGamepadFunctionData Button(RazerGamepadButtonId button) =>
+        Single(RazerGamepadFunction.ButtonCode, (byte)button);
 
     public static RazerGamepadFunctionData Key(
         byte hidUsage,
@@ -190,151 +188,80 @@ public static class RazerGamepadFunctionEncoder
         bool nKeyRollOver = false,
         ushort? keysPerSecond = null)
     {
-        var data = new byte[5];
-        var modifierFlag = nKeyRollOver ? ModifierFlag(hidUsage) : null;
-        if (modifierFlag is not null)
+        if (nKeyRollOver && ModifierFlag(hidUsage) is { } modifier)
         {
-            data[0] = (byte)modifierFlag.Value;
-        }
-        else
-        {
-            data[0] = (byte)modifiers;
-            data[1] = hidUsage;
+            modifiers = modifier;
+            hidUsage = 0;
         }
 
-        if (keysPerSecond is null)
-        {
-            return new(RazerGamepadFunction.KeyCode, 2, data);
-        }
-
-        WriteUInt16(data, 2, Interval(keysPerSecond.Value));
-        return new(RazerGamepadFunction.TurboModeKey, 4, data);
+        return keysPerSecond is null
+            ? RazerGamepadProtocol.EncodeAssignment(RazerGamepadFunction.KeyCode, Payload.BytePair,
+                [(byte)modifiers, hidUsage])
+            : RazerGamepadProtocol.EncodeAssignment(RazerGamepadFunction.TurboModeKey, Payload.TurboKey,
+                [(byte)modifiers, hidUsage, Interval(keysPerSecond.Value)]);
     }
 
     public static RazerGamepadFunctionData TurboButton(
         RazerGamepadButtonId button,
-        ushort keysPerSecond = 7)
-    {
-        var data = new byte[5];
-        data[0] = (byte)button;
-        WriteUInt16(data, 1, Interval(keysPerSecond));
-        return new(RazerGamepadFunction.TurboModeButton, 3, data);
-    }
+        ushort keysPerSecond = 7) =>
+        RazerGamepadProtocol.EncodeAssignment(RazerGamepadFunction.TurboModeButton, Payload.TurboButton,
+            [(byte)button, Interval(keysPerSecond)]);
 
     public static RazerGamepadFunctionData Macro(
         ushort macroId,
         RazerGamepadMacroPlayback playback,
-        byte repeatCount = 1)
-    {
-        var data = new byte[5];
-        WriteUInt16(data, 0, macroId);
-        return playback switch
+        byte repeatCount = 1) => playback switch
         {
-            RazerGamepadMacroPlayback.Once => MacroData(RazerGamepadFunction.MacroTypeI, data, 1),
-            RazerGamepadMacroPlayback.NTimes => MacroData(RazerGamepadFunction.MacroTypeI, data, repeatCount),
-            RazerGamepadMacroPlayback.ContinuousHeld => new(RazerGamepadFunction.MacroTypeII, 2, data),
-            RazerGamepadMacroPlayback.ContinuousToggle => new(RazerGamepadFunction.MacroTypeIII, 2, data),
-            RazerGamepadMacroPlayback.Sequence => new(RazerGamepadFunction.MacroTypeIV, 2, data),
+            RazerGamepadMacroPlayback.Once => RazerGamepadProtocol.EncodeAssignment(
+                RazerGamepadFunction.MacroTypeI, Payload.RepeatedMacro, [macroId, 1]),
+            RazerGamepadMacroPlayback.NTimes => RazerGamepadProtocol.EncodeAssignment(
+                RazerGamepadFunction.MacroTypeI, Payload.RepeatedMacro, [macroId, repeatCount]),
+            RazerGamepadMacroPlayback.ContinuousHeld => RazerGamepadProtocol.EncodeAssignment(
+                RazerGamepadFunction.MacroTypeII, Payload.Word, [macroId]),
+            RazerGamepadMacroPlayback.ContinuousToggle => RazerGamepadProtocol.EncodeAssignment(
+                RazerGamepadFunction.MacroTypeIII, Payload.Word, [macroId]),
+            RazerGamepadMacroPlayback.Sequence => RazerGamepadProtocol.EncodeAssignment(
+                RazerGamepadFunction.MacroTypeIV, Payload.Word, [macroId]),
             _ => throw new ArgumentOutOfRangeException(nameof(playback)),
         };
-    }
 
     public static RazerGamepadFunctionData Dpi(
         RazerGamepadDpiAction action,
         ushort x = 0,
-        ushort y = 0)
-    {
-        var data = new byte[5];
-        data[0] = (byte)action;
-        if (action != RazerGamepadDpiAction.Clutch)
-        {
-            return new(RazerGamepadFunction.Dpi, 1, data);
-        }
-
-        WriteUInt16(data, 1, x);
-        WriteUInt16(data, 3, y);
-        return new(RazerGamepadFunction.Dpi, 5, data);
-    }
+        ushort y = 0) => action == RazerGamepadDpiAction.Clutch
+        ? RazerGamepadProtocol.EncodeAssignment(RazerGamepadFunction.Dpi, Payload.DpiClutch, [(byte)action, x, y])
+        : Single(RazerGamepadFunction.Dpi, (byte)action);
 
     public static RazerGamepadFunctionData Profile(
         RazerGamepadProfileAction action,
-        byte profileId = 0)
-    {
-        var data = new byte[5];
-        data[0] = (byte)action;
-        if (action != RazerGamepadProfileAction.Specific)
-        {
-            return new(RazerGamepadFunction.Profile, 1, data);
-        }
+        byte profileId = 0) => action == RazerGamepadProfileAction.Specific
+        ? RazerGamepadProtocol.EncodeAssignment(RazerGamepadFunction.Profile, Payload.BytePair, [(byte)action, profileId])
+        : Single(RazerGamepadFunction.Profile, (byte)action);
 
-        data[1] = profileId;
-        return new(RazerGamepadFunction.Profile, 2, data);
-    }
+    public static RazerGamepadFunctionData Multimedia(RazerGamepadMediaKey key) =>
+        RazerGamepadProtocol.EncodeAssignment(RazerGamepadFunction.MediaKeys, Payload.Word, [(ushort)key]);
 
-    public static RazerGamepadFunctionData Multimedia(RazerGamepadMediaKey key)
-    {
-        var data = new byte[5];
-        WriteUInt16(data, 0, (ushort)key);
-        return new(RazerGamepadFunction.MediaKeys, 2, data);
-    }
+    public static RazerGamepadFunctionData Power(RazerGamepadPowerKey key) =>
+        Single(RazerGamepadFunction.PowerKeys, (byte)key);
 
-    public static RazerGamepadFunctionData Power(RazerGamepadPowerKey key)
-    {
-        var data = new byte[5];
-        data[0] = (byte)key;
-        return new(RazerGamepadFunction.PowerKeys, 1, data);
-    }
+    public static RazerGamepadFunctionData WindowsShortcut(RazerGamepadWindowsShortcut key) =>
+        Single(RazerGamepadFunction.Win8ShortcutsKey, (byte)key);
 
-    public static RazerGamepadFunctionData WindowsShortcut(RazerGamepadWindowsShortcut key)
-    {
-        var data = new byte[5];
-        data[0] = (byte)key;
-        return new(RazerGamepadFunction.Win8ShortcutsKey, 1, data);
-    }
+    public static RazerGamepadFunctionData DoubleClick() => Single(RazerGamepadFunction.DoubleClick, 1);
 
-    public static RazerGamepadFunctionData DoubleClick()
-    {
-        var data = new byte[5];
-        data[0] = 1;
-        return new(RazerGamepadFunction.DoubleClick, 1, data);
-    }
+    public static RazerGamepadFunctionData ModeButton() => Single(RazerGamepadFunction.ModeButtonKey, 1);
 
-    public static RazerGamepadFunctionData ModeButton()
-    {
-        var data = new byte[5];
-        data[0] = 1;
-        return new(RazerGamepadFunction.ModeButtonKey, 1, data);
-    }
+    public static RazerGamepadFunctionData Controller(RazerGamepadControllerButton button) =>
+        Single(RazerGamepadFunction.Controller, (byte)button);
 
-    public static RazerGamepadFunctionData Controller(RazerGamepadControllerButton button)
-    {
-        var data = new byte[5];
-        data[0] = (byte)button;
-        return new(RazerGamepadFunction.Controller, 1, data);
-    }
+    public static RazerGamepadFunctionData RazerKey(RazerGamepadRazerKey key) =>
+        Single(RazerGamepadFunction.RazerKey, (byte)key);
 
-    public static RazerGamepadFunctionData RazerKey(RazerGamepadRazerKey key)
-    {
-        var data = new byte[5];
-        data[0] = (byte)key;
-        return new(RazerGamepadFunction.RazerKey, 1, data);
-    }
+    public static RazerGamepadFunctionData Scroll(RazerGamepadScrollAction action) =>
+        Single(RazerGamepadFunction.ScrollWheelMode, (byte)action);
 
-    public static RazerGamepadFunctionData Scroll(RazerGamepadScrollAction action)
-    {
-        var data = new byte[5];
-        data[0] = (byte)action;
-        return new(RazerGamepadFunction.ScrollWheelMode, 1, data);
-    }
-
-    private static RazerGamepadFunctionData MacroData(
-        RazerGamepadFunction function,
-        byte[] data,
-        byte repeatCount)
-    {
-        data[2] = repeatCount;
-        return new(function, 3, data);
-    }
+    private static RazerGamepadFunctionData Single(RazerGamepadFunction function, byte value) =>
+        RazerGamepadProtocol.EncodeAssignment(function, Payload.Byte, [value]);
 
     private static ushort Interval(ushort keysPerSecond) =>
         (ushort)Math.Clamp(1000 / Math.Max((int)keysPerSecond, 1), 1, ushort.MaxValue);
@@ -351,10 +278,4 @@ public static class RazerGamepadFunctionEncoder
         231 => RazerGamepadModifiers.RightGui,
         _ => null,
     };
-
-    private static void WriteUInt16(byte[] data, int offset, ushort value)
-    {
-        data[offset] = (byte)(value >> 8);
-        data[offset + 1] = (byte)value;
-    }
 }

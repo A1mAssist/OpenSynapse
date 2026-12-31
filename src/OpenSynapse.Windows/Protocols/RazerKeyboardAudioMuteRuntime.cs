@@ -8,7 +8,7 @@ namespace OpenSynapse.Windows.Protocols;
 public sealed class RazerKeyboardAudioMuteRuntime : IAsyncDisposable
 {
     // 025A's product bootstrap registers the volume-dial LED overlay for both USB identities.
-    public static bool SupportsProductId(ushort productId) => productId is 0x025A or 0x025C;
+    public static bool SupportsProductId(ushort productId) => RazerKeyboardProtocol.HasMuteOverlay(productId);
 
     private readonly Func<bool, CancellationToken, Task> _writeIndicator;
     private readonly WindowsCoreAudioMuteEventSource _source;

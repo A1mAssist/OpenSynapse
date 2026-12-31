@@ -259,7 +259,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         }
         if (connection.ProductId is 0x0567 or 0x0568)
         {
-            KrakenOled = new RazerControlPodAccessoryViewModel(connection.ProductId, diagnostic)
+            KrakenOled = new RazerControlPodAccessoryViewModel(connection, diagnostic)
             {
                 PerformanceMonitor = performanceMonitor,
                 PersistSettings = (edit, token) => HeadsetProfilePersistence.SaveAsync(

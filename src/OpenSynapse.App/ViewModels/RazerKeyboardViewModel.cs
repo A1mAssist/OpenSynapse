@@ -512,13 +512,15 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     [ProfileSetting("keyboard.polling-rate", DeviceCategory.Keyboard)]
     public async Task ApplyPollingAsync(CancellationToken cancellationToken = default)
     {
-        if (!_hasPolling) return;
+        if (!_hasPolling || IsFactoryPresetActive) return;
+        var preset = ActivePreset;
         var previous = _appliedPollingIndex;
         var index = SelectedPollingIndex;
         var rate = PollingRates[index];
         if (!await RunWriteResultAsync(
-                (service, token) => service.SetPollingRateAsync(rate, token), cancellationToken))
+                (service, token) => service.SetPollingRateAsync(rate, token, preset), cancellationToken))
         {
+            if (preset.HasValue && preset == ActivePreset) SelectedPollingIndex = previous;
             return;
         }
 
@@ -532,7 +534,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
                 _appliedPollingIndex = previous;
             },
             token => RunWriteResultAsync(
-                (service, rollbackToken) => service.SetPollingRateAsync(PollingRates[previous], rollbackToken),
+                (service, rollbackToken) => service.SetPollingRateAsync(PollingRates[previous], rollbackToken, preset),
                 token),
             cancellationToken);
     }

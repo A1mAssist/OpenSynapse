@@ -25,7 +25,7 @@ public partial class App
             try
             {
                 await VerifyMouseHostMappingInputsAsync();
-                await File.WriteAllTextAsync(output, "PASS Basilisk V3 X 00B9 media/HyperShift readback and replay; Basilisk Ultimate 0086/0088 tilt macros; fixed/multi-slot reads; Viper firmware DPI/power; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
+                await File.WriteAllTextAsync(output, "PASS Basilisk V3 X 00B9 media/HyperShift readback and replay; Basilisk Ultimate 0086/0088 tilt macros; fixed/multi-slot reads; Viper firmware DPI/power; stage selection frames; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
             }
             catch (Exception exception) { await File.WriteAllTextAsync(output, "FAIL " + exception); }
             finally { Exit(); }
@@ -69,29 +69,56 @@ public partial class App
         Require(await service.GetActiveOnboardProfileIdAsync(Mouse(0xB00A)) == 3 &&
             await service.GetActiveOnboardProfileIdAsync(Mouse(0x00BF)) == 1 && transport.Requests.Count == 2,
             "Multi-slot or alternate profile dialect stopped reading hardware.");
-        var runtime = new RazerMousePrivateKeyRuntime(transport: transport,
-            findInterfaces: _ => throw new InvalidOperationException("Firmware DPI must not open a host channel."));
+        RazerMouseStageSelectionQa.Verify();
         ushort[] firmwareMice = [0x00E5, 0x00E6];
+        var journal = new MouseModeQaJournal(firmwareMice);
+        var runtime = new RazerMousePrivateKeyRuntime(transport: transport, modeStore: journal,
+            findInterfaces: _ => throw new InvalidOperationException("Firmware DPI must not open a host channel."));
+        await runtime.SyncAsync(firmwareMice, CancellationToken.None,
+            prepareHost: (_, _) => throw new InvalidOperationException("Firmware DPI must not prepare host input."));
         foreach (var pid in firmwareMice)
             Require(!RazerMouseHostMappingSession.IsEnabled(pid) &&
                 !RazerHidDeviceService.GetCapabilities(Mouse(pid).Definition).Contains(RazerHidBackendCapability.DeviceModeWrite) &&
-                !await runtime.HandleAsync(pid, 82, CancellationToken.None),
+                !runtime.IsDriverMode(pid) && !await runtime.HandleAsync(pid, 82, default) &&
+                !await runtime.HandleDpiActionAsync(pid, 1, default) && !await runtime.RestoreNormalModeAsync(pid, default),
                 $"Viper {pid:X4} DPI/power button was taken away from firmware.");
-        await runtime.SyncAsync(firmwareMice, CancellationToken.None,
-            prepareHost: (_, _) => throw new InvalidOperationException("Firmware DPI must not prepare host input."));
         Require(!RazerMousePrivateKeyRuntime.NeedsRetry(firmwareMice, new Dictionary<ushort, bool>()) &&
-            await runtime.SuspendConnectedMiceAsync(firmwareMice, CancellationToken.None) &&
-            await runtime.ResumePausedMiceAsync(CancellationToken.None),
+            !runtime.HasPendingModeRestore && journal.Load().Count == 0 &&
+            await runtime.SuspendConnectedMiceAsync(firmwareMice, default) &&
+            await runtime.ResumePausedMiceAsync(default) && transport.Requests.Count == 2,
             "Viper firmware DPI/power modes must be left alone during normal operation and system pause.");
+        await runtime.ResetAsync();
 
-        var modes = new MouseModeQaTransport();
+        var modes = new StageKeyQaTransport(mode: 3);
         var ordinaryMouse = new WindowsHidDiscovery.HidInterfaceDescriptor("qa-mouse-mode", "mouse-mode",
             0x1532, 0x00CC, 0, 0, RazerFeatureReport.Length, 1, 2, DeviceAccessState.Available, "Mouse QA");
         var ordinaryRuntime = new RazerMousePrivateKeyRuntime(transport: modes, findInterfaces: _ =>
             Task.FromResult<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>([ordinaryMouse]));
-        Require(await ordinaryRuntime.SuspendConnectedMiceAsync([0x00CC], CancellationToken.None) && modes.Mode == 0 &&
-            await ordinaryRuntime.ResumePausedMiceAsync(CancellationToken.None) && modes.Mode == 3,
+        Require(await ordinaryRuntime.SuspendConnectedMiceAsync([0x00CC], default) && modes.Mode == 0 &&
+            await ordinaryRuntime.ResumePausedMiceAsync(default) && modes.Mode == 3,
             "Ordinary mice must still release driver mode on pause and restore it on resume.");
+        await ordinaryRuntime.ResetAsync();
+
+        {
+            const ushort pid = 0x00A6;
+            var fake = new StageKeyQaTransport();
+            var mouse = new WindowsHidDiscovery.HidInterfaceDescriptor($"qa-keys-{pid}", $"qa-mouse-{pid}",
+                0x1532, pid, 0, 0, 91, 1, 2, DeviceAccessState.Available, "QA");
+            var keys = new RazerMousePrivateKeyRuntime(transport: fake,
+                findInterfaces: _ => Task.FromResult<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>([mouse]));
+            try
+            {
+                await keys.SyncAsync([pid], default);
+                Require(!await keys.HandleDpiActionAsync(pid, 1, default) && fake.Writes == 0,
+                    "DPI up wrapped past the last stage.");
+                Require(await keys.HandleAsync(pid, 82, default) && fake.Writes == 1,
+                    "Private DPI cycle did not write the first stage.");
+                Require(await keys.HandleAsync(pid, 33, default) && fake.Writes == 1,
+                    "A firmware stage change was applied twice.");
+            }
+            finally { await keys.ResetAsync(); }
+            Require(fake.Mode == 0 && !keys.HasPendingModeRestore, "Original mode was not restored.");
+        }
 
         byte[] buttonIds = [1, 2, 3, 4, 5, 9, 10, 0x0F, 0x34, 0x35, 0x60, 0x6A];
         var visual = new RazerMappingVisual(new(new Uri("file:///mouse-qa.png"), 900, 1024,
@@ -397,29 +424,39 @@ public partial class App
         finally { workspace.Dispose(); }
     }
 
-    private sealed class MouseModeQaTransport : IRazerFeatureTransport
+    private sealed class MouseModeQaJournal(ushort[] products) : IDriverModeOwnershipStore
     {
-        internal byte Mode { get; private set; } = 3;
+        private readonly Dictionary<ushort, byte> _modes = products.ToDictionary(pid => pid, _ => (byte)0);
+        public IReadOnlyDictionary<ushort, byte> Load() => _modes;
+        public void Remove(ushort productId) => _modes.Remove(productId);
+        public void Save(ushort productId, byte originalMode) => throw new InvalidOperationException("Unexpected mode ownership.");
+    }
+
+    private sealed class StageKeyQaTransport(byte mode = 0) : IRazerFeatureTransport
+    {
+        internal byte Mode { get; private set; } = mode;
+        internal int Writes { get; private set; }
 
         public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,
             byte commandId, ReadOnlyMemory<byte> arguments, TimeSpan deviceWait, CancellationToken cancellationToken,
             bool allowRemainingPacketsMismatch = false)
         {
-            var reply = RazerFeatureReport.CreateRequest(transactionId, dataSize, commandClass, commandId, arguments.Span);
-            switch (commandClass, commandId)
+            var frame = RazerFeatureReport.CreateRequest(transactionId, dataSize, commandClass, commandId, arguments.Span);
+            var request = Convert.ToHexString(frame, 6, 3 + arguments.Length);
+            if (deviceWait.TotalMilliseconds != 300) throw new Exception("Unexpected private-key wait.");
+            if ((commandClass, commandId) is (0, 0x84) or (1, 0x82)) frame[9] = Mode;
+            else if ((commandClass, commandId) is (0, 4) or (1, 2)) Mode = frame[9];
+            else if (transactionId == 31 && request == "50048601")
             {
-                case (0, 0x04) or (1, 0x02): Mode = reply[9]; break;
-                case (0, 0x84) or (1, 0x82): reply[9] = Mode; break;
-                default: throw new InvalidOperationException("Unexpected mouse mode QA command.");
+                frame[6] = 17;
+                Convert.FromHexString("01090203019001C2ABCD09032003E81234").CopyTo(frame, 9);
             }
-            reply[1] = 2;
-            reply[89] = RazerFeatureReport.CalculateCrc(reply);
-            return Task.FromResult(reply);
+            else if (transactionId == 31 && request == "11040601030203019001C2ABCD09032003E81234") Writes++;
+            else throw new Exception($"Unexpected private-key frame: {request}");
+            frame[1] = 2;
+            frame[89] = RazerFeatureReport.CalculateCrc(frame);
+            return Task.FromResult(frame);
         }
-
-        public Task<byte[]> QueryPreparedAsync(string devicePath, ReadOnlyMemory<byte> request, TimeSpan deviceWait,
-            CancellationToken cancellationToken, bool allowRemainingPacketsMismatch = false) =>
-            throw new NotSupportedException();
     }
 
     private sealed class MouseHostQaStream : Stream

@@ -12,17 +12,7 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlService
 {
-    private enum MxicDialect
-    {
-        Legacy,
-        MabelT1,
-        Class18,
-        ValkyrieT3,
-        Joliet,
-        Protocol40,
-    }
-
-    private readonly IRazerMxicHeadsetTransport _transport;
+    private readonly IHidReportTransport _transport;
     private readonly Action<string>? _diagnostic;
     private readonly MxicDialect _dialect;
     private readonly ushort _productId;
@@ -35,50 +25,38 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             CreateTransport(productId, devicePath, diagnostic),
             productId,
             diagnostic,
-            productId == 0x0555 ? new WindowsRazerSimpleServiceAudio(containerId, diagnostic) : null)
+            RazerMxicWire.For(productId).SystemMute ? new WindowsRazerSimpleServiceAudio(containerId, diagnostic) : null)
     {
     }
 
-    private static IRazerMxicHeadsetTransport CreateTransport(
+    internal static HidFeatureSession OpenFeature(HidFeatureRoute route, string path) =>
+        HidFeatureSession.Open(route, path, () => RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(path));
+
+    private static IHidReportTransport CreateTransport(
         ushort productId, string devicePath, Action<string>? diagnostic)
     {
-        if (RazerProtocol40HeadsetProtocol.UsesFeatureReportChannel(productId))
-        {
-            return new RazerMxicHeadsetFeatureTransport(devicePath);
-        }
-
-        if (RazerMxicHeadsetProtocol.UsesValkyrieT3Commands(productId) ||
-            RazerMxicHeadsetProtocol.UsesJolietCommands(productId))
-        {
-            return new RazerValkyrieT3Transport(devicePath,
-                RazerMxicHeadsetProtocol.UsesJolietCommands(productId) ? (byte)0x60 : (byte)0);
-        }
+        var route = RazerMxicWire.For(productId);
+        if (route.Feature is { } feature) return OpenFeature(feature, devicePath);
 
         return new RazerMxicHeadsetTransport(
             devicePath,
             RazerMxicHeadsetProtocol.ReportLength,
-            useControlStatusReport:
-                !RazerProtocol40HeadsetProtocol.IsSupported(productId) &&
-                !RazerMxicHeadsetProtocol.UsesMabelT1(productId), diagnostic: diagnostic);
+            useControlStatusReport: route.Dialect is not (MxicDialect.Protocol40 or MxicDialect.MabelT1),
+            diagnostic: diagnostic);
     }
 
     internal RazerMxicHeadsetService(
-        IRazerMxicHeadsetTransport transport,
+        IHidReportTransport transport,
         ushort productId,
         Action<string>? diagnostic = null,
         IRazerSystemMicrophoneMute? systemMicrophoneMute = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _productId = productId;
-        _systemMicrophoneMute = productId == 0x0555
+        _systemMicrophoneMute = RazerMxicWire.For(productId).SystemMute
             ? systemMicrophoneMute ?? new WindowsRazerSimpleServiceAudio(null, diagnostic)
             : null;
-        _dialect = RazerProtocol40HeadsetProtocol.IsSupported(productId) ? MxicDialect.Protocol40
-            : RazerMxicHeadsetProtocol.UsesMabelT1(productId) ? MxicDialect.MabelT1
-            : RazerMxicHeadsetProtocol.UsesValkyrieT3Commands(productId) ? MxicDialect.ValkyrieT3
-            : RazerMxicHeadsetProtocol.UsesJolietCommands(productId) ? MxicDialect.Joliet
-            : RazerMxicHeadsetProtocol.UsesClass18Commands(productId) ? MxicDialect.Class18
-            : MxicDialect.Legacy;
+        _dialect = RazerMxicWire.For(productId).Dialect;
         _diagnostic = diagnostic;
     }
 
@@ -86,18 +64,13 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         RazerMxicHeadsetProtocol.IsSupported(productId) ||
         RazerProtocol40HeadsetProtocol.IsSupported(productId);
 
-    private byte ReportId => _dialect switch
-    {
-        MxicDialect.ValkyrieT3 => RazerMxicHeadsetProtocol.ValkyrieReportId,
-        MxicDialect.Joliet => RazerMxicHeadsetProtocol.ValkyrieReportId,
-        MxicDialect.MabelT1 => RazerMxicHeadsetProtocol.MabelT1ReportId,
-        _ => RazerMxicHeadsetProtocol.ReportId,
-    };
+    private byte ReportId => RazerMxicWire.For(_productId).Feature?.Profile.Frame.ReportId ??
+        (_dialect == MxicDialect.MabelT1 ? RazerMxicHeadsetProtocol.MabelT1ReportId : RazerMxicHeadsetProtocol.ReportId);
 
     // Mako X (05AD) rejects getEQSetting (0x81) with status 0x05; its writes
     // carry the preset and curve together instead of reading the old curve.
     private bool SupportsEqBandReadback =>
-        _dialect != MxicDialect.Joliet || _productId != 0x05AD;
+        !RazerMxicWire.For(_productId).CombinedEqWrite;
 
     private byte[] CreateEqPresetRead() => _dialect switch
     {
@@ -221,11 +194,11 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             errors,
             cancellationToken).ConfigureAwait(false);
         var battery = _dialect is MxicDialect.ValkyrieT3 or MxicDialect.Class18
-            ? _productId == BarracudaV2XProductId
+            ? SupportsBattery(_productId)
                 ? await ProbeAsync(
                     "battery",
                     CreateValkyrieT3BatteryRead(),
-                    [0x02],
+                    RazerMxicWire.Prefix("battery"),
                     ReadValkyrieT3BatteryPercent,
                     errors,
                     cancellationToken).ConfigureAwait(false)
@@ -276,7 +249,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         else if (_dialect == MxicDialect.ValkyrieT3)
         {
             micMute = await ProbeAsync("microphone mute",
-                RazerValkyrieT3Protocol.Create(0x84, [0, 2, 0]), [0, 2],
+                RazerMxicWire.Compact.Create("mic-state", RazerMxicWire.Prefix("mic-live")), RazerMxicWire.Prefix("mic-live"),
                 value => value.Length >= 1 ? value[0] != 0 : throw new InvalidDataException("Missing mute state."),
                 errors, cancellationToken).ConfigureAwait(false);
         }
@@ -382,7 +355,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
 
     private async Task SetEqPresetCoreAsync(byte preset, CancellationToken cancellationToken = default)
     {
-        if (_productId != 0x0555)
+        if (!RazerMxicWire.For(_productId).EqGroup)
         {
             await SetEqPresetRawAsync(preset, cancellationToken).ConfigureAwait(false);
             return;
@@ -598,7 +571,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         CancellationToken cancellationToken)
     {
         await EnsureRemoteModeAsync(cancellationToken).ConfigureAwait(false);
-        var commandOffset = _dialect == MxicDialect.MabelT1 ? 8 : 10;
+        var commandOffset = RazerMxicWire.CommandOffset(report[0]);
         _diagnostic?.Invoke(
             _dialect is MxicDialect.Protocol40 or MxicDialect.Class18
                 ? $"protocol40 {label}: size=0x{report[6]:X2} class=0x{report[7]:X2} id=0x{report[8]:X2}"
@@ -632,7 +605,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
                 .ConfigureAwait(false);
             // AudioMxicDevice treats an empty getInputReport result as a missing status
             // report, not a failure. The firmware still executes setRemoteMode above.
-            if (lastStatus is null or RazerMxicHeadsetProtocol.StatusOk)
+            if (lastStatus is null || lastStatus == RazerMxicHeadsetProtocol.StatusOk)
             {
                 _remoteMode = true;
                 return;

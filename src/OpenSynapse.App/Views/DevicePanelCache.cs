@@ -134,6 +134,7 @@ internal sealed class DevicePanelCache
         RazerApBleHeadsetViewModel ap => ap.IsBusy,
         RazerAwBleHeadsetViewModel aw => aw.IsBusy,
         RazerBleDeviceViewModel ble => ble.IsBusy,
+        PackMouseViewModel mouse => mouse.IsEditing,
         RazerHeadsetAudioViewModel headset => headset.IsBusy,
         _ => false,
     };

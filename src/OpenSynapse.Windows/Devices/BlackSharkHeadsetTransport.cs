@@ -29,19 +29,19 @@ internal sealed class BlackSharkHeadsetTransport : IAsyncDisposable
             if (!BlackSharkV3ProProtocol.TryReadResponseFor(report, data, out var response))
                 throw new InvalidDataException("BlackShark response did not match the request.");
 
-            if (report[10] != BlackSharkV3ProProtocol.GetSerial)
-                _diagnostic?.Invoke($"BlackShark response: command=0x{report[10]:X2} status={response.Status} data={Convert.ToHexString(response.Arguments)} attempt={attempt + 1}");
+            if (report[BlackSharkWire.Command] != BlackSharkV3ProProtocol.GetSerial)
+                _diagnostic?.Invoke($"BlackShark response: command=0x{report[BlackSharkWire.Command]:X2} status={response.Status} data={Convert.ToHexString(response.Arguments)} attempt={attempt + 1}");
             if (RazerValkyrieHeadsetProtocol.IsSuccess(response.Status)) return response;
             if (RazerValkyrieHeadsetProtocol.IsResend(response.Status)) continue;
-            throw new InvalidDataException($"BlackShark command 0x{report[10]:X2} failed with status {response.Status}.");
+            throw new InvalidDataException($"BlackShark command 0x{report[BlackSharkWire.Command]:X2} failed with status {response.Status}.");
         }
-        throw new IOException($"BlackShark command 0x{report[10]:X2} requested a resend three times.");
+        throw new IOException($"BlackShark command 0x{report[BlackSharkWire.Command]:X2} requested a resend three times.");
     }
 
     internal async Task WriteAsync(byte[] report, CancellationToken cancellationToken)
     {
         if (await SendAsync(report, cancellationToken).ConfigureAwait(false) is null)
-            throw new IOException($"BlackShark command 0x{report[10]:X2} timed out waiting for acknowledgement.");
+            throw new IOException($"BlackShark command 0x{report[BlackSharkWire.Command]:X2} timed out waiting for acknowledgement.");
     }
 
     internal async Task<byte?> ReadDeviceModeAsync(CancellationToken cancellationToken)

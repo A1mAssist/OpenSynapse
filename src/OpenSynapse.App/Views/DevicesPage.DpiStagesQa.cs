@@ -5,8 +5,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Profiles;
-using OpenSynapse.Windows.Devices;
-using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.Views;
 
@@ -191,6 +189,7 @@ public sealed partial class DevicesPage
 
     internal static async Task VerifyDpiRegressionAsync()
     {
+        await HidWireQa.RunAsync();
         foreach (var pid in new ushort[] { 0x00A5, 0x00A6, 0x00D7 })
         {
             await VerifyDpiStageEditsAsync(pid);
@@ -205,33 +204,36 @@ public sealed partial class DevicesPage
     {
         var fixture = new DpiStagesQaFixture(pid);
         await fixture.OpenAsync();
+        IMouseDpiStageEditor editor = fixture.Vm;
+        var oldRow = fixture.Vm.DpiStages[0];
         while (fixture.Vm.DpiStages.Count < 5)
         {
-            Check(fixture.Vm.AddDpiStage(), "add stage");
+            Check(editor.AddDpiStage(), "add stage");
             await ApplyAsync();
             Check(fixture.Transport.X == 400 && fixture.Vm.ActiveDpiStage == 1, "adding must keep active DPI");
         }
-        Check(!fixture.Vm.CanAddDpiStage && !fixture.Vm.AddDpiStage(), "sixth stage rejected");
+        Check(!fixture.Vm.CanAddDpiStage && !editor.AddDpiStage(), "sixth stage rejected");
+        Check(!editor.SelectDpiStage(oldRow) && !editor.RemoveDpiStage(oldRow), "stale stage accepted");
         for (var index = 0; index < 5; index++)
         {
             fixture.Vm.DpiStages[index].X = (index + 1) * 400;
             fixture.Vm.DpiStages[index].Y = (index + 1) * 400 + 50;
         }
-        fixture.Vm.ActiveDpiStage = 3;
+        Check(editor.SelectDpiStage(fixture.Vm.DpiStages[2]), "select through the shared editor");
         await ApplyAsync();
-        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[0]), "remove preceding stage");
+        Check(editor.RemoveDpiStage(fixture.Vm.DpiStages[0]), "remove preceding stage");
         await ApplyAsync();
         Check(fixture.Vm.ActiveDpiStage == 2 && fixture.Transport.X == 1200, "removing an earlier stage keeps sensitivity");
-        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[^1]), "remove later stage");
+        Check(editor.RemoveDpiStage(fixture.Vm.DpiStages[^1]), "remove later stage");
         await ApplyAsync();
         Check(fixture.Vm.ActiveDpiStage == 2 && fixture.Transport.X == 1200, "removing a later stage keeps sensitivity");
-        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[1]), "remove active stage");
+        Check(editor.RemoveDpiStage(fixture.Vm.DpiStages[1]), "remove active stage");
         await ApplyAsync();
         Check(fixture.Vm.ActiveDpiStage == 1 && fixture.Transport.X == 800, "active deletion chooses previous");
-        Check(fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[0]), "remove first active stage");
+        Check(editor.RemoveDpiStage(fixture.Vm.DpiStages[0]), "remove first active stage");
         await ApplyAsync();
         Check(fixture.Vm.ActiveDpiStage == 1 && fixture.Transport.X == 1600 &&
-            !fixture.Vm.CanRemoveDpiStage && !fixture.Vm.RemoveDpiStage(fixture.Vm.DpiStages[0]),
+            !fixture.Vm.CanRemoveDpiStage && !editor.RemoveDpiStage(fixture.Vm.DpiStages[0]),
             "first active deletion chooses next and last stage cannot be deleted");
         await fixture.Vm.DisposeAsync();
 
@@ -338,7 +340,7 @@ public sealed partial class DevicesPage
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private static IEnumerable<DependencyObject> DpiQaDescendants(DependencyObject root)
+    internal static IEnumerable<DependencyObject> DpiQaDescendants(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {

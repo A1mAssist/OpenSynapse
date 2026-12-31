@@ -10,7 +10,7 @@ public sealed partial class LightingStudioPage
     /// </summary>
     internal async Task<bool> RestoreAppliedEffectAsync()
     {
-        if (_viewModel is null || !LightingStudioViewModel.HasAppliedProject)
+        if (_viewModel is not { StartupReplaySuperseded: false } || !LightingStudioViewModel.HasAppliedProject)
         {
             return false;
         }
@@ -18,7 +18,7 @@ public sealed partial class LightingStudioPage
         var studio = _viewModel;
         if (!await studio.LoadDocumentAsync(playback: true) || studio != _viewModel) return false;
         await (_editorLoad ??= LoadSavedProjectAsync());
-        if (studio != _viewModel || !studio.HasStartupReplay) return false;
+        if (studio != _viewModel || studio.StartupReplaySuperseded || !studio.HasStartupReplay) return false;
         await studio.ApplyAsync();
         return studio.IsApplied || studio.HasSuspendedOutput;
     }

@@ -4,16 +4,12 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
-    // 00CB's catalog uses 0x1F for its middleware commands; the firmware only matches the
-    // transaction it receives, so the same fixed id keeps this request on that path.
-    private const byte SensorRotationTransactionId = MiddlewareTransactionId;
-
     public async Task<RazerHidSensorRotation> GetSensorRotationAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
         var request = RazerProximitySensorProtocol.CreateGetSensorRotationRequest(
-            SensorRotationTransactionId);
+            MiddlewareTransactionId);
         var response = await ExecuteAsync(
             connection,
             new RazerHidRequest("razer_proximity_sensor_get_angle_tune", request),
@@ -28,7 +24,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         var request = RazerProximitySensorProtocol.CreateSetSensorRotationRequest(
-            SensorRotationTransactionId, enabled, angle);
+            MiddlewareTransactionId, enabled, angle);
         return ExecuteWithoutResultAsync(
             connection,
             new RazerHidRequest("razer_proximity_sensor_set_angle_tune", request),

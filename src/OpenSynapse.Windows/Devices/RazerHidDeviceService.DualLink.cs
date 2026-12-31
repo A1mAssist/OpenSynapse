@@ -8,13 +8,6 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceService
 {
-    // 00A4's own bundle proves LINKER/00:BF. The 0088 identity has no equivalent
-    // local target-selection evidence; a sibling's linker is not its admission.
-    private const ushort MouseDockProProductId = 0x00A4;
-    // 00B3 is a single-device HyperPolling bridge. The paired mouse owns the polling
-    // setting; the dongle only forwards it. Reading the link status first yields the
-    // mouse's product id, whose definition carries the high-rate pair.
-    private const ushort HyperPollingDongleProductId = 0x00B3;
     private const string LinkedStatusProbe = "linked.deviceStatus";
 
     // A host that rejects 0xBF stays rejected until its HID path changes; rescanning
@@ -28,26 +21,27 @@ public sealed partial class RazerHidDeviceService
     private readonly ConcurrentDictionary<string, FrozenSet<ushort>> _linkedChildProducts =
         new(StringComparer.OrdinalIgnoreCase);
 
-    internal async Task<IReadOnlyList<RazerWirelessDeviceConnectionStatus>> ReadLinkedStatusesAsync(
+    // A completed empty list clears pairings. No usable reply must keep the previous snapshot.
+    internal async Task<IReadOnlyList<RazerWirelessDeviceConnectionStatus>?> ReadLinkedStatusesAsync(
         RazerHidDeviceDefinition parentDefinition,
         string devicePath,
         CancellationToken cancellationToken)
     {
         if (!IsLinkedDeviceParent(parentDefinition.ProductId))
         {
-            return [];
+            return null;
         }
 
         var cacheKey = $"{devicePath}|{parentDefinition.ProductId:X4}";
         if (_linkedStatusUnsupported.ContainsKey(cacheKey))
         {
-            return [];
+            return null;
         }
 
         // 00A4's linker answers the dock transaction. Every other host starts on the
         // middleware bank and the transport rewrites linker commands to its own bank.
-        var transactionId = parentDefinition.ProductId == MouseDockProProductId
-            ? (byte)0xE0
+        var transactionId = parentDefinition.ProductId == RazerPairingProtocol.Dock
+            ? RazerPairingProtocol.DockTransaction
             : MiddlewareTransactionId;
         var request = RazerPairingProtocol.CreateGetMultipleDeviceWirelessConnectionStatusV2Request(
             transactionId);
@@ -64,6 +58,7 @@ public sealed partial class RazerHidDeviceService
                         devicePath, parentDefinition.ProductId, request, parentDefinition.DeviceWait, cancellationToken).ConfigureAwait(false);
                     var statuses = RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(
                         response, request);
+                    if (response[1] != RazerFeatureTransport.Replies.Success) return null;
                     WriteDiagnostic(parentDefinition.ProductId,
                         $"linked-device status list: count={statuses.Count} entries=" +
                         $"[{string.Join(", ", statuses.Select(status => $"{status.Status}:{status.ProductId:X4}"))}]");
@@ -83,7 +78,7 @@ public sealed partial class RazerHidDeviceService
             _linkedStatusUnsupported.TryAdd(cacheKey, true);
             WriteDiagnostic(parentDefinition.ProductId,
                 $"linked-device query unsupported: {exception.Message}");
-            return [];
+            return null;
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or
             InvalidOperationException or InvalidDataException or TimeoutException or
@@ -91,7 +86,7 @@ public sealed partial class RazerHidDeviceService
         {
             WriteDiagnostic(parentDefinition.ProductId,
                 $"linked-device query failed: {exception.GetType().Name}: {exception.Message}");
-            return [];
+            return null;
         }
     }
 
@@ -102,6 +97,7 @@ public sealed partial class RazerHidDeviceService
     {
         var statuses = await ReadLinkedStatusesAsync(
             parentDefinition, devicePath, cancellationToken).ConfigureAwait(false);
+        if (statuses is null) return [];
         // The bundle treats FFFF as empty; these ids alone do not identify
         // the target of a subsequent command on the parent's collection.
         return statuses
@@ -121,25 +117,34 @@ public sealed partial class RazerHidDeviceService
                 RazerHidEndpointState.RecognizedButUnresolved).ToArray();
         if (disconnected.Length == 0) return false;
 
-        foreach (var parent in connections.Where(connection => connection.IsReady &&
-                     connection.DevicePath is not null && IsLinkedDeviceParent(connection.Definition.ProductId)))
+        foreach (var parent in connections.Where(connection =>
+                     (connection.IsReady || connection.EndpointState == RazerHidEndpointState.RecognizedButUnresolved) &&
+                     IsLinkedDeviceParent(connection.Definition.ProductId)))
         {
-            var children = disconnected.Where(child => StringComparer.OrdinalIgnoreCase.Equals(
-                    child.InstanceId, $"{parent.InstanceId}#linked-{child.Definition.ProductId:X4}"))
-                .Select(child => child.Definition.ProductId).ToHashSet();
-            if (children.Count == 0) continue;
+            var linked = disconnected.Where(child => StringComparer.OrdinalIgnoreCase.Equals(
+                child.InstanceId, $"{parent.InstanceId}#linked-{child.Definition.ProductId:X4}")).ToArray();
+            if (linked.Length == 0) continue;
+
+            // The linker can answer even when the receiver's own device failed its probe.
+            // Reuse only the path that supplied this instance's child, and only for the status GET.
+            var path = parent.IsReady ? parent.DevicePath : linked.Select(child => child.DevicePath).FirstOrDefault(
+                candidate => DeviceIdParser.TryParse(candidate, out var vendor, out var product) &&
+                    vendor == RazerHidDeviceDefinition.VendorId && product == parent.Definition.ProductId);
+            if (path is null) continue;
+            var children = linked.Select(child => child.Definition.ProductId).ToHashSet();
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
             try
             {
                 var statuses = await ReadLinkedStatusesAsync(
-                    parent.Definition, parent.DevicePath!, timeout.Token).ConfigureAwait(false);
+                    parent.Definition, path, timeout.Token).ConfigureAwait(false);
+                if (statuses is null) continue;
                 if (statuses.Any(status => status.Status == RazerPairingProtocol.WirelessLinkConnected &&
                         children.Contains(status.ProductId)))
                     return true;
 
-                if (parent.Definition.ProductId != MouseDockProProductId) continue;
+                if (!parent.IsReady || parent.Definition.ProductId != RazerPairingProtocol.Dock) continue;
                 foreach (var status in statuses.Where(status => status.Status == 0 && children.Contains(status.ProductId)))
                 {
                     var definition = _catalog.Find(RazerHidDeviceDefinition.VendorId, status.ProductId);
@@ -147,7 +152,7 @@ public sealed partial class RazerHidDeviceService
                         !definition.Transactions.ContainsKey(LinkedBatteryProbe)) continue;
                     try
                     {
-                        var responseStatus = await ProbeLinkedDeviceAsync(definition, parent.DevicePath!,
+                        var responseStatus = await ProbeLinkedDeviceAsync(definition, path,
                             RazerHidMouseProtocol.GetBattery(definition), timeout.Token).ConfigureAwait(false);
                         if (responseStatus != 0x02) continue;
                         WriteDiagnostic(status.ProductId,
@@ -171,7 +176,7 @@ public sealed partial class RazerHidDeviceService
     }
 
     internal static bool IsDualLinkParent(ushort productId) =>
-        productId == MouseDockProProductId;
+        productId == RazerPairingProtocol.Dock;
 
     internal static bool IsLinkedDeviceParent(ushort productId) =>
         RazerDualDongleCatalog.CanHost(productId);
@@ -183,7 +188,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken) =>
         TryCreateLinkedConnectionAsync(
             new(RazerPairingProtocol.WirelessLinkConnected, productId),
-            HyperPollingDongleProductId, [parentPath], parentDeviceKey, cancellationToken,
+            RazerPairingProtocol.RateBridge, [parentPath], parentDeviceKey, cancellationToken,
             allowDockLinker: true);
 
     internal async Task<RazerHidDeviceConnection?> TryCreateLinkedConnectionAsync(
@@ -207,7 +212,7 @@ public sealed partial class RazerHidDeviceService
         // A dock's status can lag behind its paired mouse; only a live child battery
         // reply can override status 0. Other receivers keep their status semantics.
         var probeDisconnectedDockMouse = status.Status == 0 && allowDockLinker &&
-            parentProductId == MouseDockProProductId && definition.Category == DeviceCategory.Mouse &&
+            parentProductId == RazerPairingProtocol.Dock && definition.Category == DeviceCategory.Mouse &&
             definition.Transactions.ContainsKey(LinkedBatteryProbe);
         if (!connected && !probeDisconnectedDockMouse)
         {
@@ -360,9 +365,9 @@ public sealed partial class RazerHidDeviceService
 
         var probe = CreateProbeDefinition(productId, RazerDualDongleCatalog.DisplayName(productId),
             RazerDualDongleCatalog.CategoryOf(productId));
-        // Joro's 02DA radio is a DualLink keyboard sibling of 02CD. Borrow only the
-        // read-only handshake; controls still require a successful capability probe.
-        if (productId == 0x02DA && _catalog.Find(RazerHidDeviceDefinition.VendorId, 0x02CD) is { } wired &&
+        // Borrow only the firmware transaction. No controls or capabilities are inherited.
+        if (RazerPairingProtocol.FirmwareProbes.TryGetValue(productId, out var sibling) &&
+            _catalog.Find(RazerHidDeviceDefinition.VendorId, sibling) is { } wired &&
             wired.Transactions.TryGetValue(LinkedFirmwareProbe, out var transaction))
             return probe.WithCapabilitiesAndTransactions(probe.SourceCapabilities,
                 new Dictionary<string, byte>(StringComparer.Ordinal) { [LinkedFirmwareProbe] = transaction });
@@ -386,17 +391,19 @@ public sealed partial class RazerHidDeviceService
         var statusPaths = resolvedPath is null
             ? candidates.Select(candidate => candidate.DevicePath).Distinct(StringComparer.OrdinalIgnoreCase)
             : new[] { resolvedPath };
-        IReadOnlyList<RazerWirelessDeviceConnectionStatus> statuses = [];
+        IReadOnlyList<RazerWirelessDeviceConnectionStatus>? statuses = null;
         foreach (var path in statusPaths)
         {
-            statuses = await ReadLinkedStatusesAsync(
+            var reply = await ReadLinkedStatusesAsync(
                 dockDefinition, path, cancellationToken).ConfigureAwait(false);
+            if (reply is null) continue;
+            statuses = reply;
             if (statuses.Count == 0)
                 continue;
             resolvedPath = path;
             break;
         }
-        if (statuses.Count == 0)
+        if (statuses is null)
         {
             AddRememberedLinkedConnections(results, dockDefinition, parentDeviceKey);
             return;
@@ -494,6 +501,6 @@ public sealed partial class RazerHidDeviceService
             .Replace(" (Wired)", string.Empty, StringComparison.Ordinal)
             .Replace(" (Wireless)", string.Empty, StringComparison.Ordinal);
 
-    private const string LinkedBatteryProbe = "razer_chroma_misc_get_battery_level";
-    private const string LinkedFirmwareProbe = "razer_chroma_standard_get_firmware_version";
+    private static string LinkedBatteryProbe => RazerFeatureReport.Operations.Battery.Name;
+    private static string LinkedFirmwareProbe => RazerHidStandardProtocol.FirmwareBuilder;
 }

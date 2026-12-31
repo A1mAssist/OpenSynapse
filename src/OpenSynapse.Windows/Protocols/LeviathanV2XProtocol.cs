@@ -1,3 +1,10 @@
+using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Windows.Devices;
+using Headset = OpenSynapse.Windows.Protocols.RazerHeadsetAudioProtocol;
+using Fields = OpenSynapse.Windows.Protocols.RazerHeadsetAudioWire;
+using Io = OpenSynapse.Windows.Protocols.RazerHeadsetAudioWire.Io;
+using Chroma = OpenSynapse.Windows.Protocols.RazerChromaWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public enum LeviathanV2XEqPreset : byte
@@ -34,11 +41,18 @@ public readonly record struct LeviathanV2XAudioIoStatus(
 public static class LeviathanV2XProtocol
 {
     public const ushort ProductId = 0x054A;
-    public const byte ReportId = 0x07;
-    public const int EqBandCount = 10;
+    private static readonly PackJson Wire = TrustedHidData.Load("razer-leviathan").Object(
+        "reportId", "transactionPlaceholder", "lightingRegion", "wave", "edition", "effectId");
+    private static readonly HidFeatureCommand Firmware = RazerHidStandardProtocol.Command("firmware"),
+        Edition = RazerHidStandardProtocol.Command("edition");
+    private static readonly PackJson Identity = Wire["edition"].Object("keyboardLayout", "firmwareId");
+    private static readonly int KeyboardLayout = Identity["keyboardLayout"].Integer(0, Edition.Size - 1),
+        FirmwareId = Identity["firmwareId"].Integer(0, Edition.Size - 1);
+    public static byte ReportId { get; } = Wire["reportId"].Byte();
+    public const int EqBandCount = Headset.TenBandCount;
     public const byte EqLevelMax = 10;
     public const int EqDecibelRange = 10;
-    public const byte LightingRegionId = 10;
+    public static byte LightingRegionId => Chroma.Regional.DefaultRegion;
 
     // NoaT3 reads state from profile 0 and writes presets to profile 0, but the
     // middleware writes live bass and custom-EQ levels to profile 1. Lighting and
@@ -49,10 +63,16 @@ public static class LeviathanV2XProtocol
     public const byte LightingProfile = 0x00;
 
     // The transport assigns the per-device 0..31 transaction sequence for 054A.
-    private const byte TransportTransactionId = 0x00;
+    private static readonly byte TransportTransactionId = Wire["transactionPlaceholder"].Byte();
 
-    public static readonly IReadOnlyList<int> EqBandFrequencies =
-        [31, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
+    public static readonly IReadOnlyList<int> EqBandFrequencies = Headset.TenBandFrequencies;
+
+    static LeviathanV2XProtocol()
+    {
+        if (Fields.Edition >= Edition.Size || KeyboardLayout == FirmwareId ||
+            Fields.Edition == KeyboardLayout || Fields.Edition == FirmwareId)
+            throw Identity.Error("invalid-edition-layout");
+    }
 
     public static IReadOnlyList<int>? GetPresetEqDecibels(LeviathanV2XEqPreset preset) => preset switch
     {
@@ -77,7 +97,7 @@ public static class LeviathanV2XProtocol
         Math.Clamp(((int)level * 2) - EqDecibelRange, -EqDecibelRange, EqDecibelRange);
 
     public static byte[] CreateGetEqPreset(byte profileId = ReadProfile) =>
-        Create(0x02, 0x08, 0x82, [profileId]);
+        Headset.GetEqPreset(TransportTransactionId, profileId);
 
     public static byte[] CreateSetEqPreset(
         LeviathanV2XEqPreset preset,
@@ -88,11 +108,11 @@ public static class LeviathanV2XProtocol
             throw new ArgumentOutOfRangeException(nameof(preset));
         }
 
-        return Create(0x02, 0x08, 0x02, [profileId, (byte)preset]);
+        return Headset.SetEqPreset(TransportTransactionId, (byte)preset, profileId);
     }
 
     public static byte[] CreateGetEqBands(byte profileId = ReadProfile) =>
-        Create(0x0B, 0x08, 0x84, [profileId]);
+        Headset.GetEqBands(TransportTransactionId, tenBand: true, profileId);
 
     public static byte[] CreateSetEqBands(
         ReadOnlySpan<byte> bands,
@@ -108,14 +128,11 @@ public static class LeviathanV2XProtocol
                 nameof(bands), $"Equalizer levels must be between 0 and {EqLevelMax}.");
         }
 
-        var arguments = new byte[EqBandCount + 1];
-        arguments[0] = profileId;
-        bands.CopyTo(arguments.AsSpan(1));
-        return Create(0x0B, 0x08, 0x04, arguments);
+        return Headset.SetEqBands(TransportTransactionId, bands, profileId);
     }
 
     public static byte[] CreateGetBass(byte profileId = ReadProfile) =>
-        Create(0x02, 0x08, 0x87, [profileId]);
+        Headset.GetBass(TransportTransactionId, profileId);
 
     public static byte[] CreateSetBass(byte level, byte profileId = AudioWriteProfile)
     {
@@ -124,29 +141,33 @@ public static class LeviathanV2XProtocol
             throw new ArgumentOutOfRangeException(nameof(level), "Bass level must be between 1 and 7.");
         }
 
-        return Create(0x02, 0x08, 0x07, [profileId, level]);
+        return Headset.SetBass(TransportTransactionId, level, profileId);
     }
 
     public static byte[] CreateGetInputSource(byte profileId = ReadProfile) =>
-        Create(0x02, 0x08, 0x8A, [profileId]);
+        Headset.GetAudioSource(TransportTransactionId, profileId);
 
     public static byte[] CreateGetAudioIoStatus() =>
-        Create(0x05, 0x08, 0x8B, []);
+        Headset.GetAudioIoStatus(TransportTransactionId);
 
-    // NoaT3 inherits the protocol-25 class 0x07 auto-sleep pair. The middleware
-    // always addresses profile 0; the getter's declared two-byte payload carries
-    // the profile followed by a zero byte.
-    public static byte[] CreateGetAutoSleep() =>
-        Create(0x02, 0x07, 0x88, [ReadProfile]);
+    // NoaT3 uses the two-byte common sleep command, not Carol's three-byte variant.
+    public static byte[] CreateGetAutoSleep() => CreateAutoSleep("get_auto_sleep", false);
 
-    public static byte[] CreateSetAutoSleep(bool enabled) =>
-        Create(0x02, 0x07, 0x08, [ReadProfile, enabled ? (byte)1 : (byte)0]);
+    public static byte[] CreateSetAutoSleep(bool enabled) => CreateAutoSleep("set_auto_sleep", enabled);
 
-    public static byte[] CreateGetRegionIds() =>
-        Create(0x50, 0x0F, 0x80, []);
+    private static byte[] CreateAutoSleep(string name, bool enabled)
+    {
+        var command = RazerHidMouseProtocol.Misc[name];
+        var payload = new byte[command.Size];
+        payload[Fields.Profile] = ReadProfile;
+        payload[Fields.Value] = enabled ? (byte)1 : (byte)0;
+        return RazerFeatureReport.CreateRequest(TransportTransactionId, command, payload);
+    }
+
+    public static byte[] CreateGetRegionIds() => Chroma.Regions.Create(TransportTransactionId);
 
     public static byte[] CreateGetEffect(byte profileId, byte regionId) =>
-        Create(0x50, 0x0F, 0x82, [profileId, regionId]);
+        Chroma.Regional.GetEffect(profileId, regionId);
 
     public static byte[] CreateSetEffect(
         byte profileId,
@@ -161,15 +182,9 @@ public static class LeviathanV2XProtocol
             throw new ArgumentException("Chroma effect colors must be RGB triples.", nameof(colors));
         }
 
-        var arguments = new byte[6 + colors.Length];
-        arguments[0] = profileId;
-        arguments[1] = regionId;
-        arguments[2] = effectId;
-        arguments[3] = flags;
-        arguments[4] = rate;
-        arguments[5] = checked((byte)(colors.Length / 3));
-        colors.CopyTo(arguments.AsSpan(6));
-        return Create(checked((byte)arguments.Length), 0x0F, 0x02, arguments);
+        return RazerMatrixWire.Extended.Encode("regional-effect", new(Storage: profileId, Zone: regionId,
+            Mode: flags, Speed: rate, Effect: effectId, Count: checked((byte)(colors.Length / 3))), colors)
+            .Create(TransportTransactionId);
     }
 
     public static byte[] CreateSetCustomFrame(
@@ -177,27 +192,7 @@ public static class LeviathanV2XProtocol
         byte regionId,
         byte row,
         byte startColumn,
-        ReadOnlySpan<byte> rgb)
-    {
-        if (rgb.Length is < 3 or > 75 || rgb.Length % 3 != 0)
-        {
-            throw new ArgumentException("A custom frame row must contain 1 to 25 RGB triples.", nameof(rgb));
-        }
-        if (startColumn + rgb.Length / 3 - 1 > byte.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(startColumn));
-        }
-
-        var endColumn = checked((byte)(startColumn + rgb.Length / 3 - 1));
-        var arguments = new byte[5 + rgb.Length];
-        arguments[0] = profileId;
-        arguments[1] = regionId;
-        arguments[2] = row;
-        arguments[3] = startColumn;
-        arguments[4] = endColumn;
-        rgb.CopyTo(arguments.AsSpan(5));
-        return Create(checked((byte)arguments.Length), 0x0F, 0x03, arguments);
-    }
+        ReadOnlySpan<byte> rgb) => Chroma.Regional.CreateRow(profileId, regionId, row, startColumn, rgb);
 
     /// <summary>
     /// Quick-effect payload the 1354 middleware builds: effect id, flags (breathing color
@@ -209,107 +204,72 @@ public static class LeviathanV2XProtocol
         RazerHidLightingEffect effect,
         byte direction,
         RazerHidColor primary,
-        RazerHidColor secondary) => effect switch
-    {
-        RazerHidLightingEffect.Off => CreateSetEffect(LightingProfile, regionId, 0x00, 0, 0, []),
-        RazerHidLightingEffect.Static => CreateSetEffect(LightingProfile, regionId, 0x01, 0, 0,
-            [primary.Red, primary.Green, primary.Blue]),
-        RazerHidLightingEffect.BreathingDual => CreateSetEffect(LightingProfile, regionId, 0x02, 2, 0,
-            [primary.Red, primary.Green, primary.Blue, secondary.Red, secondary.Green, secondary.Blue]),
-        RazerHidLightingEffect.Spectrum => CreateSetEffect(LightingProfile, regionId, 0x03, 0, 0, []),
-        RazerHidLightingEffect.Wave => CreateSetEffect(LightingProfile, regionId, 0x04,
-            direction == 1 ? (byte)2 : (byte)1, 40, []),
-        RazerHidLightingEffect.Custom => CreateSetEffect(LightingProfile, regionId, 0x08, 0, 0, []),
-        _ => throw new NotSupportedException(
-            $"The Leviathan V2 X does not expose the {effect} lighting effect."),
-    };
+        RazerHidColor secondary) => Chroma.Regional.CreateEffect(regionId, effect, direction, primary, secondary);
 
-    public static byte[] CreateGetFirmware() =>
-        Create(0x02, 0x00, 0x81, []);
+    public static byte[] CreateGetFirmware() => RazerFeatureReport.CreateRequest(TransportTransactionId, Firmware);
 
-    public static byte[] CreateGetEditionInfo() =>
-        Create(0x03, 0x00, 0x86, []);
+    public static byte[] CreateGetEditionInfo() => RazerFeatureReport.CreateRequest(TransportTransactionId, Edition);
+
+    internal static byte[] CreateGetEditionInfo(RazerHidDeviceDefinition definition) =>
+        RazerFeatureReport.CreateRequest(definition.GetRequiredTransaction("razer_standard_get_edition_info"), Edition);
 
     public static byte ReadEqPreset(ReadOnlySpan<byte> response, out byte profileId)
     {
-        var arguments = Arguments(response, 2);
-        profileId = arguments[0];
-        var preset = (LeviathanV2XEqPreset)arguments[1];
-        if (!Enum.IsDefined(preset))
-        {
-            throw new InvalidDataException($"Unknown Leviathan EQ preset 0x{arguments[1]:X2}.");
-        }
-
-        return arguments[1];
+        var value = ReadValue(response, out profileId);
+        if (!Enum.IsDefined((LeviathanV2XEqPreset)value))
+            throw new InvalidDataException($"Unknown Leviathan EQ preset 0x{value:X2}.");
+        return value;
     }
 
     public static byte[] ReadEqBands(ReadOnlySpan<byte> response, out byte profileId)
     {
-        var arguments = Arguments(response, EqBandCount + 1);
-        profileId = arguments[0];
-        return arguments.Slice(1, EqBandCount).ToArray();
+        var arguments = Arguments(response, Fields.First + EqBandCount);
+        profileId = arguments[Fields.ArrayProfile];
+        return arguments.Slice(Fields.First, EqBandCount).ToArray();
     }
 
-    public static byte ReadBass(ReadOnlySpan<byte> response, out byte profileId)
-    {
-        var arguments = Arguments(response, 2);
-        profileId = arguments[0];
-        return arguments[1];
-    }
+    public static byte ReadBass(ReadOnlySpan<byte> response, out byte profileId) => ReadValue(response, out profileId);
 
     public static bool ReadAutoSleepEnabled(ReadOnlySpan<byte> response)
     {
-        var arguments = Arguments(response, 2);
-        if (arguments[1] > 1)
-        {
-            throw new InvalidDataException($"Invalid Leviathan auto-sleep value 0x{arguments[1]:X2}.");
-        }
-
-        return arguments[1] == 1;
+        var value = ReadValue(response, out _);
+        if (value > 1) throw new InvalidDataException($"Invalid Leviathan auto-sleep value 0x{value:X2}.");
+        return value == 1;
     }
 
     public static LeviathanV2XInputSource ReadInputSource(ReadOnlySpan<byte> response, out byte profileId)
     {
-        var arguments = Arguments(response, 2);
-        profileId = arguments[0];
-        var source = (LeviathanV2XInputSource)arguments[1];
-        if (!Enum.IsDefined(source))
-        {
-            throw new InvalidDataException($"Unknown Leviathan input source 0x{arguments[1]:X2}.");
-        }
+        var value = ReadValue(response, out profileId);
+        if (!Enum.IsDefined((LeviathanV2XInputSource)value))
+            throw new InvalidDataException($"Unknown Leviathan input source 0x{value:X2}.");
+        return (LeviathanV2XInputSource)value;
+    }
 
-        return source;
+    private static byte ReadValue(ReadOnlySpan<byte> response, out byte profileId)
+    {
+        var arguments = Arguments(response, Fields.Value + 1);
+        profileId = arguments[Fields.Profile];
+        return arguments[Fields.Value];
     }
 
     public static LeviathanV2XAudioIoStatus ReadAudioIoStatus(ReadOnlySpan<byte> response)
     {
-        var arguments = Arguments(response, 3);
-        return arguments.Length >= 5
-            ? new LeviathanV2XAudioIoStatus(
-                arguments[0] != 0,
-                arguments[1] != 0,
-                arguments[2] != 0,
-                arguments[3] != 0,
-                arguments[4] != 0)
-            : new LeviathanV2XAudioIoStatus(
-                arguments[0] != 0,
-                arguments[1] != 0,
-                arguments[2] != 0,
-                Optical: false,
-                Bluetooth: false);
+        var arguments = Arguments(response, Io.Compact);
+        var full = arguments.Length >= Io.Full;
+        return new(arguments[Io.Headphone] != 0, arguments[Io.Usb] != 0, arguments[Io.Aux] != 0,
+            full && arguments[Io.Spdif] != 0, full && arguments[Io.Bluetooth] != 0);
     }
 
     public static Version ReadFirmware(ReadOnlySpan<byte> response)
     {
-        var arguments = Arguments(response, 2);
-        return new Version(arguments[0], arguments[1]);
+        var arguments = Arguments(response, Math.Max(Fields.Major, Fields.Minor) + 1);
+        return new Version(arguments[Fields.Major], arguments[Fields.Minor]);
     }
 
-    public static (byte KeyboardLayout, byte Edition, byte FirmwareId) ReadEditionInfo(
-        ReadOnlySpan<byte> response)
+    public static (byte KeyboardLayout, byte Edition, byte FirmwareId) ReadEditionInfo(ReadOnlySpan<byte> response)
     {
-        var arguments = Arguments(response, 3);
-        return (arguments[0], arguments[1], arguments[2]);
+        var arguments = Arguments(response, Edition.Size);
+        return (arguments[KeyboardLayout], arguments[Fields.Edition], arguments[FirmwareId]);
     }
 
     public static string GetEditionDisplayName(byte edition) => edition switch
@@ -321,30 +281,11 @@ public static class LeviathanV2XProtocol
         _ => "Razer Leviathan V2 X",
     };
 
-    public static byte ReadFirstRegion(ReadOnlySpan<byte> response) =>
-        Arguments(response, 1)[0];
+    public static byte ReadFirstRegion(ReadOnlySpan<byte> response) => Chroma.Regional.FirstRegion(response);
 
-    public static byte ReadEffect(ReadOnlySpan<byte> response, out byte profileId, out byte regionId)
-    {
-        var arguments = Arguments(response, 3);
-        profileId = arguments[0];
-        regionId = arguments[1];
-        return arguments[2];
-    }
+    public static byte ReadEffect(ReadOnlySpan<byte> response, out byte profileId, out byte regionId) =>
+        Chroma.Regional.ReadEffect(response, out profileId, out regionId);
 
-    private static byte[] Create(byte dataSize, byte commandClass, byte commandId, ReadOnlySpan<byte> arguments) =>
-        RazerFeatureReport.CreateRequest(TransportTransactionId, dataSize, commandClass, commandId, arguments);
-
-    private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, byte minimumLength)
-    {
-        if (response.Length != RazerFeatureReport.Length ||
-            response[1] is not (0x01 or 0x02) ||
-            response[6] < minimumLength ||
-            response[6] > 80)
-        {
-            throw new InvalidDataException("Leviathan response is invalid or unsuccessful.");
-        }
-
-        return response.Slice(RazerFeatureReport.ArgumentsOffset, response[6]);
-    }
+    private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, int minimumLength) =>
+        Chroma.Regional.AcceptedArguments(response, minimumLength);
 }

@@ -25,7 +25,7 @@ public sealed partial class RazerLaylaService : IAsyncDisposable
     internal RazerLaylaService(IRazerBleTransport transport, IRazerLaylaInputSource input,
         Func<RazerLaylaInput, CancellationToken, Task> dispatch, Action<string>? diagnostic = null)
     {
-        _session = new(transport, timeout: TimeSpan.FromMilliseconds(1500), diagnostic: diagnostic, layla: true);
+        _session = new(transport, timeout: RazerLaylaProtocol.Timeout, diagnostic: diagnostic, layla: true);
         _input = input;
         _dispatch = dispatch;
         _diagnostic = diagnostic;
@@ -63,7 +63,7 @@ public sealed partial class RazerLaylaService : IAsyncDisposable
             if (_inputStopped) throw new IOException(Error ?? "Control Pod input stopped before driver mode was entered.");
             // Even an unacknowledged write may have entered driver mode.
             _restoreMode = true;
-            await SendAsync(1, 2, [5, 0], token).ConfigureAwait(false);
+            await SendAsync(id => RazerLaylaProtocol.CreateMode(id, restore: false), "enter driver mode", token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (_inputStopped) throw new IOException(Error ?? "Control Pod input stopped while entering driver mode.");
             IsRunning = true;
@@ -105,35 +105,35 @@ public sealed partial class RazerLaylaService : IAsyncDisposable
             string? firmware = null, serial = null;
             int? battery = null;
             var errors = new List<string>();
-            await Read(0, 0x81, response => firmware = RazerBleProtocol30.ReadFirmware(response).ToVersionString());
-            await Read(1, 0x83, response => serial = RazerBleProtocol30.ReadSerialNumber(response));
-            await Read(5, 0x81, response => battery = RazerBleProtocol30.ReadBatteryPercent(response));
+            await Read(RazerBleProtocol30.CreateGetFirmware, "firmware", response => firmware = RazerBleProtocol30.ReadFirmware(response).ToVersionString());
+            await Read(RazerBleProtocol30.CreateGetSerialNumber, "serial", response => serial = RazerBleProtocol30.ReadSerialNumber(response));
+            await Read(id => RazerBleProtocol30.CreateGetBatteryLevel(id), "battery", response => battery = RazerBleProtocol30.ReadBatteryPercent(response));
             if (Error is { } error) errors.Add(error);
             return new(firmware, serial, battery, errors);
 
-            async Task Read(byte cls, byte command, Action<RazerBleResponse> accept)
+            async Task Read(Func<byte, byte[]> create, string name, Action<RazerBleResponse> accept)
             {
-                try { accept(await SendAsync(cls, command, [], token).ConfigureAwait(false)); }
+                try { accept(await SendAsync(create, name, token).ConfigureAwait(false)); }
                 catch (Exception exception) when (exception is IOException or InvalidOperationException) { errors.Add(exception.Message); }
             }
         }
         finally { _gate.Release(); }
     }
 
-    private async Task<RazerBleResponse> SendAsync(byte cls, byte command, byte[] data, CancellationToken token)
+    private async Task<RazerBleResponse> SendAsync(Func<byte, byte[]> create, string name, CancellationToken token)
     {
-        var response = await _session.SendAsync(id => RazerLaylaProtocol.CreateFrame(id, cls, command, data), $"Layla {cls:X2}:{command:X2}", token).ConfigureAwait(false);
-        if (!response.IsSuccess) throw new InvalidOperationException($"Layla {cls:X2}:{command:X2}: status {response.Status}.");
+        var response = await _session.SendAsync(create, $"Layla {name}", token).ConfigureAwait(false);
+        if (!response.IsSuccess) throw new InvalidOperationException($"Layla {name}: status {response.Status}.");
         return response;
     }
 
     private async Task RestoreModeAsync()
     {
         if (!_restoreMode) return;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        using var timeout = new CancellationTokenSource(RazerLaylaProtocol.RestoreTimeout);
         try
         {
-            await SendAsync(1, 2, [5, 1], timeout.Token).ConfigureAwait(false);
+            await SendAsync(id => RazerLaylaProtocol.CreateMode(id, restore: true), "restore mode", timeout.Token).ConfigureAwait(false);
             _restoreMode = false;
         }
         catch (Exception exception) { ReportError($"Control Pod mode restore failed: {exception.Message}"); }

@@ -60,7 +60,7 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         var serial = await WindowsHidDiscovery.TryReadSerialNumberAsync(_connection.DevicePath, token).ConfigureAwait(false);
         if (ValidSerial(serial) is { } hidSerial) return hidSerial;
         if (!BlackSharkV3ProProtocol.SupportsSpeakerEq(_connection.ProductId)) return null;
-        var reply = await ReadResponseAsync(BlackSharkV3ProProtocol.Create(BlackSharkV3ProProtocol.GetSerial, 0,
+        var reply = await ReadResponseAsync(BlackSharkWire.Encode("serial",
             _connection.Wireless), token).ConfigureAwait(false);
         if (reply is null) return null;
         var bytes = reply.Arguments.TakeWhile(value => value != 0).ToArray();
@@ -85,7 +85,7 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         Action<string>? diagnostic = null,
         CancellationToken cancellationToken = default)
     {
-        var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(0x1532, cancellationToken)
+        var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(BlackSharkWire.Vendor, cancellationToken)
             .ConfigureAwait(false);
         // The control shape is also used by other Razer headsets (Kraken V4 enumerates
         // FF13/FF14 with a 64-byte output report), so shape alone is not an identity
@@ -110,7 +110,7 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         }
 
         var chosen = candidates
-            .Where(item => item.UsagePage == 0xFF14)
+            .Where(item => item.UsagePage == BlackSharkWire.Pages[0])
             .OrderByDescending(item => item.Access == DeviceAccessState.Available)
             .ThenBy(item => ProductPriority(item.ProductId))
             .FirstOrDefault()
@@ -181,7 +181,7 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
                 {
                     var link = await transport.SendAsync(
                         BlackSharkV3ProProtocol.CreateGetWirelessConnectionStatus(), cancellationToken).ConfigureAwait(false);
-                    if (link is { Status: BlackSharkV3ProProtocol.StatusOk, Arguments.Length: > 0 })
+                    if (link is { Arguments.Length: > 0 } && link.Status == BlackSharkV3ProProtocol.StatusOk)
                         linkConnected = link.Arguments[0] == 1;
                     diagnostic?.Invoke($"BlackShark wireless link: {linkConnected?.ToString() ?? "no response"}");
                 }
@@ -212,20 +212,16 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
 
         var battery = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetBattery(_connection.Wireless),
-            0x21,
             cancellationToken).ConfigureAwait(false);
         var charging = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetCharging(_connection.Wireless),
-            0x2A,
             cancellationToken).ConfigureAwait(false);
         var sidetone = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetSidetone(_connection.Wireless),
-            0x19,
             cancellationToken).ConfigureAwait(false);
         var anc = await ReadAncAsync(cancellationToken).ConfigureAwait(false);
         var gameChat = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetGameChat(_connection.Wireless),
-            BlackSharkV3ProProtocol.GameChatReadClass,
             cancellationToken).ConfigureAwait(false);
         byte? micPreset = null;
         int[]? micBands = null;
@@ -282,7 +278,6 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         {
             return await ReadValueAsync(
                 BlackSharkV3ProProtocol.CreateGetBattery(_connection.Wireless),
-                0x21,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (
@@ -299,13 +294,13 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         var request = BlackSharkV3ProProtocol.CreateSetSidetone(level, _connection.Wireless);
         var previous = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetSidetone(_connection.Wireless),
-            0x19,
             cancellationToken).ConfigureAwait(false);
         if (previous is null) throw new IOException("BlackShark sidetone could not be read before applying the setting.");
         try
         {
             await _transport.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-            var actual = await ReadValueWithRetryAsync(0x19, level, cancellationToken).ConfigureAwait(false);
+            var actual = await ReadValueWithRetryAsync(
+                BlackSharkV3ProProtocol.CreateGetSidetone(_connection.Wireless), level, cancellationToken).ConfigureAwait(false);
             if (actual is null) throw new IOException("BlackShark sidetone readback timed out.");
             if (actual != level)
             {
@@ -407,9 +402,9 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
             await _transport.WriteAsync(request, cancellationToken).ConfigureAwait(false);
             var actual = await ReadAncWithRetryAsync(mode, level, cancellationToken).ConfigureAwait(false);
             if (actual.Mode is null) throw new IOException("BlackShark ANC readback timed out.");
-            if (actual.Mode != mode || (mode == BlackSharkAncMode.Anc && actual.Level != Math.Clamp(level, 1, 4)))
+            if (actual.Mode != mode || (mode == BlackSharkAncMode.Anc && actual.Level != BlackSharkV3ProProtocol.NormalizeAncLevel(mode, level)))
             {
-                throw new InvalidOperationException($"BlackShark ANC readback was {actual.Mode}/{actual.Level}, expected {mode}/{request[14]}.");
+                throw new InvalidOperationException($"BlackShark ANC readback was {actual.Mode}/{actual.Level}, expected {mode}/{request[BlackSharkWire.Payload + BlackSharkWire.AncLevel]}.");
             }
         }
         catch
@@ -429,14 +424,13 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         var request = BlackSharkV3ProProtocol.CreateSetGameChat(balance, _connection.Wireless);
         var previousWire = await ReadValueAsync(
             BlackSharkV3ProProtocol.CreateGetGameChat(_connection.Wireless),
-            BlackSharkV3ProProtocol.GameChatReadClass,
             cancellationToken).ConfigureAwait(false);
         if (previousWire is null) throw new IOException("BlackShark game/chat balance could not be read before applying the setting.");
         try
         {
             await _transport.WriteAsync(request, cancellationToken).ConfigureAwait(false);
             var actualBalance = await ReadValueWithRetryAsync(
-                BlackSharkV3ProProtocol.GameChatReadClass, balance, cancellationToken).ConfigureAwait(false);
+                BlackSharkV3ProProtocol.CreateGetGameChat(_connection.Wireless), balance, cancellationToken).ConfigureAwait(false);
             if (actualBalance is null) throw new IOException("BlackShark game/chat balance readback timed out.");
             if (actualBalance != balance)
             {
@@ -461,23 +455,20 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         var response = await ReadResponseAsync(
             BlackSharkV3ProProtocol.CreateGetAnc(_connection.Wireless), cancellationToken)
             .ConfigureAwait(false);
-        if (response?.Arguments.Length >= 2 && TryMapAncMode(response.Arguments[0], out var mode))
+        if (response?.Arguments.Length >= 2 && BlackSharkWire.AncModes.Read(response.Arguments) is int mode)
         {
-            return (mode, response.Arguments[1]);
+            return ((BlackSharkAncMode)mode, response.Arguments[BlackSharkWire.AncLevel]);
         }
 
         return (null, null);
     }
 
-    private async Task<byte?> ReadValueWithRetryAsync(byte commandClass, int expected, CancellationToken cancellationToken)
+    private async Task<byte?> ReadValueWithRetryAsync(byte[] request, int expected, CancellationToken cancellationToken)
     {
         byte? value = null;
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            value = await ReadValueAsync(
-                BlackSharkV3ProProtocol.Create(commandClass, 0x00, _connection.Wireless),
-                commandClass,
-                cancellationToken).ConfigureAwait(false);
+            value = await ReadValueAsync(request, cancellationToken).ConfigureAwait(false);
             if (value == expected)
             {
                 return value;
@@ -497,7 +488,7 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         for (var attempt = 0; attempt < 3; attempt++)
         {
             value = await ReadAncAsync(cancellationToken).ConfigureAwait(false);
-            if (value.Mode == mode && (mode != BlackSharkAncMode.Anc || value.Level == Math.Clamp(level, 1, 4)))
+            if (value.Mode == mode && (mode != BlackSharkAncMode.Anc || value.Level == BlackSharkV3ProProtocol.NormalizeAncLevel(mode, level)))
             {
                 return value;
             }
@@ -513,21 +504,21 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         try
         {
             var response = await _transport.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (response is null) _diagnostic?.Invoke($"BlackShark query 0x{request[10]:X2} timed out.");
+            if (response is null) _diagnostic?.Invoke($"BlackShark query 0x{request[BlackSharkWire.Command]:X2} timed out.");
             return response;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException)
         {
-            _diagnostic?.Invoke($"BlackShark query 0x{request[10]:X2} failed: {exception.Message}");
+            _diagnostic?.Invoke($"BlackShark query 0x{request[BlackSharkWire.Command]:X2} failed: {exception.Message}");
             return null;
         }
     }
 
     private async Task<byte?> ReadValueAsync(
         byte[] request,
-        byte expectedClass,
         CancellationToken cancellationToken)
     {
+        var expectedClass = request[BlackSharkWire.Command];
         var response = await ReadResponseAsync(request, cancellationToken).ConfigureAwait(false);
         if (response is null || response.CommandClass != expectedClass || response.Arguments.Length == 0)
         {
@@ -537,7 +528,7 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
 
         _diagnostic?.Invoke(
             $"BlackShark GET class 0x{expectedClass:X2} answered value=0x{response.Arguments[0]:X2} " +
-            $"direction=0x{request[9]:X2}");
+            $"direction=0x{request[BlackSharkWire.Direction]:X2}");
         return response.Arguments[0];
     }
 
@@ -592,14 +583,14 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
         }
 
         var namedV3Pro = productName?.Contains(
-            "BlackShark V3 Pro", StringComparison.OrdinalIgnoreCase) == true;
+            BlackSharkWire.NameFragment, StringComparison.OrdinalIgnoreCase) == true;
         if (channel != RazerHeadsetChannel.DedicatedBlackShark &&
             !(channel == RazerHeadsetChannel.Unsupported && namedV3Pro))
         {
             return false;
         }
 
-        if (usagePage is not (0xFF13 or 0xFF14) || usage != 0x0001 ||
+        if (!BlackSharkWire.Pages.Contains(usagePage) || usage != BlackSharkWire.Usage ||
             outputReportByteLength < BlackSharkV3ProProtocol.ReportLength)
         {
             return false;
@@ -610,37 +601,11 @@ public sealed partial class BlackSharkHeadsetService : IAsyncDisposable
 
     // Only the wireless dongle pid answers on the active link; prefer it so a plugged-in USB
     // cable cannot make a 2.4 GHz session look wired.
-    private static int ProductPriority(ushort productId) => productId switch
-    {
-        BlackSharkV3ProProtocol.DongleProductId => 0,
-        BlackSharkV3ProProtocol.WirelessProductId => 1,
-        BlackSharkV3ProProtocol.WiredProductId => 2,
-        BlackSharkV3ProProtocol.UsbProductId => 2,
-        _ => 3,
-    };
+    private static int ProductPriority(ushort productId) => BlackSharkWire.Find(productId)?.Priority ?? 3;
 
     private static string DescribeInterface(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
         $"product='{item.ProductName}' pid_{item.ProductId:X4}:0x{item.UsagePage:X4}:0x{item.Usage:X4}:" +
         $"in{item.InputReportByteLength}/out{item.OutputReportByteLength}/{item.Access}";
-
-    private static bool TryMapAncMode(byte raw, out BlackSharkAncMode mode)
-    {
-        switch (raw)
-        {
-            case (byte)BlackSharkAncMode.Off:
-                mode = BlackSharkAncMode.Off;
-                return true;
-            case (byte)BlackSharkAncMode.Anc:
-                mode = BlackSharkAncMode.Anc;
-                return true;
-            case (byte)BlackSharkAncMode.Ambient:
-                mode = BlackSharkAncMode.Ambient;
-                return true;
-            default:
-                mode = default;
-                return false;
-        }
-    }
 
     public async ValueTask DisposeAsync()
     {

@@ -46,7 +46,6 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
     private readonly IRazerGipHeadsetTransport _transport;
     private readonly SemaphoreSlim _eqGate = new(1, 1);
     private readonly RazerGipHeadsetCommands _commands;
-    private readonly RazerGipHeadsetDialect _dialect;
     private readonly ushort _productId;
     private readonly Action<string>? _diagnostic;
 
@@ -78,7 +77,6 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
 
         _productId = productId;
         _commands = RazerGipHeadsetProtocol.Commands(productId);
-        _dialect = RazerGipHeadsetProtocol.ResolveDialect(productId);
         _diagnostic = diagnostic;
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
     }
@@ -200,9 +198,8 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
                 errors, cancellationToken).ConfigureAwait(false);
             if (level.Ok)
             {
-                sidetone = _dialect == RazerGipHeadsetDialect.Simone
-                    ? level.Value == 0 ? (byte)0 : (byte)100
-                    : (byte)Math.Round(level.Value * 100 / 255.0);
+                sidetone = (byte)Math.Round(Math.Min(level.Value, RazerGipHeadsetProtocol.SidetoneOn(_productId)) * 100 /
+                    (double)RazerGipHeadsetProtocol.SidetoneOn(_productId));
             }
         }
 
@@ -408,11 +405,7 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
     private async Task<byte[]> ReadEqPresetPayloadAsync(CancellationToken cancellationToken)
     {
         var payload = await ReadAsync(_commands.EqPresetRead, cancellationToken).ConfigureAwait(false);
-        _ = RazerGipHeadsetProtocol.ReadEqPreset(_productId, payload);
-        if (_dialect == RazerGipHeadsetDialect.ValkyrieT3 && payload.Length < 5)
-        {
-            throw new InvalidDataException("Valkyrie T3 EQ preset response is shorter than 5 bytes.");
-        }
+        RazerGipHeadsetProtocol.ValidateEqPresetForWrite(_productId, payload);
         return payload;
     }
 
@@ -424,28 +417,15 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
         return payload[..length];
     }
 
-    private byte[] CreateEqPresetPayload(byte preset, byte[] current)
-    {
-        switch (_dialect)
-        {
-            case RazerGipHeadsetDialect.Simone: return [0x00, preset];
-            case RazerGipHeadsetDialect.SimoneX:
-            case RazerGipHeadsetDialect.OdessaT1R: return [preset];
-            case RazerGipHeadsetDialect.Protocol40: return [current[0], 1, 1, preset];
-            case RazerGipHeadsetDialect.ValkyrieT3:
-                var payload = current.ToArray();
-                payload[3] = preset;
-                return payload;
-            default: throw new NotSupportedException("This GIP family has no EQ preset command.");
-        }
-    }
+    private byte[] CreateEqPresetPayload(byte preset, byte[] current) =>
+        RazerGipHeadsetProtocol.CreateEqPresetPayload(_productId, preset, current);
 
     private async Task VerifyEqPresetAsync(byte[] expected, CancellationToken cancellationToken)
     {
         var actual = await ReadEqPresetPayloadAsync(cancellationToken).ConfigureAwait(false);
         if (RazerGipHeadsetProtocol.ReadEqPreset(_productId, actual) !=
                 RazerGipHeadsetProtocol.ReadEqPreset(_productId, expected) ||
-            ((_dialect is RazerGipHeadsetDialect.Protocol40 or RazerGipHeadsetDialect.ValkyrieT3) &&
+            (RazerGipHeadsetProtocol.VerifyPresetSelector(_productId) &&
                 actual[0] != expected[0]))
         {
             throw new IOException("GIP EQ preset readback did not match the requested preset/selector.");
@@ -488,19 +468,12 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
         }
 
         // Simone exposes monitoring as a boolean; the other families take 0..255.
-        var value = _dialect == RazerGipHeadsetDialect.Simone
-            ? enabled ? (byte)1 : (byte)0
-            : enabled ? (byte)255 : (byte)0;
+        var value = enabled ? RazerGipHeadsetProtocol.SidetoneOn(_productId) : (byte)0;
         await WriteAsync(_commands.SidetoneLevelWrite, SidetonePayload(value), cancellationToken)
             .ConfigureAwait(false);
     }
 
-    private byte[] SidetonePayload(byte value) => _dialect switch
-    {
-        RazerGipHeadsetDialect.Simone => [0, value],
-        RazerGipHeadsetDialect.ValkyrieT3 => [1, 3, value],
-        _ => [value],
-    };
+    private byte[] SidetonePayload(byte value) => RazerGipHeadsetProtocol.CreateSidetonePayload(_productId, value);
 
     public async Task SetAncAsync(
         RazerAncState state,
@@ -529,9 +502,7 @@ public sealed partial class RazerGipHeadsetService : IRazerHeadsetControlService
             throw new NotSupportedException($"GIP product {_productId:X4} has no DND command.");
         }
 
-        byte[] payload = _dialect is RazerGipHeadsetDialect.ValkyrieT3 or RazerGipHeadsetDialect.Protocol40
-            ? [1, enabled ? (byte)1 : (byte)0]
-            : [enabled ? (byte)1 : (byte)0];
+        var payload = RazerGipHeadsetProtocol.CreateDndPayload(_productId, enabled);
         await WriteAsync(_commands.DndWrite, payload, cancellationToken).ConfigureAwait(false);
     }
 

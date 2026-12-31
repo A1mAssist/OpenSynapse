@@ -98,7 +98,7 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
     {
         var connection = await RazerAccessoryDiscovery.FindAsync(
             productId,
-            91,
+            RazerAccessoryProtocol.ReportLength91,
             diagnostic,
             cancellationToken).ConfigureAwait(false);
         return connection is null
@@ -231,15 +231,13 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
     {
         await QueryAsync(
             RazerControlPodAccessoryProtocol.SetHomeScreenActiveItem,
-            2,
-            new byte[] { checked((byte)item), checked((byte)item) },
+            RazerOledWire.Fields("SetHomeScreenActiveItem", checked((byte)item)),
             cancellationToken).ConfigureAwait(false);
         var readback = await QueryAsync(
             RazerControlPodAccessoryProtocol.GetHomeScreenActiveItem,
-            0,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken).ConfigureAwait(false);
-        var actual = RazerControlPodAccessoryProtocol.ReadPair(readback).Item;
+        var actual = RazerControlPodAccessoryProtocol.ReadHomeItem(readback);
         if (actual != item)
         {
             throw new InvalidOperationException(
@@ -257,12 +255,10 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
     {
         await QueryAsync(
             setCommand,
-            1,
             new byte[] { checked((byte)value) },
             cancellationToken).ConfigureAwait(false);
         var readback = await QueryAsync(
             getCommand,
-            0,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken).ConfigureAwait(false);
         var actual = RazerControlPodAccessoryProtocol.ReadByte(readback);
@@ -282,12 +278,10 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
     {
         await QueryAsync(
             setCommand,
-            2,
-            new byte[] { checked((byte)first), checked((byte)second) },
+            RazerOledWire.Fields("SetScreensaver", checked((byte)first), checked((byte)second)),
             cancellationToken).ConfigureAwait(false);
         var readback = await QueryAsync(
             getCommand,
-            0,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken).ConfigureAwait(false);
         var actual = RazerControlPodAccessoryProtocol.ReadPair(readback);
@@ -307,7 +301,7 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
         try
         {
             var response = await QueryAsync(
-                commandId, 0, ReadOnlyMemory<byte>.Empty, cancellationToken)
+                commandId, ReadOnlyMemory<byte>.Empty, cancellationToken)
                 .ConfigureAwait(false);
             return RazerControlPodAccessoryProtocol.ReadByte(response);
         }
@@ -327,7 +321,7 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
         try
         {
             var response = await QueryAsync(
-                commandId, 0, ReadOnlyMemory<byte>.Empty, cancellationToken)
+                commandId, ReadOnlyMemory<byte>.Empty, cancellationToken)
                 .ConfigureAwait(false);
             var (mode, item) = RazerControlPodAccessoryProtocol.ReadPair(response);
             return new RazerControlPodScreensaver(mode, item);
@@ -347,10 +341,9 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
         {
             var response = await QueryAsync(
                 RazerControlPodAccessoryProtocol.GetHomeScreenActiveItem,
-                0,
                 ReadOnlyMemory<byte>.Empty,
                 cancellationToken).ConfigureAwait(false);
-            return RazerControlPodAccessoryProtocol.ReadPair(response).Item;
+            return RazerControlPodAccessoryProtocol.ReadHomeItem(response);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -359,21 +352,9 @@ internal sealed class RazerControlPodAccessoryService : IRazerOledService
         }
     }
 
-    private Task<byte[]> QueryAsync(
-        byte commandId,
-        byte dataSize,
-        ReadOnlyMemory<byte> arguments,
-        CancellationToken cancellationToken) =>
-        _client.QueryAsync(
-            dataSize,
-            RazerControlPodAccessoryProtocol.CommandClass,
-            commandId,
-            arguments,
-            response => RazerAccessoryProtocol.MatchesCommand(
-                response,
-                RazerControlPodAccessoryProtocol.CommandClass,
-                commandId),
-            cancellationToken);
+    // The accessory route declares the actual argument count, not the OLED reply length.
+    private Task<byte[]> QueryAsync(byte commandId, ReadOnlyMemory<byte> arguments, CancellationToken cancellationToken) =>
+        _client.QueryAsync(RazerControlPodAccessoryProtocol.CommandClass, commandId, arguments, cancellationToken);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

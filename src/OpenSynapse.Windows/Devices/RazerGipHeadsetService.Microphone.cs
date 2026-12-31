@@ -7,7 +7,7 @@ public sealed partial class RazerGipHeadsetService
     public async Task<RazerHeadsetEqualizerState> ReadMicEqualizerAsync(CancellationToken token = default)
     {
         var commands = RazerGipHeadsetProtocol.MicEqCommands(_productId);
-        var prefix = _dialect == RazerGipHeadsetDialect.Simone ? 1 : 0;
+        var prefix = RazerGipHeadsetProtocol.MicEqOffset(_productId);
         var count = RazerGipHeadsetProtocol.EqBandCount(_productId);
         var preset = await ReadMicPayloadAsync(commands.PresetRead, 1, token).ConfigureAwait(false);
         var bands = await ReadMicPayloadAsync(commands.BandsRead, count, token).ConfigureAwait(false);
@@ -22,7 +22,7 @@ public sealed partial class RazerGipHeadsetService
         var count = RazerGipHeadsetProtocol.EqBandCount(_productId);
         if (bands is not null && bands.Count != count) throw new ArgumentException("Incorrect microphone EQ band count.", nameof(bands));
         var requested = bands?.ToArray();
-        var prefix = _dialect == RazerGipHeadsetDialect.Simone ? 1 : 0;
+        var prefix = RazerGipHeadsetProtocol.MicEqOffset(_productId);
         await _eqGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
@@ -30,7 +30,7 @@ public sealed partial class RazerGipHeadsetService
             var oldBands = await ReadMicPayloadAsync(commands.BandsRead, count, token).ConfigureAwait(false);
             var nextPreset = oldPreset.ToArray();
             if (preset.HasValue) nextPreset[prefix] = preset.Value;
-            else if (requested is not null && _dialect != RazerGipHeadsetDialect.ValkyrieT1T2)
+            else if (requested is not null && RazerGipHeadsetProtocol.MicEqHasCustom(_productId))
                 nextPreset[prefix] = RazerGipHeadsetProtocol.MicEqPresets(_productId)[^1];
             var nextBands = oldBands.ToArray();
             requested?.CopyTo(nextBands, prefix);
@@ -62,9 +62,9 @@ public sealed partial class RazerGipHeadsetService
 
     private async Task<byte[]> ReadMicPayloadAsync(ushort command, int count, CancellationToken token)
     {
-        var prefix = _dialect == RazerGipHeadsetDialect.Simone ? 1 : 0;
+        var prefix = RazerGipHeadsetProtocol.MicEqOffset(_productId);
         var payload = await ExchangeAsync(command,
-            RazerGipHeadsetProtocol.CreateWrite(_productId, command, prefix == 1 ? new byte[count + 1] : []), token).ConfigureAwait(false);
+            RazerGipHeadsetProtocol.CreateWrite(_productId, command, prefix > 0 ? new byte[count + prefix] : []), token).ConfigureAwait(false);
         if (payload.Length < prefix + count) throw new InvalidDataException("Microphone EQ reply is incomplete.");
         return payload[..(prefix + count)];
     }

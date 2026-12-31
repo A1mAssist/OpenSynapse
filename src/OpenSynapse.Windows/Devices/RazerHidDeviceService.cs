@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.ComponentModel;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Devices;
@@ -50,7 +48,7 @@ public sealed partial class RazerHidDeviceService
     private static readonly TimeSpan MiddlewareProbePositiveTtl = TimeSpan.FromHours(12);
     // Middleware bundles increment the transaction id per exchange; the firmware only
     // matches it against the response, so one fixed value works for a single request.
-    private const byte MiddlewareTransactionId = 0x1F;
+    private static byte MiddlewareTransactionId => RazerFeatureTransport.InitialTransaction;
     private static readonly IReadOnlySet<RazerHidBackendCapability> MappingCapabilities =
         new HashSet<RazerHidBackendCapability>
         {
@@ -85,7 +83,7 @@ public sealed partial class RazerHidDeviceService
         _keyboardModeStore = keyboardModeStore;
         _mappingInputFallback = mappingInputFallback;
         AnalogHosts = new(this, mappingInputFallback);
-        _frameSender = frameSender ?? new RazerHidHidReportTransport().SendFeatureAsync;
+        _frameSender = frameSender ?? new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendFeatureAsync;
         _executor = new RazerHidRequestExecutor(transport, _endpointCache, WriteDiagnostic);
     }
 
@@ -218,7 +216,7 @@ public sealed partial class RazerHidDeviceService
             serial = connection.MouseSerial ?? await ReadOptionalSerialAsync(connection, cancellationToken).ConfigureAwait(false);
             // The Windows serial fallback bypasses the feature transport's pending-call guard.
             if (string.IsNullOrWhiteSpace(serial) &&
-                (!RazerHidDeviceCatalog.IsLeviathanV2X(connection.Definition.ProductId) ||
+                (!RazerHidDeviceCatalog.GuardSerialFallback(connection.Definition.ProductId) ||
                  !RazerFeatureTransport.IsNativeCallPending(connection.DevicePath!)))
             {
                 serial = await WindowsHidDiscovery.TryReadSerialNumberAsync(
@@ -345,7 +343,7 @@ public sealed partial class RazerHidDeviceService
 
     internal async Task<string?> ReadOptionalSerialAsync(RazerHidDeviceConnection connection, CancellationToken token)
     {
-        if (!connection.Definition.Transactions.ContainsKey("razer_chroma_standard_get_serial")) return null;
+        if (!connection.Definition.Transactions.ContainsKey(RazerHidStandardProtocol.SerialBuilder)) return null;
         try
         {
             var serial = await GetSerialAsync(connection, token).ConfigureAwait(false);
@@ -770,23 +768,15 @@ public sealed partial class RazerHidDeviceService
             cancellationToken);
 
     public Task SetFnPrimaryAsync(RazerHidDeviceConnection connection, bool fnFunctionsArePrimary, CancellationToken cancellationToken = default) =>
-        ExecuteWithoutResultAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_fn_key_toggle", 0x02, 0x02, 0x06,
-            [0x00, fnFunctionsArePrimary ? (byte)1 : (byte)0]), cancellationToken);
+        ExecuteWithoutResultAsync(connection, RazerKeyboardProtocol.FnPrimary(connection.Definition, fnFunctionsArePrimary), cancellationToken);
 
     public async Task<RazerHidKeyswitchOptimization> GetKeyswitchOptimizationAsync(
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken = default)
     {
-        var response = await ExecuteAsync(connection, RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_get_keyswitch_optimization", 0x04, 0x02, 0x82, []), cancellationToken).ConfigureAwait(false);
-        var arguments = RazerHidStandardProtocol.Arguments(response, 4);
-        return (arguments[1], arguments[3]) switch
-        {
-            (0x14, 0x28) => RazerHidKeyswitchOptimization.Typing,
-            (0x00, 0x00) => RazerHidKeyswitchOptimization.Gaming,
-            _ => throw new InvalidDataException("Device returned an unknown keyswitch optimization state."),
-        };
+        var response = await ExecuteAsync(connection, RazerKeyboardProtocol.GetOptimization(connection.Definition),
+            cancellationToken).ConfigureAwait(false);
+        return RazerKeyboardProtocol.ReadOptimization(response);
     }
 
     public async Task SetKeyswitchOptimizationAsync(
@@ -794,19 +784,7 @@ public sealed partial class RazerHidDeviceService
         RazerHidKeyswitchOptimization optimization,
         CancellationToken cancellationToken = default)
     {
-        if (!Enum.IsDefined(optimization))
-        {
-            throw new ArgumentOutOfRangeException(nameof(optimization));
-        }
-        var typing = optimization == RazerHidKeyswitchOptimization.Typing;
-        var command1 = RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_set_keyswitch_optimization_command1", 0x04, 0x02, 0x02,
-            typing ? [0x00, 0x14, 0x00, 0x28, 0x00] : [0x00, 0x00, 0x00, 0x00],
-            allowArgumentsBeyondDeclaredSize: typing);
-        var command2 = RazerHidStandardProtocol.Create(connection.Definition,
-            "razer_chroma_misc_set_keyswitch_optimization_command2", 0x05, 0x02, 0x15,
-            typing ? [0x01, 0x00, 0x14, 0x00, 0x28, 0x00] : [0x01, 0x00, 0x00, 0x00, 0x00],
-            allowArgumentsBeyondDeclaredSize: typing);
+        var (command1, command2) = RazerKeyboardProtocol.SetOptimization(connection.Definition, optimization);
         await ExecuteWithoutResultAsync(connection, command1, cancellationToken).ConfigureAwait(false);
         await ExecuteWithoutResultAsync(connection, command2, cancellationToken).ConfigureAwait(false);
     }
@@ -822,7 +800,9 @@ public sealed partial class RazerHidDeviceService
         bool placeholder = false)
     {
         var resolved = state == RazerHidEndpointState.Resolved;
-        var capabilities = resolved ? GetCapabilities(definition) : FrozenSet<RazerHidBackendCapability>.Empty;
+        var zones = resolved ? GetLightingZoneCapabilities(definition)
+            : FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty;
+        var capabilities = resolved ? ResolveCapabilities(definition, zones.Values) : FrozenSet<RazerHidBackendCapability>.Empty;
         if (resolved && excludedCapabilities is not null)
         {
             capabilities = capabilities.Except(excludedCapabilities).ToFrozenSet();
@@ -831,43 +811,10 @@ public sealed partial class RazerHidDeviceService
         {
             capabilities = capabilities.Union(extraCapabilities).ToFrozenSet();
         }
-        return new(definition, path, physicalDeviceKey, state,
-            capabilities,
-            resolved
-                ? GetLightingZoneCapabilities(definition)
-                : FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty,
-            error)
+        return new(definition, path, physicalDeviceKey, state, capabilities, zones, error)
         {
             IsPlaceholder = placeholder,
         };
     }
 
-}
-
-/// <summary>
-/// Formats one row of the HID command scan. The status byte is the whole contract: the
-/// firmware answers 0x02 for a command it supports and 0x05 for one it does not.
-/// </summary>
-internal static class HidCommandScan
-{
-    internal static readonly byte[] ScanClasses = [0x00, 0x03, 0x07, 0x0D, 0x0C, 0x15, 0x1D];
-
-    internal const string StatusLegend =
-        "status legend: 0x02 success, 0x01 busy, 0x03 rejected, 0x05 not supported";
-
-    internal static string FormatHeader(string displayName, ushort productId) =>
-        $"# OpenSynapse HID command scan{Environment.NewLine}" +
-        $"device: {displayName}{Environment.NewLine}" +
-        $"pid: 1532:{productId:X4}{Environment.NewLine}" +
-        "mode: read-only (device-to-host commands)" + Environment.NewLine +
-        $"{StatusLegend}{Environment.NewLine}" +
-        $"columns: class command status args{Environment.NewLine}";
-
-    internal static string FormatRow(byte commandClass, byte commandId, byte[] response) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"{commandClass:x2} {commandId:x2} {response[1]:x2} {Hex(response.AsSpan(RazerFeatureReport.ArgumentsOffset))}");
-
-    internal static string Hex(ReadOnlySpan<byte> payload) =>
-        Convert.ToHexString(payload[..Math.Min(payload.Length, 20)]).ToLowerInvariant();
 }

@@ -1,3 +1,6 @@
+using OpenSynapse.Core.DevicePacks;
+using Record = OpenSynapse.Windows.Protocols.RazerLegacyMouseWire.Record;
+using static OpenSynapse.Windows.Protocols.RazerLegacyMouseWire;
 using System.Buffers.Binary;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -10,30 +13,44 @@ internal static class RazerLegacyMouseHardwareProtocol
 {
     internal const uint ReadP2Ioctl = 0x8888303C;
     internal const uint WriteP2Ioctl = 0x88883024;
-    internal const int P2ProfileLength = 72;
-    private static readonly byte[] OrochiSources = [1, 2, 3, 4, 5, 8, 9, 0x20, 0x21];
+    private static readonly PackJson Layout = Data["orochi"].Object("profile", "start", "stride", "settleMs", "rows");
+    private static readonly int Stride = Layout["stride"].Integer(4, 4),
+        Start = Layout["start"].Integer(1, RazerHidP2Protocol.ProfileDataLength - 9 * Stride),
+        Profile = Layout["profile"].Integer(0, Start - 1);
+    internal static readonly int SettleMs = Layout["settleMs"].Integer(500, 5000);
+    // CMappingP2 swaps rows 4/5 and emits IntlRo/Kana scancodes for extra buttons.
+    // [button, hardware source, ...action bytes]; the first byte of a firmware row is immutable.
+    private static readonly Row[] Rows = Layout["rows"].Array(9, 9).Select((entry, row) =>
+    {
+        var values = entry.Array(Stride + 1, Stride + 1).Select(field => field.Byte()).ToArray();
+        return new Row(values[0], values[1], Start + row * Stride, values[2..]);
+    }).ToArray();
+    private sealed record Row(byte Button, byte Source, int Offset, byte[] Action);
+    private static readonly Dictionary<byte, Row> ByButton = Rows.ToDictionary(row => row.Button),
+        BySource = Rows.ToDictionary(row => row.Source);
+    private static readonly byte[] OrochiSources = BySource.Keys.ToArray();
+
+    static RazerLegacyMouseHardwareProtocol()
+    {
+        foreach (var product in RazerLegacyMouseMappingCatalog.Products.Where(product => IsOrochi(product.ProductId)))
+            if (!ByButton.Keys.ToHashSet().SetEquals(product.Inputs.Select(input => input.ButtonId)))
+                throw Layout.Error("orochi-source-mismatch");
+    }
 
     internal static bool IsOrochi(ushort productId) => productId is 0x0013 or 0x0014;
     internal static bool Supports(ushort productId) => IsOrochi(productId);
 
     internal static byte SourceForButton(ushort productId, byte button)
     {
-        if (IsOrochi(productId))
-            return button switch
-            {
-                1 or 2 or 3 or 4 or 5 or 0x20 or 0x21 => button,
-                9 => 8,
-                10 => 9,
-                _ => throw new ArgumentOutOfRangeException(nameof(button)),
-            };
-        throw new ArgumentOutOfRangeException(nameof(productId));
+        if (!IsOrochi(productId)) throw new ArgumentOutOfRangeException(nameof(productId));
+        return ByButton.TryGetValue(button, out var row) ? row.Source : throw new ArgumentOutOfRangeException(nameof(button));
     }
 
     internal static void Validate(RazerLegacyMouseHardwareSnapshot snapshot)
     {
         if (!Supports(snapshot.ProductId) || snapshot.Data is null ||
-            snapshot.Data.Length != P2ProfileLength ||
-            snapshot.ProfileId is 0 or 255 || snapshot.Data[0] != snapshot.ProfileId)
+            snapshot.Data.Length != RazerHidP2Protocol.ProfileDataLength ||
+            snapshot.ProfileId is 0 or 255 || snapshot.Data[Profile] != snapshot.ProfileId)
             throw new ArgumentException("Invalid legacy mouse hardware snapshot.", nameof(snapshot));
     }
 
@@ -66,38 +83,25 @@ internal static class RazerLegacyMouseHardwareProtocol
         Validate(before);
         var data = before.Data.ToArray();
         var sources = new List<byte>();
+        var protocol = RazerLegacyMouseMappingProtocol.ForProduct(before.ProductId);
         foreach (var record in records)
         {
-            if (record.Length != 64) throw new ArgumentException("Invalid native mapping record.", nameof(records));
-            if (Read(record, 0) != 0 && Read(record, 0) != before.ProductId ||
-                (Read(record, 16) & 0x07FFFFFF) != 0)
+            if (record.Length != Record.Length) throw new ArgumentException("Invalid native mapping record.", nameof(records));
+            var pid = Read(record, Record.Product);
+            if ((pid != 0 && pid != before.ProductId) || (Read(record, Record.Modifier) & Record.LayerMask) != 0)
                 throw new ArgumentException("The P2 mapping belongs to a different device or layer.", nameof(records));
-            var type = Read(record, 4);
-            var code = Read(record, 12);
-            var source = type == 2 && code == 0x73 ? (byte)0x20 :
-                type == 2 && code == 0x70 ? (byte)0x21 :
-                type == 1 && code is 1 or 2 or 3 or 4 or 5 or 8 or 9 ? (byte)code :
+            if (!protocol.TryGetButton(record, out var button) || !ByButton.TryGetValue(button, out var row))
                 throw new NotSupportedException("Unknown Orochi hardware input.");
-            var (offset, _) = Field(before.ProductId, source);
-            // CMappingP2::SetMappings: 4/5 swap rows; extra buttons emit IntlRo/Kana scancodes.
-            data[offset + 1] = source is 0x20 or 0x21 ? (byte)49 :
-                source == 4 ? (byte)5 : source == 5 ? (byte)4 : source;
-            data[offset + 2] = source == 0x20 ? (byte)135 : source == 0x21 ? (byte)136 : (byte)0;
-            data[offset + 3] = 0;
-            if (sources.Contains(source)) throw new ArgumentException("Duplicate hardware mapping source.", nameof(records));
-            sources.Add(source);
+            if (sources.Contains(row.Source)) throw new ArgumentException("Duplicate hardware mapping source.", nameof(records));
+            row.Action.CopyTo(data, row.Offset + 1);
+            sources.Add(row.Source);
         }
         return new(before with { Data = before.Data.ToArray() }, before with { Data = data }, sources);
     }
 
     internal static (int Offset, int Length) Field(ushort productId, byte source)
     {
-        if (IsOrochi(productId))
-        {
-            var row = source switch { 1 => 0, 2 => 1, 3 => 2, 4 => 4, 5 => 3,
-                8 => 7, 9 => 8, 0x20 => 6, 0x21 => 5, _ => -1 };
-            if (row >= 0) return (20 + row * 4, 4);
-        }
+        if (IsOrochi(productId) && BySource.TryGetValue(source, out var row)) return (row.Offset, Stride);
         throw new ArgumentException("Unknown hardware mapping source.", nameof(source));
     }
 
@@ -133,32 +137,10 @@ internal static class RazerLegacyMouseHardwareProtocol
     internal static byte[] CreateP2WriteFrame(RazerLegacyMouseHardwareSnapshot snapshot)
     {
         Validate(snapshot);
-        var packet = RazerHidP2Protocol.CreateReadProfileDataPacket(snapshot.ProfileId);
-        var frame = RazerHidP2Protocol.CreateTransportFrame(packet);
-        frame[3] = 0;
-        snapshot.Data.CopyTo(frame, 9);
-        frame[89] = RazerFeatureReport.CalculateCrc(frame);
-        return frame;
+        return RazerHidP2Protocol.CreateLegacyWriteFrame(snapshot.Data);
     }
 
-    internal static byte[] ParseP2Response(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
-    {
-        // CRzIoctl::GetFeatureP2 decodes status from byte 2; byte 1 is the envelope version.
-        if (request.Length != 91 || response.Length != 91 || response[0] != 0 ||
-            response[1] != 1 || response[2] != 2 || response[3] != request[3] ||
-            response[4] != request[4] || response[5] != request[5] || response[5] > 80 ||
-            response[89] != RazerFeatureReport.CalculateCrc(response))
-            throw new InvalidDataException("The P2 hardware response status, header or checksum is invalid.");
-        var packet = new byte[6 + response[5]];
-        packet[0] = response[4];
-        packet[1] = response[5];
-        packet[2] = response[3];
-        packet[3] = response[7];
-        packet[4] = response[6];
-        packet[5] = response[8];
-        response.Slice(9, response[5]).CopyTo(packet.AsSpan(6));
-        return packet;
-    }
-
-    private static uint Read(byte[] data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset));
+    // CRzIoctl::GetFeatureP2 uses a different status field from the read-only probe.
+    internal static byte[] ParseP2Response(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request) =>
+        RazerHidP2Protocol.ParseLegacyReply(response, request);
 }

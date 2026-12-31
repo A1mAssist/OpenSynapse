@@ -1,3 +1,5 @@
+using Elsa = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Elsa;
+using Pwm = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Pwm;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -5,7 +7,7 @@ namespace OpenSynapse.Windows.Devices;
 internal sealed class RazerThermalAccessoryService : IAsyncDisposable
 {
     private readonly RazerAccessoryCommandClient? _client;
-    private readonly Func<byte[], bool, CancellationToken, Task<byte[]>>? _elsa;
+    private readonly Func<byte[], CancellationToken, Task<byte[]>>? _elsa;
     private readonly Action<string>? _diagnostic;
     private readonly TimeSpan _pwmCommandSettleDelay;
     private readonly SemaphoreSlim _pwmGate = new(1, 1);
@@ -22,9 +24,10 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(pwmCommandSettleDelay));
     }
 
-    internal RazerThermalAccessoryService(Func<byte[], bool, CancellationToken, Task<byte[]>> elsa)
+    internal RazerThermalAccessoryService(string path, int inputLength, int outputLength, HidOutputTransport transport)
     {
-        _elsa = elsa;
+        var plan = Elsa.Transport.Bind(inputLength, outputLength);
+        _elsa = (report, token) => transport.QueryAsync(path, report, plan, token);
     }
 
     internal ushort ProductId => _client?.ProductId ?? RazerThermalAccessoryProtocol.HanboProductId;
@@ -47,11 +50,12 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             var endpoint = interfaces.FirstOrDefault(item => item.ProductId == productId && IsElsaInterface(item) &&
                 item.Access == OpenSynapse.Core.Devices.DeviceAccessState.Available);
             return endpoint is null ? null : new RazerThermalAccessoryService(
-                new RazerElsaTransport(endpoint.DevicePath, endpoint.InputReportByteLength, endpoint.OutputReportByteLength).QueryAsync);
+                endpoint.DevicePath, endpoint.InputReportByteLength, endpoint.OutputReportByteLength,
+                new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation));
         }
         var connection = await RazerAccessoryDiscovery.FindAsync(
             productId,
-            65,
+            Pwm.Length,
             diagnostic,
             cancellationToken,
             instanceId).ConfigureAwait(false);
@@ -94,17 +98,11 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         var request = isPump
             ? RazerThermalAccessoryProtocol.CreateHanboSetPump(mode, speed)
             : RazerThermalAccessoryProtocol.CreateHanboSetFan(mode, speed);
-        var commandClass = request[1];
-        var commandId = request[2];
-        await QueryHanboAsync(
-            request,
-            commandClass,
-            commandId,
-            cancellationToken).ConfigureAwait(false);
+        await QueryHanboAsync(request, cancellationToken).ConfigureAwait(false);
         var read = await QueryHanboAsync(isPump
             ? RazerThermalAccessoryProtocol.CreateHanboGetPumpInfo()
             : RazerThermalAccessoryProtocol.CreateHanboGetFanInfo(),
-            isPump ? (byte)0x12 : (byte)0x20, 1, cancellationToken).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false);
         var state = isPump ? RazerThermalAccessoryProtocol.ReadHanboPump(read) : RazerThermalAccessoryProtocol.ReadHanboFan(read);
         if (state.Mode != mode || state.TargetDuty != speed)
             throw new InvalidOperationException("Hanbo mode/duty readback did not match.");
@@ -119,14 +117,8 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         try
         {
             var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
-            var request = RazerThermalAccessoryProtocol.CreatePwmSetFanSpeed(0x01, thermalId, rpm);
-            await _client!.QueryAsync(
-                6,
-                0x0D,
-                0x01,
-                request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 3),
-                response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x01),
-                cancellationToken).ConfigureAwait(false);
+            var request = RazerThermalAccessoryProtocol.CreatePwmSetFanSpeed(Pwm.ClassId, thermalId, rpm);
+            await QueryPwmAsync(request, cancellationToken).ConfigureAwait(false);
             var readback = await ReadPwmChannelCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
             if (readback.TargetRpm != rpm)
             {
@@ -163,17 +155,11 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
-        var request = RazerThermalAccessoryProtocol.CreatePwmSetMode(0x01, thermalId, mode);
+        var request = RazerThermalAccessoryProtocol.CreatePwmSetMode(Pwm.ClassId, thermalId, mode);
         await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await _client!.QueryAsync(
-                4,
-                0x0D,
-                0x02,
-                request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 4),
-                response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x02),
-                cancellationToken).ConfigureAwait(false);
+            await QueryPwmAsync(request, cancellationToken).ConfigureAwait(false);
             if (_pwmCommandSettleDelay > TimeSpan.Zero)
             {
                 await Task.Delay(_pwmCommandSettleDelay, cancellationToken).ConfigureAwait(false);
@@ -212,17 +198,11 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
-        var request = RazerThermalAccessoryProtocol.CreatePwmSetDutyCycle(0x01, thermalId, dutyPercent);
+        var request = RazerThermalAccessoryProtocol.CreatePwmSetDutyCycle(Pwm.ClassId, thermalId, dutyPercent);
         await _pwmGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await _client!.QueryAsync(
-                3,
-                0x0D,
-                0x0D,
-                request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 3),
-                response => RazerAccessoryProtocol.MatchesCommand(response, 0x0D, 0x0D),
-                cancellationToken).ConfigureAwait(false);
+            await QueryPwmAsync(request, cancellationToken).ConfigureAwait(false);
             var actual = await ReadPwmDutyCycleCoreAsync(channelNumber, cancellationToken).ConfigureAwait(false);
             if (actual != dutyPercent)
             {
@@ -246,8 +226,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             : RazerThermalAccessoryProtocol.CreateHanboGetFanCurve();
         var response = await QueryHanboAsync(
             request,
-            request[1],
-            request[2],
             cancellationToken).ConfigureAwait(false);
         return RazerThermalAccessoryProtocol.ReadCurve(response);
     }
@@ -274,8 +252,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
     {
         var response = await QueryHanboAsync(
             RazerThermalAccessoryProtocol.CreateHanboGetLedBrightness(),
-            0x72,
-            1,
             cancellationToken).ConfigureAwait(false);
         return RazerThermalAccessoryProtocol.ReadHanboLedBrightness(response);
     }
@@ -293,8 +269,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         var device = kind == RazerThermalChannelKind.Pump ? 0 : 1;
         await QueryHanboAsync(
             RazerThermalAccessoryProtocol.CreateHanboSetLedBrightness(device, brightness),
-            0x70,
-            1,
             cancellationToken).ConfigureAwait(false);
         var (pump, fan) = await ReadHanboLedBrightnessAsync(cancellationToken).ConfigureAwait(false);
         var actual = kind == RazerThermalChannelKind.Pump ? pump : fan;
@@ -321,8 +295,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         var gpu = Math.Clamp((int)gpuCelsius, 0, 255);
         await QueryHanboAsync(
             RazerThermalAccessoryProtocol.CreateHanboSetCpuGpuTemperature(cpu, gpu),
-            0xC0,
-            0x01,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -336,8 +308,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
             : RazerThermalAccessoryProtocol.CreateHanboSetFanCurve(points);
         await QueryHanboAsync(
             request,
-            request[1],
-            request[2],
             cancellationToken).ConfigureAwait(false);
         var actual = await ReadHanboCurveAsync(kind, cancellationToken).ConfigureAwait(false);
         if (!actual.SequenceEqual(points)) throw new InvalidOperationException("Hanbo curve readback did not match.");
@@ -351,8 +321,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         {
             var info = await QueryHanboAsync(
                 RazerThermalAccessoryProtocol.CreateHanboGetDeviceInfo(),
-                0x01,
-                0x01,
                 cancellationToken).ConfigureAwait(false);
             edition = RazerThermalAccessoryProtocol.ReadHanboEdition(info);
         }
@@ -366,8 +334,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         {
             var fan = await QueryHanboAsync(
                 RazerThermalAccessoryProtocol.CreateHanboGetFanInfo(),
-                0x20,
-                0x01,
                 cancellationToken).ConfigureAwait(false);
             channels.Add(RazerThermalAccessoryProtocol.ReadHanboFan(fan));
         }
@@ -381,8 +347,6 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         {
             var pump = await QueryHanboAsync(
                 RazerThermalAccessoryProtocol.CreateHanboGetPumpInfo(),
-                0x12,
-                0x01,
                 cancellationToken).ConfigureAwait(false);
             channels.Add(RazerThermalAccessoryProtocol.ReadHanboPump(pump));
         }
@@ -460,15 +424,9 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         bool includeState = false)
     {
         var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
-        var request = RazerThermalAccessoryProtocol.CreatePwmGetFanSpeed(0x01, thermalId);
-        var response = await _client!.QueryAsync(
-            6,
-            0x0D,
-            0x81,
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 2),
-            candidate => RazerAccessoryProtocol.MatchesCommand(candidate, 0x0D, 0x81),
-            cancellationToken).ConfigureAwait(false);
-        var (current, target) = RazerThermalAccessoryProtocol.ReadPwmSpeed(response, 0x01, thermalId);
+        var request = RazerThermalAccessoryProtocol.CreatePwmGetFanSpeed(Pwm.ClassId, thermalId);
+        var response = await QueryPwmAsync(request, cancellationToken).ConfigureAwait(false);
+        var (current, target) = RazerThermalAccessoryProtocol.ReadPwmSpeed(response, Pwm.ClassId, thermalId);
         int? mode = null;
         int? duty = null;
         if (includeState)
@@ -506,15 +464,9 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
-        var request = RazerThermalAccessoryProtocol.CreatePwmGetMode(0x01, thermalId);
-        var response = await _client!.QueryAsync(
-            4,
-            0x0D,
-            0x82,
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 2),
-            candidate => RazerAccessoryProtocol.MatchesCommand(candidate, 0x0D, 0x82),
-            cancellationToken).ConfigureAwait(false);
-        return RazerThermalAccessoryProtocol.ReadPwmMode(response, 0x01, thermalId);
+        var request = RazerThermalAccessoryProtocol.CreatePwmGetMode(Pwm.ClassId, thermalId);
+        var response = await QueryPwmAsync(request, cancellationToken).ConfigureAwait(false);
+        return RazerThermalAccessoryProtocol.ReadPwmMode(response, Pwm.ClassId, thermalId);
     }
 
     private async Task<int> ReadPwmDutyCycleCoreAsync(
@@ -522,35 +474,37 @@ internal sealed class RazerThermalAccessoryService : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var thermalId = RazerThermalAccessoryProtocol.PwmThermalId(channelNumber);
-        var request = RazerThermalAccessoryProtocol.CreatePwmGetDutyCycle(0x01, thermalId);
-        var response = await _client!.QueryAsync(
-            3,
-            0x0D,
-            0x8D,
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, 2),
-            candidate => RazerAccessoryProtocol.MatchesCommand(candidate, 0x0D, 0x8D),
-            cancellationToken).ConfigureAwait(false);
-        return RazerThermalAccessoryProtocol.ReadPwmDutyCycle(response, 0x01, thermalId);
+        var request = RazerThermalAccessoryProtocol.CreatePwmGetDutyCycle(Pwm.ClassId, thermalId);
+        var response = await QueryPwmAsync(request, cancellationToken).ConfigureAwait(false);
+        return RazerThermalAccessoryProtocol.ReadPwmDutyCycle(response, Pwm.ClassId, thermalId);
+    }
+
+    // The command descriptor supplies the tuple. The live client supplies the discovered
+    // 65/91-byte endpoint, report ID and rolling transaction rather than the fixture header.
+    private Task<byte[]> QueryPwmAsync(byte[] request, CancellationToken cancellationToken)
+    {
+        var size = request[RazerFeatureReport.DataSizeOffset];
+        var commandClass = request[RazerFeatureReport.CommandClassOffset];
+        var commandId = request[RazerFeatureReport.CommandIdOffset];
+        return _client!.QueryAsync(size, commandClass, commandId,
+            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, size), cancellationToken);
     }
 
     private async Task<byte[]> QueryHanboAsync(
         byte[] request,
-        byte commandClass,
-        byte commandId,
         CancellationToken cancellationToken)
     {
         if (_elsa is null) throw new NotSupportedException("This is not an Elsa session.");
-        var ack = commandClass is 0x14 or 0x18 or 0x22 or 0x26 or 0xC0;
-        var response = await _elsa(request, ack, cancellationToken).ConfigureAwait(false);
-        if (!RazerThermalAccessoryProtocol.MatchesHanbo(response, commandClass, commandId))
-            throw new InvalidDataException("Elsa returned a different command.");
-        if (ack) RazerThermalAccessoryProtocol.ValidateHanboAck(response);
+        if (request.Length != Elsa.Output || request[0] != Elsa.ReportId || request[Elsa.RequestId] != Elsa.CommandId)
+            throw new ArgumentException("Invalid Elsa request header or length.");
+        var response = await _elsa(request, cancellationToken).ConfigureAwait(false);
+        if (Elsa.NeedsAck(request[Elsa.RequestClass])) RazerThermalAccessoryProtocol.ValidateHanboAck(response);
         return response;
     }
 
     internal static bool IsElsaInterface(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
         item.ProductId == RazerThermalAccessoryProtocol.HanboProductId &&
-        item.OutputReportByteLength >= 65 && item.InputReportByteLength is 64 or 65;
+        Elsa.Transport.Supports(item.InputReportByteLength, item.OutputReportByteLength);
 
     public ValueTask DisposeAsync() => _client?.DisposeAsync() ?? ValueTask.CompletedTask;
 

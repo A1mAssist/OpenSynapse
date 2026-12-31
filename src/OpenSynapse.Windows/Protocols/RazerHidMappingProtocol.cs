@@ -1,5 +1,6 @@
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -24,76 +25,50 @@ public sealed record RazerHidButtonAssignment(
 /// </summary>
 internal static class RazerHidMappingProtocol
 {
-    internal const byte TransactionId = 0x1F;
     internal const byte ProfileId = 0x01;
-    internal const int ReportDataSize = 80;
-    internal const byte SingleAssignmentDataSize = 10;
     internal const byte NormalMode = 0x00;
     internal const byte HypershiftMode = 0x01;
-    private const byte MappingClass = 0x02;
-    private const byte GetButtonListCommand = 0x84;
-    private const byte GetKeyAssignmentListCommand = 0x8F;
-    private const byte GetAssignmentCommand = 0x8C;
-    private const byte SetAssignmentCommand = 0x0C;
-    private const byte GetKeyAssignmentCommand = 0x8D;
-    private const byte SetKeyAssignmentCommand = 0x0D;
-    private const byte GetMultiKeyAssignmentCommand = 0x9E;
-    private const byte SetMultiKeyAssignmentCommand = 0x1E;
-    private const byte GetAnalogKeyAssignmentCommand = 0x92;
-    private const byte SetAnalogKeyAssignmentCommand = 0x12;
-    private const byte GetActiveKeymapCommand = 0xB6;
-    private const byte GetObmKeymapCommand = 0xB7;
-    private const byte SetObmKeymapCommand = 0x37;
-    private const int MultiKeyAssignmentStride = 9;
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-mapping");
+    private static readonly byte TransactionId = Definition["transaction"].Byte();
+    internal static readonly HidAssignmentLayout Assignment = new(Definition["assignment"]);
+    private static readonly HidAssignmentLayout Analog = new(Definition["analog"], analog: true);
+    private static readonly PackJson ButtonReadback = Definition["buttonReadback"].Object("mediaBytes", "hyperShiftValue");
+    private static readonly int MediaBytes = ButtonReadback["mediaBytes"].Integer(2, Assignment.MaxData);
+    private static readonly byte HyperShiftValue = (byte)ButtonReadback["hyperShiftValue"].Integer(1, byte.MaxValue);
+    internal static readonly int MaxBatch = Definition["maxBatch"].Integer(1, 79 / Assignment.Stride);
+    private static readonly HidFeatureCommand ButtonList = Command("getButtonList"),
+        KeyList = Command("getKeyAssignmentList"), GetButton = Command("getAssignment"), SetButton = Command("setAssignment"),
+        GetKey = Command("getKeyAssignment"), SetKey = Command("setKeyAssignment"), GetAnalog = Command("getAnalogKeyAssignment"),
+        SetAnalog = Command("setAnalogKeyAssignment"), ActiveKeymap = Command("getActiveKeymap"),
+        GetObm = Command("getObmKeymap"), SetObm = Command("setObmKeymap");
+    internal static readonly HidFeatureCommand GetMultiKey = Command("getMultiKeyAssignment"),
+        SetMultiKey = Command("setMultiKeyAssignment");
 
-    internal static RazerHidRequest GetButtonList() => new(
-        "mapping.getButtonList",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, ReportDataSize, MappingClass, GetButtonListCommand, []));
+    internal static RazerHidRequest GetButtonList() => Create("getButtonList", ButtonList, []);
 
     /// <summary>
     /// Keyboards list their key table with 0x8F. The 0x84 button list also carries
     /// modifier buttons that 0x8D rejects, so it cannot drive keyboard rows.
     /// </summary>
-    internal static RazerHidRequest GetKeyAssignmentList(byte profileId, byte mode) => new(
-        "mapping.getKeyAssignmentList",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, ReportDataSize, MappingClass, GetKeyAssignmentListCommand,
-            new[] { profileId, mode, (byte)0 }));
+    internal static RazerHidRequest GetKeyAssignmentList(byte profileId, byte mode) =>
+        Create("getKeyAssignmentList", KeyList, [profileId, mode, 0]);
 
-    internal static RazerHidRequest GetAssignment(byte profileId, byte buttonId, byte mode) => new(
-        "mapping.getAssignment",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, SingleAssignmentDataSize, MappingClass, GetAssignmentCommand,
-            new[] { profileId, buttonId, mode }));
+    internal static RazerHidRequest GetAssignment(byte profileId, byte buttonId, byte mode) =>
+        ReadAssignment("getAssignment", GetButton, Assignment, profileId, buttonId, mode);
 
     /// <summary>Keyboards read and write the key table (0x8D/0x0D), not the button table.</summary>
     internal static RazerHidRequest GetKeyAssignment(
         byte profileId,
         byte keyId,
         byte mode,
-        byte dataSize = SingleAssignmentDataSize) => new(
-        "mapping.getKeyAssignment",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, dataSize, MappingClass, GetKeyAssignmentCommand,
-            new[] { profileId, keyId, mode }));
+        byte? dataSize = null) => ReadAssignment("getKeyAssignment", GetKey, Assignment, profileId, keyId, mode, dataSize);
 
     /// <summary>
     /// Huntsman V3 Pro firmware rejects 0x8D for modifier and navigation keys. Synapse
     /// reads every key through the multi-key table instead, one nine-byte slot per key.
     /// </summary>
-    internal static RazerHidRequest GetMultiKeyAssignment(byte profileId, byte keyId, byte mode)
-    {
-        var arguments = new byte[1 + MultiKeyAssignmentStride];
-        arguments[0] = profileId;
-        arguments[1] = keyId;
-        arguments[2] = mode;
-        return new RazerHidRequest(
-            "mapping.getMultiKeyAssignment",
-            RazerFeatureReport.CreateRequest(
-                TransactionId, (byte)arguments.Length, MappingClass,
-                GetMultiKeyAssignmentCommand, arguments));
-    }
+    internal static RazerHidRequest GetMultiKeyAssignment(byte profileId, byte keyId, byte mode) =>
+        ReadMultiKey("getMultiKeyAssignment", profileId, [keyId], mode);
 
     /// <summary>
     /// Synapse reads the multi-key table in batches of eight {keyId, mode} slots,
@@ -103,62 +78,43 @@ internal static class RazerHidMappingProtocol
     internal static RazerHidRequest GetMultiKeyAssignments(
         byte profileId,
         IReadOnlyList<byte> keyIds,
-        byte mode)
+        byte mode) => ReadMultiKey("getMultiKeyAssignments", profileId, keyIds, mode);
+
+    private static RazerHidRequest ReadMultiKey(string name, byte profileId, IReadOnlyList<byte> keyIds, byte mode)
     {
-        if (keyIds.Count is 0 or > 8)
+        if (keyIds.Count == 0 || keyIds.Count > MaxBatch)
             throw new ArgumentOutOfRangeException(nameof(keyIds));
-        var arguments = new byte[1 + MultiKeyAssignmentStride * keyIds.Count];
+        var arguments = new byte[1 + Assignment.Stride * keyIds.Count];
         arguments[0] = profileId;
         for (var index = 0; index < keyIds.Count; index++)
-        {
-            arguments[1 + MultiKeyAssignmentStride * index] = keyIds[index];
-            arguments[2 + MultiKeyAssignmentStride * index] = mode;
-        }
-        return new RazerHidRequest(
-            "mapping.getMultiKeyAssignments",
-            RazerFeatureReport.CreateRequest(
-                TransactionId, (byte)arguments.Length, MappingClass,
-                GetMultiKeyAssignmentCommand, arguments));
+            Assignment.WriteSelector(arguments.AsSpan(1 + Assignment.Stride * index), keyIds[index], mode);
+        return Create(name, GetMultiKey, arguments, (byte)arguments.Length);
     }
 
     internal static RazerHidRequest GetAnalogKeyAssignment(
         byte profileId,
         byte keyId,
         byte mode,
-        byte dataSize = SingleAssignmentDataSize) => new(
-        "mapping.getAnalogKeyAssignment",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, dataSize, MappingClass, GetAnalogKeyAssignmentCommand,
-            new[] { profileId, keyId, mode }));
+        byte? dataSize = null) => ReadAssignment("getAnalogKeyAssignment", GetAnalog, Analog, profileId, keyId, mode, dataSize);
 
     /// <summary>02EB selects its active keymap before accessing the assignment table.</summary>
-    internal static RazerHidRequest GetActiveKeymap(byte profileId) => new(
-        "mapping.getActiveKeymap",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, 2, MappingClass, GetActiveKeymapCommand, new[] { profileId, (byte)0 }));
+    internal static RazerHidRequest GetActiveKeymap(byte profileId) =>
+        Create("getActiveKeymap", ActiveKeymap, [profileId, 0]);
 
     /// <summary>
     /// Synapse selects an OBM keymap before it reads any assignment table.
     /// The keypad engine rejects reads with 0x05 while the target keymap is unset.
     /// </summary>
-    internal static RazerHidRequest GetObmKeymap() => new(
-        "mapping.getObmKeymap",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, 1, MappingClass, GetObmKeymapCommand, []));
+    internal static RazerHidRequest GetObmKeymap() => Create("getObmKeymap", GetObm, []);
 
-    internal static RazerHidRequest SetObmKeymap(byte keymapId) => new(
-        "mapping.setObmKeymap",
-        RazerFeatureReport.CreateRequest(
-            TransactionId, 1, MappingClass, SetObmKeymapCommand, new[] { keymapId }));
+    internal static RazerHidRequest SetObmKeymap(byte keymapId) => Create("setObmKeymap", SetObm, [keymapId]);
 
     internal static RazerHidRequest SetAssignment(
         byte profileId,
         byte buttonId,
         byte mode,
         byte functionId,
-        ReadOnlySpan<byte> data) =>
-        CreateAssignmentRequest(
-            "mapping.setAssignment", SetAssignmentCommand, profileId, buttonId, mode, functionId, data);
+        ReadOnlySpan<byte> data) => WriteAssignment("setAssignment", SetButton, profileId, buttonId, mode, functionId, data);
 
     internal static RazerHidRequest SetKeyAssignment(
         byte profileId,
@@ -166,36 +122,7 @@ internal static class RazerHidMappingProtocol
         byte mode,
         byte functionId,
         ReadOnlySpan<byte> data,
-        byte dataSize = SingleAssignmentDataSize) =>
-        CreateAssignmentRequest(
-            "mapping.setKeyAssignment", SetKeyAssignmentCommand, profileId, keyId, mode, functionId,
-            data, dataSize);
-
-    internal static RazerHidRequest SetMultiKeyAssignment(
-        byte profileId,
-        byte keyId,
-        byte mode,
-        byte functionId,
-        ReadOnlySpan<byte> data)
-    {
-        if (data.Length > 5)
-        {
-            throw new ArgumentOutOfRangeException(nameof(data));
-        }
-
-        var arguments = new byte[1 + MultiKeyAssignmentStride];
-        arguments[0] = profileId;
-        arguments[1] = keyId;
-        arguments[2] = mode;
-        arguments[3] = functionId;
-        arguments[4] = (byte)data.Length;
-        data.CopyTo(arguments.AsSpan(5));
-        return new RazerHidRequest(
-            "mapping.setMultiKeyAssignment",
-            RazerFeatureReport.CreateRequest(
-                TransactionId, (byte)arguments.Length, MappingClass,
-                SetMultiKeyAssignmentCommand, arguments));
-    }
+        byte? dataSize = null) => WriteAssignment("setKeyAssignment", SetKey, profileId, keyId, mode, functionId, data, dataSize);
 
     internal static RazerHidRequest SetAnalogKeyAssignment(
         byte profileId,
@@ -205,56 +132,44 @@ internal static class RazerHidMappingProtocol
         byte thresholdH,
         byte functionId,
         ReadOnlySpan<byte> data,
-        byte dataSize = SingleAssignmentDataSize)
+        byte? dataSize = null)
     {
-        if (data.Length > 5)
-        {
-            throw new ArgumentOutOfRangeException(nameof(data));
-        }
-
-        Span<byte> arguments = stackalloc byte[7 + data.Length];
+        if (data.Length > Analog.MaxData) throw new ArgumentOutOfRangeException(nameof(data));
+        Span<byte> arguments = stackalloc byte[1 + Analog.Data + data.Length];
+        arguments.Clear();
         arguments[0] = profileId;
-        arguments[1] = keyId;
-        arguments[2] = mode;
-        arguments[3] = thresholdL;
-        arguments[4] = thresholdH;
-        arguments[5] = functionId;
-        arguments[6] = (byte)data.Length;
-        data.CopyTo(arguments[7..]);
-        return new RazerHidRequest(
-            "mapping.setAnalogKeyAssignment",
-            RazerFeatureReport.CreateRequest(
-                TransactionId, Math.Max(dataSize, (byte)arguments.Length),
-                MappingClass, SetAnalogKeyAssignmentCommand, arguments));
+        var slot = arguments[1..];
+        Analog.Write(slot, keyId, mode, functionId, (byte)data.Length, data);
+        slot[Analog.ThresholdL] = thresholdL;
+        slot[Analog.ThresholdH] = thresholdH;
+        return Create("setAnalogKeyAssignment", SetAnalog, arguments, Math.Max(dataSize ?? SetAnalog.Size, (byte)arguments.Length));
     }
 
-    private static RazerHidRequest CreateAssignmentRequest(
-        string builderName,
-        byte command,
-        byte profileId,
-        byte id,
-        byte mode,
-        byte functionId,
-        ReadOnlySpan<byte> data,
-        byte dataSize = SingleAssignmentDataSize)
+    private static RazerHidRequest WriteAssignment(string name, HidFeatureCommand command, byte profileId,
+        byte id, byte mode, byte functionId, ReadOnlySpan<byte> data, byte? dataSize = null)
     {
-        if (data.Length > 5)
-        {
-            throw new ArgumentOutOfRangeException(nameof(data));
-        }
-
-        Span<byte> arguments = stackalloc byte[5 + data.Length];
+        if (data.Length > Assignment.MaxData) throw new ArgumentOutOfRangeException(nameof(data));
+        Span<byte> arguments = stackalloc byte[1 + Assignment.Data + data.Length];
+        arguments.Clear();
         arguments[0] = profileId;
-        arguments[1] = id;
-        arguments[2] = mode;
-        arguments[3] = functionId;
-        arguments[4] = (byte)data.Length;
-        data.CopyTo(arguments[5..]);
-        return new RazerHidRequest(
-            builderName,
-            RazerFeatureReport.CreateRequest(
-                TransactionId, dataSize, MappingClass, command, arguments));
+        Assignment.Write(arguments[1..], id, mode, functionId, (byte)data.Length, data);
+        return Create(name, command, arguments, dataSize);
     }
+
+    private static RazerHidRequest ReadAssignment(string name, HidFeatureCommand command, HidAssignmentLayout layout,
+        byte profileId, byte id, byte mode, byte? dataSize = null)
+    {
+        Span<byte> arguments = stackalloc byte[2 + Math.Max(layout.Id, layout.Mode)];
+        arguments.Clear();
+        arguments[0] = profileId;
+        layout.WriteSelector(arguments[1..], id, mode);
+        return Create(name, command, arguments, dataSize);
+    }
+
+    private static HidFeatureCommand Command(string name) => HidFeatureCommand.Parse(Definition["commands"][name]);
+
+    private static RazerHidRequest Create(string name, HidFeatureCommand command, ReadOnlySpan<byte> arguments, byte? size = null) =>
+        new("mapping." + name, RazerFeatureReport.CreateRequest(TransactionId, size ?? command.Size, command.Class, command.Id, arguments));
 
     internal static IReadOnlyList<byte> ParseButtonList(ReadOnlySpan<byte> response)
     {
@@ -286,42 +201,36 @@ internal static class RazerHidMappingProtocol
 
     internal static RazerHidButtonAssignment ParseAssignment(ReadOnlySpan<byte> response)
     {
-        var arguments = RazerHidStandardProtocol.Arguments(response, 5);
-        var buttonTable = response[RazerFeatureReport.CommandIdOffset] == GetAssignmentCommand;
-        var size = (int)arguments[4];
-        if (size == 1 && arguments.Length > 5)
+        var slot = RazerHidStandardProtocol.Arguments(response, (byte)(1 + Assignment.Data))[1..];
+        var buttonTable = response[RazerFeatureReport.CommandIdOffset] == GetButton.Id;
+        var size = (int)slot[Assignment.Size];
+        var action = slot[Assignment.Action];
+        if (size == 1 && slot.Length > Assignment.Data)
         {
             // Some mouse firmware reports size 1 for fixed-width actions; Synapse reads their full data fields.
-            size = arguments[3] switch
+            size = action switch
             {
                 RazerHidMappingFunctions.KeyCode => 2,
-                RazerHidMappingFunctions.MediaKeys when buttonTable => 2,
+                RazerHidMappingFunctions.MediaKeys when buttonTable => MediaBytes,
                 RazerHidMappingFunctions.TurboModeKey => 4,
                 RazerHidMappingFunctions.TurboModeButton => 3,
-                RazerHidMappingFunctions.Dpi when arguments[5] == 5 => 5,
+                RazerHidMappingFunctions.Dpi when slot[Assignment.Data] == 5 => 5,
                 _ => size,
             };
         }
-        if (size > 5 || arguments.Length < 5 + size)
-        {
-            throw new InvalidDataException("RazerHid returned an invalid button assignment data length.");
-        }
-        var data = arguments.Slice(5, size).ToArray();
+        var data = Assignment.ReadData(slot, size);
         // Synapse decodes Off without consuming its fixed-width data field.
         // Firmware may count zero padding as data; keep canonical Off empty
         // without accepting nonzero bytes as a valid disabled assignment.
-        if (arguments[3] == RazerHidMappingFunctions.Off && data.All(static value => value == 0))
+        if (action == RazerHidMappingFunctions.Off && data.All(static value => value == 0))
             data = [];
-        return new RazerHidButtonAssignment(
-            arguments[1],
-            arguments[2],
-            arguments[3],
-            buttonTable ? NormalizeButtonData(arguments[3], data) : data);
+        return new RazerHidButtonAssignment(slot[Assignment.Id], slot[Assignment.Mode], action,
+            buttonTable ? NormalizeButtonData(action, data) : data);
     }
 
-    // Synapse identifies HyperShift by function 0x0C. Some mice echo 00 for the 01 it writes.
+    // Firmware can echo zero for HyperShift. Never turn an Off assignment into a modifier.
     internal static byte[] NormalizeButtonData(byte functionId, byte[] data) =>
-        functionId == RazerHidMappingFunctions.ModeButtonkey && data is [0] ? [1] : data;
+        functionId == RazerHidMappingFunctions.ModeButtonkey && data is [0] ? [HyperShiftValue] : data;
 
     internal static byte[]? PrepareAssignmentData(bool mouse, byte functionId, byte[] data)
     {
@@ -353,42 +262,29 @@ internal static class RazerHidMappingProtocol
         IReadOnlyList<byte> keyIds,
         byte mode)
     {
-        var arguments = RazerHidStandardProtocol.Arguments(response, 10);
+        var arguments = RazerHidStandardProtocol.Arguments(response, (byte)(1 + Assignment.Stride));
         var requested = keyIds.ToHashSet();
         var assignments = new Dictionary<byte, RazerHidButtonAssignment>(keyIds.Count);
-        for (var offset = 1; offset + MultiKeyAssignmentStride <= arguments.Length;
-             offset += MultiKeyAssignmentStride)
+        for (var offset = 1; offset + Assignment.Stride <= arguments.Length; offset += Assignment.Stride)
         {
-            var keyId = arguments[offset];
-            if (arguments[offset + 1] != mode || !requested.Contains(keyId))
+            var slot = arguments.Slice(offset, Assignment.Stride);
+            var keyId = slot[Assignment.Id];
+            if (slot[Assignment.Mode] != mode || !requested.Contains(keyId))
                 continue;
-
-            var size = arguments[offset + 3];
-            if (size > 5)
-                throw new InvalidDataException("RazerHid returned an invalid key assignment data length.");
             assignments[keyId] = new RazerHidButtonAssignment(
-                keyId,
-                arguments[offset + 1],
-                arguments[offset + 2],
-                arguments.Slice(offset + 4, size).ToArray());
+                keyId, mode, slot[Assignment.Action], Assignment.ReadData(slot, slot[Assignment.Size]));
         }
         return assignments;
     }
 
     internal static RazerHidButtonAssignment ParseAnalogAssignment(ReadOnlySpan<byte> response)
     {
-        var arguments = RazerHidStandardProtocol.Arguments(response, 7);
-        var size = arguments[6];
-        if (size > 5 || arguments.Length < 7 + size)
-            throw new InvalidDataException("RazerHid returned an invalid analog key assignment data length.");
+        var slot = RazerHidStandardProtocol.Arguments(response, (byte)(1 + Analog.Data))[1..];
         return new RazerHidButtonAssignment(
-            arguments[1],
-            arguments[2],
-            arguments[5],
-            arguments.Slice(7, size).ToArray())
+            slot[Analog.Id], slot[Analog.Mode], slot[Analog.Action], Analog.ReadData(slot, slot[Analog.Size]))
         {
-            ThresholdL = arguments[3],
-            ThresholdH = arguments[4],
+            ThresholdL = slot[Analog.ThresholdL],
+            ThresholdH = slot[Analog.ThresholdH],
         };
     }
 

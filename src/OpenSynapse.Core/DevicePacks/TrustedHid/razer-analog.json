@@ -1,0 +1,75 @@
+{
+  "commands": {
+    "actuation": {
+      "get": { "size": 77, "class": 2, "id": 153 },
+      "set": { "size": 77, "class": 2, "id": 25 },
+      "headerOffsets": [0, 1], "recordOffsets": [0, 1, 3], "wordType": "u16be", "variableLength": true
+    },
+    "rapidTrigger": {
+      "get": { "size": 80, "class": 2, "id": 154 },
+      "set": { "size": 80, "class": 2, "id": 26 },
+      "headerOffsets": [0, 1], "recordOffsets": [0, 1, 2, 4], "wordType": "u16be", "variableLength": true
+    },
+    "modTap": {
+      "get": { "size": 77, "class": 2, "id": 155 },
+      "set": { "size": 77, "class": 2, "id": 27 },
+      "headerOffsets": [0], "recordOffsets": [0, 1, 2, 3], "variableLength": true
+    },
+    "continuous": {
+      "get": { "size": 2, "class": 2, "id": 160 },
+      "set": { "size": 2, "class": 2, "id": 32 },
+      "headerOffsets": [0, 1]
+    },
+    "bottomZone": {
+      "get": { "size": 2, "class": 2, "id": 168 },
+      "set": { "size": 2, "class": 2, "id": 40 },
+      "headerOffsets": [0, 1]
+    },
+    "reportMode": {
+      "get": { "size": 1, "class": 2, "id": 170 },
+      "set": { "size": 1, "class": 2, "id": 42 },
+      "headerOffsets": [0]
+    },
+    "killSwitch": {
+      "get": { "size": 4, "class": 2, "id": 161 },
+      "set": { "size": 4, "class": 2, "id": 33 },
+      "headerOffsets": [0, 1, 2, 3]
+    },
+    "snapTap": {
+      "get": { "size": 15, "class": 2, "id": 167 },
+      "set": { "size": 15, "class": 2, "id": 39 },
+      "headerOffsets": [0, 1, 2], "recordOffsets": [0, 1, 2], "variableLength": false
+    },
+    "interrupt": {
+      "get": { "size": 7, "class": 2, "id": 174 },
+      "set": { "size": 7, "class": 2, "id": 46 },
+      "headerOffsets": [0, 1, 2], "recordOffsets": [0], "variableLength": false
+    },
+    "joystickReport": {
+      "get": { "size": 1, "class": 2, "id": 184 },
+      "set": { "size": 1, "class": 2, "id": 56 },
+      "headerOffsets": [0]
+    },
+    "joystickMapping": {
+      "get": { "size": 2, "class": 2, "id": 185 },
+      "set": { "size": 2, "class": 2, "id": 57 },
+      "headerOffsets": [0, 1]
+    }
+  },
+  "modTapDefaults": {
+    "models": [
+      { "ids": ["02B0"], "mode": "static" },
+      { "ids": ["0257", "0282"], "mode": "probe" },
+      { "ids": ["0269"], "mode": "probe", "layout": 12 },
+      { "ids": ["02D1"], "mode": "legacy" }
+    ],
+    "hold": 250, "codes": [80, 79, 81, 82], "menuIndex": 2,
+    "keys": [62, 64, 129, 57], "alternate": { "layout": 12, "keys": [62, 64, 59, 57] }
+  },
+  "readLimit": { "product": "02A7", "keys": 5 },
+  "joystickKeys": [18, 31, 32, 33, 17, 19, 20, 26, 21, 35, 61, 44, 58, 60, 16, 2, 3, 4, 5],
+  "thresholdUnitsPerMillimeter": 16380,
+  "bottomUnitsPerMillimeter": 10,
+  "depth": { "reportId": 11, "length": 47, "countOffset": 1, "first": 2, "stride": 3, "key": 0, "depthBE": 1 },
+  "depthV1": { "reportId": 7, "first": 1, "stride": 2, "key": 0, "depth": 1, "endKey": 0 }
+}

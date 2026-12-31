@@ -44,7 +44,8 @@ public sealed partial class DevicesPage : UserControl
 
     private async Task SelectDeviceSourceAsync(object? source)
     {
-        var token = Host.DeviceSelectionToken;
+        var token = Host?.DeviceSelectionToken ?? Lifetime;
+        token.ThrowIfCancellationRequested();
         ViewModel.SetPairingSource(source);
         if (source is DeviceRowViewModel registry && registry.ProtocolFamily == DeviceProtocolFamilies.Viper)
         {
@@ -54,6 +55,17 @@ public sealed partial class DevicesPage : UserControl
         }
         switch (source)
         {
+            case PackMouseViewModel mouse:
+                if (!ViewModel.PackMice.Rows.Contains(mouse)) { SelectDevice("none"); break; }
+                SelectDevice("pack-mouse");
+                if (PackMouseGroup.DataContext != mouse)
+                {
+                    LeavePackMouse();
+                    mouse.DiscardDraft();
+                    PackMouseGroup.DataContext = mouse;
+                }
+                SyncApplicationRules(ViewModel);
+                break;
             case RazerHidDeviceRowViewModel row:
                 if (!ViewModel.RazerHid.Devices.Contains(row)) { SelectDevice("none"); break; }
                 await ViewModel.RazerHid.SelectDeviceAsync(row, token);
@@ -139,6 +151,27 @@ public sealed partial class DevicesPage : UserControl
         RefreshSelectorHighlight();
     }
 
+    private void LeavePackMouse()
+    {
+        if (PackMouseGroup?.DataContext is not PackMouseViewModel mouse) return;
+        _devicePoll?.Cancel();
+        if (mouse.Editor is PackMouseEditor editor) editor.InvalidateEdit();
+        PackMouseGroup.DataContext = null;
+    }
+
+    private void BindPackRules(MainViewModel model)
+    {
+        var editor = (PackMouseControls.DataContext as PackMouseViewModel)?.Editor as PackMouseEditor;
+        OpenSynapse.Core.Profiles.DeviceBindingKey? binding = editor?.Session.Writable == true ? editor.Binding : null;
+        model.DeviceRules.Select(binding);
+        if (binding is null && PackMouseRules is null) return;
+        var rules = (DeviceApplicationRulesPanel)FindName(nameof(PackMouseRules));
+        rules.Visibility = binding is null ? Visibility.Collapsed : Visibility.Visible;
+        rules.Host = Host;
+        rules.DataContext = model.DeviceRules;
+        rules.BindDeviceRules();
+    }
+
     private async void RazerHidKrakenInstallThxClick(object sender, RoutedEventArgs e) =>
         await (SelectedRazerHidKraken?.InstallThxComponentsAsync(Lifetime) ?? Task.CompletedTask);
 
@@ -173,18 +206,6 @@ public sealed partial class DevicesPage : UserControl
 
     private void RazerHidCalibrateSensorRotationClick(object sender, RoutedEventArgs e) =>
         SelectedRazerHidDevice?.BeginRotationCalibration();
-
-
-    private void RazerHidSwitchDpiStageClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: RazerHidDpiStageRowViewModel row } &&
-            DpiDeviceContext<RazerHidDeviceViewModel>(sender) is { CanSwitchDpiStage: true } device &&
-            device.DpiStages.Contains(row))
-        {
-            device.ActiveDpiStage = row.Number;
-            _hidDpiStagesApply.CommitEdit();
-        }
-    }
 
     private void RazerHidIndicatorLedV2Loaded(object sender, RoutedEventArgs e) =>
         QueueIndicatorLedV2Reapply(sender);

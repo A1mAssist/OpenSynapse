@@ -256,17 +256,15 @@ internal sealed partial class BladeTelemetryReader
             return new ThermalState(null, null, false);
         }
 
-        var cpu = thermalReports[0];
-        var gpu = thermalReports[1];
-        const int performance = RazerFeatureReport.ArgumentsOffset + 2;
-        const int fan = RazerFeatureReport.ArgumentsOffset + 3;
+        var cpu = BladeThermalWire.ReadModeFields(thermalReports[0]);
+        var gpu = BladeThermalWire.ReadModeFields(thermalReports[1]);
 
         BladePerformanceMode? performanceMode = null;
-        if (cpu[performance] == gpu[performance])
+        if (cpu.Performance == gpu.Performance)
         {
             try
             {
-                performanceMode = ParseBladePerformanceMode(cpu[performance]);
+                performanceMode = ParseBladePerformanceMode(cpu.Performance);
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
@@ -279,11 +277,11 @@ internal sealed partial class BladeTelemetryReader
         }
 
         BladeFanReading? fanReading = null;
-        if (cpu[fan] == gpu[fan])
+        if (cpu.Fan == gpu.Fan)
         {
             try
             {
-                fanReading = BladeFanReading.Parse(cpu[fan]);
+                fanReading = BladeFanReading.Parse(cpu.Fan);
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {

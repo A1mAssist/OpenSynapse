@@ -7,7 +7,7 @@ public sealed partial class RazerHidDeviceService
 {
     // Scan (0x46) and pairing mode (0x41) take 0x00; the transport rewrites the
     // DualLink keyboard and 00A4 dock branches itself.
-    private const byte PairingTransactionId = 0x00;
+    private static byte PairingTransactionId => RazerPairingProtocol.PairingTransactionId;
 
     public async Task<RazerWirelessConnectionState> GetActiveWirelessConnectionStateAsync(
         RazerHidDeviceConnection connection,
@@ -78,7 +78,7 @@ public sealed partial class RazerHidDeviceService
                 .ConfigureAwait(false);
         }
         catch (RazerDeviceTimeoutException exception) when (
-            connection.Definition.ProductId == MouseDockProProductId && exception.IsRetryableBusy)
+            connection.Definition.ProductId == RazerPairingProtocol.Dock && exception.IsRetryableBusy)
         {
             // A Dock left scanning by an earlier attempt answers Busy; pairing can still proceed.
             WriteDiagnostic(connection.Definition.ProductId,

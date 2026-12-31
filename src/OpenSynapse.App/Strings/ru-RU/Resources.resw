@@ -10710,7 +10710,7 @@
   <data name="SurfaceCalibrationStart" xml:space="preserve"><value>Start</value></data>
   <data name="SurfaceCalibrationFinish" xml:space="preserve"><value>Finish sampling</value></data>
   <data name="SurfaceCalibrationCancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>Retry saving</value></data>
+  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>Повторить сохранение</value></data>
   <data name="SurfaceCalibrationRestoreSaved" xml:space="preserve"><value>Restore saved settings</value></data>
   <data name="SurfaceCalibrationApply" xml:space="preserve"><value>Apply and save</value></data>
   <data name="SurfaceCalibrationNotRead" xml:space="preserve"><value>Current calibration has not been read yet.</value></data>
@@ -11768,6 +11768,88 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Установите или восстановите драйвер в разделе «Драйверы Razer» на странице устройств. Подключите клавиатуру заново и обновите список.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Клавиша зарезервирована</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Компонент восстановления клавиатуры отсутствует. Восстановите установку OpenSynapse и повторите попытку.</value></data>
+  <data name="PackReadOnly" xml:space="preserve"><value>Доступно только чтение. Запись на этом устройстве ещё не проверена.</value></data>
+  <data name="PackReadFailed" xml:space="preserve"><value>Не удалось прочитать данные. Проверьте подключение и повторите попытку.</value></data>
+  <data name="PackWriteFailed" xml:space="preserve"><value>Не удалось подтвердить изменение. Считайте данные с устройства ещё раз.</value></data>
+  <data name="PackSaveFailed" xml:space="preserve"><value>Настройки устройства изменены, но профиль не сохранён.</value></data>
+  <data name="PackScopeChanged" xml:space="preserve"><value>Устройство или профиль изменились. Внесите изменения заново.</value></data>
+  <data name="PackIncompatible" xml:space="preserve"><value>Это устройство не поддерживает такие настройки.</value></data>
+  <data name="PackBusy" xml:space="preserve"><value>Устройство временно недоступно.</value></data>
+  <data name="SettingsGroupDeviceSupport" xml:space="preserve"><value>Поддержка устройств</value></data>
+  <data name="PackCatalogTitle" xml:space="preserve"><value>Локальный каталог сообщества</value></data>
+  <data name="PackCatalogHint" xml:space="preserve"><value>Читаются только файлы .osdevice в выбранной папке. Издатели не проверены. Проверяйте разрешения каждой версии.</value></data>
+  <data name="PackCatalogBrowse" xml:space="preserve"><value>Выбрать папку</value></data>
+  <data name="PackCatalogCount" xml:space="preserve"><value>Найдено версий: {0}. Пропущено дубликатов и недопустимых файлов: {1}.</value></data>
+  <data name="PackCatalogLimits" xml:space="preserve"><value>Выберите локальную папку с не более чем 32 пакетами общим объёмом до 32 МиБ.</value></data>
+  <data name="PackCatalogOrigin" xml:space="preserve"><value>Каталог сообщества · Издатель не проверен · {0}</value></data>
+  <data name="PackRevoke" xml:space="preserve"><value>Отозвать версию</value></data>
+  <data name="PackRevoked" xml:space="preserve"><value>Версия отозвана. Вернитесь к предыдущей версии или установите обновление.</value></data>
+  <data name="PackConfirmRevoke" xml:space="preserve"><value>Отозвать {0} v{1}? Эта версия сразу отключится. Этот пользователь больше не сможет повторно установить или включить её. Другие версии не изменятся.</value></data>
+  <data name="PackTitle" xml:space="preserve"><value>Локальные пакеты устройств</value></data>
+  <data name="PackHint" xml:space="preserve"><value>Выберите файл .osdevice, чтобы проверить модели и разрешения. После установки включите пакет.</value></data>
+  <data name="PackImport" xml:space="preserve"><value>Импортировать пакет</value></data>
+  <data name="PackInstall" xml:space="preserve"><value>Установить</value></data>
+  <data name="PackUpdate" xml:space="preserve"><value>Обновить</value></data>
+  <data name="PackRollback" xml:space="preserve"><value>Вернуть {0}</value></data>
+  <data name="PackUninstall" xml:space="preserve"><value>Удалить</value></data>
+  <data name="PackConfirmUninstall" xml:space="preserve"><value>Удалить «{0}»? Профили устройств сохранятся.</value></data>
+  <data name="PackConfirmRollback" xml:space="preserve"><value>Вернуть «{0}» к версии {1}? Пакет потребуется включить заново.</value></data>
+  <data name="PackPreview" xml:space="preserve"><value>Просмотр · {0}</value></data>
+  <data name="PackOrigin" xml:space="preserve"><value>Локальный файл · {0}</value></data>
+  <data name="PackMatches" xml:space="preserve"><value>Подходящие устройства: {0}</value></data>
+  <data name="PackRequestsRead" xml:space="preserve"><value>Запрошено чтение: {0}</value></data>
+  <data name="PackRequestsWrite" xml:space="preserve"><value>Запрошена запись: {0}</value></data>
+  <data name="PackDpiStages" xml:space="preserve"><value>Уровни: {0}–{1}, {2}–{3} DPI с шагом {4}</value></data>
+  <data name="PackOffline" xml:space="preserve"><value>Только автономный просмотр. Доступ к устройству для этой модели или протокола не разрешён.</value></data>
+  <data name="PackConflict" xml:space="preserve"><value>Устройством уже управляет «{0}». Сначала отключите этот пакет.</value></data>
+  <data name="PackReserved" xml:space="preserve"><value>Устройство уже поддерживается встроенными средствами.</value></data>
+  <data name="PackSimulation" xml:space="preserve"><value>Только для имитации. Доступа к реальному оборудованию нет.</value></data>
+  <data name="PackReplaces" xml:space="preserve"><value>Будет заменена версия {0}. После обновления включите пакет заново.</value></data>
+  <data name="PackPrevious" xml:space="preserve"><value>Ранее: {0}</value></data>
+  <data name="PackNeedsNewer" xml:space="preserve"><value>Установлена версия {0}. Выберите более новую версию.</value></data>
+  <data name="PackWrongId" xml:space="preserve"><value>Неверный пакет. Выберите обновление для «{0}».</value></data>
+  <data name="PackBadFile" xml:space="preserve"><value>Недопустимый пакет. Проверьте файл и повторите попытку. {0}</value></data>
+  <data name="PackFileError" xml:space="preserve"><value>Нет доступа к пакету. Проверьте файл и права доступа, затем повторите попытку.</value></data>
+  <data name="PackInstalled" xml:space="preserve"><value>Установленные пакеты</value></data>
+  <data name="PackLoadFailures" xml:space="preserve"><value>Пропущено пакетов, которые не удалось загрузить: {0}. Проверьте файлы и права доступа.</value></data>
+  <data name="PackCheckOnEnable" xml:space="preserve"><value>Включите пакет для проверки подключения.</value></data>
+  <data name="PackDpiRangeError" xml:space="preserve"><value>Укажите значение DPI от {0} до {1} с шагом {2}.</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>Смена профиля</value></data>
+  <data name="ProfileManageRules.Content" xml:space="preserve"><value>Настроить переключение</value></data>
+  <data name="ProfileEffectiveContext" xml:space="preserve"><value>Активный профиль: {0} · {1}</value></data>
+  <data name="PackReadTimeout" xml:space="preserve"><value>Время чтения истекло. Разбудите устройство и повторите попытку.</value></data>
+  <data name="PackWrongSlot" xml:space="preserve"><value>Поддерживается только встроенный профиль 1. Проверьте активный слот на устройстве и обновите данные.</value></data>
+  <data name="PackUnsupportedDevice" xml:space="preserve"><value>Устройство, прошивка или интерфейс управления не соответствует этому пакету.</value></data>
+  <data name="PackAccessDenied" xml:space="preserve"><value>Нет доступа к интерфейсу устройства. Закройте другие программы управления и повторите попытку.</value></data>
+  <data name="PackChargeLevel" xml:space="preserve"><value>Уровень заряда</value></data>
+  <data name="PackChargeCritical" xml:space="preserve"><value>Критический</value></data>
+  <data name="PackChargeLow" xml:space="preserve"><value>Низкий</value></data>
+  <data name="PackChargeMedium" xml:space="preserve"><value>Средний</value></data>
+  <data name="PackChargeHigh" xml:space="preserve"><value>Высокий</value></data>
+  <data name="PackChargeFull" xml:space="preserve"><value>Полный</value></data>
+  <data name="PackVectors" xml:space="preserve"><value>Автономных тестов пройдено: {0}</value></data>
+  <data name="PackAck" xml:space="preserve"><value>Ответ получен. Проверить DPI невозможно.</value></data>
+  <data name="PackRestored" xml:space="preserve"><value>Сбой синхронизации DPI. Исходные значения восстановлены и проверены.</value></data>
+  <data name="PackRestoreDpi" xml:space="preserve"><value>Восстанавливать DPI при запуске, переподключении и пробуждении</value></data>
+  <data name="PackReservedButton" xml:space="preserve"><value>Зарезервировано прошивкой</value></data>
+  <data name="PackAuthorTitle" xml:space="preserve"><value>Редактор пакетов</value></data>
+  <data name="PackAuthorHint" xml:space="preserve"><value>Редактируется копия. Проверка не обращается к устройству. Экспортированный пакет устанавливается отдельно.</value></data>
+  <data name="PackAuthorClose" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="PackAuthorSource" xml:space="preserve"><value>Устройство или пакет</value></data>
+  <data name="PackAuthorStart" xml:space="preserve"><value>Взять протокол</value></data>
+  <data name="PackAuthorDocument" xml:space="preserve"><value>Файл описания</value></data>
+  <data name="PackAuthorSection" xml:space="preserve"><value>Группа полей</value></data>
+  <data name="PackAuthorKey" xml:space="preserve"><value>+ Кнопка</value></data>
+  <data name="PackAuthorView" xml:space="preserve"><value>+ Вид</value></data>
+  <data name="PackAuthorSample" xml:space="preserve"><value>+ Пример</value></data>
+  <data name="PackAuthorVerify" xml:space="preserve"><value>Проверить и показать</value></data>
+  <data name="PackAuthorExport" xml:space="preserve"><value>Экспорт пакета…</value></data>
+  <data name="PackAuthorDiscard" xml:space="preserve"><value>Отменить неэкспортированные изменения?</value></data>
+  <data name="PackAuthorPassed" xml:space="preserve"><value>Проверка пройдена. Просмотрите результат ниже.</value></data>
+  <data name="PackAuthorSnapshot" xml:space="preserve"><value>Последние данные (только чтение)</value></data>
+  <data name="PackAuthorSimulated" xml:space="preserve"><value>Имитация (только чтение)</value></data>
+  <data name="PackAuthorSaved" xml:space="preserve"><value>Экспортировано: {0}.</value></data>
+  <data name="PackStudioOwned" xml:space="preserve"><value>Подсветкой управляет Studio. Остановите вывод, чтобы изменить статичный цвет.</value></data>
   <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Индикатор Caps Lock</value></data>
   <data name="CapsLockLightFollow" xml:space="preserve"><value>Сохранить эффект подсветки</value></data>
   <data name="CapsLockLightDark" xml:space="preserve"><value>Гасить при включении</value></data>

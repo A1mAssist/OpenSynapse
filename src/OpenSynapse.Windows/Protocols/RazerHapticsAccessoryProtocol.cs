@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal sealed record RazerHapticsState(
@@ -48,25 +51,40 @@ internal sealed record RazerHapticsGlobalState(
 /// </summary>
 internal static class RazerHapticsAccessoryProtocol
 {
-    internal const byte CommandClass = 0x16;
-    internal const byte GetMode = 0x87;
-    internal const byte SetMode = 0x07;
-    internal const byte GetGain = 0x88;
-    internal const byte SetGain = 0x08;
-    internal const byte GetIntensity = 0xA5;
-    internal const byte SetIntensity = 0x25;
-    internal const byte GetPerception = 0x89;
-    internal const byte SetPerception = 0x09;
-    internal const byte GetTransient = 0x8A;
-    internal const byte SetTransient = 0x0A;
-    internal const byte GetSignalGain = 0x8B;
-    internal const byte SetSignalGain = 0x0B;
-    internal const byte GetBandVolume = 0x8C;
-    internal const byte SetBandVolume = 0x0C;
-    internal const byte GetEqualization = 0x8D;
-    internal const byte SetEqualization = 0x0D;
-    internal const byte PreviewCommand = 0x0E;
-    internal const int PreviewFrameLength = 51;
+    private static readonly PackJson Spec = RazerHapticsProtocol.Definition["interhaptics"].Object(
+        "reportId", "transaction", "class", "getMode", "setMode", "getIntensity", "setIntensity", "getGain", "setGain",
+        "getPerception", "setPerception", "getTransient", "setTransient", "getSignalGain", "setSignalGain",
+        "getBandVolume", "setBandVolume", "getEqualization", "setEqualization", "preview", "previewLength",
+        "mode", "enable", "intensity", "bodyBE", "scalarBE", "bandProfile", "bandCount", "maxBands", "previews");
+    private static readonly byte ReportId = Spec["reportId"].Byte();
+    private static readonly byte Transaction = Spec["transaction"].Byte();
+    internal static readonly byte CommandClass = Spec["class"].Byte();
+    internal static readonly byte GetMode = Spec["getMode"].Byte();
+    internal static readonly byte SetMode = Spec["setMode"].Byte();
+    internal static readonly byte GetGain = Spec["getGain"].Byte();
+    internal static readonly byte SetGain = Spec["setGain"].Byte();
+    internal static readonly byte GetIntensity = Spec["getIntensity"].Byte();
+    internal static readonly byte SetIntensity = Spec["setIntensity"].Byte();
+    internal static readonly byte GetPerception = Spec["getPerception"].Byte();
+    internal static readonly byte SetPerception = Spec["setPerception"].Byte();
+    internal static readonly byte GetTransient = Spec["getTransient"].Byte();
+    internal static readonly byte SetTransient = Spec["setTransient"].Byte();
+    internal static readonly byte GetSignalGain = Spec["getSignalGain"].Byte();
+    internal static readonly byte SetSignalGain = Spec["setSignalGain"].Byte();
+    internal static readonly byte GetBandVolume = Spec["getBandVolume"].Byte();
+    internal static readonly byte SetBandVolume = Spec["setBandVolume"].Byte();
+    internal static readonly byte GetEqualization = Spec["getEqualization"].Byte();
+    internal static readonly byte SetEqualization = Spec["setEqualization"].Byte();
+    internal static readonly byte PreviewCommand = Spec["preview"].Byte();
+    internal static readonly int PreviewFrameLength = Spec["previewLength"].Integer(1, 80);
+    private static readonly int Mode = Spec["mode"].Integer(0, 79);
+    private static readonly int Enable = Spec["enable"].Integer(0, 78);
+    private static readonly int Intensity = Spec["intensity"].Integer(Enable + 1, 79);
+    private static readonly int Body = Spec["bodyBE"].Integer(0, 76);
+    private static readonly int Scalar = Spec["scalarBE"].Integer(Body + 2, 78);
+    private static readonly int BandProfile = Spec["bandProfile"].Integer(0, 76);
+    private static readonly int BandCount = Spec["bandCount"].Integer(BandProfile + 1, 77);
+    private static readonly int MaxBands = Spec["maxBands"].Integer(1, Math.Min(25, (79 - BandCount) / 2));
 
     internal const int ChestRegionId = 340;
     internal const int WaistRegionId = 325;
@@ -75,73 +93,60 @@ internal static class RazerHapticsAccessoryProtocol
     internal static readonly int[] RegionIds =
         [ChestRegionId, WaistRegionId, RightLegRegionId, LeftLegRegionId];
 
-    private static readonly byte[] ChestPreviewFrame =
-    [
-        1, 61, 255, 255, 255, 207, 255, 255, 254, 64, 0, 0, 2, 0, 0, 0,
-        16, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0,
-    ];
+    private static readonly Dictionary<int, HidReportRequest> Previews = LoadPreviews();
 
-    private static readonly byte[] WaistPreviewFrame =
-    [
-        1, 61, 0, 0, 0, 8, 0, 0, 0, 127, 255, 255, 243, 255, 255, 255,
-        144, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0,
-    ];
+    private static Dictionary<int, HidReportRequest> LoadPreviews()
+    {
+        var result = new Dictionary<int, HidReportRequest>();
+        foreach (var entry in Spec["previews"].Array(RegionIds.Length, RegionIds.Length))
+        {
+            entry.Object("region", "frame");
+            var id = ValidateRegionId(entry["region"].Integer(1, ushort.MaxValue));
+            var frame = HidReportRequest.Parse(entry["frame"], PreviewFrameLength, null, null);
+            if (frame.Length != PreviewFrameLength || !result.TryAdd(id, frame))
+                throw entry.Error("invalid-region-frame");
+        }
+        return result;
+    }
 
-    private static readonly byte[] RightLegPreviewFrame =
-    [
-        1, 61, 0, 0, 0, 8, 0, 0, 0, 64, 0, 0, 2, 0, 0, 0,
-        31, 255, 255, 252, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0,
-    ];
+    internal static byte[] CreateGetMode(byte? transaction = null) => Request(GetMode, [], transaction);
+    internal static byte[] CreateSetMode(int mode, byte? transaction = null)
+    {
+        var payload = new byte[Mode + 1];
+        payload[Mode] = checked((byte)mode);
+        return Request(SetMode, payload, transaction);
+    }
 
-    private static readonly byte[] LeftLegPreviewFrame =
-    [
-        1, 61, 0, 0, 0, 8, 0, 0, 0, 64, 0, 0, 2, 0, 0, 0,
-        16, 0, 0, 0, 255, 255, 255, 28, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0,
-    ];
+    internal static byte[] CreateGetIntensity(byte? transaction = null) => Request(GetIntensity, [], transaction);
+    internal static byte[] CreateSetIntensity(bool enabled, int intensity, byte? transaction = null)
+    {
+        var payload = new byte[Intensity + 1];
+        payload[Enable] = enabled ? (byte)1 : (byte)0;
+        payload[Intensity] = checked((byte)intensity);
+        return Request(SetIntensity, payload, transaction);
+    }
 
-    internal static byte[] CreateGetMode() => Request(GetMode, 0, []);
-    internal static byte[] CreateSetMode(int mode) => Request(SetMode, 1, [checked((byte)mode)]);
-    internal static byte[] CreateGetIntensity() => Request(GetIntensity, 0, []);
-    internal static byte[] CreateSetIntensity(bool enabled, int intensity) =>
-        Request(SetIntensity, 2, [enabled ? (byte)1 : (byte)0, checked((byte)intensity)]);
-    internal static byte[] CreateGetScalar(byte commandId, int bodyPartId = 0) =>
-        Request(commandId, 3, [0, checked((byte)(bodyPartId >> 8)), (byte)(bodyPartId & 0xFF)]);
-    internal static byte[] CreateSetScalar(byte commandId, int value, int bodyPartId = 0) =>
-        Request(
-            commandId,
-            5,
-            [
-                0,
-                checked((byte)(bodyPartId >> 8)),
-                checked((byte)(bodyPartId & 0xFF)),
-                checked((byte)(value >> 8)),
-                checked((byte)(value & 0xFF)),
-            ]);
+    internal static byte[] CreateGetScalar(byte commandId, int bodyPartId = 0, byte? transaction = null)
+    {
+        var payload = new byte[Body + 2];
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(Body), checked((ushort)bodyPartId));
+        return Request(commandId, payload, transaction);
+    }
+
+    internal static byte[] CreateSetScalar(byte commandId, int value, int bodyPartId = 0, byte? transaction = null)
+    {
+        var payload = new byte[Scalar + 2];
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(Body), checked((ushort)bodyPartId));
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(Scalar), checked((ushort)value));
+        return Request(commandId, payload, transaction);
+    }
+
     internal static byte[] CreateGetRegionPerception(int regionId) =>
         CreateGetScalar(GetPerception, ValidateRegionId(regionId));
     internal static byte[] CreateSetRegionPerception(int regionId, int percentage) =>
         CreateSetScalar(SetPerception, ValidatePercentage(percentage), ValidateRegionId(regionId));
-    internal static byte[] CreatePreviewFrame(int regionId)
-    {
-        var frame = regionId switch
-        {
-            ChestRegionId => ChestPreviewFrame,
-            WaistRegionId => WaistPreviewFrame,
-            RightLegRegionId => RightLegPreviewFrame,
-            LeftLegRegionId => LeftLegPreviewFrame,
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(regionId), regionId, "Unknown Sensa haptics body region."),
-        };
-        return (byte[])frame.Clone();
-    }
+
+    internal static byte[] CreatePreviewFrame(int regionId) => Previews[ValidateRegionId(regionId)].Encode();
 
     internal static int ValidateRegionId(int regionId)
     {
@@ -164,25 +169,24 @@ internal static class RazerHapticsAccessoryProtocol
 
         return percentage;
     }
-    internal static byte[] CreateGetBandVolume(int profileId = 0) =>
-        Request(GetBandVolume, 1, [checked((byte)profileId)]);
+
+    internal static byte[] CreateGetBandVolume(int profileId = 0)
+    {
+        var payload = new byte[BandProfile + 1];
+        payload[BandProfile] = checked((byte)profileId);
+        return Request(GetBandVolume, payload);
+    }
+
+    // The middleware writes little-endian band values but reads big-endian replies.
     internal static byte[] CreateSetBandVolume(IReadOnlyList<int> values, int profileId = 0)
     {
-        if (values.Count > 25)
-        {
-            throw new ArgumentOutOfRangeException(nameof(values));
-        }
-
-        var payload = new byte[2 + (values.Count * 2)];
-        payload[0] = checked((byte)profileId);
-        payload[1] = checked((byte)values.Count);
+        if (values.Count > MaxBands) throw new ArgumentOutOfRangeException(nameof(values));
+        var payload = new byte[BandCount + 1 + values.Count * 2];
+        payload[BandProfile] = checked((byte)profileId);
+        payload[BandCount] = checked((byte)values.Count);
         for (var index = 0; index < values.Count; index++)
-        {
-            payload[2 + (index * 2)] = checked((byte)(values[index] & 0xFF));
-            payload[3 + (index * 2)] = checked((byte)(values[index] >> 8));
-        }
-
-        return Request(SetBandVolume, checked((byte)payload.Length), payload);
+            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(BandCount + 1 + index * 2), checked((ushort)values[index]));
+        return Request(SetBandVolume, payload);
     }
 
     internal static RazerHapticsState ParseState(
@@ -199,60 +203,45 @@ internal static class RazerHapticsAccessoryProtocol
         new(mode, intensityEnabled, intensity, gain, perception, transient, signal, error, regions, globalError);
 
     internal static int ReadMode(byte[] response) => ReadMode(response.AsSpan());
-    internal static int ReadMode(ReadOnlySpan<byte> response) => Data(response)[0];
-    internal static (bool Enabled, int Value) ReadIntensity(byte[] response) =>
-        ReadIntensity(response.AsSpan());
+    internal static int ReadMode(ReadOnlySpan<byte> response) => Data(response, Mode + 1)[Mode];
+    internal static (bool Enabled, int Value) ReadIntensity(byte[] response) => ReadIntensity(response.AsSpan());
     internal static (bool Enabled, int Value) ReadIntensity(ReadOnlySpan<byte> response)
     {
-        var data = Data(response);
-        return (data[0] != 0, data[1]);
+        var data = Data(response, Intensity + 1);
+        return (data[Enable] != 0, data[Intensity]);
     }
 
-    internal static int ReadBigEndianScalar(byte[] response, int offset = 3) =>
+    internal static int ReadBigEndianScalar(byte[] response, int? offset = null) =>
         ReadBigEndianScalar(response.AsSpan(), offset);
-    internal static int ReadBigEndianScalar(ReadOnlySpan<byte> response, int offset = 3)
+    internal static int ReadBigEndianScalar(ReadOnlySpan<byte> response, int? offset = null)
     {
-        var data = Data(response);
-        return data.Length < offset + 2
-            ? throw new InvalidDataException("Sensa scalar response is too short.")
-            : (data[offset] << 8) | data[offset + 1];
+        var start = offset ?? Scalar;
+        var data = RazerAccessoryProtocol.Arguments(response);
+        if (start < 0 || start > data.Length - 2) throw new InvalidDataException("Sensa scalar response is too short.");
+        return BinaryPrimitives.ReadUInt16BigEndian(data[start..]);
     }
 
-    internal static IReadOnlyList<int> ReadBandVolumes(byte[] response) =>
-        ReadBandVolumes(response.AsSpan());
+    internal static IReadOnlyList<int> ReadBandVolumes(byte[] response) => ReadBandVolumes(response.AsSpan());
     internal static IReadOnlyList<int> ReadBandVolumes(ReadOnlySpan<byte> response)
     {
-        var data = Data(response);
-        if (data.Length < 2)
-        {
-            return [];
-        }
-
-        var count = data[1];
-        if (data.Length < 2 + (count * 2))
-        {
-            throw new InvalidDataException("Sensa band response is truncated.");
-        }
-
+        var data = RazerAccessoryProtocol.Arguments(response);
+        if (data.Length <= BandCount) return [];
+        var count = data[BandCount];
+        if (data.Length < BandCount + 1 + count * 2) throw new InvalidDataException("Sensa band response is truncated.");
         var values = new int[count];
         for (var index = 0; index < count; index++)
-        {
-            values[index] = (data[2 + (index * 2)] << 8) | data[3 + (index * 2)];
-        }
-
+            values[index] = BinaryPrimitives.ReadUInt16BigEndian(data[(BandCount + 1 + index * 2)..]);
         return values;
     }
 
-    private static byte[] Request(byte commandId, byte dataSize, ReadOnlySpan<byte> arguments) =>
-        RazerAccessoryProtocol.CreateRequest(
-            RazerAccessoryProtocol.ReportLength91,
-            0,
-            0x1F,
-            dataSize,
-            CommandClass,
-            commandId,
-            arguments);
+    private static byte[] Request(byte commandId, ReadOnlySpan<byte> arguments, byte? transaction = null) =>
+        RazerAccessoryProtocol.CreateRequest(RazerAccessoryProtocol.ReportLength91, ReportId, transaction ?? Transaction,
+            checked((byte)arguments.Length), CommandClass, commandId, arguments);
 
-    private static ReadOnlySpan<byte> Data(ReadOnlySpan<byte> response) =>
-        RazerAccessoryProtocol.Arguments(response);
+    private static ReadOnlySpan<byte> Data(ReadOnlySpan<byte> response, int minimum)
+    {
+        var data = RazerAccessoryProtocol.Arguments(response);
+        if (data.Length < minimum) throw new InvalidDataException("Sensa response is truncated.");
+        return data;
+    }
 }

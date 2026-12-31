@@ -1,3 +1,5 @@
+using Wire = OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal enum RazerProfiledScrollSetting
@@ -14,42 +16,40 @@ internal enum RazerProfiledScrollSetting
 /// <summary>Profile-addressed scroll commands selected by the mouse's task runners.</summary>
 internal static class RazerProfiledScrollProtocol
 {
-    internal static byte[] Get(byte transaction, byte profile, RazerProfiledScrollSetting setting) =>
-        Create(transaction, profile, setting, null);
+    private static readonly Dictionary<RazerProfiledScrollSetting, (string Get, string Set)> Commands =
+        Enum.GetValues<RazerProfiledScrollSetting>().ToDictionary(setting => setting,
+            setting => ("Get" + setting, "Set" + setting));
+
+    internal static byte[] Get(byte transaction, byte profile, RazerProfiledScrollSetting setting)
+    {
+        if (profile == 0) throw new ArgumentOutOfRangeException(nameof(profile));
+        return Create(transaction, profile, setting, null);
+    }
 
     internal static byte[] Set(byte transaction, byte profile, RazerProfiledScrollSetting setting, byte value)
     {
         Validate(setting, value);
+        if (profile == 0) throw new ArgumentOutOfRangeException(nameof(profile));
         return Create(transaction, profile, setting, value);
+    }
+
+    // The profile-less wheel route uses classId 0 and raw values, not the profiled policy above.
+    internal static byte[] Create(byte transaction, byte profile, RazerProfiledScrollSetting setting, byte? value)
+    {
+        if (!Commands.TryGetValue(setting, out var names)) throw new ArgumentOutOfRangeException(nameof(setting));
+        return Wire.Scroll.Request(transaction, value is null ? names.Get : names.Set, Wire.Pair.Payload(profile, value ?? 0));
     }
 
     internal static byte Parse(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request, RazerProfiledScrollSetting setting)
     {
-        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, 2))
+        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, Wire.Pair.Length))
             throw new InvalidDataException("Scroll setting returned an invalid or out-of-order report.");
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if (arguments[0] != request[RazerFeatureReport.ArgumentsOffset])
+        if (arguments[Wire.Pair[0]] != request[RazerFeatureReport.ArgumentsOffset + Wire.Pair[0]])
             throw new InvalidDataException("Scroll setting answered for a different profile.");
-        Validate(setting, arguments[1]);
-        return arguments[1];
-    }
-
-    private static byte[] Create(byte transaction, byte profile, RazerProfiledScrollSetting setting, byte? value)
-    {
-        if (profile == 0) throw new ArgumentOutOfRangeException(nameof(profile));
-        var (commandClass, command, size) = setting switch
-        {
-            RazerProfiledScrollSetting.Mode => (0x02, 0x30, 2),
-            RazerProfiledScrollSetting.EnabledModes => (0x15, 0x0B, 2),
-            RazerProfiledScrollSetting.Acceleration => (0x02, 0x16, 2),
-            RazerProfiledScrollSetting.AccelerationLevel => (0x02, 0x22, 2),
-            RazerProfiledScrollSetting.SmartReel => (0x02, 0x17, 80),
-            RazerProfiledScrollSetting.SmartReelLevel => (0x02, 0x23, 2),
-            RazerProfiledScrollSetting.FreeNotchedMode => (0x02, 0x14, 2),
-            _ => throw new ArgumentOutOfRangeException(nameof(setting)),
-        };
-        return RazerFeatureReport.CreateRequest(transaction, (byte)size, (byte)commandClass,
-            (byte)(command | (value is null ? 0x80 : 0)), [profile, value ?? 0]);
+        var value = arguments[Wire.Pair[1]];
+        Validate(setting, value);
+        return value;
     }
 
     internal static void Validate(RazerProfiledScrollSetting setting, byte value)

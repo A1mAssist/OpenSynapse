@@ -15,113 +15,37 @@ internal interface IRazerGipHeadsetTransport : IAsyncDisposable
 /// </summary>
 internal sealed class RazerGipHeadsetTransport : IRazerGipHeadsetTransport
 {
-    private readonly HeadsetHidReader _reader;
-    private readonly SemaphoreSlim _gate;
+    private readonly HidDuplexSession _session;
     private readonly int _prefixLength;
-    private readonly int _inputLength;
-    private volatile bool _disposed;
 
-    internal RazerGipHeadsetTransport(string devicePath, int outputReportByteLength)
+    internal RazerGipHeadsetTransport(string devicePath, int outputReportByteLength,
+        Func<string, int, IHidDuplexChannel>? open = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
-        // Windows counts the report id in OutputReportByteLength. A 60-byte
-        // descriptor means the collection has a single implicit report instead.
-        _prefixLength = outputReportByteLength >= RazerGipHeadsetProtocol.FrameLength + 1 ? 1 : 0;
-        _inputLength = RazerGipHeadsetProtocol.FrameLength + _prefixLength;
-
-        _gate = RazerFeatureTransport.EndpointGate(devicePath);
-        _reader = new HeadsetHidReader(devicePath, _inputLength);
+        // Windows counts the report ID. An exact payload-sized descriptor has an implicit ID.
+        _prefixLength = outputReportByteLength > RazerGipHeadsetProtocol.FrameLength ? 1 : 0;
+        _session = new(devicePath, RazerGipHeadsetProtocol.FrameLength + _prefixLength, "GIP headset input stream closed.",
+            RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, open);
     }
 
-    public async Task<byte[]> QueryAsync(
-        byte[] frame,
-        Func<byte[], bool> matches,
-        TimeSpan timeout,
+    public async Task<byte[]> QueryAsync(byte[] frame, Func<byte[], bool> matches, TimeSpan timeout,
         CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        byte[]? Extract(byte[] report)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            while (_reader.Reports.TryRead(out _))
-            {
-            }
-
-            await _reader.WriteAsync(WithReportId(frame), cancellationToken)
-                .ConfigureAwait(false);
-
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(timeout);
-            try
-            {
-                while (await _reader.Reports.WaitToReadAsync(deadline.Token).ConfigureAwait(false))
-                {
-                    while (_reader.Reports.TryRead(out var report))
-                    {
-                        if (report.Length < _inputLength ||
-                            (_prefixLength > 0 && report[0] != RazerGipHeadsetProtocol.ReportId))
-                        {
-                            continue;
-                        }
-
-                        var reply = report.AsSpan(_prefixLength, RazerGipHeadsetProtocol.FrameLength).ToArray();
-                        if (matches(reply))
-                        {
-                            return reply;
-                        }
-                    }
-                }
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                throw new TimeoutException("GIP command did not answer before the deadline.");
-            }
-
-            throw new IOException("GIP headset input stream closed.");
+            if (report.Length < RazerGipHeadsetProtocol.FrameLength + _prefixLength ||
+                (_prefixLength > 0 && report[0] != RazerGipHeadsetProtocol.ReportId)) return null;
+            var reply = report.AsSpan(_prefixLength, RazerGipHeadsetProtocol.FrameLength).ToArray();
+            return matches(reply) ? reply : null;
         }
-        finally
-        {
-            _gate.Release();
-        }
+        return await _session.QueryAsync(WithReportId(frame), Extract, timeout, cancellationToken).ConfigureAwait(false)
+            ?? throw new TimeoutException("GIP command did not answer before the deadline.");
     }
 
-    internal async Task SendAsync(byte[] frame, CancellationToken cancellationToken)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            while (_reader.Reports.TryRead(out _))
-            {
-            }
+    internal Task SendAsync(byte[] frame, CancellationToken cancellationToken) =>
+        _session.ExchangeAsync(WithReportId(frame), cancellationToken);
 
-            await _reader.WriteAsync(WithReportId(frame), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    private byte[] WithReportId(byte[] frame) =>
+        _prefixLength == 0 ? frame : [RazerGipHeadsetProtocol.ReportId, .. frame];
 
-    private byte[] WithReportId(byte[] frame)
-    {
-        if (_prefixLength == 0)
-        {
-            return frame;
-        }
-
-        var report = new byte[frame.Length + 1];
-        report[0] = RazerGipHeadsetProtocol.ReportId;
-        frame.CopyTo(report, 1);
-        return report;
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        _disposed = true;
-        return _reader.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => _session.DisposeAsync();
 }

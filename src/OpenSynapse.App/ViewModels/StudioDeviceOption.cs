@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Lighting;
+using OpenSynapse.Windows.DevicePacks;
 using OpenSynapse.Windows.Lighting;
 
 namespace OpenSynapse.App.ViewModels;
@@ -81,6 +82,21 @@ public sealed class StudioDeviceOption : INotifyPropertyChanged
     public bool IsOutputAvailable { get; init; }
 
     public StudioLedLayout? Layout { get; }
+
+    internal PackLightPort? PackPort { get; init; }
+
+    internal static IEnumerable<StudioDeviceOption> PackOptions(IEnumerable<PackMouseEditor> editors)
+    {
+        // Studio needs a nonzero layout key. This is not a USB product or a Razer manifest ID.
+        const ushort packLayoutId = 0xFFFD;
+        foreach (var editor in editors)
+        {
+            if (editor.Session is not { Writable: true, Light: { Definition.Fps: > 0 } port }) continue;
+            var layout = port.Definition.Layout;
+            yield return new(editor.Device.Name, null, port.Id, packLayoutId, layout.MatrixRows, layout.MatrixColumns,
+                Layout: layout, Category: "mouse") { PackPort = port };
+        }
+    }
 
     public ushort EffectiveProductId => Descriptor?.ProductId ?? ProductId;
 

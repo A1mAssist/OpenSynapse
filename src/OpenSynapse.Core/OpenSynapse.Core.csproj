@@ -9,10 +9,13 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OpenSynapse.Core.Tests" />
+    <InternalsVisibleTo Include="OpenSynapse.Windows" />
+    <InternalsVisibleTo Include="DiagnosticsReadoutQa" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Lighting\Presets\*.oschroma" />
+    <EmbeddedResource Include="DevicePacks\TrustedHid\*.json" />
   </ItemGroup>
 
 </Project>

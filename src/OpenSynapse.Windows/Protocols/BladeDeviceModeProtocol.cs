@@ -6,8 +6,8 @@ namespace OpenSynapse.Windows.Protocols;
 public static class BladeDeviceModeProtocol
 {
     public static byte[] CreateSetNormalRequest(byte transactionId = 0x1F) =>
-        RazerFeatureReport.CreateRequest(transactionId, 0x02, 0x00, 0x04, new byte[] { 0x00, 0x00 });
+        RazerHidStandardProtocol.SetDeviceMode(transactionId, RazerHidStandardProtocol.NormalDeviceMode, protocol25: false).Report;
 
     public static byte[] CreateSetSoftwareRequest(byte transactionId = 0x1F) =>
-        RazerFeatureReport.CreateRequest(transactionId, 0x02, 0x00, 0x04, new byte[] { 0x03, 0x00 });
+        RazerHidStandardProtocol.SetDeviceMode(transactionId, RazerHidStandardProtocol.DriverDeviceMode, protocol25: false).Report;
 }

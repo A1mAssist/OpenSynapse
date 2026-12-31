@@ -1,0 +1,70 @@
+{
+  "controls": {
+    "get-brightness": { "command": { "size": 3, "class": 15, "id": 132 }, "bytes": ["storage", "zone"] },
+    "set-brightness": { "command": { "size": 3, "class": 15, "id": 4 }, "bytes": ["storage", "zone", "brightness"] },
+    "get-blade-brightness": { "command": { "size": 2, "class": 14, "id": 132 }, "bytes": [1] },
+    "set-blade-brightness": { "command": { "size": 2, "class": 14, "id": 4 }, "bytes": [1, "brightness"] },
+    "get-dock-brightness": { "command": { "size": 1, "class": 7, "id": 130 }, "bytes": [] },
+    "set-dock-brightness": { "command": { "size": 1, "class": 7, "id": 2 }, "bytes": ["brightness"] }
+  },
+  "rows": {
+    "standard": { "command": { "size": 70, "class": 3, "id": 11 }, "header": [255, "row", "start", "stop"] },
+    "extended": { "command": { "size": 71, "class": 15, "id": 3 }, "header": ["storage", "zone", "row", "start", "stop"] }
+  },
+  "effects": {
+    "standard": {
+      "command": { "size": 0, "class": 3, "id": 10 },
+      "payloads": {
+        "Off": [0],
+        "Wave": [1, "direction"],
+        "Spectrum": [4],
+        "Reactive": [2, 0, "r1", "g1", "b1"],
+        "Static": [6, "r1", "g1", "b1"],
+        "BreathingRandom": [3, 3],
+        "BreathingSingle": [3, 1, "r1", "g1", "b1"],
+        "BreathingDual": [3, 2, "r1", "g1", "b1", "r2", "g2", "b2"],
+        "StarlightRandom": { "size": 1, "bytes": [25, 3, "speed"] },
+        "StarlightSingle": { "size": 1, "bytes": [25, 1, "speed", "r1", "g1", "b1", 0, 0, 0] },
+        "StarlightDual": { "size": 1, "bytes": [25, 2, "speed", "r1", "g1", "b1", "r2", "g2", "b2"] },
+        "Custom": [5, "storage"],
+        "blade-reactive": [2, "speed", "r1", "g1", "b1"],
+        "blade-starlight": [25, "mode", "speed", "r1", "g1", "b1", "r2", "g2", "b2"],
+        "legacy-breathing-single": [3, "mode", "r1", "g1", "b1"],
+        "legacy-breathing-dual": [3, "mode", "r1", "g1", "b1", "r2", "g2", "b2"]
+      }
+    },
+    "extended": {
+      "command": { "size": 0, "class": 15, "id": 2 },
+      "payloads": {
+        "Off": ["storage", "zone", 0, 0, 0, 0],
+        "Static": ["storage", "zone", 1, 0, 0, 1, "r1", "g1", "b1"],
+        "Wave": ["storage", "zone", 4, "direction", 40, 0],
+        "Spectrum": ["storage", "zone", 3, 0, 0, 0],
+        "Wheel": ["storage", "zone", 12, "direction", 0, 0],
+        "Reactive": ["storage", "zone", 5, 0, "speed", 1, "r1", "g1", "b1"],
+        "BreathingRandom": ["storage", "zone", 2, 0, 0, 0],
+        "BreathingSingle": ["storage", "zone", 2, 1, 0, 1, "r1", "g1", "b1"],
+        "BreathingDual": ["storage", "zone", 2, 2, 0, 2, "r1", "g1", "b1", "r2", "g2", "b2"],
+        "StarlightRandom": ["storage", "zone", 7, 0, "speed", 0],
+        "StarlightSingle": ["storage", "zone", 7, 1, "speed", 1, "r1", "g1", "b1"],
+        "StarlightDual": ["storage", "zone", 7, 2, "speed", 2, "r1", "g1", "b1", "r2", "g2", "b2"],
+        "Custom": [0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "custom-short": [0, 0, 8, 0, 0, 0],
+        "custom-regional": ["storage", "zone", 8, 0, 0, 0],
+        "regional-effect": ["storage", "zone", "effect", "mode", "speed", "count"]
+      }
+    },
+    "mouse": {
+      "command": { "size": 0, "class": 3, "id": 13 },
+      "payloads": {
+        "Off": ["storage", "zone", 0],
+        "Static": ["storage", "zone", 6, "r1", "g1", "b1"],
+        "Spectrum": ["storage", "zone", 4],
+        "Reactive": ["storage", "zone", 2, "speed", "r1", "g1", "b1"],
+        "BreathingRandom": ["storage", "zone", 3, 3, 0, 0, 0, 0, 0, 0],
+        "BreathingSingle": ["storage", "zone", 3, 1, "r1", "g1", "b1", 0, 0, 0],
+        "BreathingDual": ["storage", "zone", 3, 2, "r1", "g1", "b1", "r2", "g2", "b2"]
+      }
+    }
+  }
+}

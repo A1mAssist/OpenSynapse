@@ -112,15 +112,13 @@ public sealed partial class DevicesPage
         var page = new DevicesPage();
         var original = page.HidPollingAutoApply;
         var card = page.RazerHidControlsGrid.Children.OfType<Border>()
-            .Single(border => border.Child is StackPanel panel && panel.Children.OfType<Grid>().Any(grid => grid.Children.Contains(original)));
+            .Single(border => border.Child is StackPanel panel && panel.Children.Contains(original));
         page.RazerHidControlsGrid.Children.Remove(card);
         var content = (StackPanel)card.Child;
-        var editor = original.Children.OfType<ComboBox>().Single();
+        var editor = original.Children.OfType<DevicePanels.MousePollingPanel>().Single();
         original.Children.Remove(editor);
-        var pollingRow = content.Children.OfType<Grid>().Single();
-        pollingRow.Children.Remove(original);
-        Grid.SetColumn(editor, 1);
-        pollingRow.Children.Add(editor);
+        content.Children.Remove(original);
+        content.Children.Insert(0, editor);
         var fullscreenExpander = content.Children.OfType<Expander>().Single();
         fullscreenExpander.IsExpanded = true;
         var fullscreen = ((StackPanel)fullscreenExpander.Content).Children.OfType<Grid>().Single();
@@ -245,22 +243,19 @@ public sealed partial class DevicesPage
         var page = new DevicesPage();
         var original = page.HidPollingAutoApply;
         var card = page.RazerHidControlsGrid.Children.OfType<Border>()
-            .Single(border => border.Child is StackPanel panel && panel.Children.OfType<Grid>().Any(grid => grid.Children.Contains(original)));
+            .Single(border => border.Child is StackPanel panel && panel.Children.Contains(original));
         var content = (StackPanel)card.Child;
         page.RazerHidControlsGrid.Children.Remove(card);
-        var editor = original.Children.OfType<ComboBox>().Single();
+        var editor = original.Children.OfType<DevicePanels.MousePollingPanel>().Single();
         original.Children.Remove(editor);
-        var group = new StackPanel { Name = "PollingQa", Spacing = 8 };
-        group.Children.Add(editor);
-        var pollingRow = content.Children.OfType<Grid>().Single();
-        pollingRow.Children.Remove(original);
-        Grid.SetColumn(group, 1);
-        pollingRow.Children.Add(group);
+        var group = new StackPanel { Name = "PollingQa", Spacing = 8, Children = { editor } };
+        content.Children.Remove(original);
+        content.Children.Insert(0, group);
         var fullscreen = ((StackPanel)content.Children.OfType<Expander>().Single().Content).Children.OfType<Grid>().Single();
         fullscreen.Children.OfType<ToggleSwitch>().Single().Toggled -= page.RazerHidFullscreenPollingToggled;
         fullscreen.Children.OfType<ComboBox>().Single().SelectionChanged -= page.RazerHidFullscreenPollingRateChanged;
         card.DataContext = mouse;
-        var combo = editor;
+        var combo = editor.Input;
         AutomationProperties.SetAutomationId(combo, "PollingQaCombo");
         var status = new TextBlock { Text = "READY", TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(status, "PollingQaStatus");

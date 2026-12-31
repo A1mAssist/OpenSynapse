@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
+using static OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -12,19 +14,14 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 internal sealed class RazerMousePrivateKeyRuntime
 {
-    private const ushort RazerVendorId = 0x1532;
-    // Mouse manifests rarely declare the mode builders; 0x1F is the transaction
-    // Razer's own protocol-25 bundle sends for them.
-    private const byte TransactionId = 0x1F;
-    private const byte DpiStorage = 0x01;
-    private const byte RzDevice30DpiStageDataSize = 0x50;
-    private const byte DriverDeviceMode = 0x03;
-    private const byte NormalDeviceMode = 0x00;
-    private const byte DefaultModeTransaction = 0x00;
-    private const byte DpiStageUpKey = 32;
-    private const byte DpiStageDownKey = 33;
-    private const byte DpiCycleKey = 82;
-    private static readonly TimeSpan DeviceWait = TimeSpan.FromMilliseconds(300);
+    private const ushort RazerVendorId = RazerHidDeviceDefinition.VendorId;
+    private static readonly PackJson StageKeys = PrivateKeys["stageKeys"].Object("up", "down", "cycle");
+    private static readonly byte DpiStageUpKey = StageKeys["up"].Byte(), DpiStageDownKey = StageKeys["down"].Byte(),
+        DpiCycleKey = StageKeys["cycle"].Byte();
+    private static readonly byte DriverDeviceMode = PrivateKeys["driverMode"].Byte(),
+        NormalDeviceMode = PrivateKeys["normalMode"].Byte(), DefaultModeTransaction = PrivateKeys["modeTransaction"].Byte();
+    private static readonly TimeSpan DeviceWait = TimeSpan.FromMilliseconds(PrivateKeys["waitMs"].Integer(1, 5000));
+    private static HidIndexedDpiTable StageLayout => RazerHidMouseProtocol.StageLayout;
     // A replugged dongle forgets the mode, so an enabled mouse is verified again
     // without turning every refresh into a query.
     private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(30);
@@ -178,7 +175,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                 if (owned)
                 {
                     _log?.Invoke(
-                        $"1532:{productId:X4} device mode suspend skipped: runtime still owns mode recovery");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: runtime still owns mode recovery");
                     continue;
                 }
 
@@ -187,27 +184,27 @@ internal sealed class RazerMousePrivateKeyRuntime
                 if (calibrationExclusion is null)
                 {
                     _log?.Invoke(
-                        $"1532:{productId:X4} device mode suspend skipped: device mode is busy");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: device mode is busy");
                     continue;
                 }
                 var paths = await ResolvePathsAsync(productId, cancellationToken).ConfigureAwait(false);
                 if (paths.Count == 0)
                 {
                     _log?.Invoke(
-                        $"1532:{productId:X4} device mode suspend skipped: no feature path");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: no feature path");
                     continue;
                 }
                 var mode = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
                 if (mode is not { } currentMode)
                 {
                     _log?.Invoke(
-                        $"1532:{productId:X4} device mode suspend skipped: mode is unreadable");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: mode is unreadable");
                     continue;
                 }
                 if (currentMode != DriverDeviceMode)
                 {
                     _log?.Invoke(
-                        $"1532:{productId:X4} device mode is already 0x{currentMode:X2} for system suspend");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode is already 0x{currentMode:X2} for system suspend");
                     continue;
                 }
 
@@ -220,13 +217,13 @@ internal sealed class RazerMousePrivateKeyRuntime
                 {
                     lock (_gate) _pauseRestoreModes[productId] = DriverDeviceMode;
                     _log?.Invoke(
-                        $"1532:{productId:X4} device mode 0x03 -> 0x00 for system suspend");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode 0x{DriverDeviceMode:X2} -> 0x{NormalDeviceMode:X2} for system suspend");
                 }
                 else
                 {
                     succeeded = false;
                     _log?.Invoke(
-                        $"1532:{productId:X4} device mode could not enter suspend state; " +
+                        $"{RazerVendorId:X4}:{productId:X4} device mode could not enter suspend state; " +
                         $"readback is {(readback is { } value ? $"0x{value:X2}" : "unknown")}");
                 }
             }
@@ -302,7 +299,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             }
             lock (_gate) _pauseRestoreModes.Remove(productId);
             _log?.Invoke(
-                $"1532:{productId:X4} device mode 0x00 -> 0x{target:X2} after system resume");
+                $"{RazerVendorId:X4}:{productId:X4} device mode 0x{NormalDeviceMode:X2} -> 0x{target:X2} after system resume");
         }
         return succeeded;
     }
@@ -374,7 +371,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                     _applied[productId] = true;
                     _verifiedAt[productId] = DateTime.UtcNow;
                 }
-                _log?.Invoke($"1532:{productId:X4} driver mode belongs to another owner; left alone");
+                _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} driver mode belongs to another owner; left alone");
                 continue;
             }
             if (mode is null)
@@ -433,7 +430,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                 _modeStore?.Remove(productId);
             }
             if (mode != target)
-                _log?.Invoke($"1532:{productId:X4} device mode 0x{mode:X2} -> 0x{target:X2}" +
+                _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} device mode 0x{mode:X2} -> 0x{target:X2}" +
                     (enable ? " for a private-key macro" : string.Empty));
             if (!enable || verified) continue;
             var table = await ReadStagesAsync(productId, cancellationToken).ConfigureAwait(false);
@@ -441,7 +438,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             {
                 lock (_gate)
                 {
-                    _activeStage[productId] = table[1];
+                    _activeStage[productId] = table[StageLayout.ActiveOffset];
                 }
             }
         }
@@ -604,7 +601,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                     exception is Win32Exception or IOException or OperationCanceledException)
                 {
                     _log?.Invoke(
-                        $"1532:{productId:X4} could not restore device mode 0x{original:X2}: {exception.Message}");
+                        $"{RazerVendorId:X4}:{productId:X4} could not restore device mode 0x{original:X2}: {exception.Message}");
                 }
             }
         }
@@ -619,15 +616,16 @@ internal sealed class RazerMousePrivateKeyRuntime
     {
         foreach (var (productId, original) in _pendingRecovery.ToArray())
         {
-            using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
-            if (calibrationExclusion is null) continue;
-            if (!IsMouseProduct(productId) || OwnsItsOwnMode(productId) || original >= DriverDeviceMode)
+            // A stale PID-only journal must not override the device's current firmware policy.
+            if (!CanManageDriverMode(productId) || original >= DriverDeviceMode)
             {
                 _modeStore!.Remove(productId);
                 _pendingRecovery.Remove(productId);
                 continue;
             }
 
+            using var calibrationExclusion = RazerSurfaceCalibrationOperations.TryAcquireDeviceMode(productId);
+            if (calibrationExclusion is null) continue;
             var current = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
             if (current is null)
             {
@@ -645,7 +643,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             if (current == DriverDeviceMode)
             {
                 _log?.Invoke(
-                    $"1532:{productId:X4} recovered device mode 0x03 -> 0x{original:X2} after an unclean exit");
+                    $"{RazerVendorId:X4}:{productId:X4} recovered device mode 0x{DriverDeviceMode:X2} -> 0x{original:X2} after an unclean exit");
             }
         }
     }
@@ -658,7 +656,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         ushort productId,
         CancellationToken cancellationToken)
     {
-        if (!IsMouseProduct(productId))
+        if (!IsMouseProduct(productId) || RequiresFirmwareDpiPower(productId))
         {
             return false;
         }
@@ -704,7 +702,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             }
             _modeStore?.Remove(productId);
             RazerDeviceModeOwnership.Release(productId);
-            _log?.Invoke($"1532:{productId:X4} device mode 0x{current:X2} -> 0x00 on request");
+            _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} device mode 0x{current:X2} -> 0x{NormalDeviceMode:X2} on request");
             return true;
         }
         finally { _syncGate.Release(); }
@@ -724,7 +722,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         {
             return false;
         }
-        if (keyCode is not (DpiStageUpKey or DpiStageDownKey or DpiCycleKey) ||
+        if ((keyCode != DpiStageUpKey && keyCode != DpiStageDownKey && keyCode != DpiCycleKey) ||
             !IsDriverMode(productId))
         {
             return false;
@@ -736,10 +734,8 @@ internal sealed class RazerMousePrivateKeyRuntime
     }
 
     /// <summary>
-    /// Applies a DPI action reassigned through the mapping table. The legacy and
-    /// rzDevice30 stage commands are already owned here for the firmware DPI keys,
-    /// so reassigned actions reuse them instead of requiring a catalog transaction
-    /// that many older mice never declare.
+    /// Reassigned actions use the same stage table as the firmware keys, even on
+    /// devices without a catalog transaction.
     /// </summary>
     internal Task<bool> HandleDpiActionAsync(
         ushort productId,
@@ -751,14 +747,10 @@ internal sealed class RazerMousePrivateKeyRuntime
             return Task.FromResult(false);
         }
 
-        return action switch
-        {
-            0x01 => StepDpiStageAsync(productId, 1, wrap: false, cancellationToken),
-            0x02 => StepDpiStageAsync(productId, -1, wrap: false, cancellationToken),
-            0x06 => StepDpiStageAsync(productId, 1, wrap: true, cancellationToken),
-            0x07 => StepDpiStageAsync(productId, -1, wrap: true, cancellationToken),
-            _ => Task.FromResult(false),
-        };
+        foreach (var mapping in StageActions)
+            if (mapping.Code == action)
+                return StepDpiStageAsync(productId, mapping.Step, mapping.Wrap, cancellationToken);
+        return Task.FromResult(false);
     }
 
     private async Task<bool> StepDpiStageAsync(
@@ -773,7 +765,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             return false;
         }
 
-        var active = table[1];
+        var active = table[StageLayout.ActiveOffset];
         byte cached;
         lock (_gate)
         {
@@ -789,12 +781,12 @@ internal sealed class RazerMousePrivateKeyRuntime
             return true;
         }
 
-        if (NextStageByStep(table, step, wrap) is not { } nextStage || nextStage == active)
+        if (StageLayout.Step(table, step, wrap) is not { } nextStage || nextStage == active)
         {
             return false;
         }
 
-        table[1] = nextStage;
+        table[StageLayout.ActiveOffset] = nextStage;
         if (!await WriteStagesAsync(productId, table, cancellationToken).ConfigureAwait(false))
         {
             return false;
@@ -814,106 +806,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     internal static byte? NextStage(byte[] table, byte keyCode)
     {
         var step = keyCode == DpiStageDownKey ? -1 : 1;
-        return NextStageByStep(table, step, wrap: true);
-    }
-
-    private static byte? NextStageByStep(byte[] table, int step, bool wrap)
-    {
-        if (table.Length < 10)
-        {
-            return null;
-        }
-
-        var active = table[1];
-        var count = table[2];
-        if (count is < 1 or > 5 || table.Length < 3 + (count * 7))
-        {
-            return null;
-        }
-
-        var index = -1;
-        for (var stage = 0; stage < count; stage++)
-        {
-            if (table[3 + (stage * 7)] == active)
-            {
-                index = stage;
-                break;
-            }
-        }
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var next = wrap
-            ? (((index + step) % count) + count) % count
-            : Math.Clamp(index + step, 0, count - 1);
-        return table[3 + (next * 7)];
-    }
-
-    private static bool UsesRzDevice30DpiStages(ushort productId) =>
-        productId is 0x00E5 or 0x00E6;
-
-    /// <summary>
-    /// The Viper V4 Pro belongs to the rzDevice30 class-0B DPI family. Its
-    /// response starts with [activeStage, count] and uses one-based stage ids;
-    /// the write records are zero-based, matching the vendor task runner.
-    /// </summary>
-    internal static byte[]? ParseRzDevice30DpiStages(
-        ReadOnlySpan<byte> response,
-        byte storage = DpiStorage)
-    {
-        if (response.Length < RazerFeatureReport.ArgumentsOffset + 2)
-        {
-            return null;
-        }
-
-        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        var count = arguments[1];
-        var used = 2 + (count * 7);
-        if (count is < 1 or > 5 || arguments.Length < used)
-        {
-            return null;
-        }
-
-        var table = new byte[used + 1];
-        table[0] = storage;
-        arguments[..used].CopyTo(table.AsSpan(1));
-        return table;
-    }
-
-    internal static byte[]? BuildRzDevice30DpiStageWrite(byte[] table)
-    {
-        if (table.Length < 10)
-        {
-            return null;
-        }
-
-        var count = table[2];
-        var used = 3 + (count * 7);
-        if (count is < 1 or > 5 || table.Length < used)
-        {
-            return null;
-        }
-
-        var request = new byte[used - 1];
-        request[0] = table[1];
-        request[1] = count;
-        for (var stage = 0; stage < count; stage++)
-        {
-            var source = 3 + (stage * 7);
-            var destination = 2 + (stage * 7);
-            var number = table[source];
-            if (number == 0)
-            {
-                return null;
-            }
-
-            request[destination] = (byte)(number - 1);
-            table.AsSpan(source + 1, 6).CopyTo(request.AsSpan(destination + 1, 6));
-        }
-
-        return request;
+        return StageLayout.Step(table, step, wrap: true);
     }
 
     private async Task<byte?> ReadModeAsync(ushort productId, CancellationToken cancellationToken)
@@ -962,7 +855,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
         if (firstFailure)
         {
-            _log?.Invoke($"1532:{productId:X4} device mode unreadable; private-key arming will retry");
+            _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} device mode unreadable; private-key arming will retry");
         }
         return null;
     }
@@ -970,8 +863,8 @@ internal sealed class RazerMousePrivateKeyRuntime
     private static byte DeclaredModeTransaction(RazerHidDeviceDefinition? definition)
     {
         if (definition is null) return DefaultModeTransaction;
-        if (definition.Transactions.TryGetValue("razer_chroma_standard_set_device_mode", out var transaction) ||
-            definition.Transactions.TryGetValue("razer_chroma_standard_get_device_mode", out transaction))
+        if (definition.Transactions.TryGetValue(RazerHidStandardProtocol.SetModeBuilder, out var transaction) ||
+            definition.Transactions.TryGetValue(RazerHidStandardProtocol.GetModeBuilder, out transaction))
         {
             return transaction;
         }
@@ -1031,26 +924,24 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
 
         _log?.Invoke(
-            $"1532:{productId:X4} device mode is " +
+            $"{RazerVendorId:X4}:{productId:X4} device mode is " +
             $"{(readback is { } answered ? $"0x{answered:X2}" : "unknown")}, expected 0x{mode:X2}");
         return false;
     }
 
-    private async Task<byte[]?> ReadModeCoreAsync(
+    private Task<byte[]?> ReadModeCoreAsync(
         ushort productId,
         (bool Protocol25, byte Transaction) frame,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        ExchangeModeAsync(productId, RazerHidStandardProtocol.GetDeviceMode(frame.Transaction, frame.Protocol25).Report,
+            cancellationToken);
+
+    private Task<byte[]?> ExchangeModeAsync(ushort productId, byte[] report, CancellationToken cancellationToken)
     {
-        var report = RazerHidStandardProtocol.GetDeviceMode(frame.Transaction, frame.Protocol25).Report;
-        return await ExchangeAsync(
-                productId,
-                report[6],
-                report[7],
-                report[8],
-                report.AsMemory(RazerFeatureReport.ArgumentsOffset, report[6]),
-                cancellationToken,
-                report[2])
-            .ConfigureAwait(false);
+        var frame = RazerFeatureReport.Frame;
+        var size = report[frame.SizeOffset];
+        return ExchangeAsync(productId, size, report[frame.ClassOffset], report[frame.IdOffset],
+            report.AsMemory(frame.PayloadOffset, size), cancellationToken, report[frame.TransactionOffset]);
     }
 
     private async Task SendModeAsync(
@@ -1063,15 +954,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         // Synapse treats a driver-mode timeout as success; the caller's read-back decides.
         try
         {
-            await ExchangeAsync(
-                    productId,
-                    report[6],
-                    report[7],
-                    report[8],
-                    report.AsMemory(RazerFeatureReport.ArgumentsOffset, report[6]),
-                    cancellationToken,
-                    report[2])
-                .ConfigureAwait(false);
+            await ExchangeModeAsync(productId, report, cancellationToken).ConfigureAwait(false);
         }
         catch (InvalidDataException)
         {
@@ -1090,7 +973,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         {
             // 009C declares FF but the vendor's protocol-25 path uses rolling
             // transactions. A failed wildcard read must also try that path.
-            foreach (var transaction in declared == 0xFF
+            foreach (var transaction in declared == RazerFeatureReport.Frame.WildcardTransaction
                          ? new byte[] { declared, DefaultModeTransaction } : new[] { declared })
             {
                 var frame = (protocol25, transaction);
@@ -1120,71 +1003,20 @@ internal sealed class RazerMousePrivateKeyRuntime
 
     private async Task<byte[]?> ReadStagesAsync(ushort productId, CancellationToken cancellationToken)
     {
-        if (UsesRzDevice30DpiStages(productId))
-        {
-            var classDpiResponse = await ExchangeAsync(
-                productId,
-                RzDevice30DpiStageDataSize,
-                0x0B,
-                0x84,
-                new byte[] { DpiStorage },
-                cancellationToken).ConfigureAwait(false);
-            return classDpiResponse is null ? null : ParseRzDevice30DpiStages(classDpiResponse);
-        }
-
-        var response = await ExchangeAsync(
-            productId,
-            0x50,
-            0x04,
-            0x86,
-            new byte[] { DpiStorage },
-            cancellationToken).ConfigureAwait(false);
-        if (response is null)
-        {
-            return null;
-        }
-
-        var count = response[11];
-        var length = 3 + (count * 7);
-        if (count is < 1 or > 5 || response[6] < length)
-        {
-            return null;
-        }
-
-        var table = new byte[length];
-        Array.Copy(response, RazerFeatureReport.ArgumentsOffset, table, 0, length);
-        return table;
+        var selection = Selection(productId);
+        var command = selection.Get;
+        var response = await ExchangeAsync(productId, command.Size, command.Class, command.Id,
+            new byte[] { selection.Storage }, cancellationToken).ConfigureAwait(false);
+        return response is null ? null : selection.Capture(response);
     }
 
-    private async Task<bool> WriteStagesAsync(
-        ushort productId,
-        byte[] table,
-        CancellationToken cancellationToken)
+    private async Task<bool> WriteStagesAsync(ushort productId, byte[] table, CancellationToken cancellationToken)
     {
-        if (UsesRzDevice30DpiStages(productId))
-        {
-            var request = BuildRzDevice30DpiStageWrite(table);
-            if (request is null)
-            {
-                return false;
-            }
-
-            return await ExchangeAsync(
-                productId,
-                checked((byte)request.Length),
-                0x0B,
-                0x04,
-                request,
-                cancellationToken).ConfigureAwait(false) is not null;
-        }
-
-        return await ExchangeAsync(
-            productId,
-            checked((byte)table.Length),
-            0x04,
-            0x06,
-            table,
-            cancellationToken).ConfigureAwait(false) is not null;
+        var selection = Selection(productId);
+        if (selection.Payload(table) is not { } data) return false;
+        var command = selection.Set;
+        return await ExchangeAsync(productId, checked((byte)data.Length), command.Class, command.Id,
+            data, cancellationToken).ConfigureAwait(false) is not null;
     }
 
     private async Task<byte[]?> ExchangeAsync(
@@ -1206,7 +1038,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             try
             {
                 var response = await _transport
-                    .QueryAsync(path, transactionId ?? TransactionId, dataSize, commandClass, commandId,
+                    .QueryAsync(path, transactionId ?? RazerFeatureTransport.InitialTransaction, dataSize, commandClass, commandId,
                         arguments, DeviceWait, cancellationToken)
                     .ConfigureAwait(false);
                 lock (_gate)
@@ -1279,5 +1111,5 @@ internal sealed class RazerMousePrivateKeyRuntime
     // for their link. Writing normal mode here would drop the 2.4 GHz connection.
     internal static bool OwnsItsOwnMode(ushort productId) =>
         RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId) is { } definition &&
-        definition.Transactions.ContainsKey("razer_chroma_standard_set_device_mode");
+        definition.Transactions.ContainsKey(RazerHidStandardProtocol.SetModeBuilder);
 }

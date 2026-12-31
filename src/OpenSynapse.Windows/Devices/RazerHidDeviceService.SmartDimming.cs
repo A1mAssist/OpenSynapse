@@ -75,7 +75,7 @@ public sealed partial class RazerHidDeviceService
                     var request = RazerSmartDimmingProtocol.CreateSetRequest(
                         MiddlewareTransactionId, profileId, enabled, mode);
                     var response = await ExecuteAsync(connection, new RazerHidRequest(
-                        "razer_chroma_misc_set_smart_illumination_control", request), token).ConfigureAwait(false);
+                        RazerFeatureReport.Operations.CatalogName("set_smart_illumination_control"), request), token).ConfigureAwait(false);
                     _ = RazerSmartDimmingProtocol.Parse(response, request);
                     var readback = await GetSmartDimmingCoreAsync(connection, profileId, token).ConfigureAwait(false);
                     if (readback.Mode != mode)
@@ -133,7 +133,7 @@ public sealed partial class RazerHidDeviceService
                 var request = RazerSmartDimmingProtocol.CreateSetRequest(
                     MiddlewareTransactionId, profileId, enabled, snapshot.Mode);
                 var response = await ExecuteAsync(connection, new RazerHidRequest(
-                    "razer_chroma_misc_set_smart_illumination_control", request), token).ConfigureAwait(false);
+                    RazerFeatureReport.Operations.CatalogName("set_smart_illumination_control"), request), token).ConfigureAwait(false);
                 _ = RazerSmartDimmingProtocol.Parse(response, request);
                 var restored = await GetSmartDimmingCoreAsync(connection, profileId, token).ConfigureAwait(false);
                 if (restored.Mode != snapshot.Mode)
@@ -153,7 +153,7 @@ public sealed partial class RazerHidDeviceService
         RequireSmartDimming(connection);
         var request = RazerSmartDimmingProtocol.CreateGetRequest(MiddlewareTransactionId, profileId);
         var response = await ExecuteAsync(connection, new RazerHidRequest(
-            "razer_chroma_misc_get_smart_illumination_control", request), token).ConfigureAwait(false);
+            RazerFeatureReport.Operations.CatalogName("get_smart_illumination_control"), request), token).ConfigureAwait(false);
         return RazerSmartDimmingProtocol.Parse(response, request);
     }
 

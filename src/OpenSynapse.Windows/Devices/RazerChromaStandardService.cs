@@ -94,7 +94,7 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
     private readonly Action<string>? _diagnostic;
     private readonly RazerChromaChannel _channel;
     private readonly ushort? _productId;
-    private byte _transactionId = 0x1F;
+    private int _transactionSequence = -1;
 
     internal RazerChromaStandardService(
         IRazerFeatureTransport transport,
@@ -814,8 +814,7 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         CancellationToken cancellationToken)
     {
         var report = request(NextTransactionId());
-        if (_productId == 0x02DA && !(report[7] == 0 && report[8] is 0x41 or 0x46)) report[2] |= 0x80;
-        if (_productId == 0x0F19) report[2] = 0x1F;
+        RazerChromaWire.PrepareTransaction(_productId, report);
         _diagnostic?.Invoke(
             $"chroma {label}: size={report[6]}, class=0x{report[7]:X2}, command=0x{report[8]:X2}");
         return await (_productId is { } productId
@@ -825,19 +824,7 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
                 _devicePath, report, _deviceWait, cancellationToken)).ConfigureAwait(false);
     }
 
-    private byte NextTransactionId()
-    {
-        if (_transactionId >= 0x1F)
-        {
-            _transactionId = 0;
-        }
-        else
-        {
-            _transactionId++;
-        }
-
-        return _transactionId;
-    }
+    private byte NextTransactionId() => RazerFeatureTransport.NextTransactionId(ref _transactionSequence);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

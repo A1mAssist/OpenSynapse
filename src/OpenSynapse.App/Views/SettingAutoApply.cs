@@ -38,6 +38,9 @@ internal sealed class SettingAutoApply
     private long _scheduleRevision;
     private (DependencyObject Input, object Value)[]? _submittedValues;
 
+    // Some panels can resolve an error without repeating an already confirmed device write.
+    internal Func<bool>? FailureHandledByPanel { get; set; }
+
     internal static SettingAutoApply Attach(StackPanel group, SettingApplyQueue queue,
         Func<object?> getContext, Func<Func<Task<string?>>?> prepareApply) =>
         new(group, queue, getContext, prepareApply);
@@ -499,6 +502,7 @@ internal sealed class SettingAutoApply
             _submittedValues = null;
             // Committed writes still finish off-page; their UI feedback must not restart a timer there.
             if (!_group.IsLoaded) return;
+            if (!string.IsNullOrEmpty(error) && FailureHandledByPanel?.Invoke() == true) { Reset(); return; }
             _retryContext = string.IsNullOrEmpty(error) ? null : context;
             _retryApply = string.IsNullOrEmpty(error) ? null : apply;
             Show(string.IsNullOrEmpty(error) ? AppStrings.Text("SettingAutoApplyApplied") : error,

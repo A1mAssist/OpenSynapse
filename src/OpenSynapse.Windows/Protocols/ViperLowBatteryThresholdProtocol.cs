@@ -10,8 +10,7 @@ public static class ViperLowBatteryThresholdProtocol
     public const int PercentStep = 5;
 
     public static byte ParseRaw(ReadOnlySpan<byte> response) =>
-        ParseRaw(response, RazerFeatureReport.CreateRequest(
-            0x1F, 0x01, 0x07, 0x81, ReadOnlySpan<byte>.Empty));
+        ParseRaw(response, ViperProduct184Protocol.CreateGetLowBatteryThresholdRequest());
 
     internal static byte ParseRaw(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {

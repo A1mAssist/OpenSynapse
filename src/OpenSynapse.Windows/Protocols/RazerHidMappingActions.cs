@@ -118,9 +118,7 @@ public static partial class RazerHidMappingActions
     ];
 
     private static readonly (string Name, byte Code)[] DpiActions =
-    [
-        ("DPI up", 0x01), ("DPI down", 0x02), ("DPI cycle up", 0x06), ("DPI cycle down", 0x07),
-    ];
+        RazerMouseExtrasWire.StageActions.Select(action => (action.Name, action.Code)).ToArray();
 
     private static readonly (string Name, byte Code)[] ProfileActions =
     [

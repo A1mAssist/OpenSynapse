@@ -25,52 +25,41 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken = default)
     {
         RequireReady(connection);
-        // Mice are scannable now that the sweep is read-only. The old guard existed when
-        // the sweep still covered command 00:04, which puts a wireless mouse into a mode
-        // where it never rejoins the 2.4 GHz link.
+        var frame = RazerFeatureReport.Frame;
+        var replies = RazerFeatureTransport.Replies;
         var report = new StringBuilder();
         report.AppendLine($"generated: {DateTimeOffset.Now:O}");
-        report.Append(HidCommandScan.FormatHeader(
-            connection.Definition.DisplayName, connection.Definition.ProductId));
+        report.AppendLine("# OpenSynapse HID command scan");
+        report.AppendLine($"device: {connection.Definition.DisplayName}");
+        report.AppendLine($"pid: {RazerHidDeviceDefinition.VendorId:X4}:{connection.Definition.ProductId:X4}");
+        report.AppendLine("mode: read-only (device-to-host commands)");
+        report.AppendLine($"status legend: 0x{replies.Success:X2} success, 0x{replies.Busy:X2} busy, " +
+            $"0x{replies.Rejected:X2} rejected, 0x{replies.Unsupported:X2} not supported");
+        report.AppendLine("columns: class command status args");
 
         var accepted = 0;
-        foreach (var commandClass in HidCommandScan.ScanClasses)
+        foreach (var request in RazerFeatureTransport.ReadScanRequests())
         {
-            // The high bit marks a device-to-host read. Never sweep the write half:
-            // class 00 command 04 alone can change the device mode.
-            for (var commandId = 0x80; commandId <= 0xFF; commandId++)
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] response;
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var request = RazerFeatureReport.CreateRequest(
-                    0x1F, 0x00, commandClass, (byte)commandId, ReadOnlySpan<byte>.Empty);
-                byte[]? response;
-                try
-                {
-                    response = await _transport.QueryPreparedForProductAsync(
-                        connection.DevicePath!, connection.Definition.ProductId, request,
-                        connection.Definition.DeviceWait,
-                        cancellationToken, allowRemainingPacketsMismatch: true).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (
-                    exception is NotSupportedException or RazerCommandRejectedException)
-                {
-                    continue;
-                }
-                catch (Exception exception) when (
-                    exception is InvalidOperationException or Win32Exception or IOException)
-                {
-                    continue;
-                }
-
-                var status = response![1];
-                if (status != 0x05)
-                {
-                    accepted++;
-                }
-
-                report.AppendLine(HidCommandScan.FormatRow(commandClass, (byte)commandId, response));
-
+                response = await _transport.QueryPreparedForProductAsync(
+                    connection.DevicePath!, connection.Definition.ProductId, request, connection.Definition.DeviceWait,
+                    cancellationToken, allowRemainingPacketsMismatch: true).ConfigureAwait(false);
             }
+            catch (Exception exception) when (exception is NotSupportedException or RazerCommandRejectedException
+                or InvalidOperationException or Win32Exception or IOException)
+            {
+                continue;
+            }
+
+            var status = response[frame.StatusOffset];
+            if (status != replies.Unsupported) accepted++;
+            var data = response.AsSpan(frame.PayloadOffset);
+            var hex = Convert.ToHexStringLower(data[..Math.Min(data.Length, 20)]);
+            report.AppendLine(CultureInfo.InvariantCulture,
+                $"{request[frame.ClassOffset]:x2} {request[frame.IdOffset]:x2} {status:x2} {hex}");
         }
 
         report.AppendLine();
@@ -100,6 +89,11 @@ public sealed partial class RazerHidDeviceService
         {
             return FrozenSet<RazerHidBackendCapability>.Empty;
         }
+
+        // Catalog probes only admit their declared reads. Legacy assignments use a separate rzudd channel.
+        if (RazerHidDeviceCatalog.IsReadProbe(definition))
+            return RazerLegacyMouseMappingCatalog.Find(definition.ProductId) is null
+                ? FrozenSet<RazerHidBackendCapability>.Empty : MappingCapabilities;
 
         var result = new HashSet<RazerHidBackendCapability>();
         var isProbeDefinition =
@@ -179,9 +173,7 @@ public sealed partial class RazerHidDeviceService
         await ProbeScrollSmartReelAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
         await ProbeDpiStagesAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
 
-        if (RazerHidDeviceCatalog.IsMiddlewareMouseReadOnly(definition.ProductId))
-            result.RemoveWhere(capability => capability.ToString().EndsWith("Write", StringComparison.Ordinal));
-        return result.ToFrozenSet();
+        return RazerHidDeviceCatalog.ApplyWriteEvidence(definition.ProductId, result.ToFrozenSet());
     }
 
     private async Task<bool> ProbeMappingAsync(
@@ -348,7 +340,7 @@ public sealed partial class RazerHidDeviceService
         if (definition.Category != DeviceCategory.Mouse ||
             RazerMouseFeatureCatalog.UsesProfiledScroll(definition.ProductId) ||
             RazerMouseFeatureCatalog.DeclaresNoScrollControls(definition.ProductId) ||
-            !definition.Transactions.ContainsKey("razer_chroma_misc_get_scroll_smart_reel"))
+            !definition.Transactions.ContainsKey(RazerFeatureReport.Operations.CatalogName("get_scroll_smart_reel")))
         {
             return;
         }
@@ -369,7 +361,7 @@ public sealed partial class RazerHidDeviceService
         }
 
         result.Add(RazerHidBackendCapability.SmartReelRead);
-        if (definition.Transactions.ContainsKey("razer_chroma_misc_set_scroll_smart_reel"))
+        if (definition.Transactions.ContainsKey(RazerFeatureReport.Operations.CatalogName("set_scroll_smart_reel")))
         {
             result.Add(RazerHidBackendCapability.SmartReelWrite);
         }
@@ -382,7 +374,7 @@ public sealed partial class RazerHidDeviceService
         CancellationToken cancellationToken)
     {
         if (definition.Category != DeviceCategory.Mouse ||
-            !definition.Transactions.ContainsKey("razer_chroma_misc_get_dpi_stages"))
+            !definition.Transactions.ContainsKey(RazerFeatureReport.Operations.GetStages.Name))
         {
             return;
         }
@@ -394,7 +386,7 @@ public sealed partial class RazerHidDeviceService
                     RazerHidEndpointState.Resolved, result.ToFrozenSet(),
                     FrozenDictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>.Empty, null);
                 var storage = await ResolveDpiStorageAsync(connection, token,
-                    stageBuilder: "razer_chroma_misc_get_dpi_stages").ConfigureAwait(false);
+                    stageBuilder: RazerFeatureReport.Operations.GetStages.Name).ConfigureAwait(false);
                 return RazerHidMouseProtocol.GetDpiStages(definition, storage).Report;
             }, response =>
             {
@@ -410,7 +402,7 @@ public sealed partial class RazerHidDeviceService
         }
 
         result.Add(RazerHidBackendCapability.DpiStagesRead);
-        if (definition.Transactions.ContainsKey("razer_chroma_misc_set_dpi_stages"))
+        if (definition.Transactions.ContainsKey(RazerFeatureReport.Operations.SetStages.Name))
         {
             result.Add(RazerHidBackendCapability.DpiStagesWrite);
         }
@@ -590,28 +582,28 @@ public sealed partial class RazerHidDeviceService
         Action<string>? diagnostic)
     {
         var probes = new List<RazerHidRequest>();
-        AddIfResolved("razer_chroma_standard_get_firmware_version", () => RazerHidStandardProtocol.GetFirmware(definition));
-        if (definition.Transactions.ContainsKey("razer_chroma_standard_get_firmware_version"))
+        AddIfResolved(RazerHidStandardProtocol.FirmwareBuilder, () => RazerHidStandardProtocol.GetFirmware(definition));
+        if (definition.Transactions.ContainsKey(RazerHidStandardProtocol.FirmwareBuilder))
         {
+            var fallbackName = RazerHidStandardProtocol.FirmwareBuilder + "_fallback";
             try
             {
                 var fallback = RazerHidStandardProtocol.GetFirmwareFallback(definition);
-                probes.Add(new RazerHidRequest(
-                    "razer_chroma_standard_get_firmware_version_fallback", fallback.Report));
+                probes.Add(new RazerHidRequest(fallbackName, fallback.Report));
             }
             catch (Exception exception) when (exception is NotSupportedException or ArgumentException)
             {
                 diagnostic?.Invoke(
-                    $"safe probe builder=razer_chroma_standard_get_firmware_version_fallback could not be constructed: {exception.GetType().Name}: {exception.Message}");
+                    $"safe probe builder={fallbackName} could not be constructed: {exception.GetType().Name}: {exception.Message}");
             }
         }
-        AddIfResolved("razer_chroma_standard_get_serial", () => RazerHidStandardProtocol.GetSerial(definition));
-        AddIfResolved("razer_chroma_standard_get_device_mode", () => RazerHidStandardProtocol.GetDeviceMode(definition));
-        AddIfResolved("razer_chroma_misc_get_battery_level", () => RazerHidMouseProtocol.GetBattery(definition));
-        AddIfResolved("razer_chroma_misc_get_dpi_xy", () => RazerHidMouseProtocol.GetDpi(definition));
-        AddIfResolved("razer_chroma_misc_get_dpi_xy_byte", () => RazerHidMouseProtocol.GetDpi(definition));
-        AddIfResolved("razer_chroma_misc_get_polling_rate2", () => RazerHidMouseProtocol.GetPollingRate(definition));
-        AddIfResolved("razer_chroma_misc_get_polling_rate", () => RazerHidMouseProtocol.GetPollingRate(definition));
+        AddIfResolved(RazerHidStandardProtocol.SerialBuilder, () => RazerHidStandardProtocol.GetSerial(definition));
+        AddIfResolved(RazerHidStandardProtocol.GetModeBuilder, () => RazerHidStandardProtocol.GetDeviceMode(definition));
+        AddIfResolved(RazerFeatureReport.Operations.Battery.Name, () => RazerHidMouseProtocol.GetBattery(definition));
+        AddIfResolved(RazerFeatureReport.Operations.GetDpi.Name, () => RazerHidMouseProtocol.GetDpi(definition));
+        AddIfResolved(RazerFeatureReport.Operations.GetScaledDpi.Name, () => RazerHidMouseProtocol.GetDpi(definition));
+        AddIfResolved(RazerHidMouseProtocol.PollingData.Extended.Get.Name, () => RazerHidMouseProtocol.GetPollingRate(definition));
+        AddIfResolved(RazerHidMouseProtocol.PollingData.Standard.Get.Name, () => RazerHidMouseProtocol.GetPollingRate(definition));
         if (definition.Category == DeviceCategory.Accessory && IsLinkedDeviceParent(definition.ProductId))
         {
             // Dedicated receivers have a linker even without a generic HID catalog entry.
@@ -623,20 +615,8 @@ public sealed partial class RazerHidDeviceService
         if (!LightingHardwareControlDisabled &&
             !RazerHidLightingProtocol.UsesSoftwareBrightness(definition.ProductId))
         {
-            // The soundbar has no All region: the firmware only answers a real region id, so
-            // probing with region 0 fails on every unit. Its brightness path reads the region
-            // list first, and the firmware probe above is enough to open the channel.
-            if (!RazerHidDeviceCatalog.IsLeviathanV2X(definition.ProductId))
-            {
-                AddIfResolved("razer_chroma_extended_matrix_get_brightness", () =>
-                    RazerHidLightingProtocol.GetBrightness(definition, null, null));
-            }
-            AddIfResolved("razer_chroma_standard_get_led_brightness", () =>
-                RazerHidLightingProtocol.GetBrightness(definition, null, null));
-            AddIfResolved("razer_chroma_misc_get_blade_brightness", () =>
-                RazerHidLightingProtocol.GetBrightness(definition, null, null));
-            AddIfResolved("razer_chroma_misc_get_dock_brightness", () =>
-                RazerHidLightingProtocol.GetBrightness(definition, null, null));
+            foreach (var builder in RazerChromaWire.Lighting.BrightnessReaders(definition.ProductId))
+                AddIfResolved(builder, () => RazerHidLightingProtocol.GetBrightness(definition, null, null));
         }
         return probes;
 

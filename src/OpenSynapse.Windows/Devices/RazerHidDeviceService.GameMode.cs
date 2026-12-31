@@ -17,8 +17,8 @@ public sealed partial class RazerHidDeviceService
     {
         foreach (var candidate in new[] { RazerHidStorage.Persistent, RazerHidStorage.Temporary })
         {
-            if (SupportsStorageAndZone(device, "razer_chroma_standard_get_led_state", candidate, RazerHidLedZone.Game) &&
-                SupportsStorageAndZone(device, "razer_chroma_standard_set_led_state", candidate, RazerHidLedZone.Game))
+            if (SupportsStorageAndZone(device, RazerChromaWire.Lighting.Led("get-led-state"), candidate, RazerHidLedZone.Game) &&
+                SupportsStorageAndZone(device, RazerChromaWire.Lighting.Led("set-led-state"), candidate, RazerHidLedZone.Game))
             {
                 storage = candidate;
                 return true;
@@ -52,7 +52,7 @@ public sealed partial class RazerHidDeviceService
         // middleware's 00:88/00:08 pair.
         var request = RazerKeyboardProtocol.GetGameModeState(MiddlewareTransactionId);
         var response = await ExecuteAsync(connection,
-            new RazerHidRequest("razer_chroma_standard_get_game_mode", request),
+            new RazerHidRequest(RazerHidStandardProtocol.GetGameModeBuilder, request),
             cancellationToken).ConfigureAwait(false);
         var (mode, keyCover, lifted) = RazerKeyboardProtocol.ReadGameModeState(response);
         return new RazerKeyboardGameModeState(mode != 0, keyCover, lifted);
@@ -76,7 +76,7 @@ public sealed partial class RazerHidDeviceService
         }
 
         return ExecuteWithoutResultAsync(connection,
-            new RazerHidRequest("razer_chroma_standard_set_game_mode",
+            new RazerHidRequest(RazerHidStandardProtocol.SetGameModeBuilder,
                 RazerKeyboardProtocol.SetGameModeState(
                     MiddlewareTransactionId, enabled ? (byte)1 : (byte)0)),
             cancellationToken);

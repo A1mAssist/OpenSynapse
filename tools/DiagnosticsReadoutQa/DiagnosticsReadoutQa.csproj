@@ -14,6 +14,7 @@
     <Compile Include="../../src/OpenSynapse.App/ViewModels/DiagnosticReadouts.cs" />
     <Compile Include="../../src/OpenSynapse.Windows/Devices/BladeCapabilityErrors.cs" />
     <Compile Include="../../src/OpenSynapse.Windows/Protocols/BladeThermalProtocol.cs" />
+    <Compile Include="../../src/OpenSynapse.Windows/Protocols/BladeThermalWire.cs" />
     <Compile Include="../../src/OpenSynapse.Windows/Protocols/RazerFeatureReport.cs" />
   </ItemGroup>
 </Project>

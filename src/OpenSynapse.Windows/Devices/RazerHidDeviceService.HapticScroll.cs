@@ -98,7 +98,7 @@ public sealed partial class RazerHidDeviceService
                 }, response =>
                 {
                     var active = RazerHapticoreScrollProtocol.ParseActiveStage(response, request!);
-                    if (active.ProfileId != request![RazerFeatureReport.ArgumentsOffset])
+                    if (active.ProfileId != RazerHapticoreScrollProtocol.RequestedStageProfile(request!))
                         throw new InvalidDataException("Hapticore returned a different onboard profile.");
                     return true;
                 }, cancellationToken).ConfigureAwait(false);

@@ -12,8 +12,8 @@
         <TextBlock local:Localized.Uid="RazerKeyboardGameModeSubDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" />
         <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeToggle" IsOn="True" IsEnabled="False" />
         <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableMenuKey" IsOn="True" IsEnabled="False" />
-        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltTab" IsOn="{Binding GameModeDisableAltTab, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
-        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltF4" IsOn="{Binding GameModeDisableAltF4, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltTab" IsOn="{Binding GameModeDisableAltTab, Mode=TwoWay}" IsEnabled="{Binding CanEditPresetSettings}" />
+        <ToggleSwitch local:Localized.Uid="RazerKeyboardGameModeDisableAltF4" IsOn="{Binding GameModeDisableAltF4, Mode=TwoWay}" IsEnabled="{Binding CanEditPresetSettings}" />
         <TextBlock local:Localized.Uid="RazerKeyboardGameModeMenuFixed" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" />
       </StackPanel>
     </StackPanel>

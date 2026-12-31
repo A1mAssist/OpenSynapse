@@ -5,8 +5,8 @@ namespace OpenSynapse.Windows.Devices;
 internal sealed class RazerDockAccessoryService : IAsyncDisposable
 {
     private readonly RazerAccessoryCommandClient _client;
-    private const byte ProfileId = 0;
-    private const byte LedId = 0;
+    private static byte ProfileId => RazerDockAccessoryProtocol.Profile;
+    private static byte LedId => RazerDockAccessoryProtocol.Led;
     private int _transactionId = -1;
 
     internal RazerDockAccessoryService(RazerAccessoryCommandClient client) => _client = client;
@@ -20,7 +20,7 @@ internal sealed class RazerDockAccessoryService : IAsyncDisposable
     {
         var connection = await RazerAccessoryDiscovery.FindAsync(
             productId,
-            91,
+            RazerAccessoryProtocol.ReportLength91,
             diagnostic,
             cancellationToken).ConfigureAwait(false);
         return connection is null
@@ -41,9 +41,6 @@ internal sealed class RazerDockAccessoryService : IAsyncDisposable
             var response = await QueryAsync(
                 RazerDockAccessoryProtocol.CreateGetDockSync(
                     ProfileId, LedId, NextTransaction()),
-                RazerDockAccessoryProtocol.GetDockSync,
-                ProfileId,
-                LedId,
                 cancellationToken).ConfigureAwait(false);
             dockSync = RazerDockAccessoryProtocol.ReadDockSync(response, ProfileId, LedId);
             hasDockSync = true;
@@ -58,9 +55,6 @@ internal sealed class RazerDockAccessoryService : IAsyncDisposable
             var response = await QueryAsync(
                 RazerDockAccessoryProtocol.CreateGetChargingEffect(
                     ProfileId, NextTransaction()),
-                RazerDockAccessoryProtocol.GetChargingEffect,
-                ProfileId,
-                0,
                 cancellationToken).ConfigureAwait(false);
             chargingEffect = RazerDockAccessoryProtocol.ReadEnabled(response);
             hasChargingEffect = true;
@@ -83,16 +77,10 @@ internal sealed class RazerDockAccessoryService : IAsyncDisposable
         await QueryAsync(
             RazerDockAccessoryProtocol.CreateSetDockSync(
                 ProfileId, LedId, enabled, NextTransaction()),
-            RazerDockAccessoryProtocol.SetDockSync,
-            ProfileId,
-            LedId,
             cancellationToken).ConfigureAwait(false);
         var response = await QueryAsync(
             RazerDockAccessoryProtocol.CreateGetDockSync(
                 ProfileId, LedId, NextTransaction()),
-            RazerDockAccessoryProtocol.GetDockSync,
-            ProfileId,
-            LedId,
             cancellationToken).ConfigureAwait(false);
         if (RazerDockAccessoryProtocol.ReadDockSync(response, ProfileId, LedId) != enabled)
         {
@@ -107,16 +95,10 @@ internal sealed class RazerDockAccessoryService : IAsyncDisposable
         await QueryAsync(
             RazerDockAccessoryProtocol.CreateSetChargingEffect(
                 ProfileId, enabled, NextTransaction()),
-            RazerDockAccessoryProtocol.SetChargingEffect,
-            ProfileId,
-            0,
             cancellationToken).ConfigureAwait(false);
         var response = await QueryAsync(
             RazerDockAccessoryProtocol.CreateGetChargingEffect(
                 ProfileId, NextTransaction()),
-            RazerDockAccessoryProtocol.GetChargingEffect,
-            ProfileId,
-            0,
             cancellationToken).ConfigureAwait(false);
         if (RazerDockAccessoryProtocol.ReadEnabled(response) != enabled)
         {
@@ -127,21 +109,12 @@ internal sealed class RazerDockAccessoryService : IAsyncDisposable
     public ValueTask DisposeAsync() => _client.DisposeAsync();
 
     private byte NextTransaction() =>
-        (byte)(0xE0 | (unchecked((uint)Interlocked.Increment(ref _transactionId)) % 31));
+        RazerDockAccessoryProtocol.Transaction(Interlocked.Increment(ref _transactionId));
 
     private Task<byte[]> QueryAsync(
         byte[] request,
-        byte commandId,
-        byte profileId,
-        byte ledId,
         CancellationToken cancellationToken) =>
-        _client.QueryRawAsync(
-            request,
-            candidate => RazerAccessoryProtocol.MatchesCommand(
-                candidate,
-                RazerDockAccessoryProtocol.CommandClass,
-                commandId),
-            cancellationToken);
+        _client.QueryRawAsync(request, cancellationToken);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

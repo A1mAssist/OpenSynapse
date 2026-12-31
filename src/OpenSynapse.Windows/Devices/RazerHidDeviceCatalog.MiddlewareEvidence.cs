@@ -1,17 +1,36 @@
 using System.Collections.Frozen;
+using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Windows.Protocols;
+using Polling = OpenSynapse.Windows.Protocols.RazerHidMouseProtocol.PollingData;
 
 namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerHidDeviceCatalog
 {
+    private static readonly PackJson Middleware = TrustedHidData.Load("razer-middleware-mice").Object("writeEvidence", "mice");
+    private static readonly FrozenDictionary<ushort, PackJson> MiddlewareMice = Middleware["mice"].Array(1, 256)
+        .ToDictionary(row => row.Object("pid", "name", "sibling", "maxDpi", "rates", "writes", "singleAxis",
+            "hideLighting", "batteryCurve")["pid"].HexId()).ToFrozenDictionary();
+
+    // No evidence (e.g. 00A2, whose source names 00A3) means no write ladder or probed write capability.
+    internal static bool IsMiddlewareMouseReadOnly(ushort productId) =>
+        MiddlewareMice.TryGetValue(productId, out var entry) && !entry.Has("writes");
+
+    internal static IReadOnlySet<RazerHidBackendCapability> ApplyWriteEvidence(
+        ushort productId, IReadOnlySet<RazerHidBackendCapability> capabilities) =>
+        IsMiddlewareMouseReadOnly(productId)
+            ? capabilities.Where(c => c.ToString().EndsWith("Read", StringComparison.Ordinal)).ToFrozenSet()
+            : capabilities;
+
     private static RazerHidDeviceDefinition CreateMiddlewareMouseDefinition(
-        RazerHidDeviceDefinition sibling,
-        ushort productId,
-        string displayName,
-        int maximumDpi,
-        int[] pollingRates)
+        RazerHidDeviceDefinition sibling, ushort productId, PackJson entry)
     {
-        var allowedWrites = GetMiddlewareMouseWriteEvidence(productId);
+        var allowedWrites = entry.Has("writes")
+            ? Middleware["writeEvidence"][entry["writes"].Identifier()].Array(1, 32).Select(group => group.Text()).ToArray()
+            : Array.Empty<string>();
+        var pollingRates = entry["rates"].Array(0, 16).Select(rate => rate.Integer(1, 8000)).ToArray();
+        // The inherited 35K matrix reports returned busy on V4 hardware.
+        var hideLighting = entry.Has("hideLighting") && entry["hideLighting"].Boolean();
         // Razer's profile runner reads and verifies DPI through the stage table. Newer
         // middleware firmware rejects the legacy current-DPI GET (07:85) that the older
         // sibling declares, so do not inherit that read when a stage table is available.
@@ -35,23 +54,13 @@ public sealed partial class RazerHidDeviceCatalog
         var commandSizes = sibling.CommandSizes.Where(item =>
                 transactions.ContainsKey(item.Key) || commandSequences.ContainsKey(item.Key))
             .ToFrozenDictionary(StringComparer.Ordinal);
-        return Copy(sourceCapabilities, transactions, prefixes, commandSequences, commandSizes,
-            supportsIndependentDpi: productId != 0x00E0 && productId != 0x0063 && productId != 0x0074 && productId != 0x00A2);
+        return new RazerHidDeviceDefinition(productId, entry["name"].Text(), sibling.Category, sourceCapabilities,
+            entry["maxDpi"].Integer(1, ushort.MaxValue), Array.AsReadOnly(allowedWrites.Length == 0 ? [] : pollingRates),
+            hideLighting ? null : sibling.MatrixDimensions, sibling.DeviceWait, transactions, prefixes,
+            sibling.DefaultStorage, sibling.DefaultLedZone, commandSequences, commandSizes,
+            supportsIndependentDpi: !entry.Has("singleAxis") || !entry["singleAxis"].Boolean());
 
-        RazerHidDeviceDefinition Copy(
-            IReadOnlySet<string> capabilities,
-            IReadOnlyDictionary<string, byte> copiedTransactions,
-            IReadOnlyDictionary<string, IReadOnlyList<ReadOnlyMemory<byte>>> copiedPrefixes,
-            IReadOnlyDictionary<string, IReadOnlyList<RazerHidCommandStep>> copiedSequences,
-            IReadOnlyDictionary<string, byte> copiedSizes,
-            bool supportsIndependentDpi) => new(
-                productId, displayName, sibling.Category, capabilities, maximumDpi,
-                Array.AsReadOnly(IsMiddlewareMouseReadOnly(productId) ? Array.Empty<int>() : pollingRates),
-                SuppressesUnverifiedMouseLighting(productId) ? null : sibling.MatrixDimensions, sibling.DeviceWait,
-                copiedTransactions, copiedPrefixes, sibling.DefaultStorage, sibling.DefaultLedZone,
-                copiedSequences, copiedSizes, supportsIndependentDpi);
-
-        bool ExcludeLighting(string name) => (productId == 0x00E0 || SuppressesUnverifiedMouseLighting(productId)) &&
+        bool ExcludeLighting(string name) => hideLighting &&
             (name.Contains("brightness", StringComparison.Ordinal) || name.Contains("effect", StringComparison.Ordinal) ||
              name.Contains("led", StringComparison.Ordinal) || name.Contains("matrix", StringComparison.Ordinal) ||
              name == "set_key_row");
@@ -60,35 +69,8 @@ public sealed partial class RazerHidDeviceCatalog
             name is "get_dpi_xy" or "get_dpi_xy_byte";
 
         static bool IsCurrentDpiReadBuilder(string name) =>
-            name is "razer_chroma_misc_get_dpi_xy" or "razer_chroma_misc_get_dpi_xy_byte";
+            name == RazerFeatureReport.Operations.GetDpi.Name || name == RazerFeatureReport.Operations.GetScaledDpi.Name;
     }
-
-    private static FrozenSet<string> GetMiddlewareMouseWriteEvidence(ushort productId) => (productId switch
-    {
-        0x0063 or 0x0074 => new[] { "dpi", "poll" },
-        0x0069 or 0x0075 or 0x0093 or 0x00E7 or 0x00E8 =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
-        0x00E0 => ["dpi", "dpi_stages", "poll", "idle", "low_battery", "battery_curve"],
-        0x00DD or 0x00E5 or 0x00E6 or 0x00EF or 0x00F0 or 0xB005 or 0xB007 =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
-        0x00E2 or 0x00E3 =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery",
-             "scroll_mode", "scroll_acceleration", "scroll_smart_reel"],
-        0x00EA or 0x00EB => ["dpi", "dpi_stages", "poll", "idle", "low_battery"],
-        // This directory's main declares productId:163 (00A3), not target 00A2.
-        0x00A2 => [],
-        0xB00A or 0xB00B =>
-            ["dpi", "dpi_stages", "poll", "idle", "low_battery",
-             "scroll_mode", "scroll_acceleration", "scroll_smart_reel", "brightness", "effect", "custom_frame"],
-        _ => [],
-    }).ToFrozenSet(StringComparer.Ordinal);
-
-    internal static bool IsMiddlewareMouseReadOnly(ushort productId) => productId == 0x00A2;
-
-    // The inherited 35K matrix frames returned busy on this family; keep the lighting
-    // gate independent of the USB protocol-25 battery command selection.
-    private static bool SuppressesUnverifiedMouseLighting(ushort productId) =>
-        productId is 0x00E2 or 0x00E3 or 0x00EA or 0x00EB;
 
     private static bool IsWriteCapability(string capability) =>
         capability.StartsWith("set_", StringComparison.Ordinal) || capability is "add_macro" or "delete_macro";
@@ -117,63 +99,31 @@ public sealed partial class RazerHidDeviceCatalog
         _ => false,
     };
 
-    /// <summary>
-    /// The official oD() check sends 00:C0/00:40 to a body only when
-    /// isHyperpollingDevice is set, and to a dongle when isHyperpollingWireless is set
-    /// or the dongle is a dual-link HyperPolling master. These are the dongle halves of
-    /// bundles whose feature is on but whose RazerHid rows still declare only the
-    /// legacy 00:85/00:05 pair. Bodies stay on legacy; 00DF's stock receiver stays
-    /// legacy because its bundle sets isHyperpollingWireless:false. The connection
-    /// policy adds the high-rate pair when 00DF uses an accelerated master.
-    /// </summary>
-    private static void AddDongleHighRatePolling(IDictionary<ushort, RazerHidDeviceDefinition> devices)
+    // Some model and dongle rows declare only legacy polling despite bundle evidence for 00:C0/40.
+    // A stock 00DF stays legacy; only the connection policy can upgrade it on an accelerated master.
+    private static void ApplyHighRateOverrides(IDictionary<ushort, RazerHidDeviceDefinition> devices)
     {
-        ushort[] productIds =
-        [
-            0x00A6, // Viper V2 Pro
-            0x00AB, // Basilisk V3 Pro
-            0x00B0, // Cobra Pro
-            0x00B7, // DeathAdder V3 Pro
-            0x00C5, // DeathAdder V3 HyperSpeed
-            0x00CD, // Basilisk V3 Pro 35K
-            0x00DB, // Cobra HyperSpeed
-            0x00E8, // Naga V3 Pro
-            0xB00B, // Basilisk V3 Pro 35K Xbox 25th Anniversary Edition
-        ];
-        foreach (var productId in productIds)
-        {
-            AddHighRatePolling(devices, productId);
-        }
-    }
-
-    private static void AddHighRatePolling(
-        IDictionary<ushort, RazerHidDeviceDefinition> devices,
-        ushort productId)
-    {
-        if (!devices.TryGetValue(productId, out var device))
-        {
-            return;
-        }
-        devices[productId] = WithHighRatePolling(device);
+        foreach (var id in Polling.HighRateOverrides)
+            if (devices.TryGetValue(id, out var device)) devices[id] = WithHighRatePolling(device);
     }
 
     internal static RazerHidDeviceDefinition WithHighRatePolling(RazerHidDeviceDefinition device)
     {
         var transactions = new Dictionary<string, byte>(device.Transactions, StringComparer.Ordinal)
         {
-            ["razer_chroma_misc_get_polling_rate2"] = 0x00,
-            ["razer_chroma_misc_set_polling_rate2"] = 0x00,
+            [Polling.Extended.Get.Name] = Polling.Transaction,
+            [Polling.Extended.Set.Name] = Polling.Transaction,
         };
         var prefixes = new Dictionary<string, IReadOnlyList<ReadOnlyMemory<byte>>>(
             device.BuilderArgumentPrefixes, StringComparer.Ordinal)
         {
-            ["razer_chroma_misc_get_polling_rate2"] = [new ReadOnlyMemory<byte>([0x01])],
-            ["razer_chroma_misc_set_polling_rate2"] = [new ReadOnlyMemory<byte>([0x01])],
+            [Polling.Extended.Get.Name] = [new ReadOnlyMemory<byte>([Polling.Profile])],
+            [Polling.Extended.Set.Name] = [new ReadOnlyMemory<byte>([Polling.Profile])],
         };
         var commandSizes = new Dictionary<string, byte>(device.CommandSizes, StringComparer.Ordinal)
         {
-            ["razer_chroma_misc_get_polling_rate2"] = 0x02,
-            ["razer_chroma_misc_set_polling_rate2"] = 0x02,
+            [Polling.Extended.Get.Name] = Polling.Size,
+            [Polling.Extended.Set.Name] = Polling.Size,
         };
 
         return new RazerHidDeviceDefinition(

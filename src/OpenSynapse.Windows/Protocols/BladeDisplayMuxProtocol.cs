@@ -4,11 +4,10 @@ namespace OpenSynapse.Windows.Protocols;
 
 public static class BladeDisplayMuxProtocol
 {
-    public const byte TransactionId = 0x1F;
+    public static readonly byte TransactionId = BladeWire.Transaction;
 
     public static byte[] CreateGetModeRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId, 0x02, 0x0D, 0x89, new byte[] { 0x00, 0x00 });
+        BladePanelConfigProtocol.CreateGetVgaConfigureSettingRequest();
 
     public static byte[] CreateSetModeRequest(BladeDisplayMuxMode mode)
     {
@@ -17,20 +16,18 @@ public static class BladeDisplayMuxProtocol
             throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
-        return RazerFeatureReport.CreateRequest(
-            TransactionId, 0x02, 0x0D, 0x09, new byte[] { 0x00, (byte)mode });
+        return BladePanelConfigProtocol.CreateSetVgaConfigureSettingRequest((byte)mode);
     }
 
     public static byte[] CreateGetCapabilitiesRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId, 0x02, 0x0D, 0x8A, new byte[] { 0x00, 0x00 });
+        BladePanelConfigProtocol.CreateGetVgaHardwareInformationRequest();
 
     public static BladeDisplayMuxMode ParseMode(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
         Validate(response, request);
-        var raw = response[RazerFeatureReport.ArgumentsOffset + 1];
+        var raw = response[RazerFeatureReport.ArgumentsOffset + BladeWire.Value];
         return raw switch
         {
             0x00 => BladeDisplayMuxMode.Hybrid,
@@ -46,12 +43,12 @@ public static class BladeDisplayMuxProtocol
         ReadOnlySpan<byte> request)
     {
         Validate(response, request);
-        return (BladeDisplayMuxCapabilities)response[RazerFeatureReport.ArgumentsOffset + 1];
+        return (BladeDisplayMuxCapabilities)response[RazerFeatureReport.ArgumentsOffset + BladeWire.Value];
     }
 
     private static void Validate(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, 2))
+        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, BladePanelConfigProtocol.VgaConfigureDataSize))
         {
             throw new InvalidOperationException(
                 "Blade display MUX returned an invalid or out-of-order feature report.");

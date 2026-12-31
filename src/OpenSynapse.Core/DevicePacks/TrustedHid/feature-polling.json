@@ -1,0 +1,8 @@
+{
+  "shortFeature": { "sends": 20, "reads": 10, "delayMs": 5, "timeoutMs": 3000 },
+  "header65": { "sends": 5, "reads": 5, "delayMs": 20, "timeoutMs": 1000 },
+  "protocol40": { "sends": 1, "reads": 6, "delayMs": 40, "timeoutMs": 1000 },
+  "valkyrieT3": { "sends": 1, "reads": 10, "delayMs": 20, "timeoutMs": 1000 },
+  "mixerFeature": { "sends": 1, "reads": 20, "delayMs": 10, "timeoutMs": 1000, "wait": "after-miss", "retryReadErrors": true },
+  "mixerStatus": { "sends": 1, "reads": 3, "delayMs": 10, "timeoutMs": 1000, "wait": "between-reads", "retryReadErrors": true }
+}

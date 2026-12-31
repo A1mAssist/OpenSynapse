@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal enum RazerHidKrakenLayout
@@ -10,36 +13,54 @@ internal static class RazerHidKrakenProtocol
 {
     internal const int ReportLength = 37;
 
-    private const ushort RainieEffectAddress = 0x1008;
-    private const ushort RainieBreathingAddress = 0x15DE;
-    private const ushort CustomAddress = 0x1189;
-    private const ushort KylieEffectAddress = 0x172D;
-    private const ushort KylieBreathingOneAddress = 0x1741;
-    private const ushort KylieBreathingTwoAddress = 0x1745;
-    private const ushort KylieBreathingThreeAddress = 0x174D;
+    private static readonly PackJson Layout = RazerKrakenWire.Data["addressed"].Object("length", "reportId", "destination", "size",
+        "addressBE", "payload", "write", "byteDelayMs", "custom", "stride", "rainie", "kylie", "off", "static", "spectrum", "breathing");
+    private static readonly int Length = Layout["length"].Integer(ReportLength, ReportLength), Payload = Layout["payload"].Integer(5, Length - 4),
+        Destination = Layout["destination"].Integer(1, Payload - 1), Size = Layout["size"].Integer(1, Payload - 1),
+        Address = Layout["addressBE"].Integer(1, Payload - 2), Stride = Layout["stride"].Integer(3, Length),
+        ByteDelay = Layout["byteDelayMs"].Integer(1, 100);
+    private static readonly byte ReportId = Layout["reportId"].Byte(), Write = Layout["write"].Byte(),
+        Off = Layout["off"].Byte(), Static = Layout["static"].Byte(), Spectrum = Layout["spectrum"].Byte();
+    private static readonly ushort CustomAddress = Layout["custom"].HexId();
+    private static readonly byte[] Breathing = RazerKrakenWire.Bytes(Layout["breathing"], 3, 3);
+    private static readonly Bank Rainie = ReadBank("rainie", 1), Kylie = ReadBank("kylie", 3);
+    private sealed record Bank(ushort Effect, ushort[] Colors);
+
+    static RazerHidKrakenProtocol()
+    {
+        if (new[] { Destination, Size, Address, Address + 1 }.Distinct().Count() != 4)
+            throw Layout.Error("invalid-kraken-address-header");
+    }
+
+    private static Bank ReadBank(string name, int count)
+    {
+        var bank = Layout[name].Object("effect", "colors");
+        return new(bank["effect"].HexId(), bank["colors"].Array(count, count).Select(value => value.HexId()).ToArray());
+    }
+
+    internal static TimeSpan Delay(ReadOnlySpan<byte> report) => TimeSpan.FromMilliseconds(report[Size] * ByteDelay);
 
     internal static byte[] CreateRequest(
         byte destination,
         ushort address,
         ReadOnlySpan<byte> arguments)
     {
-        if (arguments.Length > 32)
+        if (arguments.Length > Length - Payload)
         {
             throw new ArgumentOutOfRangeException(nameof(arguments), "Kraken requests support at most 32 argument bytes.");
         }
 
-        var report = new byte[ReportLength];
-        report[0] = 0x04;
-        report[1] = destination;
-        report[2] = checked((byte)arguments.Length);
-        report[3] = (byte)(address >> 8);
-        report[4] = (byte)address;
-        arguments.CopyTo(report.AsSpan(5));
+        var report = new byte[Length];
+        report[0] = ReportId;
+        report[Destination] = destination;
+        report[Size] = checked((byte)arguments.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(report.AsSpan(Address), address);
+        arguments.CopyTo(report.AsSpan(Payload));
         return report;
     }
 
     internal static IReadOnlyList<byte[]> CreateOff(RazerHidKrakenLayout layout) =>
-        [CreateWrite(GetEffectAddress(layout), [0x00])];
+        [CreateWrite(GetEffectAddress(layout), [Off])];
 
     internal static IReadOnlyList<byte[]> CreateStatic(
         RazerHidKrakenLayout layout,
@@ -52,7 +73,7 @@ internal static class RazerHidKrakenProtocol
         {
             reports.Add(CreateWrite(GetBreathingAddress(layout, 1), ColorArguments(color, intensity)));
         }
-        reports.Add(CreateWrite(GetEffectAddress(layout), [0x01]));
+        reports.Add(CreateWrite(GetEffectAddress(layout), [Static]));
         return reports;
     }
 
@@ -61,10 +82,10 @@ internal static class RazerHidKrakenProtocol
         RazerHidColor color,
         byte? intensity = null) =>
         [CreateWrite(CustomAddress, ColorArguments(color, intensity)),
-            CreateWrite(GetEffectAddress(layout), [0x01])];
+            CreateWrite(GetEffectAddress(layout), [Static])];
 
     internal static IReadOnlyList<byte[]> CreateSpectrum(RazerHidKrakenLayout layout) =>
-        [CreateWrite(GetEffectAddress(layout), [0x05])];
+        [CreateWrite(GetEffectAddress(layout), [Spectrum])];
 
     internal static IReadOnlyList<byte[]> CreateBreathing(
         RazerHidKrakenLayout layout,
@@ -86,23 +107,16 @@ internal static class RazerHidKrakenProtocol
         {
             var color = colors[index];
             reports.Add(CreateWrite(
-                checked((ushort)(baseAddress + (index * 4))),
+                checked((ushort)(baseAddress + (index * Stride))),
                 [color.Red, color.Green, color.Blue]));
         }
 
-        reports.Add(CreateWrite(GetEffectAddress(layout),
-            [colors.Count switch
-            {
-                1 => (byte)0x0B,
-                2 => (byte)0x19,
-                3 => (byte)0x29,
-                _ => throw new ArgumentOutOfRangeException(nameof(colors)),
-            }]));
+        reports.Add(CreateWrite(GetEffectAddress(layout), [Breathing[colors.Count - 1]]));
         return reports;
     }
 
     private static byte[] CreateWrite(ushort address, ReadOnlySpan<byte> arguments) =>
-        CreateRequest(0x40, address, arguments);
+        CreateRequest(Write, address, arguments);
 
     private static byte[] ColorArguments(RazerHidColor color, byte? intensity) =>
         intensity is { } value
@@ -111,17 +125,15 @@ internal static class RazerHidKrakenProtocol
 
     private static ushort GetEffectAddress(RazerHidKrakenLayout layout) => layout switch
     {
-        RazerHidKrakenLayout.Rainie => RainieEffectAddress,
-        RazerHidKrakenLayout.Kylie => KylieEffectAddress,
+        RazerHidKrakenLayout.Rainie => Rainie.Effect,
+        RazerHidKrakenLayout.Kylie => Kylie.Effect,
         _ => throw new ArgumentOutOfRangeException(nameof(layout)),
     };
 
     private static ushort GetBreathingAddress(RazerHidKrakenLayout layout, int colorCount) => layout switch
     {
-        RazerHidKrakenLayout.Rainie when colorCount == 1 => RainieBreathingAddress,
-        RazerHidKrakenLayout.Kylie when colorCount == 1 => KylieBreathingOneAddress,
-        RazerHidKrakenLayout.Kylie when colorCount == 2 => KylieBreathingTwoAddress,
-        RazerHidKrakenLayout.Kylie when colorCount == 3 => KylieBreathingThreeAddress,
+        RazerHidKrakenLayout.Rainie when colorCount == 1 => Rainie.Colors[0],
+        RazerHidKrakenLayout.Kylie when colorCount is >= 1 and <= 3 => Kylie.Colors[colorCount - 1],
         _ => throw new ArgumentOutOfRangeException(nameof(colorCount)),
     };
 }

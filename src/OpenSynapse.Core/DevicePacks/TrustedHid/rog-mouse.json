@@ -1,0 +1,12 @@
+{
+  "layouts": {
+    "asus.rog-scalar": { "type": "u16le", "minCount": 2, "maxCount": 4, "maxSlots": 5, "sharedRate": true, "reports": [[0, 64], [0, 65]] },
+    "asus.rog-xy": { "type": "u16le-xy", "minCount": 2, "maxCount": 4, "maxSlots": 5, "sharedRate": false, "reports": [[0, 64], [0, 65], [3, 64]] }
+  },
+  "errors": "rog",
+  "headers": { "command": 1, "page": 2, "read": 4, "battery": 3, "write": 5, "commit": 3 },
+  "read": 18, "write": 81, "commit": 80,
+  "rates": [125, 250, 500, 1000, 2000, 4000, 8000],
+  "rateMasks": [7, 255], "powerUnit": { "field": "quarters", "scale": 25 },
+  "probe": { "parameter": "booster", "requireAllRates": true, "bytes": [3, 125, 32, 2], "offset": 5, "value": 1 }
+}

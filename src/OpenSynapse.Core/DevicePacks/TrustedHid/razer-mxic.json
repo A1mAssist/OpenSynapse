@@ -1,0 +1,103 @@
+{
+  "length": 64,
+  "products": [
+    { "ids": ["0555"], "dialect": "legacy", "wirelessStatus": true, "sidetone": true, "battery": true, "systemMute": true, "eqGroup": true },
+    { "ids": ["0583"], "dialect": "legacy", "sidetone": true, "battery": true },
+    { "ids": ["0584"], "dialect": "legacy", "wirelessStatus": true, "sidetone": true, "battery": true },
+    { "ids": ["0539", "053A", "053B", "053C"], "dialect": "mabel", "sidetone": true, "battery": true },
+    { "ids": ["059F"], "dialect": "class18", "feature": "wide" },
+    { "ids": ["057C", "057D", "05B6", "0A54", "0A5B", "1021", "1022"], "dialect": "valkyrie-t3", "feature": "compact", "sidetone": true },
+    { "ids": ["05B3"], "dialect": "valkyrie-t3", "feature": "compact", "sidetone": true, "battery": true },
+    { "ids": ["05AB"], "dialect": "joliet", "feature": "joliet" },
+    { "ids": ["05AD"], "dialect": "joliet", "feature": "joliet", "combinedEqWrite": true },
+    { "ids": ["0592", "0593"], "dialect": "protocol40", "airoha": true, "battery": true },
+    { "ids": ["05B9"], "dialect": "protocol40", "feature": "wide", "battery": true, "eq": true, "dnd": true, "mic": true, "sidetone": true },
+    { "ids": ["0A61"], "dialect": "protocol40", "battery": true, "eq": true, "dnd": true, "touch": true },
+    { "ids": ["0A64", "0A68", "0A6C", "0A81"], "dialect": "protocol40", "battery": true, "eq": true, "dnd": true }
+  ],
+  "valkyrieSidetoneAnc": ["0579", "057A", "0A4E", "0A51", "0A55", "0A58", "101E", "101F"],
+  "requestCode": 0, "replyCode": 1, "sidetoneMax": 15,
+  "commands": {
+    "firmware": { "id": 2, "request": 0, "reply": 24 },
+    "battery": { "id": 33, "request": 0, "reply": 1 },
+    "wireless-connection-status": { "id": 32, "request": 0, "reply": 1 },
+    "charging": { "id": 42, "request": 0, "reply": 1 },
+    "eq-preset": { "id": 19, "request": 0, "reply": 1 },
+    "set-eq-preset": { "id": 147, "request": 1, "reply": 1 },
+    "eq-group": { "id": 29, "request": 0, "reply": 1 },
+    "set-eq-group": { "id": 157, "request": 1, "reply": 1 },
+    "eq-bands": { "id": 21, "request": 0, "reply": 10 },
+    "set-eq-bands": { "id": 149, "request": 10, "reply": 1 },
+    "mic-mute": { "id": 85, "request": 0, "reply": 1 },
+    "set-mic-mute": { "id": 233, "request": 1, "reply": 1 },
+    "sidetone": { "id": 24, "request": 0, "reply": 1 },
+    "set-sidetone": { "id": 152, "request": 1, "reply": 1 },
+    "sidetone-volume": { "id": 25, "request": 0, "reply": 1 },
+    "set-sidetone-volume": { "id": 153, "request": 1, "reply": 1 },
+    "anc": { "id": 18, "request": 0, "reply": 2 },
+    "set-anc": { "id": 146, "request": 2, "reply": 2 },
+    "audio-dnd": { "id": 39, "request": 0, "reply": 1 },
+    "set-audio-dnd": { "id": 167, "request": 1, "reply": 1 },
+    "edition": { "id": 1, "request": 0, "reply": 1 },
+    "eq-bands-with-profile": { "id": 21, "request": 1, "reply": 11 },
+    "set-eq-bands-with-profile": { "id": 149, "request": 11, "reply": 1 },
+    "mic-preset": { "id": 22, "request": 0, "reply": 1 },
+    "set-mic-preset": { "id": 150, "request": 1, "reply": 1 },
+    "mic-bands": { "id": 23, "request": 0, "reply": 10 },
+    "set-mic-bands": { "id": 151, "request": 10, "reply": 1 },
+    "hardware-eq": { "id": 30, "request": 0, "reply": 1 },
+    "set-hardware-eq": { "id": 158, "request": 1, "reply": 1 }
+  },
+  "mxic": {
+    "standard": { "header": [2, 128, 0, 0, 0, 80, 65, 0, 0, 0], "typeOffset": 7, "sizeOffset": 9 },
+    "mabel": { "header": [1, 128, 0, 80, 65, 0, 8, 0], "typeOffset": 5, "sizeOffset": 7 },
+    "lengthOffset": 2, "lengthBias": 5, "audioType": 8, "remoteType": 14, "remoteCommand": 225,
+    "statusOffset": 1, "success": 79, "replyOffset": 2,
+    "mabelReplyOffset": 3, "mabelLengthOffset": 2,
+    "sync": [80, 73], "headerLength": 10, "sizeLE": 8
+  },
+  "valkyrie": {
+    "reportId": 2, "transaction": 96, "rollingMax": 31, "forward": 128,
+    "statusOffset": 1, "success": 2, "retry": [1, 3], "unsupported": 5,
+    "transactionOffset": 2, "sizeOffset": 6, "directionOffset": 9,
+    "commandOffset": 10, "checksumOffset": 62, "checksum": { "start": 0 }
+  },
+  "prefixes": {
+    "live": [0], "eq": [0, 1], "preset": [0, 1, 0], "mic-control": [1, 2],
+    "mic-live": [0, 2], "sidetone": [0, 3], "battery": [2],
+    "joliet-read": [1, 0], "joliet-eq": [1, 1], "joliet-preset": [1, 1, 0]
+  },
+  "featureRoutes": {
+    "wide": { "profile": "wide" },
+    "compact": { "profile": "compact", "bank": 0 },
+    "joliet": { "profile": "compact", "bank": 96, "unacknowledgedWrites": [[15, 3]] }
+  },
+  "t3": {
+    "frame": {
+      "length": 64, "reportId": 7, "statusOffset": 1, "successStatus": 2,
+      "transactionOffset": 2, "counterMask": 31, "commandClassOffset": 7, "commandIdOffset": 8,
+      "getterMask": 128, "echo": [0, 2, 7, 8], "payloadOffset": 9, "sizeType": "u8", "packetSizeOffset": 6,
+      "checksumOffset": 62, "checksum": { "algorithm": "xor8", "start": 3 }, "verifyReply": false,
+      "padded": false, "retryStatuses": [0, 1, 4], "retryMalformed": false
+    },
+    "session": {
+      "initialTransaction": 1, "polling": "valkyrieT3", "acknowledgeWrites": true,
+      "requiredReply": true, "sharedDeadline": false
+    },
+    "commands": {
+      "battery": { "size": 1, "class": 7, "id": 128 },
+      "dnd": { "size": 2, "class": 24, "id": 133 },
+      "set-dnd": { "size": 2, "class": 24, "id": 5 },
+      "eq-preset": { "size": 2, "class": 24, "id": 128 },
+      "set-eq-preset": { "size": 4, "class": 24, "id": 0 },
+      "eq-bands": { "size": 2, "class": 24, "id": 129 },
+      "set-eq-bands": { "size": 12, "class": 24, "id": 1 },
+      "joliet-bands": { "size": 12, "class": 24, "id": 129 },
+      "set-joliet-bands": { "size": 14, "class": 24, "id": 1 },
+      "mic-state": { "size": 3, "class": 24, "id": 132 },
+      "set-mic-state": { "size": 3, "class": 24, "id": 4 },
+      "bass": { "size": 2, "class": 8, "id": 135 },
+      "set-bass": { "size": 2, "class": 8, "id": 7 }
+    }
+  }
+}

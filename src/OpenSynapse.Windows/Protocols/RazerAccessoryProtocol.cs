@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -8,7 +10,32 @@ internal static class RazerAccessoryProtocol
 {
     internal const int ReportLength65 = 65;
     internal const int ReportLength91 = RazerFeatureReport.Length;
-    internal const int ArgumentsOffset = 9;
+    internal const int ArgumentsOffset = RazerFeatureReport.ArgumentsOffset;
+    private static readonly PackJson Layout = RazerAccessoryWire.Data["accessory"]
+        .Object("profile", "led", "transactionMask", "longReportId", "shortRequestLimit", "exchange");
+    private static readonly int Profile = Layout["profile"].Integer(1, ArgumentsOffset - 1),
+        Led = Layout["led"].Integer(1, ArgumentsOffset - 1);
+    internal static readonly byte TransactionMask = (byte)Layout["transactionMask"].Integer(1, 255),
+        LongReportId = Layout["longReportId"].Byte();
+    private static readonly HidShortFeatureFrame Compact = RazerProtocol25FeatureProtocol.Frame;
+    private static readonly HidShortFeatureFrame.Variant Standard = RazerProtocol25FeatureProtocol.Standard;
+    private static readonly int ShortLimit = Layout["shortRequestLimit"].Integer(1, Standard.Length - ArgumentsOffset - 1);
+    internal static readonly HidFeaturePlan Exchange = new(Layout["exchange"], Compact, RazerProtocol25FeatureProtocol.Status, new(
+        "An accessory feature report must be 64, 65 or 91 bytes.", "Could not open the accessory feature channel.",
+        "Accessory feature write failed.", "Accessory feature read failed.",
+        "The accessory channel is still occupied by a pending HID call.",
+        "The accessory did not return a matching feature report.",
+        "The accessory does not support this command.", "Accessory command"));
+
+    static RazerAccessoryProtocol()
+    {
+        if (Standard.Length != ReportLength65 || Profile == Led || (TransactionMask & (TransactionMask + 1)) != 0 ||
+            Compact.PayloadOffset != ArgumentsOffset || !Compact.Echoes(RazerFeatureReport.Frame.TransactionOffset) ||
+            !Compact.Echoes(RazerFeatureReport.CommandClassOffset) || !Compact.Echoes(RazerFeatureReport.CommandIdOffset))
+            throw Layout.Error("invalid-accessory-envelope");
+    }
+
+    internal static byte ShortReportId => Standard.ReportId;
 
     internal static byte[] CreateRequest(
         int reportLength,
@@ -34,21 +61,13 @@ internal static class RazerAccessoryProtocol
                 reportLength,
                 "Accessory reports are 65 or 91 bytes.");
         }
-        if (dataSize > 55 || arguments.Length > 55)
-        {
+        if (dataSize > ShortLimit || arguments.Length > ShortLimit)
             throw new ArgumentOutOfRangeException(nameof(dataSize));
-        }
 
-        var frame = new byte[ReportLength65];
-        frame[0] = reportId;
-        frame[2] = transactionId;
-        frame[6] = dataSize;
-        frame[7] = commandClass;
-        frame[8] = commandId;
-        arguments.CopyTo(frame.AsSpan(ArgumentsOffset));
-        frame[^1] = 0;
-        frame[^2] = Checksum(frame);
-        return frame;
+        // Some short commands carry bytes beyond the declared size. Compact the fixed buffer
+        // exactly as the 65-byte transport does, including its checksum over the transaction.
+        var source = RazerFeatureReport.CreateRequestWithDeclaredSize(transactionId, dataSize, commandClass, commandId, arguments);
+        return Compact.Encode(Standard with { ReportId = reportId }, source);
     }
 
     internal static byte[] CreateProfileRequest(
@@ -66,9 +85,9 @@ internal static class RazerAccessoryProtocol
             commandClass,
             commandId,
             arguments);
-        report[3] = profileId;
-        report[4] = ledId;
-        report[89] = RazerFeatureReport.CalculateCrc(report);
+        report[Profile] = profileId;
+        report[Led] = ledId;
+        report[^2] = RazerFeatureReport.CalculateCrc(report);
         return report;
     }
 
@@ -80,7 +99,7 @@ internal static class RazerAccessoryProtocol
                 $"Accessory reports are 65 or 91 bytes; got {response.Length}.");
         }
 
-        var length = response[6];
+        var length = response[RazerFeatureReport.DataSizeOffset];
         var maximum = response.Length - ArgumentsOffset - 2;
         if (length > maximum)
         {
@@ -110,8 +129,8 @@ internal static class RazerAccessoryProtocol
         byte commandClass,
         byte commandId) =>
         response.Length is (ReportLength65 or ReportLength91) &&
-        response[7] == commandClass &&
-        response[8] == commandId;
+        response[RazerFeatureReport.CommandClassOffset] == commandClass &&
+        response[RazerFeatureReport.CommandIdOffset] == commandId;
 
     internal static bool MatchesProfileCommand(
         ReadOnlySpan<byte> response,
@@ -120,17 +139,9 @@ internal static class RazerAccessoryProtocol
         byte profileId,
         byte ledId) =>
         MatchesCommand(response, commandClass, commandId) &&
-        response[3] == profileId &&
-        response[4] == ledId;
+        response[Profile] == profileId &&
+        response[Led] == ledId;
 
-    internal static byte Checksum(ReadOnlySpan<byte> report)
-    {
-        byte checksum = 0;
-        for (var index = 1; index < report.Length - 2; index++)
-        {
-            checksum ^= report[index];
-        }
-
-        return checksum;
-    }
+    internal static byte Checksum(ReadOnlySpan<byte> report) =>
+        (Standard.Checksum with { End = report.Length - 2 }).Calculate(report);
 }

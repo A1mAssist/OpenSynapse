@@ -121,6 +121,8 @@ public sealed partial class RazerHidSpecialLightingService
 
         _krakenV4Armed.TryRemove(devicePath, out _);
         _krakenV4Brightness.TryRemove(devicePath, out _);
+        _krystalArmed.TryRemove(devicePath, out _);
+        _krystalCustom.TryRemove(devicePath, out _);
         _avneraBrightness.TryRemove(devicePath, out _);
         _protocol40Armed.TryRemove(devicePath, out _);
         _protocol40Brightness.TryRemove(devicePath, out _);
@@ -189,8 +191,6 @@ public sealed partial class RazerHidSpecialLightingService
                 true,
                 RazerHidSpecialLightingKind.KrakenV4,
                 LedCount: 6),
-            [0x0533] = Krystal("Razer Kraken V3 HyperSense"),
-            [0x0549] = Krystal("Razer Kraken V3"),
             // AudioAvneraDevice: 64-byte feature frame, report id 255.
             [0x051A] = new("Razer Nari Ultimate", RazerHidKrakenLayout.Kylie,
                 Effects(RazerHidLightingEffect.Off, RazerHidLightingEffect.Static,
@@ -203,7 +203,7 @@ public sealed partial class RazerHidSpecialLightingService
                 true, RazerHidSpecialLightingKind.Protocol40Chroma, LedCount: 1),
         };
         AddBillieDevices(devices);
-        AddKrystalT3Devices(devices);
+        AddKrystalDevices(devices);
         return devices.ToFrozenDictionary();
     }
 
@@ -251,7 +251,7 @@ public sealed partial class RazerHidSpecialLightingService
     private readonly Action<string>? _diagnostic;
 
     public RazerHidSpecialLightingService(Action<string>? diagnostic = null)
-        : this(new RazerHidHidReportTransport().SendOutputAsync, null, null, diagnostic) { }
+        : this(new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendOutputAsync, null, null, diagnostic) { }
 
     internal RazerHidSpecialLightingService(
         Func<string, ReadOnlyMemory<byte>, CancellationToken, Task> sendOutput, Action<string>? diagnostic = null)
@@ -280,7 +280,7 @@ public sealed partial class RazerHidSpecialLightingService
         Action<string>? diagnostic)
     {
         _sendOutput = sendOutput;
-        _sendFeature = sendFeature ?? new RazerHidHidReportTransport().SendFeatureAsync;
+        _sendFeature = sendFeature ?? new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendFeatureAsync;
         _sendKrakenV4 = sendKrakenV4 ?? SendKrakenV4Async;
         _diagnostic = diagnostic;
     }
@@ -310,6 +310,7 @@ public sealed partial class RazerHidSpecialLightingService
             var argb = group.Key.ProductId == ArgbProductId;
             var definition = argb ? null : KrakenDevices[group.Key.ProductId];
             var krakenV4 = definition?.Kind == RazerHidSpecialLightingKind.KrakenV4;
+            var krystal = definition?.Kind == RazerHidSpecialLightingKind.KrystalT2;
             var avnera = definition?.Kind == RazerHidSpecialLightingKind.AvneraChroma;
             var protocol40 = definition?.Kind == RazerHidSpecialLightingKind.Protocol40Chroma;
             var endpoint = group.FirstOrDefault(item => item.Access == DeviceAccessState.Available &&
@@ -325,14 +326,13 @@ public sealed partial class RazerHidSpecialLightingService
                               RazerAvnera65Protocol.WriteLength or RazerAvnera65Protocol.ReadLength
                     : protocol40
                         ? item.FeatureReportByteLength == RazerProtocol40HeadsetProtocol.ReportLength
+                    : krystal
+                        ? RazerKrystalT2LightingProtocol.MatchesEndpoint(item.DevicePath, item.OutputReportByteLength)
                     : !argb &&
                       item.DevicePath.Contains("&MI_03", StringComparison.OrdinalIgnoreCase) &&
                       (RazerKraken40LightingProtocol.IsSupported(item.ProductId)
                           ? item.OutputReportByteLength >= RazerHidKrakenProtocol.ReportLength
-                          : item.OutputReportByteLength == (definition!.Kind ==
-                          RazerHidSpecialLightingKind.KrystalT2
-                              ? RazerKrystalT2LightingProtocol.OutputReportLength
-                              : RazerHidKrakenProtocol.ReportLength))));
+                          : item.OutputReportByteLength == RazerHidKrakenProtocol.ReportLength)));
             var name = argb
                 ? "Razer Chroma Addressable RGB Controller"
                 : definition!.Name;
@@ -354,7 +354,9 @@ public sealed partial class RazerHidSpecialLightingService
                             ? "No available FF00:0001 Avnera feature collection was found."
                         : protocol40
                             ? "No available 64-byte rzDevice40 feature collection was found."
-                            : $"No available MI_03 {(definition!.Kind == RazerHidSpecialLightingKind.KrystalT2 ? 62 : 37)}-byte Output Report collection was found."
+                        : krystal
+                            ? $"No available {RazerKrystalT2LightingProtocol.Interface} {RazerKrystalT2LightingProtocol.OutputReportLength}-byte Output Report collection was found."
+                            : $"No available MI_03 {RazerHidKrakenProtocol.ReportLength}-byte Output Report collection was found."
                     : null;
             // The audio page only finds a headset whose bundle channel has a matching
             // interface. The Kraken V4 channel is not handled there, so its lighting
@@ -446,7 +448,7 @@ public sealed partial class RazerHidSpecialLightingService
         // The Billie/Mabel dongle classes set isDongleCommand=false in the bundle,
         // so their lighting frames carry the 0x80 direction byte. The wired classes
         // and AudioValkyrieDongle keep it at zero.
-        var isDongle = connection.ProductId is 0x0568 or 0x056C or 0x0574 or 0x0588;
+        var isDongle = RazerKrakenWire.V4.IsDongle(connection.ProductId);
         var isBarracudaXChroma = connection.ProductId == 0x0574;
         var device = KrakenDevices[connection.ProductId];
         IReadOnlyList<byte[]> reports = settings.Effect switch
@@ -495,7 +497,7 @@ public sealed partial class RazerHidSpecialLightingService
                 // old colour, so the handshake only runs once per device path.
                 // AudioMabelT3CDongle (0574) has no 02 00 00 connect step in its
                 // bundle; sending it makes the headset answer 0x05 and drop.
-                if (connection.ProductId != 0x0574)
+                if (!isBarracudaXChroma)
                 {
                     reportsToSend.Add(RazerHidKrakenV4Protocol.CreateConnect(isDongle));
                 }
@@ -576,7 +578,7 @@ public sealed partial class RazerHidSpecialLightingService
             foreach (var report in reports)
             {
                 await _sendOutput(devicePath, report, cancellationToken).ConfigureAwait(false);
-                await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(RazerKrakenWire.V4.Interval, cancellationToken).ConfigureAwait(false);
             }
 
             _diagnostic?.Invoke("kraken lighting session=shared-output-only");
@@ -613,17 +615,14 @@ public sealed partial class RazerHidSpecialLightingService
 
         try
         {
-            var firstIsConnect = reports.Count > 0 &&
-                reports[0].Length == RazerHidKrakenV4Protocol.ReportLength &&
-                reports[0][7] == 0x00 && reports[0][8] == 0x00 &&
-                reports[0][10] == 0x02 && reports[0][11] == 0x00 && reports[0][12] == 0x00;
+            var firstIsConnect = reports.Count > 0 && RazerKrakenWire.V4.IsConnect(reports[0]);
             for (var index = 0; index < reports.Count; index++)
             {
                 var report = reports[index];
                 if (sendHandshake && index == 0 && firstIsConnect)
                 {
                     await transport.SendAsync(report, cancellationToken).ConfigureAwait(false);
-                    await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(RazerKrakenWire.V4.ConnectDelay, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -631,14 +630,14 @@ public sealed partial class RazerHidSpecialLightingService
                         transport, report,
                         cancellationToken)
                     .ConfigureAwait(false);
-                await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(RazerKrakenWire.V4.Interval, cancellationToken).ConfigureAwait(false);
             }
 
             if (sendHandshake)
             {
                 // The takeover animation drops the first effect; repeat the frame
                 // and effect pair on the same session so the first click sticks.
-                await Task.Delay(TimeSpan.FromMilliseconds(1500), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(RazerKrakenWire.V4.Takeover, cancellationToken).ConfigureAwait(false);
                 _diagnostic?.Invoke("kraken lighting retry=1");
                 foreach (var report in reports.Skip(Math.Max(0, reports.Count - 2)))
                 {
@@ -677,12 +676,13 @@ public sealed partial class RazerHidSpecialLightingService
                 throw new RazerDeviceTimeoutException(
                     "The headset did not answer the lighting command.");
             }
+            var status = response[RazerKrakenWire.V4.Status];
             _diagnostic?.Invoke(
-                $"kraken lighting response status=0x{response[1]:X2} report=[{Convert.ToHexString(response)}]");
-            if (response[1] != 0x02)
+                $"kraken lighting response status=0x{status:X2} report=[{Convert.ToHexString(response)}]");
+            if (status != RazerKrakenWire.V4.Success)
             {
                 throw new RazerDeviceTimeoutException(
-                    $"The headset rejected the lighting command with status 0x{response[1]:X2}.");
+                    $"The headset rejected the lighting command with status 0x{status:X2}.");
             }
             return;
         }

@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Macros;
 
 public enum OnboardMacroItemKind
@@ -31,17 +35,31 @@ public sealed record OnboardMacroItem(OnboardMacroItemKind Kind)
 /// </summary>
 public static class RazerOnboardMacroCodec
 {
-    private const byte KeyMake = 1;
-    private const byte KeyBreak = 2;
-    private const byte Button = 8;
-    private const byte ScrollWheel = 10;
-    private const byte Delay1 = 17;
-    private const byte Delay2 = 18;
-    private const byte Delay3 = 19;
-    private const byte Delay4 = 20;
-    private const byte Cursor = 21;
+    private static readonly PackJson Wire = RazerOnboardMacroProtocol.Definition["items"].Object(
+        "keyMake", "keyBreak", "mouseButton", "buttonMasks", "wheel", "wheelUp", "wheelDown", "wheelNotch",
+        "delayOpcodes", "delayWriteMaxBytes", "cursor");
+    private static readonly byte KeyMake = Wire["keyMake"].Byte();
+    private static readonly byte KeyBreak = Wire["keyBreak"].Byte();
+    private static readonly byte Button = Wire["mouseButton"].Byte();
+    private static readonly byte[] ButtonMasks = ReadButtonMasks();
+    private static readonly byte ScrollWheel = Wire["wheel"].Byte();
+    private static readonly byte WheelUp = Wire["wheelUp"].Byte();
+    private static readonly byte WheelDown = Wire["wheelDown"].Byte();
+    private static readonly int WheelNotch = Wire["wheelNotch"].Integer(1, int.MaxValue);
+    private static readonly byte[] DelayOpcodes = Wire["delayOpcodes"].Array(1, sizeof(int)).Select(x => x.Byte()).ToArray();
+    private static readonly int DelayWriteMaxBytes = Wire["delayWriteMaxBytes"].Integer(1, Math.Min(3, DelayOpcodes.Length));
+    private static readonly PackJson CursorLayout = Wire["cursor"].Object("opcode", "length", "xOffset", "yOffset");
+    private static readonly byte Cursor = CursorLayout["opcode"].Byte();
+    private static readonly int CursorLength = CursorLayout["length"].Integer(1 + 2 * sizeof(ushort), byte.MaxValue);
+    private static readonly int CursorX = CursorLayout["xOffset"].Integer(1, CursorLength - sizeof(ushort));
+    private static readonly int CursorY = CursorLayout["yOffset"].Integer(1, CursorLength - sizeof(ushort));
 
-    private const int WheelNotch = 120;
+    static RazerOnboardMacroCodec()
+    {
+        if (DelayOpcodes.Concat([KeyMake, KeyBreak, Button, ScrollWheel, Cursor]).Distinct().Count() != DelayOpcodes.Length + 5 ||
+            WheelUp == WheelDown || Math.Abs(CursorX - CursorY) < sizeof(ushort))
+            throw Wire.Error("overlapping-macro-items");
+    }
 
     public static IReadOnlyList<OnboardMacroItem> Decode(ReadOnlySpan<byte> data)
     {
@@ -53,8 +71,7 @@ public static class RazerOnboardMacroCodec
             var opcode = data[offset];
             switch (opcode)
             {
-                case KeyMake:
-                case KeyBreak:
+                case var key when key == KeyMake || key == KeyBreak:
                 {
                     EnsureAvailable(data, offset, 2);
                     items.Add(DecodeKey(data[offset + 1], opcode == KeyBreak));
@@ -62,7 +79,7 @@ public static class RazerOnboardMacroCodec
                     break;
                 }
 
-                case Button:
+                case var button when button == Button:
                 {
                     EnsureAvailable(data, offset, 2);
                     var mask = data[offset + 1];
@@ -71,13 +88,13 @@ public static class RazerOnboardMacroCodec
                     break;
                 }
 
-                case ScrollWheel:
+                case var wheel when wheel == ScrollWheel:
                 {
                     EnsureAvailable(data, offset, 2);
                     var delta = data[offset + 1] switch
                     {
-                        1 => WheelNotch,
-                        255 => -WheelNotch,
+                        var value when value == WheelUp => WheelNotch,
+                        var value when value == WheelDown => -WheelNotch,
                         _ => throw new InvalidDataException(
                             $"Onboard macro wheel byte 0x{data[offset + 1]:X2} is not a supported notch."),
                     };
@@ -86,44 +103,32 @@ public static class RazerOnboardMacroCodec
                     break;
                 }
 
-                case Delay1:
-                case Delay2:
-                case Delay3:
-                case Delay4:
+                case var cursor when cursor == Cursor:
                 {
-                    var size = opcode - Delay1 + 2;
-                    EnsureAvailable(data, offset, size);
-                    var milliseconds = 0;
-                    for (var index = 1; index < size; index++)
-                    {
-                        milliseconds = (milliseconds << 8) | data[offset + index];
-                    }
-
-                    items.Add(new OnboardMacroItem(OnboardMacroItemKind.Delay)
-                    {
-                        DelayMilliseconds = milliseconds,
-                    });
-                    offset += size;
-                    break;
-                }
-
-                case Cursor:
-                {
-                    EnsureAvailable(data, offset, 5);
+                    EnsureAvailable(data, offset, CursorLength);
                     items.Add(new OnboardMacroItem(OnboardMacroItemKind.Cursor)
                     {
-                        X = (data[offset + 1] << 8) | data[offset + 2],
-                        Y = (data[offset + 3] << 8) | data[offset + 4],
+                        X = BinaryPrimitives.ReadUInt16BigEndian(data[(offset + CursorX)..]),
+                        Y = BinaryPrimitives.ReadUInt16BigEndian(data[(offset + CursorY)..]),
                     });
-                    offset += 5;
+                    offset += CursorLength;
                     break;
                 }
 
                 default:
-                    // Power and media frames are skipped by Synapse without a size,
-                    // so the stream cannot be walked past them.
-                    throw new InvalidDataException(
-                        $"Onboard macro opcode 0x{opcode:X2} at offset {offset} is not supported.");
+                {
+                    var width = Array.IndexOf(DelayOpcodes, opcode) + 1;
+                    if (width == 0)
+                        throw new InvalidDataException(
+                            $"Onboard macro opcode 0x{opcode:X2} at offset {offset} is not supported.");
+                    EnsureAvailable(data, offset, width + 1);
+                    var milliseconds = 0;
+                    for (var index = 1; index <= width; index++)
+                        milliseconds = (milliseconds << 8) | data[offset + index];
+                    items.Add(new OnboardMacroItem(OnboardMacroItemKind.Delay) { DelayMilliseconds = milliseconds });
+                    offset += width + 1;
+                    break;
+                }
             }
         }
 
@@ -152,8 +157,8 @@ public static class RazerOnboardMacroCodec
                     bytes.Add(ScrollWheel);
                     bytes.Add(item.WheelDelta switch
                     {
-                        WheelNotch => 1,
-                        -WheelNotch => 255,
+                        var value when value == WheelNotch => WheelUp,
+                        var value when value == -WheelNotch => WheelDown,
                         _ => throw new InvalidOperationException(
                             $"Onboard macros carry one wheel notch per item, not {item.WheelDelta}."),
                     });
@@ -164,11 +169,11 @@ public static class RazerOnboardMacroCodec
                     break;
 
                 case OnboardMacroItemKind.Cursor:
-                    bytes.Add(Cursor);
-                    bytes.Add((byte)(item.X >> 8));
-                    bytes.Add((byte)item.X);
-                    bytes.Add((byte)(item.Y >> 8));
-                    bytes.Add((byte)item.Y);
+                    var cursor = new byte[CursorLength];
+                    cursor[0] = Cursor;
+                    BinaryPrimitives.WriteUInt16BigEndian(cursor.AsSpan(CursorX), (ushort)item.X);
+                    BinaryPrimitives.WriteUInt16BigEndian(cursor.AsSpan(CursorY), (ushort)item.Y);
+                    bytes.AddRange(cursor);
                     break;
 
                 default:
@@ -191,10 +196,10 @@ public static class RazerOnboardMacroCodec
 
     private static void AppendButtonChanges(List<OnboardMacroItem> items, ref int held, byte mask)
     {
-        for (var bit = 0; bit < 5; bit++)
+        for (var bit = 0; bit < ButtonMasks.Length; bit++)
         {
-            var set = (mask & (1 << bit)) != 0;
-            var was = (held & (1 << bit)) != 0;
+            var set = (mask & ButtonMasks[bit]) != 0;
+            var was = (held & ButtonMasks[bit]) != 0;
             if (was && !set)
             {
                 items.Add(new OnboardMacroItem(OnboardMacroItemKind.MouseButton)
@@ -205,10 +210,10 @@ public static class RazerOnboardMacroCodec
             }
         }
 
-        for (var bit = 0; bit < 5; bit++)
+        for (var bit = 0; bit < ButtonMasks.Length; bit++)
         {
-            var set = (mask & (1 << bit)) != 0;
-            var was = (held & (1 << bit)) != 0;
+            var set = (mask & ButtonMasks[bit]) != 0;
+            var was = (held & ButtonMasks[bit]) != 0;
             if (set && !was)
             {
                 items.Add(new OnboardMacroItem(OnboardMacroItemKind.MouseButton)
@@ -224,13 +229,13 @@ public static class RazerOnboardMacroCodec
 
     private static void AppendButtonMask(List<byte> bytes, ref int held, OnboardMacroItem item)
     {
-        if (item.MouseButton is < 1 or > 5)
+        if (item.MouseButton < 1 || item.MouseButton > ButtonMasks.Length)
         {
             throw new InvalidOperationException(
-                $"Onboard macros address five mouse buttons, not button {item.MouseButton}.");
+                $"Onboard macros address {ButtonMasks.Length} mouse buttons, not button {item.MouseButton}.");
         }
 
-        var bit = 1 << (item.MouseButton - 1);
+        var bit = ButtonMasks[item.MouseButton - 1];
         held = item.MousePressed ? held | bit : held & ~bit;
         bytes.Add(Button);
         bytes.Add((byte)held);
@@ -238,30 +243,24 @@ public static class RazerOnboardMacroCodec
 
     private static void AppendDelay(List<byte> bytes, int milliseconds)
     {
-        if (milliseconds is < 0 or > 0xFFFFFF)
+        var maximum = (1 << (DelayWriteMaxBytes * 8)) - 1;
+        if (milliseconds < 0 || milliseconds > maximum)
         {
             throw new InvalidOperationException(
-                $"Onboard macro delays stop at 16777215 ms, not {milliseconds}.");
+                $"Onboard macro delays stop at {maximum} ms, not {milliseconds}.");
         }
 
-        if (milliseconds < 0x100)
-        {
-            bytes.Add(Delay1);
-            bytes.Add((byte)milliseconds);
-        }
-        else if (milliseconds < 0x10000)
-        {
-            bytes.Add(Delay2);
-            bytes.Add((byte)(milliseconds >> 8));
-            bytes.Add((byte)milliseconds);
-        }
-        else
-        {
-            bytes.Add(Delay3);
-            bytes.Add((byte)(milliseconds >> 16));
-            bytes.Add((byte)(milliseconds >> 8));
-            bytes.Add((byte)milliseconds);
-        }
+        var width = Math.Max(1, (BitOperations.Log2((uint)milliseconds) / 8) + 1);
+        bytes.Add(DelayOpcodes[width - 1]);
+        for (var index = width - 1; index >= 0; index--) bytes.Add((byte)(milliseconds >> (index * 8)));
+    }
+
+    private static byte[] ReadButtonMasks()
+    {
+        var masks = Wire["buttonMasks"].Array(1, 8).Select(x => x.Byte()).ToArray();
+        if (masks.Any(mask => !BitOperations.IsPow2((uint)mask)) || masks.Distinct().Count() != masks.Length)
+            throw Wire["buttonMasks"].Error("macro-button-masks");
+        return masks;
     }
 
     private static byte ResolveUsage(int scancode) =>

@@ -249,7 +249,7 @@ public sealed partial class RazerSurfaceCalibrationClient : IRazerSurfaceCalibra
     private async Task WriteAsync(byte[] report, CancellationToken token)
     {
         var response = await _execute(report, token).ConfigureAwait(false);
-        if (!RazerFeatureReport.MatchesCommand(report, response) || response[1] != 0x02)
+        if (!RazerProximitySensorProtocol.Acknowledged(report, response))
             throw new InvalidDataException("The calibration write was not acknowledged successfully.");
     }
 

@@ -146,7 +146,7 @@ public sealed partial class RefreshWorkspace
                 await RunOnUiAsync(async () =>
                 {
                     var retryStartup = IsDisplayAvailable && startupRecovery.TryRetry(
-                        DateTimeOffset.UtcNow, _startupDeviceDiscoveryPending);
+                        DateTimeOffset.UtcNow, StartupDiscoveryPending, PackMice?.IsScanning == true);
                     if (retryStartup)
                     {
                         WindowsHidDiscovery.InvalidateInterfaceCache();
@@ -165,8 +165,8 @@ public sealed partial class RefreshWorkspace
                         if (poll) _readout.PollCompleted(Environment.TickCount64);
                         if (retryStartup)
                         {
-                            startupRecovery.CompleteAttempt(DateTimeOffset.UtcNow, _startupDeviceDiscoveryPending);
-                            if (_startupDeviceDiscoveryPending && startupRecovery.GetDelay(DateTimeOffset.UtcNow) is null)
+                            startupRecovery.CompleteAttempt(DateTimeOffset.UtcNow, StartupDiscoveryPending);
+                            if (StartupDiscoveryPending && startupRecovery.GetDelay(DateTimeOffset.UtcNow) is null)
                                 _diagnosticLog.TryWrite("device-watch",
                                     "startup recovery exhausted after three retries; waiting for a device change or manual refresh");
                         }

@@ -200,6 +200,7 @@ public sealed partial class SettingsPage : UserControl
             AppStrings.Reset();
             ViewModel.RefreshLocalization();
             Host.RefreshLocalizationAfterLanguageChange();
+            DeviceSupport?.Refresh();
             _lastChromaSources = null;
             RefreshUpdateUiText();
             SelectLanguage(language);

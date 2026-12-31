@@ -1,0 +1,49 @@
+{
+  "accessory": {
+    "exchange": {
+      "polling": "shortFeature", "includeSource": true, "checkSize": false, "resendOnStatus": false,
+      "retryReadErrors": true, "allowWriteOnly": true, "traceHeader": false
+    },
+    "profile": 3, "led": 4, "transactionMask": 31, "longReportId": 0, "shortRequestLimit": 55
+  },
+  "powerDock": { "product": "00A4", "profile": 0 },
+  "dock": {
+    "transactionPrefix": 224, "transactionCount": 31, "profile": 0, "led": 0,
+    "syncFields": [0, 1, 2], "chargingField": 0,
+    "sync": { "size": 3, "class": 3, "id": 143 }, "setSync": { "size": 3, "class": 3, "id": 15 },
+    "charging": { "size": 1, "class": 3, "id": 144 }, "setCharging": { "size": 1, "class": 3, "id": 16 }
+  },
+  "dimming": {
+    "read": { "size": 3, "class": 7, "id": 147 }, "write": { "size": 3, "class": 7, "id": 19 },
+    "fields": [0, 1, 2], "modes": { "half": 0, "quarter": 1, "off": 2 }
+  },
+  "knob": {
+    "config": { "size": 50, "class": 3, "id": 146 }, "setConfig": { "size": 50, "class": 3, "id": 18 },
+    "mode": { "size": 8, "class": 3, "id": 147 }, "setMode": { "size": 8, "class": 3, "id": 19 },
+    "selectors": [0, 1], "rows": 2, "rowFields": [0, 1, 2, 3, 4, 5],
+    "eight": [
+      ["KeyboardLightingBrightness", 3], ["WindowsZoom", 5], ["SwitchApps", 4], ["TrackJogging", 6],
+      ["TrackSelector", 1], ["VerticalScroll", 7], ["HorizontalScroll", 8], ["SwitchBrowserTabs", 9]
+    ],
+    "nine": [
+      ["Volume", 0], ["TrackSelector", 1], ["OledBrightness", 2], ["KeyboardLightingBrightness", 3],
+      ["SwitchApps", 4], ["WindowsZoom", 5], ["TrackJogging", 6], ["VerticalScroll", 7], ["HorizontalScroll", 8]
+    ]
+  },
+  "sensor": {
+    "selectors": [0, 1], "values": 2, "readParameters": 9, "success": 2,
+    "thresholdBE": [2, 4, 6], "calibrationBE": [2, 4, 6], "lift": [2, 3], "control": [2, 3], "angle": [0, 1, 2],
+    "commands": {
+      "config": { "size": 10, "class": 11, "id": 133 }, "setConfig": { "size": 10, "class": 11, "id": 5 },
+      "state": { "size": 3, "class": 11, "id": 131 }, "setState": { "size": 3, "class": 11, "id": 3 },
+      "threshold": { "size": 8, "class": 11, "id": 130 }, "setThreshold": { "size": 8, "class": 11, "id": 2 },
+      "lift": { "size": 4, "class": 11, "id": 139 }, "setLift": { "size": 4, "class": 11, "id": 11 },
+      "control": { "size": 4, "class": 11, "id": 137 }, "setControl": { "size": 4, "class": 11, "id": 9 },
+      "angle": { "size": 3, "class": 11, "id": 148 }, "setAngle": { "size": 3, "class": 11, "id": 20 },
+      "calibration": { "size": 50, "class": 11, "id": 136 }, "setCalibration": { "size": 50, "class": 11, "id": 8 },
+      "down": { "size": 18, "class": 11, "id": 140 }, "setDown": { "size": 18, "class": 11, "id": 12 },
+      "up": { "size": 18, "class": 11, "id": 141 }, "setUp": { "size": 18, "class": 11, "id": 13 },
+      "calibrate": { "size": 8, "class": 11, "id": 1 }
+    }
+  }
+}

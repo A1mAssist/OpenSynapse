@@ -12,7 +12,7 @@ public sealed partial class RazerHeadsetAudioService
         // The product transport validates the actual wire transaction and product-specific checksum rules.
         // Do not compare its rotated transaction to the service's original counter.
         if (response.Length != RazerFeatureReport.Length || response[0] != request[0] ||
-            response[1] != 2 || response[6] is < 2 or > 80 || response[7] != 0 || response[8] != 0x81)
+            response[1] != 2 || response[6] is < 2 or > 80 || response[7] != request[7] || response[8] != request[8])
             return false;
         _ = RazerHeadsetAudioProtocol.ReadFirmware(response);
         return true;
@@ -22,9 +22,7 @@ public sealed partial class RazerHeadsetAudioService
     {
         RazerAudioFeatureProtocol.PrepareAudioCommand(_productId, report);
         RazerAudioFeatureProtocol.PrepareRequest(_productId, report);
-        var wait = _productId == 0x0F66 && _deviceWait < TimeSpan.FromMilliseconds(40)
-            ? TimeSpan.FromMilliseconds(40)
-            : _deviceWait;
+        var wait = RazerAudioFeatureProtocol.WaitFor(_productId, _deviceWait);
         return _transport.QueryPreparedForProductAsync(
             _devicePath, _productId, report, wait, cancellationToken);
     }
@@ -45,7 +43,7 @@ public sealed partial class RazerHeadsetAudioService
                 response => RazerHeadsetAudioProtocol.ReadEqBands(response, true), errors, cancellationToken)
                 .ConfigureAwait(false)
             : (Ok: false, Value: default(byte[])!);
-        var haptics = _productId == 0x0F66
+        var haptics = RazerAudioFeatureProtocol.IsMarci(_productId)
             ? await ReadMarciHapticsAsync(cancellationToken).ConfigureAwait(false)
             : null;
         return new RazerHeadsetAudioState(

@@ -84,7 +84,7 @@ public sealed partial class RazerHidSpecialLightingService
                 await _sendOutput(connection.DevicePath!, report, cancellationToken).ConfigureAwait(false);
                 if (settings.Effect != RazerHidLightingEffect.Custom)
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(report[2] * 15), cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(RazerHidKrakenProtocol.Delay(report), cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -103,7 +103,7 @@ public sealed partial class RazerHidSpecialLightingService
         var reports = new List<byte[]>();
         if (brightness is { } percent) reports.Add(RazerKraken40LightingProtocol.CreateBrightness(connection.ProductId, percent));
         // Ultimate's effect command carries no colour. A static colour uses its frame mode.
-        if (connection.ProductId == 0x0527 && settings.Effect == RazerHidLightingEffect.Static)
+        if (RazerKraken40LightingProtocol.UsesStaticFrame(connection.ProductId) && settings.Effect == RazerHidLightingEffect.Static)
             settings = settings with { Effect = RazerHidLightingEffect.Custom };
         reports.Add(RazerKraken40LightingProtocol.CreateEffect(connection.ProductId, settings));
         if (settings.Effect == RazerHidLightingEffect.Custom)

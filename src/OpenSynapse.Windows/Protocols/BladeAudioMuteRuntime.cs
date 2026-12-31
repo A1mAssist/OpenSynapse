@@ -249,13 +249,8 @@ public sealed class BladeAudioMuteRuntime : IAsyncDisposable
         IRazerFeatureSession session,
         CancellationToken cancellationToken)
     {
-        var request = RazerFeatureReport.CreateRequest(
-            session.NextTransactionId(),
-            dataSize: 0x02,
-            commandClass: 0x00,
-            commandId: 0x81,
-            arguments: []);
-        request[0] = 0x02;
+        var request = RazerFeatureReport.CreateRequest(session.NextTransactionId(), BladeWire.Handshake);
+        request[0] = BladeWire.ReportId;
         // The firmware answers this handshake. Leaving its receipt unread makes
         // the next command on the endpoint read the handshake reply instead of
         // its own response (Fn mode recovery, fan writes, and normal-mode restore
@@ -263,9 +258,9 @@ public sealed class BladeAudioMuteRuntime : IAsyncDisposable
         var response = await session.QueryPreparedFastAsync(
             request,
             DeviceWait,
-            responseReportId: 0x02,
+            responseReportId: BladeWire.ReportId,
             cancellationToken).ConfigureAwait(false);
-        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, minimumArguments: 2))
+        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, minimumArguments: BladeWire.Handshake.Size))
         {
             throw new InvalidOperationException(
                 "Blade session initialization did not receive a successful response.");
@@ -288,7 +283,7 @@ public sealed class BladeAudioMuteRuntime : IAsyncDisposable
             request[8],
             request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
             DeviceWait,
-            responseReportId: 0x02,
+            responseReportId: BladeWire.ReportId,
             cancellationToken).ConfigureAwait(false);
         if (!RazerFeatureReport.IsSuccessfulResponse(request, response, minimumArguments: 2))
         {

@@ -94,7 +94,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private int _peripheralWakeRequested;
     private int _displayBrightnessRestorePending;
     private long _lastReadoutLogTimestamp;
-    private bool _startupDeviceDiscoveryPending = true;
+    private bool _startupDiscoveryIncomplete = true;
+    internal PackMouseRuntime? PackMice { get; set; }
+    internal bool DiscoveryEmpty => ActiveDescriptors.Count == 0 && _razerHid.CurrentConnections.Count == 0 &&
+        PackMice?.Rows.Count is not > 0;
+    private bool StartupDiscoveryPending => _startupDiscoveryIncomplete || DiscoveryEmpty || PackMice?.IsScanning == true;
     private const long DeviceIdleSuspendMilliseconds =
         OpenSynapse.Windows.Input.DeviceIoIdlePolicy.SuspendMilliseconds;
     private int _deviceIoPausedForIdle;
@@ -589,7 +593,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         var discoveryCompleted = false;
         var telemetryApplied = false;
         var readingTelemetry = false;
-        _startupDeviceDiscoveryPending = true;
+        _startupDiscoveryIncomplete = true;
         try
         {
             // A queued refresh may acquire the gate after the display-off writes have finished.
@@ -820,15 +824,14 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             // Failed and skipped operations already carry their own errors.
             if (razerHidErrorCount + accessoryErrorCount > 0)
                 operationErrors.Add(AppStrings.FormatText("ProfileApplyDeviceIssues", razerHidErrorCount, accessoryErrorCount));
-            _profiles.ApplicationFinished(operationErrors, ActiveDescriptors.Count > 0 || _razerHid.CurrentConnections.Count > 0);
+            _profiles.ApplicationFinished(operationErrors, HasProfileTargets);
             UpdateDeviceQueryError();
             LastRefreshText = AppStrings.FormatText("DeviceScanTime",
                 snapshot.CapturedAt.ToLocalTime());
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateText));
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateVisibility));
-            _startupDeviceDiscoveryPending =
+            _startupDiscoveryIncomplete =
                 !string.IsNullOrWhiteSpace(snapshot.ErrorMessage) ||
-                snapshot.Devices.Count == 0 && _razerHid.CurrentConnections.Count == 0 ||
                 _razerHid.CurrentConnections.Any(connection => connection.EndpointState is
                     RazerHidEndpointState.RecognizedButUnresolved or RazerHidEndpointState.BusyOrUnavailable);
         }

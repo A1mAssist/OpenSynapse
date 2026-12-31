@@ -4,21 +4,12 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerMxicHeadsetService
 {
-    // Barracuda V2 X is the only T3 identity whose bundle proves Get Battery Level.
-    internal const ushort BarracudaV2XProductId = 0x05B3;
-
     /// <summary>
     /// Only the dialects that issue a battery read. Joliet is the Mako speaker
     /// family; 059F is the wired Kraken V4 X; other T3 identities have no
     /// battery command in their bundle.
     /// </summary>
-    public static bool SupportsBattery(ushort productId) =>
-        RazerProtocol40HeadsetProtocol.IsSupported(productId) ||
-        (RazerMxicHeadsetProtocol.UsesValkyrieT3Commands(productId)
-            ? productId == BarracudaV2XProductId
-            : !RazerMxicHeadsetProtocol.UsesJolietCommands(productId) &&
-              !RazerMxicHeadsetProtocol.UsesClass18Commands(productId) &&
-              RazerMxicHeadsetProtocol.IsSupported(productId));
+    public static bool SupportsBattery(ushort productId) => RazerMxicWire.For(productId).Battery;
 
     /// <summary>
     /// Reads only the battery level for the tray poll. The page keeps its full probe
@@ -28,7 +19,7 @@ public sealed partial class RazerMxicHeadsetService
     {
         if (_dialect == MxicDialect.ValkyrieT3)
         {
-            return _productId == BarracudaV2XProductId
+            return SupportsBattery(_productId)
                 ? await TryReadValkyrieT3BatteryAsync(cancellationToken).ConfigureAwait(false)
                 : null;
         }
@@ -68,7 +59,7 @@ public sealed partial class RazerMxicHeadsetService
     }
 
     internal static byte[] CreateValkyrieT3BatteryRead() =>
-        RazerValkyrieT3Protocol.Create(0x07, 0x80, [0x02]);
+        RazerMxicWire.Compact.Create("battery", RazerMxicWire.Prefix("battery"));
 
     internal static byte ReadValkyrieT3BatteryPercent(ReadOnlySpan<byte> value) =>
         value.Length >= 1
@@ -81,7 +72,7 @@ public sealed partial class RazerMxicHeadsetService
         {
             var value = await QueryReportAsync(
                 CreateValkyrieT3BatteryRead(),
-                [0x02],
+                RazerMxicWire.Prefix("battery"),
                 "read battery",
                 cancellationToken).ConfigureAwait(false);
             return ReadValkyrieT3BatteryPercent(value);

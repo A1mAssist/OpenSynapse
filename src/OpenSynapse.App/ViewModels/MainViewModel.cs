@@ -189,7 +189,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             connectedDeviceKeys: ConnectedProfileDeviceKeys)
         {
             ConnectedDeviceName = key => _deviceDescriptors.FirstOrDefault(device =>
-                StringComparer.OrdinalIgnoreCase.Equals(ProfileResolver.GetDeviceKey(device), key))?.Name,
+                StringComparer.OrdinalIgnoreCase.Equals(ProfileResolver.GetDeviceKey(device), key))?.Name ?? PackMice?.DeviceName(key),
         };
         Macros.SetProfileSwitchHandler(Profiles.SelectProfileAsync);
         Fan = new FanWorkspace(
@@ -315,11 +315,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Macros.WirelessConnectionChanged += OnRazerWirelessConnectionChanged;
         Accessories = new UsbAccessoriesWorkspace(
             _diagnosticLog, RazerHid, Macros, () => _profile, SaveProfileAsync,
-            () =>
-            {
-                RefreshDeviceSelectorItems();
-                RefreshDeviceOverviewVisibility();
-            },
+            RefreshDeviceLists,
             performanceMonitor, () => CurrentPowerSource, gamepadSessionFactory, razerTransport);
         RazerHid.FindMacroKeyboard = binding => Accessories.KeyboardDevices
             .SingleOrDefault(row => row.Detail.OwnsMacroKey(binding))?.Detail;
@@ -400,6 +396,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         FullscreenPolling = new FullscreenPollingRateService(
             () => _profile, () => CurrentPowerSource, RazerHid, Accessories, Refresh, _diagnosticLog);
         InitializeDeviceHome(activeApplicationProvider);
+        PackMice = new(DevicePacks, session => new(session, _deviceOperationGate, () => _profile,
+            Refresh.GetDeviceProfileName, () => CurrentPowerSource, SaveProfileAsync),
+            RefreshDeviceLists, message => _diagnosticLog.TryWrite("device-packs", message));
+        Refresh.AttachPackMice(PackMice.Editors);
+        Refresh.PackMice = PackMice;
+        PackMice.ScanChanged += NotifyScanChanged;
         Tray = new TrayWorkspace(
             () => Devices, RazerHid, Accessories,
             () => BlackSharkDevices, () => BleDevices, () => AwBleHeadsetDevices,
@@ -434,7 +436,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public UsbAccessoriesWorkspace Accessories { get; }
     public ThxAudioViewModel ThxAudio { get; }
     public MacroWorkspace Macros { get; }
-    internal void SetSessionLocked(bool locked) => Refresh.SetSessionLocked(locked);
     public RazerDriverWorkspace RazerDrivers { get; }
     public RazerHidWorkspace RazerHid { get; }
     internal FullscreenPollingRateService FullscreenPolling { get; }
@@ -466,13 +467,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public string ErrorText
     {
         get => _errorText;
-        private set
-        {
-            if (SetField(ref _errorText, value))
-            {
-                OnPropertyChanged(nameof(HasError));
-            }
-        }
+        private set { if (SetField(ref _errorText, value)) OnPropertyChanged(nameof(HasError)); }
     }
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
@@ -480,10 +475,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public bool IsBusy
     {
         get => _isBusy;
-        private set
-        {
-            if (SetField(ref _isBusy, value)) CpuPower?.NotifyBusyChanged();
-        }
+        private set { if (SetField(ref _isBusy, value)) CpuPower?.NotifyBusyChanged(); }
     }
 
     public bool CanRefresh => !StartupScanPending;
@@ -679,8 +671,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     internal bool StartupScanPending
     {
-        get;
-        set { if (SetField(ref field, value, nameof(EmptyStateText))) OnPropertyChanged(nameof(CanRefresh)); }
+        get => field || PackMice.IsScanning;
+        set { if (field != value) { field = value; NotifyScanChanged(); } }
+    }
+
+    private void NotifyScanChanged()
+    {
+        OnPropertyChanged(nameof(EmptyStateText));
+        OnPropertyChanged(nameof(CanRefresh));
     }
 
     public string EmptyStateText => ConnectedDevices.Count != 0 ? string.Empty
@@ -696,10 +694,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private void SetRazerHidChromaEnabled(bool enabled) =>
         RazerHid.SelectedDevice?.SetChromaIntegrationEnabled(enabled);
 
-    public void RefreshLocalization()
-    {
-        RefreshLocalizationCore();
-    }
+    internal DevicePackWorkspace DevicePacks { get; } = new();
+    internal PackMouseRuntime PackMice { get; }
+
+    public void RefreshLocalization() => RefreshLocalizationCore();
 
     private PowerSourceKind CurrentPowerSource => CurrentPowerSourceEvidence.Kind;
 
@@ -712,6 +710,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             keys.Add(ProfileResolver.GetDeviceKey(connection.ToDescriptor()));
         foreach (var keyboard in Accessories.KeyboardDevices)
             keys.Add(keyboard.Detail.ProfileDeviceKey);
+        foreach (var mouse in PackMice.Rows.Where(row => row.Editor.Device.InstanceId is not null))
+            keys.Add(ProfileResolver.GetDeviceKey(mouse.Editor.Device));
         return keys;
     }
 
@@ -719,16 +719,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         PowerSourceResolver.ResolveEvidence(
             _powerSourceProvider.IsPluggedIn,
             Refresh?.LastTelemetry?.BladeAdapterPower);
-
-    internal async Task InitializeProfileAsync(CancellationToken cancellationToken = default)
-    {
-        await Profiles.LoadAsync(cancellationToken);
-        await InitializeDeviceHomeAsync(cancellationToken);
-        _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken);
-        CapsLockLights.Initialize();
-        Macros.InitializeMacroRuntime();
-        if (!IsLiteMode) Firmware.RefreshVersions();
-    }
 
     /// <summary>
     /// The profile changed, so everything that follows the active profile is refreshed here:

@@ -1,3 +1,4 @@
+using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -84,38 +85,37 @@ public static class RazerKnobProtocol
     /// <summary>The default onboard profile every dial write targets.</summary>
     public const byte DefaultProfileId = 0x01;
     public const byte KnobId = 0x24;
-    private const byte CommandClass = 0x03;
-    private const byte GetConfigurationCommandId = 0x92;
-    private const byte SetConfigurationCommandId = 0x12;
-    private const byte GetModeCommandId = 0x93;
-    private const byte SetModeCommandId = 0x13;
-    private const byte ConfigurationSize = 50;
-    private const byte ModeSize = 8;
+    private static readonly PackJson Layout = RazerAccessoryWire.Data["knob"].Object("config", "setConfig", "mode", "setMode",
+        "selectors", "rows", "rowFields", "eight", "nine");
+    private static readonly HidFeatureCommand Config = HidFeatureCommand.Parse(Layout["config"]),
+        SetConfig = HidFeatureCommand.Parse(Layout["setConfig"]), Mode = HidFeatureCommand.Parse(Layout["mode"]),
+        SetMode = HidFeatureCommand.Parse(Layout["setMode"]);
+    private static readonly int Rows = Layout["rows"].Integer(2, Mode.Size - StageSize);
+    private static readonly int[] Selectors = RazerAccessoryWire.Fields(Layout["selectors"], 2, Rows),
+        Fields = RazerAccessoryWire.Fields(Layout["rowFields"], StageSize, StageSize);
+    private static readonly RazerKnobModeTable EightStageModes = Modes(Layout["eight"], 8), NineStageModes = Modes(Layout["nine"], 9);
 
-    private static readonly RazerKnobModeTable EightStageModes = new(
-    [
-        new(0, RazerKnobModeKind.KeyboardLightingBrightness, 3),
-        new(1, RazerKnobModeKind.WindowsZoom, 5),
-        new(2, RazerKnobModeKind.SwitchApps, 4),
-        new(3, RazerKnobModeKind.TrackJogging, 6),
-        new(4, RazerKnobModeKind.TrackSelector, 1),
-        new(5, RazerKnobModeKind.VerticalScroll, 7),
-        new(6, RazerKnobModeKind.HorizontalScroll, 8),
-        new(7, RazerKnobModeKind.SwitchBrowserTabs, 9),
-    ]);
+    static RazerKnobProtocol()
+    {
+        if (Rows + StageSize * StageCount != Config.Size || Config.Size != SetConfig.Size ||
+            Rows + StageSize != Mode.Size || Mode.Size != SetMode.Size) throw Layout.Error("invalid-knob-layout");
+    }
 
-    private static readonly RazerKnobModeTable NineStageModes = new(
-    [
-        new(0, RazerKnobModeKind.Volume, 0),
-        new(1, RazerKnobModeKind.TrackSelector, 1),
-        new(2, RazerKnobModeKind.OledBrightness, 2),
-        new(3, RazerKnobModeKind.KeyboardLightingBrightness, 3),
-        new(4, RazerKnobModeKind.SwitchApps, 4),
-        new(5, RazerKnobModeKind.WindowsZoom, 5),
-        new(6, RazerKnobModeKind.TrackJogging, 6),
-        new(7, RazerKnobModeKind.VerticalScroll, 7),
-        new(8, RazerKnobModeKind.HorizontalScroll, 8),
-    ]);
+    private static RazerKnobModeTable Modes(PackJson table, int count)
+    {
+        // The firmware mode id is the position in the product-specific table, not the semantic enum value.
+        var entries = table.Array(count, count).Select((item, index) =>
+        {
+            var pair = item.Array(2, 2);
+            var name = pair[0].Text();
+            if (!Enum.TryParse<RazerKnobModeKind>(name, out var kind) || Enum.GetName(kind) != name)
+                throw pair[0].Error("unknown-knob-mode");
+            return new RazerKnobModeDefinition((byte)index, kind, (byte)pair[1].Integer(0, ModeStateFlagCount - 1));
+        }).ToArray();
+        if (entries.DistinctBy(x => x.Kind).Count() != count || entries.DistinctBy(x => x.StateFlagIndex).Count() != count)
+            throw table.Error("duplicate-knob-mode");
+        return new(entries);
+    }
 
     /// <summary>
     /// The middleware uses different dial tables even between the two BlackWidow V4 Pro
@@ -174,145 +174,62 @@ public static class RazerKnobProtocol
         return null;
     }
 
-    public static byte[] CreateGetConfigurationRequest(
-        byte transactionId,
-        byte profileId,
-        byte knobId)
-    {
-        Span<byte> arguments = stackalloc byte[ConfigurationSize];
-        arguments[0] = profileId;
-        arguments[1] = knobId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ConfigurationSize,
-            CommandClass,
-            GetConfigurationCommandId,
-            arguments);
-    }
+    public static byte[] CreateGetConfigurationRequest(byte transactionId, byte profileId, byte knobId) =>
+        RazerAccessoryWire.Encode(transactionId, Config, Selectors, [profileId, knobId]);
 
     public static byte[] CreateSetConfigurationRequest(
-        byte transactionId,
-        byte profileId,
-        byte knobId,
-        ReadOnlySpan<RazerKnobStage> stages)
+        byte transactionId, byte profileId, byte knobId, ReadOnlySpan<RazerKnobStage> stages)
     {
         if (stages.Length > StageCount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(stages),
-                stages.Length,
+            throw new ArgumentOutOfRangeException(nameof(stages), stages.Length,
                 $"Knob configuration carries at most {StageCount} stages.");
-        }
+        return Encode(transactionId, SetConfig, profileId, knobId, stages);
+    }
 
-        Span<byte> arguments = stackalloc byte[ConfigurationSize];
-        arguments[0] = profileId;
-        arguments[1] = knobId;
-        for (var index = 0; index < stages.Length; index++)
+    public static byte[] CreateGetModeRequest(byte transactionId, byte profileId, byte knobId) =>
+        RazerAccessoryWire.Encode(transactionId, Mode, Selectors, [profileId, knobId]);
+
+    public static byte[] CreateSetModeRequest(byte transactionId, byte profileId, byte knobId, RazerKnobStage stage) =>
+        Encode(transactionId, SetMode, profileId, knobId, [stage]);
+
+    private static byte[] Encode(byte tx, HidFeatureCommand command, byte profile, byte knob, ReadOnlySpan<RazerKnobStage> stages)
+    {
+        Span<byte> data = stackalloc byte[command.Size];
+        data.Clear();
+        data[Selectors[0]] = profile;
+        data[Selectors[1]] = knob;
+        for (var i = 0; i < stages.Length; i++)
         {
-            var stage = stages[index];
-            var offset = 2 + (index * StageSize);
-            arguments[offset] = stage.Disabled;
-            arguments[offset + 1] = stage.Stage;
-            arguments[offset + 2] = stage.ModeId;
-            arguments[offset + 3] = stage.Red;
-            arguments[offset + 4] = stage.Green;
-            arguments[offset + 5] = stage.Blue;
+            var stage = stages[i];
+            var row = data.Slice(Rows + i * StageSize, StageSize);
+            row[Fields[0]] = stage.Disabled;
+            row[Fields[1]] = stage.Stage;
+            row[Fields[2]] = stage.ModeId;
+            row[Fields[3]] = stage.Red;
+            row[Fields[4]] = stage.Green;
+            row[Fields[5]] = stage.Blue;
         }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ConfigurationSize,
-            CommandClass,
-            SetConfigurationCommandId,
-            arguments);
+        return RazerFeatureReport.CreateRequest(tx, command, data);
     }
 
-    public static byte[] CreateGetModeRequest(
-        byte transactionId,
-        byte profileId,
-        byte knobId)
+    public static RazerKnobConfiguration ParseConfiguration(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        Span<byte> arguments = stackalloc byte[ModeSize];
-        arguments[0] = profileId;
-        arguments[1] = knobId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ModeSize,
-            CommandClass,
-            GetModeCommandId,
-            arguments);
-    }
-
-    public static byte[] CreateSetModeRequest(
-        byte transactionId,
-        byte profileId,
-        byte knobId,
-        RazerKnobStage stage)
-    {
-        Span<byte> arguments = stackalloc byte[ModeSize];
-        arguments[0] = profileId;
-        arguments[1] = knobId;
-        arguments[2] = stage.Disabled;
-        arguments[3] = stage.Stage;
-        arguments[4] = stage.ModeId;
-        arguments[5] = stage.Red;
-        arguments[6] = stage.Green;
-        arguments[7] = stage.Blue;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            ModeSize,
-            CommandClass,
-            SetModeCommandId,
-            arguments);
-    }
-
-    /// <summary>
-    /// Parses the 50-byte configuration echo used by both the get and set commands.
-    /// Pass the request that produced the response so the transaction and command
-    /// echo are checked.
-    /// </summary>
-    public static RazerKnobConfiguration ParseConfiguration(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
-    {
-        Validate(response, request, ConfigurationSize, "Knob configuration");
-        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
+        Validate(response, request, Config.Size, "Knob configuration");
+        var data = response[RazerFeatureReport.ArgumentsOffset..];
         var stages = new RazerKnobStage[StageCount];
-        for (var index = 0; index < StageCount; index++)
-        {
-            var offset = 2 + (index * StageSize);
-            stages[index] = new RazerKnobStage(
-                arguments[offset],
-                arguments[offset + 1],
-                arguments[offset + 2],
-                arguments[offset + 3],
-                arguments[offset + 4],
-                arguments[offset + 5]);
-        }
-
-        return new RazerKnobConfiguration(arguments[0], arguments[1], stages);
+        for (var i = 0; i < StageCount; i++) stages[i] = Stage(data.Slice(Rows + i * StageSize, StageSize));
+        return new(data[Selectors[0]], data[Selectors[1]], stages);
     }
 
-    /// <summary>
-    /// Parses the eight-byte current-mode echo used by both the get and set commands.
-    /// </summary>
-    public static RazerKnobModeState ParseMode(
-        ReadOnlySpan<byte> response,
-        ReadOnlySpan<byte> request)
+    public static RazerKnobModeState ParseMode(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
-        Validate(response, request, ModeSize, "Current knob mode");
-        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        return new RazerKnobModeState(
-            arguments[0],
-            arguments[1],
-            new RazerKnobStage(
-                arguments[2],
-                arguments[3],
-                arguments[4],
-                arguments[5],
-                arguments[6],
-                arguments[7]));
+        Validate(response, request, Mode.Size, "Current knob mode");
+        var data = response[RazerFeatureReport.ArgumentsOffset..];
+        return new(data[Selectors[0]], data[Selectors[1]], Stage(data.Slice(Rows, StageSize)));
     }
+
+    private static RazerKnobStage Stage(ReadOnlySpan<byte> row) =>
+        new(row[Fields[0]], row[Fields[1]], row[Fields[2]], row[Fields[3]], row[Fields[4]], row[Fields[5]]);
 
     private static void Validate(
         ReadOnlySpan<byte> response,

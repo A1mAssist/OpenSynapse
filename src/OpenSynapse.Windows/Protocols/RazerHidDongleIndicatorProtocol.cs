@@ -7,9 +7,10 @@ public sealed record RazerHidIndicatorLedConfigurationV2(byte Led1, byte Led2, b
 
 internal static class RazerHidDongleIndicatorProtocol
 {
+    private static readonly HidFieldLayout Leds = RazerMouseExtrasWire.Indicators;
+
     internal static RazerHidRequest Get(RazerHidDeviceDefinition device) =>
-        RazerHidStandardProtocol.Create(device,
-            "razer_chroma_misc_get_indicator_leds_configuration", 0x03, 0x07, 0x95, new byte[3]);
+        RazerHidMouseProtocol.CreateMisc(device, "get_indicator_leds_configuration", new byte[Leds.Length]);
 
     internal static RazerHidRequest Set(
         RazerHidDeviceDefinition device,
@@ -22,9 +23,8 @@ internal static class RazerHidDongleIndicatorProtocol
 
         // The bundle allocates 80 bytes, but its protocol header sets data size 3;
         // only the three LED statuses reach the wire.
-        return RazerHidStandardProtocol.Create(device,
-            "razer_chroma_misc_set_indicator_leds_configuration", 0x03, 0x07, 0x15,
-            [configuration.Led1, configuration.Led2, configuration.Led3]);
+        return RazerHidMouseProtocol.CreateMisc(device, "set_indicator_leds_configuration",
+            Leds.Payload(configuration.Led1, configuration.Led2, configuration.Led3));
     }
 
     internal static RazerHidIndicatorLedConfigurationV2 Parse(ReadOnlySpan<byte> response)
@@ -33,10 +33,10 @@ internal static class RazerHidDongleIndicatorProtocol
         // though the three modes are present at the normal argument offset. Razer's own
         // reader does not gate on the declared size, so follow the payload, not byte 6.
         var arguments = RazerHidStandardProtocol.RawArguments(response);
-        if (arguments[0] > 4 || arguments[1] > 4 || arguments[2] > 4)
+        if (arguments[Leds[0]] > 4 || arguments[Leds[1]] > 4 || arguments[Leds[2]] > 4)
         {
             throw new InvalidDataException("Device returned an invalid indicator LED mode.");
         }
-        return new RazerHidIndicatorLedConfigurationV2(arguments[0], arguments[1], arguments[2]);
+        return new RazerHidIndicatorLedConfigurationV2(arguments[Leds[0]], arguments[Leds[1]], arguments[Leds[2]]);
     }
 }

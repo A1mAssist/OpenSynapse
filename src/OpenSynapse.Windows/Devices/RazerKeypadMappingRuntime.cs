@@ -346,9 +346,7 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             {
                 var output = _outputs[key].Input;
                 if (output.Kind == MacroInputKind.Keyboard && !output.IsModifierKey)
-                {
                     await SendAsync(output, true, cancellationToken).ConfigureAwait(false);
-                }
             }
             return;
         }
@@ -640,15 +638,9 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         }
     }
 
-    private void MarkKeymapChanged()
-    {
-        Interlocked.Increment(ref _keymapChangeVersion);
-    }
+    private void MarkKeymapChanged() => Interlocked.Increment(ref _keymapChangeVersion);
 
-    private void MarkKeymapStructureChanged()
-    {
-        Interlocked.Increment(ref _keymapStructureVersion);
-    }
+    private void MarkKeymapStructureChanged() => Interlocked.Increment(ref _keymapStructureVersion);
 
     private static RazerHidButtonAssignment Clone(RazerHidButtonAssignment assignment) =>
         assignment with { Data = assignment.Data.ToArray() };

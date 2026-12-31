@@ -1,3 +1,7 @@
+using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Core.Devices;
+using OpenSynapse.Windows.Devices;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -9,64 +13,65 @@ public static class ViperProduct184Protocol
     public const ushort ProductId = 0x00B8;
     public const byte TransactionId = 0x1F;
 
+    private static readonly RazerDeviceManifest Manifest = RazerDeviceRegistry.BuiltIn.Find(0x1532, ProductId)
+        ?? throw new InvalidOperationException("Missing built-in Viper 184 manifest.");
+    internal static RazerRequestDescriptor Command(string capability) => Manifest.GetRequiredCapability(capability);
+    private static byte DpiStorage => Command(CapabilityIds.CurrentDpiGet).Arguments.Span[0];
+    internal static byte StageStorage => Command(CapabilityIds.DpiStagesGet).Arguments.Span[0];
+
     public static byte[] CreateGetBatteryRequest() =>
-        Create(0x02, 0x07, 0x80);
+        Command(CapabilityIds.BatteryGet).CreateRequest();
 
     public static byte[] CreateGetPollingRateRequest() =>
-        Create(0x01, 0x00, 0x85);
+        Command(CapabilityIds.PollingRateGet).CreateRequest();
 
-    public static byte[] CreateSetPollingRateRequest(int hertz) =>
-        Create(0x01, 0x00, 0x05, hertz switch
+    public static byte[] CreateSetPollingRateRequest(int hertz)
+    {
+        try { return Command(CapabilityIds.PollingRateSet).CreateRequest([RazerHidMouseProtocol.EncodeViper184PollingRate(hertz)]); }
+        catch (ArgumentOutOfRangeException)
         {
-            // The bundle's code table has all seven rates even though the 00B8 product
-            // UI lists only 125/500/1000; accept the rest for a device set elsewhere.
-            100 => 0x0A,
-            125 => 0x08,
-            200 => 0x05,
-            250 => 0x04,
-            333 => 0x03,
-            500 => 0x02,
-            1000 => 0x01,
-            _ => throw new ArgumentOutOfRangeException(nameof(hertz),
-                "Viper polling rate supports 100, 125, 200, 250, 333, 500, or 1000 Hz."),
-        });
+            throw new ArgumentOutOfRangeException(nameof(hertz),
+                "Viper polling rate supports 100, 125, 200, 250, 333, 500, or 1000 Hz.");
+        }
+    }
 
     public static byte[] CreateGetDpiRequest() =>
-        Create(0x07, 0x04, 0x85, 0x00);
+        Command(CapabilityIds.CurrentDpiGet).CreateRequest();
 
     public static byte[] CreateSetDpiRequest(int x, int y)
     {
         ValidateDpi(x, nameof(x));
         ValidateDpi(y, nameof(y));
-        return Create(0x07, 0x04, 0x05, 0x00, High(x), Low(x), High(y), Low(y));
+        return Command(CapabilityIds.CurrentDpiSet).CreateRequest(
+            RazerHidMouseProtocol.DpiLayout.WriteWords(DpiStorage, x, y, byteEncoding: false));
     }
 
     public static byte[] CreateGetIdleTimeoutRequest() =>
-        Create(0x02, 0x07, 0x83);
+        Command(CapabilityIds.IdleTimeoutGet).CreateRequest();
 
     public static byte[] CreateSetIdleTimeoutRequest(int seconds)
     {
-        if (seconds is < 60 or > 900)
+        if (seconds < MinIdle || seconds > MaxIdle)
         {
             throw new ArgumentOutOfRangeException(nameof(seconds), "Viper sleep timeout must be between 60 and 900 seconds.");
         }
 
-        return Create(0x02, 0x07, 0x03, High(seconds), Low(seconds));
+        return Command(CapabilityIds.IdleTimeoutSet).CreateRequest([(byte)(seconds >> 8), (byte)(seconds & 0xFF)]);
     }
 
     public static byte[] CreateGetLowBatteryThresholdRequest() =>
-        Create(0x01, 0x07, 0x81);
+        Command(CapabilityIds.LowBatteryThresholdGet).CreateRequest();
 
     public static byte[] CreateSetLowBatteryThresholdRequest(int percent) =>
-        Create(0x01, 0x07, 0x01, ViperLowBatteryThresholdProtocol.ToRaw(percent));
+        Command(CapabilityIds.LowBatteryThresholdSet).CreateRequest([ViperLowBatteryThresholdProtocol.ToRaw(percent)]);
 
     public static byte[] CreateGetDpiStagesRequest() =>
-        Create(0x50, 0x04, 0x86, 0x01);
+        Command(CapabilityIds.DpiStagesGet).CreateRequest();
 
     public static byte[] CreateSetDpiStagesRequest(ViperDpiStagesState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.Stages is null || state.Stages.Count is < 1 or > 5)
+        if (state.Stages is null || state.Stages.Count < 1 || state.Stages.Count > RazerHidMouseProtocol.StageLayout.MaxCount)
         {
             throw new ArgumentOutOfRangeException(nameof(state), "Viper DPI stage count must be between 1 and 5.");
         }
@@ -75,11 +80,8 @@ public static class ViperProduct184Protocol
             throw new ArgumentOutOfRangeException(nameof(state), "The active Viper DPI stage must be within the stage table.");
         }
 
-        var arguments = new byte[3 + (7 * state.Stages.Count)];
-        arguments[0] = 0x01;
-        arguments[1] = state.ActiveStage;
-        arguments[2] = checked((byte)state.Stages.Count);
-        for (var index = 0; index < state.Stages.Count; index++)
+        Span<PackDpiStage> rows = stackalloc PackDpiStage[state.Stages.Count];
+        for (var index = 0; index < rows.Length; index++)
         {
             var stage = state.Stages[index];
             if (stage.Number != index + 1)
@@ -88,16 +90,11 @@ public static class ViperProduct184Protocol
             }
             ValidateDpi(stage.X, nameof(state));
             ValidateDpi(stage.Y, nameof(state));
-            var offset = 3 + (7 * index);
-            arguments[offset] = checked((byte)index);
-            arguments[offset + 1] = High(stage.X);
-            arguments[offset + 2] = Low(stage.X);
-            arguments[offset + 3] = High(stage.Y);
-            arguments[offset + 4] = Low(stage.Y);
+            rows[index] = new(stage.Number, stage.X, stage.Y);
         }
-
+        var arguments = RazerHidMouseProtocol.StageLayout.Encode(ProductId, StageStorage, state.ActiveStage, rows);
         // 00B8 setDPIStages overrides the declared size with 7n+3 (GET remains 80).
-        return Create(checked((byte)arguments.Length), 0x04, 0x06, arguments);
+        return Command(CapabilityIds.DpiStagesSet).CreateRequest(arguments, checked((byte)arguments.Length));
     }
 
     public static byte[] CreateSetBatteryChemistryRequest(ViperBatteryChemistry chemistry)
@@ -107,11 +104,11 @@ public static class ViperProduct184Protocol
             throw new ArgumentOutOfRangeException(nameof(chemistry));
         }
 
-        return Create(0x01, 0x07, 0x14, (byte)chemistry);
+        return Command(CapabilityIds.BatteryChemistrySet).CreateRequest([(byte)chemistry]);
     }
 
     public static byte[] CreateGetBatteryChemistryRequest() =>
-        Create(0x01, 0x07, 0x94);
+        ViperBatteryChemistryProtocol.CreateGetRequest();
 
     public static ViperBatteryChemistry ParseBatteryChemistry(ReadOnlySpan<byte> response) =>
         ViperBatteryChemistryProtocol.ParseGetResponse(response);
@@ -131,17 +128,8 @@ public static class ViperProduct184Protocol
     internal static int ParsePollingRateHertz(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
         ValidateResponse(response, request, 1);
-        return response[RazerFeatureReport.ArgumentsOffset] switch
-        {
-            0x01 => 1000,
-            0x02 => 500,
-            0x03 => 333,
-            0x04 => 250,
-            0x05 => 200,
-            0x08 => 125,
-            0x0A => 100,
-            var raw => throw new InvalidOperationException($"Viper returned an unknown polling-rate code: 0x{raw:X2}."),
-        };
+        try { return RazerHidMouseProtocol.ParseViper184PollingRate(response[RazerFeatureReport.ArgumentsOffset]); }
+        catch (InvalidDataException error) { throw new InvalidOperationException($"Viper {error.Message}", error); }
     }
 
     public static (int X, int Y) ParseDpi(ReadOnlySpan<byte> response) =>
@@ -150,15 +138,12 @@ public static class ViperProduct184Protocol
     internal static (int X, int Y) ParseDpi(ReadOnlySpan<byte> response, ReadOnlySpan<byte> request)
     {
         ValidateResponse(response, request, 5);
-        if (response[RazerFeatureReport.ArgumentsOffset] != 0x00)
+        if (response[RazerFeatureReport.ArgumentsOffset] != DpiStorage)
         {
             throw new InvalidOperationException("Viper DPI returned an incorrect profile.");
         }
 
-        var x = (response[RazerFeatureReport.ArgumentsOffset + 1] << 8) |
-            response[RazerFeatureReport.ArgumentsOffset + 2];
-        var y = (response[RazerFeatureReport.ArgumentsOffset + 3] << 8) |
-            response[RazerFeatureReport.ArgumentsOffset + 4];
+        var (x, y) = RazerHidMouseProtocol.DpiLayout.ReadWords(response[RazerFeatureReport.ArgumentsOffset..], false);
         if (!IsValidDpi(x) || !IsValidDpi(y))
         {
             throw new InvalidOperationException($"Viper returned invalid DPI: {x} x {y}.");
@@ -174,7 +159,7 @@ public static class ViperProduct184Protocol
         ValidateResponse(response, request, 2);
         var seconds = (response[RazerFeatureReport.ArgumentsOffset] << 8) |
             response[RazerFeatureReport.ArgumentsOffset + 1];
-        if (seconds is < 60 or > 900 || seconds % 60 != 0)
+        if (seconds < MinIdle || seconds > MaxIdle || seconds % IdleReadStep != 0)
         {
             throw new InvalidOperationException($"Viper returned an invalid sleep timeout: {seconds} seconds.");
         }
@@ -182,22 +167,52 @@ public static class ViperProduct184Protocol
         return seconds;
     }
 
-    private static byte[] Create(byte dataSize, byte commandClass, byte commandId, params byte[] arguments) =>
-        RazerFeatureReport.CreateRequest(TransactionId, dataSize, commandClass, commandId, arguments);
-
-    private static byte High(int value) => checked((byte)(value >> 8));
-
-    private static byte Low(int value) => (byte)(value & 0xFF);
-
     private static void ValidateDpi(int value, string parameterName)
     {
-        if (value is < 100 or > 30000 || value % 50 != 0)
+        if (!IsValidDpi(value))
         {
             throw new ArgumentOutOfRangeException(parameterName, "Viper DPI must be between 100 and 30000 and divisible by 50.");
         }
     }
 
-    private static bool IsValidDpi(int value) => value is >= 100 and <= 30000 && value % 50 == 0;
+    internal static bool IsValidDpi(int value) => value >= MinDpi && value <= MaxDpi && value % DpiStep == 0;
+
+    internal static readonly PackJson Model = TrustedHidData.Load("razer-viper-184").Object(
+        "minDpi", "maxDpi", "dpiStep", "idleSeconds", "profile", "buttons", "buttonCodes");
+    private static readonly int MinDpi = Model["minDpi"].Integer(100, 30000);
+    private static readonly int MaxDpi = Model["maxDpi"].Integer(MinDpi, 30000);
+    private static readonly int DpiStep = Model["dpiStep"].Integer(1, MaxDpi);
+    private static readonly PackJson Idle = Model["idleSeconds"].Object("min", "max", "readStep");
+    private static readonly int MinIdle = Idle["min"].Integer(60, 900), MaxIdle = Idle["max"].Integer(MinIdle, 900),
+        IdleReadStep = Idle["readStep"].Integer(1, MaxIdle);
+
+    internal static class Mapping
+    {
+        internal static readonly byte ProfileId = (byte)Model["profile"].Integer(1, 255);
+        internal static readonly IReadOnlyList<byte> ButtonIds = ReadIds(Model["buttons"], 8);
+        internal static readonly IReadOnlyList<byte> MouseButtonCodes = ReadIds(Model["buttonCodes"], 7, ButtonIds);
+
+        private static IReadOnlyList<byte> ReadIds(PackJson field, int count, IReadOnlyList<byte>? allowed = null)
+        {
+            var ids = field.Array(count, count).Select(value => (byte)value.Integer(1, 255)).ToArray();
+            if (!ids.SequenceEqual(ids.Distinct().Order()) || allowed is not null && ids.Except(allowed).Any())
+                throw field.Error("invalid button IDs");
+            return Array.AsReadOnly(ids);
+        }
+
+        internal static void ValidateMetadata(byte maximumProfiles, byte profileCount, byte[] profileIds, byte[] buttonIds)
+        {
+            if (maximumProfiles != 1 || profileCount != 1 ||
+                profileIds.Length != 1 || profileIds[0] != ProfileId ||
+                !buttonIds.Order().SequenceEqual(ButtonIds))
+            {
+                throw new InvalidOperationException(
+                    "Product 184 onboard metadata does not match the verified scope; mapping writes were rejected: " +
+                    $"max={maximumProfiles},count={profileCount}," +
+                    $"profiles={Convert.ToHexString(profileIds)},buttons={Convert.ToHexString(buttonIds)}.");
+            }
+        }
+    }
 
     private static void ValidateResponse(
         ReadOnlySpan<byte> response,

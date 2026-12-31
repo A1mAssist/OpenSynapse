@@ -12,6 +12,8 @@ public sealed partial class SettingsPage
         get
         {
             if (_sections is not null) return _sections;
+            DeviceSupportHost.Visibility = DataContext is ViewModels.MainViewModel { DevicePacks.Available: true }
+                ? Visibility.Visible : Visibility.Collapsed;
             _sections = new PageSections((StackPanel)PageScrollViewer.Content, nameof(SettingsGroupGeneral));
             _sections.SelectionChanged += SectionSelected;
             return _sections;
@@ -42,9 +44,11 @@ public sealed partial class SettingsPage
 
     private void SectionSelected(string key)
     {
+        ((StackPanel)PageScrollViewer.Content).MinWidth = key == nameof(SettingsGroupDeviceSupport) ? 0 : 640;
         if (Host is null)
         {
-            LoadSettingsContent(key);
+            if (key == nameof(SettingsGroupDeviceSupport)) LoadDeviceSupport();
+            else LoadSettingsContent(key);
             SetLiteMode(_liteMode);
             return;
         }
@@ -56,6 +60,9 @@ public sealed partial class SettingsPage
         {
             switch (key)
             {
+                case nameof(SettingsGroupDeviceSupport):
+                    LoadDeviceSupport();
+                    break;
                 case nameof(SettingsGroupGeneral) when SettingsGroupGeneral is null:
                     LoadSettingsContent(key);
                     SelectLanguage(AppLanguageSettings.Current);
@@ -102,6 +109,13 @@ public sealed partial class SettingsPage
         }
         finally { _behaviorUiReady = ready; }
         UpdateSectionActivity();
+    }
+
+    private void LoadDeviceSupport()
+    {
+        if (SettingsGroupDeviceSupport is not null) return;
+        LoadSettingsContent(nameof(SettingsGroupDeviceSupport));
+        DeviceSupport.Initialize(ViewModel.DevicePacks, Host is null ? null : Host.InitializePicker);
     }
 
     internal void UpdateChromaRestStatusTimer(bool appVisible)

@@ -13,22 +13,14 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class BladeLighting2023Protocol
 {
-    private const byte Store = 0x01;
-    private const byte KeyboardRegion = 0x05;
-    public const byte VcLedRegion = 38;
-
-    private const byte TransactionId = 0x03;
-
-    /// <summary>Selector payload length shared by the brightness and effect reports.</summary>
-    private const byte SelectorDataSize = 0x03;
-
-    private const byte BrightnessCommandClass = 0x03;
-    private const byte BrightnessQueryCommandId = 0x83;
-    private const byte BrightnessSetCommandId = 0x03;
-
-    private const byte EffectCommandClass = 0x0F;
-    private const byte EffectQueryCommandId = 0x82;
-    private const byte EffectSetCommandId = 0x02;
+    private static readonly byte Store = BladeWire.Selectors["store"].Byte(), KeyboardRegion = BladeWire.Selectors["keyboard"].Byte();
+    public static readonly byte VcLedRegion = BladeWire.Selectors["vcLed"].Byte();
+    private static readonly OpenSynapse.Core.DevicePacks.HidFeatureCommand
+        BrightnessGet = BladeWire.Chroma(CapabilityIds.KeyboardBrightnessGet),
+        BrightnessSet = BladeWire.Chroma(CapabilityIds.KeyboardBrightnessSet),
+        EffectGet = BladeWire.Chroma(CapabilityIds.KeyboardEffectGet),
+        EffectSet = BladeWire.Chroma(CapabilityIds.KeyboardEffectSet);
+    private static readonly byte SelectorDataSize = BrightnessGet.Size;
 
     /// <summary>
     /// The Wave report carries a fixed rightward direction byte this model cannot change,
@@ -36,7 +28,7 @@ public static class BladeLighting2023Protocol
     /// </summary>
     // The middleware maps WAVE_DIRECTION.RIGHT to 2 and leaves 1 for the default
     // (leftward) direction.
-    private const byte WaveDirectionRightward = 0x02;
+    private static readonly byte WaveDirectionRightward = BladeWire.Selectors["waveRight"].Byte();
 
     /// <summary>Raw brightness is a single byte; every value in the byte range is admitted.</summary>
     public const int BrightnessMaximum = 255;
@@ -48,19 +40,11 @@ public static class BladeLighting2023Protocol
     public const byte EffectWave = 0x04;
 
     public static byte[] CreateGetBrightnessRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            SelectorDataSize,
-            BrightnessCommandClass,
-            BrightnessQueryCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Lighting, BrightnessGet,
             [Store, KeyboardRegion, 0x00]);
 
     public static byte[] CreateSetBrightnessRequest(byte brightness) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            SelectorDataSize,
-            BrightnessCommandClass,
-            BrightnessSetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Lighting, BrightnessSet,
             [Store, KeyboardRegion, brightness]);
 
     /// <summary>
@@ -68,19 +52,11 @@ public static class BladeLighting2023Protocol
     /// with profile 0 and writes it with profile 1; both use the same 03:83/03:03 frame.
     /// </summary>
     public static byte[] CreateGetVcLedRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            SelectorDataSize,
-            BrightnessCommandClass,
-            BrightnessQueryCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Lighting, BrightnessGet,
             [0x00, VcLedRegion, 0x00]);
 
     public static byte[] CreateSetVcLedRequest(bool enabled) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            SelectorDataSize,
-            BrightnessCommandClass,
-            BrightnessSetCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Lighting, BrightnessSet,
             // The middleware sends the raw state byte (1 on, 0 off), not a
             // brightness level: setVcLedState(1, enabled, 38).
             [Store, VcLedRegion, enabled ? (byte)0x01 : (byte)0x00]);
@@ -104,11 +80,7 @@ public static class BladeLighting2023Protocol
     }
 
     public static byte[] CreateGetEffectRequest() =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId,
-            SelectorDataSize,
-            EffectCommandClass,
-            EffectQueryCommandId,
+        RazerFeatureReport.CreateRequest(BladeWire.Lighting, EffectGet,
             [Store, KeyboardRegion, 0x00]);
 
     /// <summary>
@@ -120,23 +92,19 @@ public static class BladeLighting2023Protocol
         // The middleware's 0F:02 effect frame is
         // [profile, region, effect, flags, rate, colorCount, colors...]. Simple
         // effects still carry the three trailing control bytes as zero.
-        if (parameters.Length > SelectorDataSize)
+        if (parameters.Length > EffectSet.Size - SelectorDataSize)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(parameters),
-                "Simple Blade effects carry at most one flag byte.");
+                "Blade effects have room for flags, rate and color count.");
         }
 
-        var payload = new byte[6];
+        var payload = new byte[EffectSet.Size];
         payload[0] = Store;
         payload[1] = KeyboardRegion;
         payload[2] = effect;
         parameters.CopyTo(payload.AsSpan(SelectorDataSize));
-        return RazerFeatureReport.CreateRequest(
-            TransactionId,
-            (byte)payload.Length,
-            EffectCommandClass,
-            EffectSetCommandId,
+        return RazerFeatureReport.CreateRequest(BladeWire.Lighting, EffectSet,
             payload);
     }
 

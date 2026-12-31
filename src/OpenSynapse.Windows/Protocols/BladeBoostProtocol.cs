@@ -8,14 +8,19 @@ public static class BladeBoostProtocol
     /// rzDevice25 getAdvFanMode()/setAdvFanMode() default to profile 1; every Boost
     /// read and write asks the firmware for that same profile.
     /// </summary>
-    public const byte ProfileId = 0x01;
+    public static readonly byte ProfileId = BladeThermalWire.Profile;
 
     public const byte CpuCluster = 0x01;
     public const byte GpuCluster = 0x02;
 
-    public static byte[] CreateGetArguments(byte cluster) => [ProfileId, cluster, 0x00];
+    public static byte[] CreateGetArguments(byte cluster) => CreateSetArguments(cluster, 0);
 
-    public static byte[] CreateSetArguments(byte cluster, byte value) => [ProfileId, cluster, value];
+    public static byte[] CreateSetArguments(byte cluster, byte value)
+    {
+        var payload = new byte[BladeThermalWire.SetAdvancedMode.Size];
+        BladeThermalWire.WriteSelector(payload, ProfileId, cluster, value);
+        return payload;
+    }
 
     public static BladeCpuBoostMode ParseCpu(ReadOnlySpan<byte> response, byte profileId) =>
         ParseValue(response, profileId, CpuCluster, "CPU") switch
@@ -54,13 +59,13 @@ public static class BladeBoostProtocol
         // Blade firmware echoes the profile it was given. 029F can answer profile 0
         // even when the shared request carries profile 1; the transport already
         // matched the command, so accept either profile and reject anything else.
-        if ((arguments[0] != 0x00 && arguments[0] != profileId) ||
-            arguments[1] != expectedCluster)
+        if ((arguments[BladeThermalWire.ObjectOffset] != BladeThermalWire.OmittedProfile && arguments[BladeThermalWire.ObjectOffset] != profileId) ||
+            arguments[BladeThermalWire.FanOffset] != expectedCluster)
         {
             throw new InvalidOperationException(
-                $"Blade returned an incorrect {name} Boost group: {arguments[0]:X2}/{arguments[1]:X2}.");
+                $"Blade returned an incorrect {name} Boost group: {arguments[BladeThermalWire.ObjectOffset]:X2}/{arguments[BladeThermalWire.FanOffset]:X2}.");
         }
 
-        return arguments[2];
+        return arguments[BladeThermalWire.ValueOffset];
     }
 }

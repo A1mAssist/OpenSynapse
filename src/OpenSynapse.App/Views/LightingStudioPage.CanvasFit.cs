@@ -6,6 +6,10 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class LightingStudioPage
 {
+    private bool _canvasFitted;
+    private bool _fitting;
+    private bool _fitOnResizePending;
+    private bool _userAdjustedView;
     private (string? ProfileId, (string Id, double X, double Y, int Rotation)[] Placements)? _canvasLayout;
 
     private void SelectCanvasDevice(string instanceId)
@@ -61,6 +65,40 @@ public sealed partial class LightingStudioPage
         // Layout, resize and resume share one queued fit; manual pan/zoom wins.
         _canvasFitted = true;
         QueueCanvasFitOnResize();
+    }
+
+    private void ResetCanvasFit()
+    {
+        _canvasFitted = false;
+        _canvasLayout = null;
+        _userAdjustedView = false;
+        DeviceCanvas.CancelPendingZoomView();
+    }
+
+    private void QueueCanvasFitOnResize()
+    {
+        if (!_canvasFitted || _userAdjustedView || _fitOnResizePending || !CanPreview) return;
+        _fitOnResizePending = true;
+        if (!DispatcherQueue.TryEnqueue(() =>
+        {
+            try { FitCanvasNow(); }
+            finally { _fitOnResizePending = false; }
+        })) _fitOnResizePending = false;
+    }
+
+    private void FitCanvasNow()
+    {
+        if (!_canvasFitted || _userAdjustedView || !CanPreview || DeviceCanvas.Visibility != Visibility.Visible) return;
+        _fitting = true;
+        try
+        {
+            DeviceCanvas.UpdateLayout();
+            DeviceCanvas.FitToView();
+        }
+        finally
+        {
+            _fitting = false;
+        }
     }
 
     private void ApplyRegionHighlight()

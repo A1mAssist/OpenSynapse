@@ -193,9 +193,9 @@ public sealed partial class RazerHeadsetAudioService
     private readonly RazerHeadsetAudioTransport _transportKind;
     private readonly ushort _productId;
     private readonly ushort _outputReportLength;
-    private readonly IRazerProtocol25FeatureTransport? _protocol25Transport;
-    private readonly RazerHidHidReportTransport _hidReports = new();
-    private byte _transactionId = 0x1F;
+    private readonly HidFeatureExchange? _protocol25Transport;
+    private readonly HidOutputTransport _hidReports = new(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation);
+    private int _transactionSequence = -1;
 
     internal RazerHeadsetAudioService(
         IRazerFeatureTransport transport,
@@ -204,7 +204,7 @@ public sealed partial class RazerHeadsetAudioService
         Action<string>? diagnostic = null,
         RazerHeadsetAudioTransport transportKind = RazerHeadsetAudioTransport.Feature91,
         ushort productId = 0,
-        IRazerProtocol25FeatureTransport? protocol25Transport = null,
+        HidFeatureExchange? protocol25Transport = null,
         ushort outputReportByteLength = 0)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
@@ -220,7 +220,8 @@ public sealed partial class RazerHeadsetAudioService
         // (see ToTransport); the report length comes from the product id.
         _protocol25Transport = protocol25Transport ??
             (transportKind == RazerHeadsetAudioTransport.Protocol25Feature65
-                ? new RazerProtocol25FeatureTransport(_devicePath)
+                ? new HidFeatureExchange(_devicePath, RazerProtocol25FeatureProtocol.Exchange,
+                    RazerPeripheralFirmwareMaintenance.EnterEndpointOperation)
                 : null);
     }
 
@@ -610,7 +611,7 @@ public sealed partial class RazerHeadsetAudioService
         {
             RazerHeadsetAudioTransport.KrakenBase37 =>
                 SetKrakenBaseHapticsAsync(enabled, strength, cancellationToken),
-            RazerHeadsetAudioTransport.Feature91 when _productId == 0x0F66 =>
+            RazerHeadsetAudioTransport.Feature91 when RazerAudioFeatureProtocol.IsMarci(_productId) =>
                 SetMarciHapticsAsync(enabled, strength, cancellationToken),
             _ => Task.FromException(new NotSupportedException(
                 "Headset haptics writes require independent per-product evidence for the 91-byte feature envelope.")),
@@ -1026,19 +1027,7 @@ public sealed partial class RazerHeadsetAudioService
         return await QueryFeatureAudioAsync(report, cancellationToken).ConfigureAwait(false);
     }
 
-    private byte NextTransactionId()
-    {
-        if (_transactionId >= 0x1F)
-        {
-            _transactionId = 0;
-        }
-        else
-        {
-            _transactionId++;
-        }
-
-        return _transactionId;
-    }
+    private byte NextTransactionId() => RazerFeatureTransport.NextTransactionId(ref _transactionSequence);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

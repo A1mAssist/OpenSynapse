@@ -1,0 +1,67 @@
+{
+  "products": [
+    { "ids": ["02D0"], "name": "Razer Huntsman V3 Pro Tenkeyless 8KHz" },
+    { "ids": ["02D1"], "name": "Razer Huntsman V3 Pro Mini 8KHz" },
+    { "ids": ["02D8"], "name": "Razer Huntsman Signature Edition" },
+    { "ids": ["02E4"], "name": "Razer Huntsman V3 HE Magnetic Mini 65% 8KHz" },
+    { "ids": ["02E5"], "name": "Razer Huntsman V3 Tenkeyless 8KHz" },
+    { "ids": ["02EA"], "name": "Razer Huntsman V3 HE Magnetic Tenkeyless 8KHz" },
+    { "ids": ["0249"], "name": "Razer Pro Type" },
+    { "ids": ["0251"], "name": "Razer Pikachu Limited Edition Backlit Keyboard" },
+    { "ids": ["0277"], "name": "Razer Pro Type Ultra" },
+    { "ids": ["028E"], "name": "Razer Cynosapro" },
+    { "ids": ["02F0"], "name": "Razer BlackWidow V4 75% Xbox 25th Anniversary Edition" },
+    { "ids": ["023E"], "name": "Razer Turret Keyboard Xbox One Edition" },
+    { "ids": ["024F"], "name": "Razer BlackWidow X Tenkeyless" },
+    { "ids": ["0250"], "name": "Razer Huntsman Essential" },
+    { "ids": ["02B1"], "name": "Razer Huntsman V3 X Tenkeyless" },
+    { "ids": ["02B3"], "name": "Razer BlackWidow V4 Pro 75%" },
+    { "ids": ["02C4"], "name": "Razer Pro Type Ergo" },
+    { "ids": ["02CC"], "name": "Razer BlackWidow V4 Low-profile HyperSpeed" },
+    { "ids": ["02D4"], "name": "Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed" },
+    { "ids": ["02E3"], "name": "Razer Reclusa X Mini 65%" },
+    { "ids": ["02E6"], "name": "Razer Huntsman V3 Pro Low-Profile Tenkeyless 8KHz" },
+    { "ids": ["02EB"], "name": "Razer Tartarus V2 Pro" },
+    { "ids": ["02F4"], "name": "Razer Reclusa Mini 65%" }
+  ],
+  "battery": ["023E", "0249", "0277", "02B3", "02C4", "02CC", "02D4", "02F4"],
+  "legacyChroma": [
+    "023E", "024F", "0250", "02B1", "02B3", "02CC", "02D0", "02D1", "02D4", "02D8", "02E3", "02E4", "02E5", "02EA", "02EB", "02F4"
+  ],
+  "matrixChroma": ["028E"],
+  "multiKeyTable": ["02D0", "02D1", "02D8", "02E4", "02E5", "02EA", "02E6"],
+  "oledFlashInterfaces": [
+    { "ids": ["02B3"], "mi": 5 },
+    { "ids": ["02B4"], "mi": 3 }
+  ],
+  "dualLink": ["02C9", "02D2", "02C2", "02F5", "0271", "0290", "0296", "02BA", "02D5"],
+  "polling": {
+    "transaction": 31, "profileGet": "keyboard_get_profile_polling_rate", "profileSet": "keyboard_set_profile_polling_rate",
+    "profile1k": ["02B3"],
+    "high1k": ["02CC", "02D4", "02D7", "02C4", "02C2", "02F5", "0293"],
+    "high4k": ["02B4", "02C9", "02D2", "02D5"],
+    "high8k": ["026B", "026C", "0287", "028D", "02A5", "02CF", "02D0", "02D1", "02D8", "02E4", "02E5", "02EA", "02E6", "02EB", "02F0", "02F4"]
+  },
+  "profileRates": { "offset": 1, "mask": 255, "values": [
+    { "code": 1, "value": 1000 }, { "code": 2, "value": 500 }, { "code": 4, "value": 250 }, { "code": 8, "value": 125 }
+  ] },
+  "commands": {
+    "serial-alt": { "size": 0, "class": 1, "id": 131 },
+    "get-game": { "size": 4, "class": 0, "id": 136 },
+    "set-game": { "size": 4, "class": 0, "id": 8 },
+    "get-selection": { "size": 3, "class": 0, "id": 218 },
+    "set-selection": { "size": 3, "class": 0, "id": 90 },
+    "get-shortcuts": { "size": 10, "class": 0, "id": 221 },
+    "set-shortcuts": { "size": 10, "class": 0, "id": 93 },
+    "get-profile-rate": { "size": 2, "class": 0, "id": 142 },
+    "set-profile-rate": { "size": 2, "class": 0, "id": 14 },
+    "fn_key_toggle": { "size": 2, "class": 2, "id": 6 },
+    "get_keyswitch_optimization": { "size": 4, "class": 2, "id": 130 },
+    "set_keyswitch_optimization_command1": { "size": 4, "class": 2, "id": 2 },
+    "set_keyswitch_optimization_command2": { "size": 5, "class": 2, "id": 21 }
+  },
+  "layout": { "state": [0,1,2], "selection": [0,1,2], "shortcut": [0,1,2], "led": [0,1,2], "power": [0,1] },
+  "gameLed": 8,
+  "keyswitch": { "typing": [0,20,0,40,0], "gaming": [0,0,0,0], "compare": [1,3], "profile": 1 },
+  "mute": { "products": ["025A", "025C"], "led": 24, "rgb": [255,0,0], "effect": 0 }
+}

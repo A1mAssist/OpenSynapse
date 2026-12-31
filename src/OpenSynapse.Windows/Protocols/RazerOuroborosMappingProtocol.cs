@@ -5,8 +5,8 @@ public static class RazerOuroborosMappingProtocol
 {
     public const ushort ProductId = 0x0032;
     public const byte PreservedNativeFunction = RazerLegacyMouseMappingProtocol.PreservedNativeFunction;
-    internal const int RecordLength = RazerLegacyMouseMappingProtocol.RecordLength;
-    internal const uint Notify = RazerLegacyMouseMappingProtocol.Notify;
+    internal static int RecordLength => RazerLegacyMouseMappingProtocol.RecordLength;
+    internal static uint Notify => RazerLegacyMouseMappingProtocol.Notify;
     private static RazerLegacyMouseMappingProtocol Protocol => RazerLegacyMouseMappingProtocol.ForProduct(ProductId);
     public static IReadOnlyList<byte> ButtonIds => Protocol.ButtonIds;
     internal static RazerLegacyMappingTableProtocol Table => Protocol.Table;
@@ -15,7 +15,7 @@ public static class RazerOuroborosMappingProtocol
     public static bool IsSupportedAction(byte function, IReadOnlyList<byte> data) => Protocol.IsSupportedAction(function, data);
     internal static void ValidateAssignment(RazerHidButtonAssignment assignment) => Protocol.ValidateAssignment(assignment);
     public static RazerHidButtonAssignment? DecodeNative(IReadOnlyList<byte> data) => Protocol.DecodeNative(data);
-    internal static byte[] Source(byte button, uint mappingType = 15, uint modifier = 0) => Protocol.Source(button, mappingType, modifier);
+    internal static byte[] Source(byte button, uint? mappingType = null, uint modifier = 0) => Protocol.Source(button, mappingType, modifier);
     internal static byte[] Armed(byte button) => Protocol.Armed(button);
     internal static bool UsesNativeDpi(RazerHidButtonAssignment assignment) => Protocol.UsesNativeDpi(assignment);
     internal static byte[] ManagedRecord(RazerHidButtonAssignment assignment) => Protocol.ManagedRecord(assignment);

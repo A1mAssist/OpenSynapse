@@ -35,6 +35,7 @@ public sealed partial class LightingStudioViewModel
 
     private static StudioSceneRole RoleFor(StudioDeviceOption device)
     {
+        if (device.PackPort is not null) return StudioSceneRole.Mouse;
         if (device.IsBlade) return StudioSceneRole.Keyboard;
         if (device.IsArgb) return StudioSceneRole.Argb;
         if (device.IsSingleZone || (device.Rows == 1 && device.Columns == 1)) return StudioSceneRole.SingleZone;
@@ -120,7 +121,7 @@ public sealed partial class LightingStudioViewModel
     private IReadOnlyList<StudioDeviceMatch> ConnectedMatches()
     {
         var matches = Devices
-            .Where(device => device.HasMatrix && device.EffectiveProductId != 0 &&
+            .Where(device => device.PackPort is null && device.HasMatrix && device.EffectiveProductId != 0 &&
                 !string.IsNullOrWhiteSpace(device.EffectiveInstanceId))
             .Select(device => new StudioDeviceMatch(
                 device.EffectiveProductId, device.EffectiveInstanceId!, LayoutFor(device)))
@@ -190,7 +191,7 @@ public sealed partial class LightingStudioViewModel
         // Other outputs can already be playing when a wireless endpoint is still
         // asleep. Freeze its layers too: the pump may see it become ready before
         // the UI receives a device-list change, including an unchanged receiver path.
-        foreach (var device in Devices.Where(device => device.HasMatrix &&
+        foreach (var device in Devices.Where(device => device.PackPort is null && device.HasMatrix &&
                      !device.HasNoPixelOutput && ScopeIncludes(_activeScope, device)))
         {
             if (device.EffectiveInstanceId is { Length: > 0 } id && !snapshots.ContainsKey(id))
@@ -415,7 +416,8 @@ public sealed partial class LightingStudioViewModel
         CancellationToken cancellationToken)
     {
         System.Diagnostics.Debug.Assert(route.Interval > TimeSpan.Zero);
-        using var nativeTimer = route.Interval == StudioWorldRenderer.FrameInterval ? new HighResolutionTimer() : null;
+        using var nativeTimer = route.Interval == StudioWorldRenderer.FrameInterval || route.Name == "pack"
+            ? new HighResolutionTimer() : null;
         using var timer = nativeTimer is null ? new PeriodicTimer(route.Interval) : null;
         var failures = 0;
         try
@@ -525,7 +527,7 @@ public sealed partial class LightingStudioViewModel
         if (_isBusy) return;
         if (_lighting is null && _hidRouter is null && _argbRouter is null &&
             _headsetRouter is null && _chromaRouter is null &&
-            _iotRouter is null && _asrockRouter is null && _coolingPadRouter is null)
+            _iotRouter is null && _asrockRouter is null && _coolingPadRouter is null && _packOutputs.Count == 0 && !IsApplied)
         {
             return;
         }
@@ -546,6 +548,7 @@ public sealed partial class LightingStudioViewModel
 
         try
         {
+            _packOutputs.Release();
             await StopPartAsync(StopOutputPumpAsync);
             if (_inputSampler is not null) await StopPartAsync(() => _inputSampler.StopAsync().AsTask());
             if (_hidRouter is not null) await StopPartAsync(() =>

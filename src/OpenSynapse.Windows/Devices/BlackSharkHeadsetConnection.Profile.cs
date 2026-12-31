@@ -1,4 +1,5 @@
 using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Protocols;
 using static OpenSynapse.Windows.Protocols.BlackSharkV3ProProtocol;
 
 namespace OpenSynapse.Windows.Devices;
@@ -8,10 +9,7 @@ public sealed partial record BlackSharkHeadsetConnection
     internal string? PhysicalDeviceKey { get; init; }
     internal bool SingleProfileCandidate { get; init; } = true;
 
-    internal static ushort ProfileProductId(ushort pid) => pid switch
-    {
-        WirelessProductId => WiredProductId, DongleProductId => UsbProductId, _ => pid,
-    };
+    internal static ushort ProfileProductId(ushort pid) => BlackSharkWire.Find(pid)?.Profile ?? pid;
 
     private string ProfileKeyPrefix => $"blackshark:1532:{ProfileProductId(ProductId):X4}:";
 
@@ -67,7 +65,7 @@ public sealed partial record BlackSharkHeadsetConnection
         if (!SingleProfileCandidate) return null;
         var canonical = ProfileProductId(ProductId);
         var wired = $"1532:{canonical:X4}";
-        var dongle = $"1532:{(canonical == WiredProductId ? WirelessProductId : DongleProductId):X4}";
+        var dongle = $"1532:{BlackSharkWire.Receiver(canonical):X4}";
         if (keys.Contains(wired) == keys.Contains(dongle) || keys.Any(other =>
             other.StartsWith(ProfileKeyPrefix, StringComparison.OrdinalIgnoreCase) && !comparer.Equals(other, key))) return null;
         var legacy = keys.Contains(wired) ? wired : dongle;

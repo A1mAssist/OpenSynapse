@@ -12,19 +12,7 @@ public sealed class BladeRazerKeyReportDecoder
 
     public IReadOnlyList<BladeMappingInputEvent> Process(ReadOnlySpan<byte> report)
     {
-        if (report.Length < 2 || report[0] != ReportId)
-        {
-            return [];
-        }
-
-        var current = new HashSet<byte>();
-        foreach (var key in report[1..])
-        {
-            if (key != 0)
-            {
-                current.Add(key);
-            }
-        }
+        if (BladeWire.KeyInput.Read(report, acceptEmpty: false) is not { } current) return [];
 
         var events = new List<BladeMappingInputEvent>();
         foreach (var key in _pressed.Except(current).Order())

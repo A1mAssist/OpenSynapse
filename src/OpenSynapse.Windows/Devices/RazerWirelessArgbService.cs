@@ -29,12 +29,12 @@ internal sealed class RazerWirelessArgbService
     private readonly Action<string>? _diagnostic;
     private readonly Dictionary<string, RazerWirelessArgbLayout> _lastValidLayouts =
         new(StringComparer.OrdinalIgnoreCase);
-    private byte _transactionId = 0x1F;
+    private int _transactionSequence = -1;
 
     internal RazerWirelessArgbService(Action<string>? diagnostic = null)
         : this(
             new RazerFeatureTransport(),
-            new RazerHidHidReportTransport().SendFeatureAsync,
+            new HidOutputTransport(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation).SendFeatureAsync,
             diagnostic)
     {
     }
@@ -347,19 +347,7 @@ internal sealed class RazerWirelessArgbService
         await _frameSender(connection.DevicePath, frame, cancellationToken).ConfigureAwait(false);
     }
 
-    private byte NextTransactionId()
-    {
-        if (_transactionId >= 0x1F)
-        {
-            _transactionId = 0;
-        }
-        else
-        {
-            _transactionId++;
-        }
-
-        return _transactionId;
-    }
+    private byte NextTransactionId() => RazerFeatureTransport.NextTransactionId(ref _transactionSequence);
 
     private static void ValidateCounts(IReadOnlyList<int> counts)
     {

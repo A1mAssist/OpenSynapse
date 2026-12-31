@@ -1,3 +1,5 @@
+using Wire = OpenSynapse.Windows.Protocols.RazerMouseExtrasWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>Scroll wheel mode values from the middleware enum: NotchedMode 0, FreeSpinMode 1.</summary>
@@ -39,51 +41,42 @@ public readonly record struct RazerScrollTactileModeState(
 /// </summary>
 public static class RazerScrollWheelProtocol
 {
-    private const byte CommandClass = 0x02;
-    private const byte DataSize = 0x02;
-    private const byte GetFreeNotchedModeCommandId = 0x94;
-    private const byte SetFreeNotchedModeCommandId = 0x14;
-    private const byte GetVirtualAccelerationLevelCommandId = 0xA2;
-    private const byte SetVirtualAccelerationLevelCommandId = 0x22;
-    private const byte GetTactileModeCommandId = 0xB0;
-    private const byte SetTactileModeCommandId = 0x30;
-
     public static byte[] CreateGetScrollFreeNotchedModeRequest(
         byte transactionId,
         byte classId = 0) =>
-        CreateRequest(transactionId, GetFreeNotchedModeCommandId, classId, 0);
+        RazerProfiledScrollProtocol.Create(transactionId, classId, RazerProfiledScrollSetting.FreeNotchedMode, null);
 
     public static byte[] CreateSetScrollFreeNotchedModeRequest(
         byte transactionId,
         RazerScrollFreeNotchedMode mode,
         byte classId = 0) =>
-        CreateRequest(transactionId, SetFreeNotchedModeCommandId, classId, (byte)mode);
+        RazerProfiledScrollProtocol.Create(transactionId, classId, RazerProfiledScrollSetting.FreeNotchedMode, (byte)mode);
 
     public static byte[] CreateGetScrollVirtualAccelerationLevelRequest(
         byte transactionId,
         byte classId = 0) =>
-        CreateRequest(transactionId, GetVirtualAccelerationLevelCommandId, classId, 0);
+        RazerProfiledScrollProtocol.Create(transactionId, classId, RazerProfiledScrollSetting.AccelerationLevel, null);
 
     public static byte[] CreateSetScrollVirtualAccelerationLevelRequest(
         byte transactionId,
         byte level,
         byte classId = 0) =>
-        CreateRequest(transactionId, SetVirtualAccelerationLevelCommandId, classId, level);
+        RazerProfiledScrollProtocol.Create(transactionId, classId, RazerProfiledScrollSetting.AccelerationLevel, level);
 
     public static RazerScrollFreeNotchedModeState ParseScrollFreeNotchedMode(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
         var arguments = Arguments(response, request, "Scroll free/notched mode");
-        var mode = arguments[1] switch
+        var mode = arguments[Wire.Pair[1]] switch
         {
             (byte)RazerScrollFreeNotchedMode.NotchedMode => RazerScrollFreeNotchedMode.NotchedMode,
             (byte)RazerScrollFreeNotchedMode.FreeSpinMode => RazerScrollFreeNotchedMode.FreeSpinMode,
             _ => throw new InvalidOperationException(
-                $"Scroll wheel returned unknown free/notched mode 0x{arguments[1]:X2}."),
+                $"Scroll wheel returned unknown free/notched mode 0x{arguments[Wire.Pair[1]]:X2}."),
         };
 
-        return new RazerScrollFreeNotchedModeState(arguments[0], mode);
+        return new RazerScrollFreeNotchedModeState(arguments[Wire.Pair[0]], mode);
     }
 
     public static RazerScrollVirtualAccelerationLevelState ParseScrollVirtualAccelerationLevel(
@@ -92,55 +85,43 @@ public static class RazerScrollWheelProtocol
     {
         var arguments = Arguments(response, request, "Scroll virtual acceleration level");
         // The middleware only coerces the level to Number and writes one Uint8Array byte.
-        return new RazerScrollVirtualAccelerationLevelState(arguments[0], arguments[1]);
+        return new RazerScrollVirtualAccelerationLevelState(arguments[Wire.Pair[0]], arguments[Wire.Pair[1]]);
     }
 
     public static byte[] CreateGetScrollTactileModeRequest(
         byte transactionId,
         byte classId = 0) =>
-        CreateRequest(transactionId, GetTactileModeCommandId, classId, 0);
+        RazerProfiledScrollProtocol.Create(transactionId, classId, RazerProfiledScrollSetting.Mode, null);
 
     public static byte[] CreateSetScrollTactileModeRequest(
         byte transactionId,
         RazerScrollTactileMode mode,
         byte classId = 0) =>
-        CreateRequest(transactionId, SetTactileModeCommandId, classId, (byte)mode);
+        RazerProfiledScrollProtocol.Create(transactionId, classId, RazerProfiledScrollSetting.Mode, (byte)mode);
 
     public static RazerScrollTactileModeState ParseScrollTactileMode(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request)
     {
         var arguments = Arguments(response, request, "Scroll tactile mode");
-        var mode = arguments[1] switch
+        var mode = arguments[Wire.Pair[1]] switch
         {
             (byte)RazerScrollTactileMode.Tactile => RazerScrollTactileMode.Tactile,
             (byte)RazerScrollTactileMode.FreeSpin => RazerScrollTactileMode.FreeSpin,
             (byte)RazerScrollTactileMode.MicroTactile => RazerScrollTactileMode.MicroTactile,
             _ => throw new InvalidOperationException(
-                $"Scroll wheel returned unknown tactile mode 0x{arguments[1]:X2}."),
+                $"Scroll wheel returned unknown tactile mode 0x{arguments[Wire.Pair[1]]:X2}."),
         };
 
-        return new RazerScrollTactileModeState(arguments[0], mode);
+        return new RazerScrollTactileModeState(arguments[Wire.Pair[0]], mode);
     }
-
-    private static byte[] CreateRequest(
-        byte transactionId,
-        byte commandId,
-        byte classId,
-        byte value) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            DataSize,
-            CommandClass,
-            commandId,
-            [classId, value]);
 
     private static ReadOnlySpan<byte> Arguments(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request,
         string feature)
     {
-        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, DataSize))
+        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, Wire.Pair.Length))
         {
             throw new InvalidOperationException(
                 $"{feature} returned an invalid or out-of-order feature report.");

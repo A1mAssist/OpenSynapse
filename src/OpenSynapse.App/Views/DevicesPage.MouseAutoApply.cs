@@ -20,6 +20,7 @@ public sealed partial class DevicesPage : UserControl
             case nameof(HidDpiAutoApply): AttachHid(HidDpiAutoApply, device => device.PrepareDpiAutoApply(Lifetime)); break;
             case nameof(HidDpiStagesAutoApply):
                 _hidDpiStagesApply = AttachHid(HidDpiStagesAutoApply, device => device.PrepareDpiStagesAutoApply(Lifetime));
+                HidDpiStages.Edited += () => _hidDpiStagesApply.CommitEdit();
                 ObserveTriggerEditor(HidDpiStagesAutoApply);
                 break;
             case nameof(HidDynamicSensitivityAutoApply): AttachHid(HidDynamicSensitivityAutoApply, device => device.PrepareDynamicSensitivityAutoApply(Lifetime)); break;
@@ -61,19 +62,6 @@ public sealed partial class DevicesPage : UserControl
     private SettingAutoApply AttachBle(StackPanel group, Func<RazerBleDeviceViewModel, Func<Task<string?>>?> prepare) =>
         SettingAutoApply.Attach(group, _mouseApplyQueue, () => group.DataContext as RazerBleDeviceViewModel,
             () => group.DataContext is RazerBleDeviceViewModel device ? prepare(device) : null);
-
-    private void RazerHidAddDpiStageClick(object sender, RoutedEventArgs e)
-    {
-        if (DpiDeviceContext<RazerHidDeviceViewModel>(sender)?.AddDpiStage() == true)
-            _hidDpiStagesApply.CommitEdit();
-    }
-
-    private void RazerHidRemoveDpiStageClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: RazerHidDpiStageRowViewModel row } &&
-            DpiDeviceContext<RazerHidDeviceViewModel>(sender)?.RemoveDpiStage(row) == true)
-            _hidDpiStagesApply.CommitEdit();
-    }
 
     private void BleAddDpiStageClick(object sender, RoutedEventArgs e)
     {

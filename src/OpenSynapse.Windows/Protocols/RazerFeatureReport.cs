@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public static class RazerFeatureReport
@@ -8,6 +10,18 @@ public static class RazerFeatureReport
     public const int CommandClassOffset = 7;
     public const int CommandIdOffset = 8;
     internal const int RazerHidLogicalLength = Length - 1;
+    internal static readonly HidFeatureOperations Operations = new(TrustedHidData.Load("razer-feature"));
+    internal static readonly HidFeatureFrame Frame = Operations.Frame;
+
+    static RazerFeatureReport()
+    {
+        if (Frame.Length != Length || Frame.PayloadOffset != ArgumentsOffset || Frame.SizeOffset != DataSizeOffset ||
+            Frame.ClassOffset != CommandClassOffset || Frame.IdOffset != CommandIdOffset)
+            throw new InvalidDataException("The selected layout does not match the host report contract.");
+    }
+
+    internal static byte[] CreateRequest(byte transactionId, HidFeatureCommand command, ReadOnlySpan<byte> arguments = default) =>
+        CreateRequest(transactionId, command.Size, command.Class, command.Id, arguments);
 
     public static byte[] CreateRequest(
         byte transactionId,
@@ -47,61 +61,20 @@ public static class RazerFeatureReport
                 $"RazerHid logical reports must be {RazerHidLogicalLength} bytes.",
                 nameof(logicalReport));
         }
-        if (logicalReport[0] != 0 ||
-            logicalReport[2] != 0 ||
-            logicalReport[3] != 0 ||
-            logicalReport[4] != 0 ||
-            logicalReport[5] > 80 ||
-            logicalReport[89] != 0 ||
-            logicalReport[88] != CalculateRazerHidCrc(logicalReport))
-        {
-            throw new ArgumentException("RazerHid logical request header or CRC is invalid.", nameof(logicalReport));
-        }
-
         // Linux report/response indexes select its USB transport path; they are not report bytes.
         var windowsReport = new byte[Length];
         windowsReport[0] = reportId;
         logicalReport.CopyTo(windowsReport.AsSpan(1));
+        if (!Frame.ValidPreparedRequest(windowsReport))
+            throw new ArgumentException("RazerHid logical request header or CRC is invalid.", nameof(logicalReport));
         return windowsReport;
-    }
-
-    internal static void ValidatePreparedStarlightRequest(ReadOnlySpan<byte> report)
-    {
-        ValidatePreparedRequest(report);
-        if (report[1] != 0x00 ||
-            report[2] != 0xFF ||
-            report[3] != 0x00 ||
-            report[4] != 0x00 ||
-            report[5] != 0x00 ||
-            report[6] != 0x09 ||
-            report[7] != 0x03 ||
-            report[8] != 0x0A ||
-            report[ArgumentsOffset] != 0x19 ||
-            report[ArgumentsOffset + 1] is < 0x01 or > 0x03 ||
-            report[ArgumentsOffset + 2] is < 0x01 or > 0x03 ||
-            report[18..89].ContainsAnyExcept((byte)0x00) ||
-            report[90] != 0x00 ||
-            report[89] != CalculateCrc(report))
-        {
-            throw new ArgumentException("The prebuilt Starlight report is invalid.", nameof(report));
-        }
-
-        var colorMode = report[ArgumentsOffset + 1];
-        var colors = report[(ArgumentsOffset + 3)..(ArgumentsOffset + 9)];
-        if ((colorMode == 0x03 && colors.ContainsAnyExcept((byte)0x00)) ||
-            (colorMode == 0x01 && colors[3..].ContainsAnyExcept((byte)0x00)))
-        {
-            throw new ArgumentException("The prebuilt Starlight report has an invalid color mode.", nameof(report));
-        }
     }
 
     internal static void ValidatePreparedRequest(ReadOnlySpan<byte> report)
     {
         // Byte 0 is the HID report id and belongs to the prepared request: protocol 25
         // devices use 0, the gamepad family uses 4.
-        if (report.Length != Length || report[1] != 0x00 ||
-            report[3] != 0x00 || report[4] != 0x00 || report[5] != 0x00 ||
-            report[6] > 80 || report[90] != 0x00 || report[89] != CalculateCrc(report))
+        if (!Frame.ValidPreparedRequest(report))
         {
             throw new ArgumentException("Prepared Razer feature request is invalid.", nameof(report));
         }
@@ -115,20 +88,12 @@ public static class RazerFeatureReport
         ReadOnlySpan<byte> arguments,
         bool allowArgumentsBeyondDeclaredSize)
     {
-        if (dataSize > 80 || arguments.Length > 80 ||
-            (!allowArgumentsBeyondDeclaredSize && arguments.Length > dataSize))
+        try
         {
-            throw new ArgumentOutOfRangeException(nameof(dataSize));
+            return Frame.Encode(transactionId, new(dataSize, commandClass, commandId),
+                arguments, allowArgumentsBeyondDeclaredSize);
         }
-
-        var report = new byte[Length];
-        report[2] = transactionId;
-        report[6] = dataSize;
-        report[7] = commandClass;
-        report[8] = commandId;
-        arguments.CopyTo(report.AsSpan(ArgumentsOffset));
-        report[89] = CalculateCrc(report);
-        return report;
+        catch (ArgumentOutOfRangeException) { throw new ArgumentOutOfRangeException(nameof(dataSize)); }
     }
 
     public static byte CalculateCrc(ReadOnlySpan<byte> report)
@@ -138,40 +103,14 @@ public static class RazerFeatureReport
             throw new ArgumentException($"Razer feature reports must be {Length} bytes.", nameof(report));
         }
 
-        byte crc = 0;
-        for (var index = 3; index <= 88; index++)
-        {
-            crc ^= report[index];
-        }
-
-        return crc;
-    }
-
-    private static byte CalculateRazerHidCrc(ReadOnlySpan<byte> logicalReport)
-    {
-        byte crc = 0;
-        for (var index = 2; index <= 87; index++)
-        {
-            crc ^= logicalReport[index];
-        }
-
-        return crc;
+        return Frame.Checksum(report);
     }
 
     public static bool Matches(
         ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response,
-        bool allowRemainingPacketsMismatch = false)
-    {
-        return request.Length == Length &&
-               response.Length == Length &&
-               (response[2] == request[2] || request[2] == 0xFF) &&
-               (allowRemainingPacketsMismatch ||
-                (response[3] == request[3] && response[4] == request[4])) &&
-               response[7] == request[7] &&
-               response[8] == request[8] &&
-               response[89] == CalculateCrc(response);
-    }
+        bool allowRemainingPacketsMismatch = false) =>
+        MatchesTransaction(request, response, allowRemainingPacketsMismatch) && Frame.ValidChecksum(response);
 
     /// <summary>
     /// Validates a reply for a parser that only holds a rebuilt request. The transport
@@ -185,13 +124,7 @@ public static class RazerFeatureReport
         ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response,
         bool allowRemainingPacketsMismatch = false) =>
-        request.Length == Length &&
-        response.Length == Length &&
-        (allowRemainingPacketsMismatch ||
-         (response[3] == request[3] && response[4] == request[4])) &&
-        response[7] == request[7] &&
-        response[8] == request[8] &&
-        IsAcceptedChecksum(response);
+        Frame.MatchesEcho(request, response, allowRemainingPacketsMismatch) && IsAcceptedChecksum(response);
 
     /// <summary>
     /// Some firmware folds the transaction id into the response checksum. The Leviathan
@@ -201,17 +134,9 @@ public static class RazerFeatureReport
     public static bool MatchesWithTransactionChecksum(
         ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response,
-        bool allowRemainingPacketsMismatch = false)
-    {
-        return request.Length == Length &&
-               response.Length == Length &&
-               (response[2] == request[2] || request[2] == 0xFF) &&
-               (allowRemainingPacketsMismatch ||
-                (response[3] == request[3] && response[4] == request[4])) &&
-               response[7] == request[7] &&
-               response[8] == request[8] &&
-               response[89] == CalculateCrcIncludingTransaction(response);
-    }
+        bool allowRemainingPacketsMismatch = false) =>
+        MatchesTransaction(request, response, allowRemainingPacketsMismatch) &&
+        Frame.ValidChecksum(response, withTransaction: true);
 
     /// <summary>
     /// Matches the 054A route the same way the 1354 middleware does: transaction, command
@@ -223,50 +148,11 @@ public static class RazerFeatureReport
         ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response,
         bool allowRemainingPacketsMismatch = false) =>
-        request.Length == Length &&
-        response.Length == Length &&
-        (response[2] == request[2] || request[2] == 0xFF) &&
-        (allowRemainingPacketsMismatch ||
-         (response[3] == request[3] && response[4] == request[4])) &&
-        response[7] == request[7] &&
-        response[8] == request[8];
+        MatchesTransaction(request, response, allowRemainingPacketsMismatch);
 
-    /// <summary>
-    /// The 00A4 linker answers with the same checksum for every transaction; the dock
-    /// firmware does not produce the checksum this shared range expects. The official
-    /// middleware matches the transaction, class and command, and ignores the checksum.
-    /// Linked firmware answers several commands with a shorter payload than the request
-    /// buffer (profile ids: 2 bytes for an 80-byte request), so only reject replies that
-    /// exceed the requested size.
-    /// </summary>
-    internal static bool MatchesMouseDockLinkerResponse(
-        ReadOnlySpan<byte> request,
-        ReadOnlySpan<byte> response,
-        bool allowRemainingPacketsMismatch = false) =>
-        request.Length == Length &&
-        response.Length == Length &&
-        (response[2] == request[2] || request[2] == 0xFF) &&
-        (allowRemainingPacketsMismatch ||
-         (response[3] == request[3] && response[4] == request[4])) &&
-        response[6] <= request[6] &&
-        response[7] == request[7] &&
-        response[8] == request[8];
-
-    private static byte CalculateCrcIncludingTransaction(ReadOnlySpan<byte> report)
-    {
-        if (report.Length != Length)
-        {
-            throw new ArgumentException($"Razer feature reports must be {Length} bytes.", nameof(report));
-        }
-
-        byte crc = 0;
-        for (var index = 2; index <= 88; index++)
-        {
-            crc ^= report[index];
-        }
-
-        return crc;
-    }
+    internal static bool MatchesTransaction(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response,
+        bool allowRemainingPacketsMismatch) =>
+        Frame.MatchesTransaction(request, response, allowRemainingPacketsMismatch);
 
     /// <summary>
     /// True when the report carries either checksum range. The transport already dropped
@@ -274,31 +160,27 @@ public static class RazerFeatureReport
     /// to agree with the form that reached it.
     /// </summary>
     internal static bool IsAcceptedChecksum(ReadOnlySpan<byte> report) =>
-        report.Length == Length &&
-        (report[89] == CalculateCrc(report) || report[89] == CalculateCrcIncludingTransaction(report));
-
-    internal static bool MatchesReportId(ReadOnlySpan<byte> response, byte reportId) =>
-        response.Length == Length && response[0] == reportId;
+        Frame.ValidChecksum(report) || Frame.ValidChecksum(report, withTransaction: true);
 
     internal static bool IsSuccessfulResponse(
         ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response,
         byte minimumArguments,
         bool allowRemainingPacketsMismatch = false) =>
-        request.Length == Length &&
-        response.Length == Length &&
-        IsAcceptedStatus(response[1]) &&
+        Frame.MatchesEcho(request, response, ignoreRemaining: true) &&
+        Frame.AcceptsStatus(response) &&
         // The transport already matched the transaction, command and checksum, so a
         // firmware that answers with more payload than the request declared is still
         // this command's reply. Callers that read only part of it opt into that here;
         // the rest keep demanding the exact length they asked for.
         (allowRemainingPacketsMismatch
-            ? response[6] >= minimumArguments
-            : response[6] == request[6]) &&
-        minimumArguments <= response[6] &&
-        response[7] == request[7] &&
-        response[8] == request[8] &&
+            ? response[DataSizeOffset] >= minimumArguments
+            : response[DataSizeOffset] == request[DataSizeOffset]) &&
+        minimumArguments <= response[DataSizeOffset] &&
         IsAcceptedChecksum(response);
 
-    internal static bool IsAcceptedStatus(byte status) => status is 0x01 or 0x02;
+    internal static bool IsAcceptedStatus(byte status) => Frame.AcceptsStatus(status);
+
+    internal static ReadOnlySpan<byte> ReadPayload(ReadOnlySpan<byte> response, byte minimumLength, bool fullCapacity = false) =>
+        Frame.ReadPayload(response, minimumLength, fullCapacity);
 }

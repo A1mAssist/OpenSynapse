@@ -13,6 +13,7 @@ public partial class App
 {
     internal static async Task CheckDpiProfileReplayQaAsync()
     {
+        await DpiTableStorageQa.RunAsync();
         static void Check(bool condition, string error)
         {
             if (!condition) throw new InvalidOperationException("DPI replay: " + error);
@@ -44,7 +45,12 @@ public partial class App
             ResolveMouseConnection([connection, otherMouse], connection.ToDescriptor()) == connection &&
             ResolveMouseConnection([connection, otherMouse], connection.ToDescriptor() with { InstanceId = null }) is null,
             "same-model mice were merged or ambiguously targeted");
-        var coordinator = new DeviceProfileApplyCoordinator([new RazerHidProfileApplier(service, _ => connection)]);
+        var razer = new RazerHidProfileApplier(service, _ => connection);
+        Check(razer.Accepts(connection.ToDescriptor()) && !razer.Accepts(connection.ToDescriptor() with
+        {
+            ProtocolFamily = Core.Devices.DeviceProtocolFamilies.DevicePack,
+        }), "Razer claimed a pack endpoint");
+        var coordinator = new DeviceProfileApplyCoordinator([razer]);
         var document = ProfileDocument.CreateDefault();
         var home = document.ActiveProfileName;
         ProfileCatalog.Create(document, "Game");

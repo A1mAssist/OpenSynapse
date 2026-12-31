@@ -9,55 +9,50 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 internal static class RazerBillieOledProtocol
 {
-    internal const byte ReportId = 0x02;
-    internal const byte TransactionId = 0x60;
-    internal const byte CommandClass = 0x17;
-    internal const int ReportLength = 64;
-
     // AudioBillieT1Wired constants: Get/Set pairs are not symmetric.
-    internal const byte GetBrightness = 0x83;
-    internal const byte SetBrightness = 0x03;
-    internal const byte GetTimeToHome = 0x84;
-    internal const byte SetTimeToHome = 0x04;
-    internal const byte GetLanguage = 0x85;
-    internal const byte SetLanguage = 0x05;
-    internal const byte GetTimeToDim = 0x86;
-    internal const byte SetTimeToDim = 0x06;
-    internal const byte GetHomeScreenActiveItem = 0x8D;
-    internal const byte SetHomeScreenActiveItem = 0x0D;
-    internal const byte GetScreensaver = 0x96;
-    internal const byte SetScreensaver = 0x16;
-    internal const byte GetHomeScreenParameter = 0x82;
-    internal const byte SetHomeScreenParameter = 0x02;
-    internal const byte UpdateSystemInformation = 0x09;
-    internal const byte SetHomeScreenAnimationState = 0x14;
-    internal const byte GetHomeScreenAnimationState = 0x94;
-    internal const byte SetHomeScreenImageState = 0x15;
-    internal const byte GetHomeScreenImageState = 0x95;
-    internal const byte GetCommandDialActiveMode = 0x80;
-    internal const byte SetCommandDialActiveMode = 0x00;
-    internal const byte GetCommandDialModeState = 0x81;
-    internal const byte SetCommandDialModeState = 0x01;
-    internal const byte GetImageGuid = 0x8F;
-    internal const byte GetImageChecksum = 0x90;
-    internal const byte GetAnimationFps = 0x91;
-    internal const int AnimationSlotCount = 6;
-    internal const int ImageSlotCount = 10;
-    internal const int SystemInformationLength = 40;
-    internal const int DialModeStateCount = 9;
+    internal static readonly byte GetBrightness = RazerOledWire.Id(nameof(GetBrightness));
+    internal static readonly byte SetBrightness = RazerOledWire.Id(nameof(SetBrightness));
+    internal static readonly byte GetTimeToHome = RazerOledWire.Id(nameof(GetTimeToHome));
+    internal static readonly byte SetTimeToHome = RazerOledWire.Id(nameof(SetTimeToHome));
+    internal static readonly byte GetLanguage = RazerOledWire.Id(nameof(GetLanguage));
+    internal static readonly byte SetLanguage = RazerOledWire.Id(nameof(SetLanguage));
+    internal static readonly byte GetTimeToDim = RazerOledWire.Id(nameof(GetTimeToDim));
+    internal static readonly byte SetTimeToDim = RazerOledWire.Id(nameof(SetTimeToDim));
+    internal static readonly byte GetHomeScreenActiveItem = RazerOledWire.Id(nameof(GetHomeScreenActiveItem));
+    internal static readonly byte SetHomeScreenActiveItem = RazerOledWire.Id(nameof(SetHomeScreenActiveItem));
+    internal static readonly byte GetScreensaver = RazerOledWire.Id(nameof(GetScreensaver));
+    internal static readonly byte SetScreensaver = RazerOledWire.Id(nameof(SetScreensaver));
+    internal static readonly byte GetHomeScreenParameter = RazerOledWire.Id(nameof(GetHomeScreenParameter));
+    internal static readonly byte SetHomeScreenParameter = RazerOledWire.Id(nameof(SetHomeScreenParameter));
+    internal static readonly byte UpdateSystemInformation = RazerOledWire.Id(nameof(UpdateSystemInformation));
+    internal static readonly byte SetHomeScreenAnimationState = RazerOledWire.Id(nameof(SetHomeScreenAnimationState));
+    internal static readonly byte GetHomeScreenAnimationState = RazerOledWire.Id(nameof(GetHomeScreenAnimationState));
+    internal static readonly byte SetHomeScreenImageState = RazerOledWire.Id(nameof(SetHomeScreenImageState));
+    internal static readonly byte GetHomeScreenImageState = RazerOledWire.Id(nameof(GetHomeScreenImageState));
+    internal static readonly byte GetCommandDialActiveMode = RazerOledWire.Id(nameof(GetCommandDialActiveMode));
+    internal static readonly byte SetCommandDialActiveMode = RazerOledWire.Id(nameof(SetCommandDialActiveMode));
+    internal static readonly byte GetCommandDialModeState = RazerOledWire.Id(nameof(GetCommandDialModeState));
+    internal static readonly byte SetCommandDialModeState = RazerOledWire.Id(nameof(SetCommandDialModeState));
+    internal static readonly byte GetImageGuid = RazerOledWire.Id(nameof(GetImageGuid));
+    internal static readonly byte GetImageChecksum = RazerOledWire.Id(nameof(GetImageChecksum));
+    internal static readonly byte GetAnimationFps = RazerOledWire.Id(nameof(GetAnimationFps));
+    internal static readonly int AnimationSlotCount = RazerOledWire.AnimationSlots;
+    internal static readonly int ImageSlotCount = RazerOledWire.ImageSlots;
+    internal static readonly int SystemInformationLength = RazerOledWire.Size(nameof(UpdateSystemInformation));
+    internal static readonly int DialModeStateCount = RazerOledWire.Billie.DialStateCount;
     internal const byte HomeScreenTypeOff = 7;
 
-    internal static byte[] CreateGet(byte command) => Create(command, []);
+    internal static byte[] CreateGet(byte command) => RazerOledWire.Billie.Create(command, []);
 
     internal static byte[] CreateSet(byte command, ReadOnlySpan<byte> payload) =>
-        Create(command, payload);
+        RazerOledWire.Billie.Create(command, payload);
 
     internal static byte[] CreateSetHomeScreenActiveItem(byte item) =>
         CreateSet(SetHomeScreenActiveItem, [item]);
 
     internal static byte[] CreateSetHomeScreenParameter(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length is < 1 or > 19)
+        if (payload.IsEmpty || payload.Length > RazerOledWire.HomeSize(Devices.RazerOledProfileCodec.SystemInfo))
             throw new ArgumentOutOfRangeException(nameof(payload));
         return CreateSet(SetHomeScreenParameter, payload);
     }
@@ -110,26 +105,7 @@ internal static class RazerBillieOledProtocol
         ReadOnlySpan<byte> report,
         byte expectedCommand,
         out byte status,
-        out byte[] data)
-    {
-        status = 0;
-        data = [];
-        if (report.Length < ReportLength ||
-            report[0] != ReportId ||
-            report[2] != TransactionId ||
-            report[7] != CommandClass ||
-            report[8] != expectedCommand)
-        {
-            return false;
-        }
-
-        var declaredLength = report[6];
-        if (declaredLength > ReportLength - 9)
-            return false;
-        status = report[1];
-        data = report.Slice(9, declaredLength).ToArray();
-        return true;
-    }
+        out byte[] data) => RazerOledWire.Billie.TryRead(report, expectedCommand, out status, out data);
 
     internal static byte ReadByte(ReadOnlySpan<byte> data) =>
         data.Length >= 1
@@ -147,61 +123,9 @@ internal static class RazerBillieOledProtocol
             : throw new InvalidDataException(
                 $"OLED response has fewer than {length} data bytes.");
 
-    internal static RazerOledImageIdentity ReadImageIdentity(ReadOnlySpan<byte> data)
-    {
-        var identity = ReadExact(data, 22);
-        if (identity[0] is not (RazerOledProtocol.ImageTypeAnimation or RazerOledProtocol.ImageTypeImage) ||
-            (identity[0] == RazerOledProtocol.ImageTypeAnimation && identity[1] > 7) ||
-            (identity[0] == RazerOledProtocol.ImageTypeImage && identity[1] > 9))
-        {
-            throw new InvalidDataException(
-                $"Billie OLED image identity has invalid type/index 0x{identity[0]:X2}/{identity[1]}.");
-        }
-        return new RazerOledImageIdentity(identity[0], identity[1], identity[2..].ToArray());
-    }
+    internal static RazerOledImageIdentity ReadImageIdentity(ReadOnlySpan<byte> data) => RazerOledWire.ReadIdentity(data);
 
-    internal static RazerOledImageChecksum ReadImageChecksum(ReadOnlySpan<byte> data)
-    {
-        var checksum = ReadExact(data, 7);
-        if (checksum[0] is not (RazerOledProtocol.ImageTypeAnimation or RazerOledProtocol.ImageTypeImage) ||
-            (checksum[0] == RazerOledProtocol.ImageTypeAnimation && checksum[1] > 7) ||
-            (checksum[0] == RazerOledProtocol.ImageTypeImage && checksum[1] > 9))
-        {
-            throw new InvalidDataException(
-                $"Billie OLED image checksum has invalid type/index 0x{checksum[0]:X2}/{checksum[1]}.");
-        }
-        return new RazerOledImageChecksum(
-            checksum[0],
-            checksum[1],
-            checksum[2] != 0,
-            ((uint)checksum[3] << 24) |
-            ((uint)checksum[4] << 16) |
-            ((uint)checksum[5] << 8) |
-            checksum[6]);
-    }
+    internal static RazerOledImageChecksum ReadImageChecksum(ReadOnlySpan<byte> data) => RazerOledWire.ReadChecksum(data);
 
-    internal static RazerOledAnimationFps ReadAnimationFps(ReadOnlySpan<byte> data)
-    {
-        var fps = ReadExact(data, 2);
-        if (fps[0] > 7)
-            throw new InvalidDataException($"Billie OLED animation FPS index {fps[0]} is out of range.");
-        return new RazerOledAnimationFps(fps[0], fps[1]);
-    }
-
-    private static byte[] Create(byte command, ReadOnlySpan<byte> payload)
-    {
-        if (payload.Length > ReportLength - 10)
-        {
-            throw new ArgumentException("OLED payload exceeds the 64-byte report.");
-        }
-
-        var report = new byte[ReportLength];
-        report[0] = ReportId;
-        report[2] = TransactionId;
-        report[6] = (byte)payload.Length;
-        report[7] = CommandClass;
-        report[8] = command;
-        payload.CopyTo(report.AsSpan(9));
-        return report;
-    }
+    internal static RazerOledAnimationFps ReadAnimationFps(ReadOnlySpan<byte> data) => RazerOledWire.ReadFps(data);
 }

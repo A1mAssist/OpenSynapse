@@ -35,12 +35,8 @@ public sealed partial class LightingStudioPage : UserControl
     private Border? _dropHint;
     private ScrollViewer? _layerScrollViewer;
     private ComboBoxItem? _customZoomItem;
-    private bool _canvasFitted;
     private Task<bool>? _editorLoad;
     private bool _bindingInspector;
-    private bool _fitting;
-    private bool _fitOnResizePending;
-    private bool _userAdjustedView;
     private bool _syncingZoomPicker;
 #if DEBUG
     private StudioCanvasBenchmark? _studioBenchmark;
@@ -232,32 +228,6 @@ public sealed partial class LightingStudioPage : UserControl
         }
     }
 
-    private void QueueCanvasFitOnResize()
-    {
-        if (!_canvasFitted || _userAdjustedView || _fitOnResizePending || !CanPreview) return;
-        _fitOnResizePending = true;
-        if (!DispatcherQueue.TryEnqueue(() =>
-        {
-            try { FitCanvasNow(); }
-            finally { _fitOnResizePending = false; }
-        })) _fitOnResizePending = false;
-    }
-
-    private void FitCanvasNow()
-    {
-        if (!_canvasFitted || _userAdjustedView || !CanPreview || DeviceCanvas.Visibility != Visibility.Visible) return;
-        _fitting = true;
-        try
-        {
-            DeviceCanvas.UpdateLayout();
-            DeviceCanvas.FitToView();
-        }
-        finally
-        {
-            _fitting = false;
-        }
-    }
-
     internal void OnNavigatedTo()
     {
         _studioPageActive = true;
@@ -356,14 +326,6 @@ public sealed partial class LightingStudioPage : UserControl
                 _brushes[index] = brush;
             }
         }
-    }
-
-    private void ResetCanvasFit()
-    {
-        _canvasFitted = false;
-        _canvasLayout = null;
-        _userAdjustedView = false;
-        DeviceCanvas.CancelPendingZoomView();
     }
 
     private void RenderPreview()

@@ -136,9 +136,14 @@ public sealed partial class LightingStudioViewModel
     private void NotifyOutputScope()
     {
         if (IsApplied)
+        {
             foreach (var device in Devices.Where(device => !device.HasNoPixelOutput && device.HasMatrix &&
                          ScopeIncludes(_activeScope, device)))
-                _appliedNames[device.EffectiveInstanceId!] = device.Name;
+            {
+                if (device.PackPort is { } port && !port.Owned) _appliedNames.Remove(port.Id);
+                else _appliedNames[device.EffectiveInstanceId!] = device.Name;
+            }
+        }
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(ApplyButtonText));
         OnPropertyChanged(nameof(PendingOutputSummary));

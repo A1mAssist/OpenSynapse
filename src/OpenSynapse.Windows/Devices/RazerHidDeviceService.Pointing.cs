@@ -1,6 +1,7 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Windows.Protocols;
+using Polling = OpenSynapse.Windows.Protocols.RazerHidMouseProtocol.PollingData;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -29,8 +30,7 @@ public sealed partial class RazerHidDeviceService
         // "this family is not implemented here", so both must fall back.
         catch (Exception exception) when (
             (exception is NotSupportedException or RazerDeviceTimeoutException { IsRetryableBusy: false }) &&
-            definition.Transactions.ContainsKey(
-            highRate ? "razer_chroma_misc_get_polling_rate" : "razer_chroma_misc_get_polling_rate2"))
+            definition.Transactions.ContainsKey(Polling.Select(!highRate).Get.Name))
         {
             // A dual-link dongle answers the high-speed pair only while docked; the same
             // device on its plain receiver answers the legacy pair.
@@ -56,7 +56,7 @@ public sealed partial class RazerHidDeviceService
         var definition = connection.Definition;
         // Rates above 1000 Hz only exist in the high-speed ladder. A legacy fallback that
         // happened during a read must not make this write throw on EncodePollingRate.
-        var highRate = hertz > 1000 ||
+        var highRate = hertz > Polling.StandardCeiling ||
             (connection.PollingRateUsesHighRate ?? RazerHidMouseProtocol.PrefersHighRate(definition));
         var profileId = await ReadActiveProfileIdAsync(connection, cancellationToken).ConfigureAwait(false) ?? 0x00;
         try
@@ -107,9 +107,9 @@ public sealed partial class RazerHidDeviceService
     private static bool CanFallBack(RazerHidDeviceDefinition device, int hertz, bool highRate) =>
         highRate
             // The legacy table has no code for the high-speed-only ladders.
-            ? hertz <= 1000 && device.Transactions.ContainsKey("razer_chroma_misc_set_polling_rate")
-            : device.Transactions.ContainsKey("razer_chroma_misc_set_polling_rate2") ||
-              device.CommandSequences.ContainsKey("razer_chroma_misc_set_polling_rate2");
+            ? hertz <= Polling.StandardCeiling && device.Transactions.ContainsKey(Polling.Standard.Set.Name)
+            : device.Transactions.ContainsKey(Polling.Extended.Set.Name) ||
+              device.CommandSequences.ContainsKey(Polling.Extended.Set.Name);
 
     private async Task<byte?> ReadActiveProfileIdAsync(
         RazerHidDeviceConnection connection,
@@ -164,7 +164,7 @@ public sealed partial class RazerHidDeviceService
         var definition = connection.Definition;
         var response = await ExecuteAsync(connection, RazerHidMouseProtocol.GetDpi(definition, storage), token).ConfigureAwait(false);
         var dpi = definition.UsesP1DpiScale ? RazerHidStandardProtocol.ParseP1Dpi(response) :
-            RazerHidMouseProtocol.ParseDpi(response, definition.Transactions.ContainsKey("razer_chroma_misc_get_dpi_xy_byte"));
+            RazerHidMouseProtocol.ParseDpi(response, RazerHidMouseProtocol.UsesScaledDpi(definition));
         return dpi.X > 0 && dpi.Y > 0 ? dpi : throw new InvalidDataException("The DPI response contained no values.");
     }
 
@@ -202,7 +202,7 @@ public sealed partial class RazerHidDeviceService
     {
         var generation = GetCalibrationConnectionGeneration(connection);
         var storage = await ResolveDpiStorageAsync(connection, cancellationToken, profileId,
-            "razer_chroma_misc_set_dpi_stages").ConfigureAwait(false);
+            RazerFeatureReport.Operations.SetStages.Name).ConfigureAwait(false);
         await ExecuteWithoutResultAsync(connection, RazerHidMouseProtocol.SetDpiStages(connection.Definition, state, storage),
             cancellationToken, () => CheckDpiLinkAsync(connection, generation, cancellationToken)).ConfigureAwait(false);
         await CheckDpiLinkAsync(connection, generation, cancellationToken);
@@ -222,7 +222,7 @@ public sealed partial class RazerHidDeviceService
     {
         var generation = GetCalibrationConnectionGeneration(connection);
         var storage = await ResolveDpiStorageAsync(connection, cancellationToken, profileId,
-            "razer_chroma_misc_get_dpi_stages").ConfigureAwait(false);
+            RazerFeatureReport.Operations.GetStages.Name).ConfigureAwait(false);
         var request = RazerHidMouseProtocol.GetDpiStages(connection.Definition, storage);
         var response = await ExecuteAsync(connection, request, cancellationToken).ConfigureAwait(false);
         await CheckDpiLinkAsync(connection, generation, cancellationToken);

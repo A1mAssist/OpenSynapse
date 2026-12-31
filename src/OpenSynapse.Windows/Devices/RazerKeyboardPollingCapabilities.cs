@@ -24,35 +24,36 @@ public sealed class RazerKeyboardPollingCapabilities
 
     private static readonly RazerKeyboardPollingCapabilities Unsupported =
         new(RazerKeyboardPollingProtocol.None);
-    private static readonly RazerKeyboardPollingCapabilities Profile1K =
-        new(RazerKeyboardPollingProtocol.Profile, 1_000, 500, 250, 125);
-    private static readonly RazerKeyboardPollingCapabilities HighSpeed1K =
-        new(RazerKeyboardPollingProtocol.HighSpeed, 1_000, 500, 250, 125);
-    private static readonly RazerKeyboardPollingCapabilities HighSpeed4K =
-        new(RazerKeyboardPollingProtocol.HighSpeed, 4_000, 2_000, 1_000, 500, 250, 125);
-    private static readonly RazerKeyboardPollingCapabilities HighSpeed8K =
-        new(RazerKeyboardPollingProtocol.HighSpeed, 8_000, 4_000, 2_000, 1_000, 500, 250, 125);
+    private static readonly OpenSynapse.Core.DevicePacks.PackJson Links = RazerKeyboardProtocol.Data["polling"].Object(
+        "transaction", "profileGet", "profileSet", "profile1k", "high1k", "high4k", "high8k");
+    internal static readonly byte DefaultTransaction = Links["transaction"].Byte();
+    private static readonly string ProfileGet = Links["profileGet"].Text(), ProfileSet = Links["profileSet"].Text();
+    private static readonly IReadOnlyDictionary<ushort, RazerKeyboardPollingCapabilities> Products = LoadProducts();
 
-    // DeviceInfo / POLLING_RATE(_WIRELESS) and the actual polling task in each local
-    // middleware bundle define these connections. Shared protocol builders alone do
-    // not admit a product. In particular, BLE identities do not use this HID protocol.
-    public static RazerKeyboardPollingCapabilities ForProduct(ushort productId) => productId switch
+    // Use physical link IDs, not aliases: a wired sibling does not admit the BLE link.
+    public static RazerKeyboardPollingCapabilities ForProduct(ushort productId) => Products.GetValueOrDefault(productId, Unsupported);
+
+    private static Dictionary<ushort, RazerKeyboardPollingCapabilities> LoadProducts()
     {
-        // The OLED task uses ordinary profile periods only on the wired 02B3 link.
-        0x02B3 => Profile1K,
-        0x02B4 or 0x02C9 or 0x02D2 or 0x02D5 => HighSpeed4K,
-        // Non-OLED tasks keep the high-speed encoding even at 1 kHz and below.
-        0x02CC or 0x02D4 or 0x02D7 or 0x02C4 or 0x02C2 or 0x02F5 or 0x0293 => HighSpeed1K,
-        0x026B or 0x026C or 0x0287 or 0x028D or 0x02A5 or 0x02CF or
-        0x02D0 or 0x02D1 or 0x02D8 or 0x02E4 or 0x02E5 or 0x02EA or 0x02E6 or
-        0x02EB or 0x02F0 or 0x02F4 => HighSpeed8K,
-        _ => Unsupported,
-    };
+        var result = new Dictionary<ushort, RazerKeyboardPollingCapabilities>();
+        Add("profile1k", RazerKeyboardPollingProtocol.Profile, RazerKeyboardProtocol.ProfileRates.Entries.Select(p => p.Value));
+        foreach (var limit in new[] { 1, 4, 8 })
+            Add($"high{limit}k", RazerKeyboardPollingProtocol.HighSpeed,
+                RazerKeyboardProtocol.PollingRates.Select(p => p.Hertz).Where(rate => rate <= limit * 1000));
+        return result;
+
+        void Add(string group, RazerKeyboardPollingProtocol protocol, IEnumerable<int> rates)
+        {
+            var capability = new RazerKeyboardPollingCapabilities(protocol, rates.ToArray());
+            foreach (var id in Links[group].Array(1, 256))
+                if (!result.TryAdd(id.HexId(), capability)) throw id.Error("duplicate polling link");
+        }
+    }
 
     internal string ReadBuilder => Protocol == RazerKeyboardPollingProtocol.Profile
-        ? "keyboard_get_profile_polling_rate" : "razer_chroma_misc_get_polling_rate2";
+        ? ProfileGet : RazerHidMouseProtocol.PollingData.Extended.Get.Name;
     internal string WriteBuilder => Protocol == RazerKeyboardPollingProtocol.Profile
-        ? "keyboard_set_profile_polling_rate" : "razer_chroma_misc_set_polling_rate2";
+        ? ProfileSet : RazerHidMouseProtocol.PollingData.Extended.Set.Name;
 
     internal byte[] CreateReadRequest(byte transactionId, byte profileId) => Protocol switch
     {

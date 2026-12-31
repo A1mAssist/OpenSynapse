@@ -41,8 +41,7 @@ public enum RazerKeyboardMappingProtocol
 }
 
 /// <summary>
-/// Settings the middleware exposes for the Huntsman V3 and Pro Type keyboards, which the
-/// RazerHid catalogue does not cover: game mode, polling period, battery and identity.
+/// Settings for keyboards outside the main catalogue: game mode, polling period, battery and identity.
 /// Each value is probed, so a model that does not answer a command simply hides that row.
 /// </summary>
 public sealed partial class RazerKeyboardService
@@ -50,74 +49,20 @@ public sealed partial class RazerKeyboardService
     public static IReadOnlyList<int> GetSupportedPollingRates(ushort productId) =>
         RazerKeyboardPollingCapabilities.ForProduct(productId).Rates;
 
-    public static readonly IReadOnlyDictionary<ushort, string> Products =
-        new Dictionary<ushort, string>
-        {
-            [0x02D0] = "Razer Huntsman V3 Pro Tenkeyless 8KHz",
-            [0x02D1] = "Razer Huntsman V3 Pro Mini 8KHz",
-            [0x02D8] = "Razer Huntsman Signature Edition",
-            [0x02E4] = "Razer Huntsman V3 HE Magnetic Mini 65% 8KHz",
-            [0x02E5] = "Razer Huntsman V3 Tenkeyless 8KHz",
-            [0x02EA] = "Razer Huntsman V3 HE Magnetic Tenkeyless 8KHz",
-            [0x0249] = "Razer Pro Type",
-            [0x0251] = "Razer Pikachu Limited Edition Backlit Keyboard",
-            [0x0277] = "Razer Pro Type Ultra",
-            [0x028E] = "Razer Cynosapro",
-            [0x02F0] = "Razer BlackWidow V4 75% Xbox 25th Anniversary Edition",
-            [0x023E] = "Razer Turret Keyboard Xbox One Edition",
-            [0x024F] = "Razer BlackWidow X Tenkeyless",
-            [0x0250] = "Razer Huntsman Essential",
-            [0x02B1] = "Razer Huntsman V3 X Tenkeyless",
-            [0x02B3] = "Razer BlackWidow V4 Pro 75%",
-            [0x02C4] = "Razer Pro Type Ergo",
-            [0x02CC] = "Razer BlackWidow V4 Low-profile HyperSpeed",
-            [0x02D4] = "Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed",
-            [0x02E3] = "Razer Reclusa X Mini 65%",
-            [0x02E6] = "Razer Huntsman V3 Pro Low-Profile Tenkeyless 8KHz",
-            [0x02EB] = "Razer Tartarus V2 Pro",
-            [0x02F4] = "Razer Reclusa Mini 65%",
-        };
+    public static readonly IReadOnlyDictionary<ushort, string> Products = RazerKeyboardProtocol.Products;
 
-    // Mains-powered keyboards still enumerate this page and answer the shared
-    // feature channel, so the battery command is not evidence they have a battery.
-    private static readonly IReadOnlySet<ushort> BatteryProductIds = new HashSet<ushort>
-    {
-        0x023E, // Turret Keyboard Xbox One Edition
-        0x0249, // Pro Type
-        0x0277, // Pro Type Ultra
-        0x02B3, // BlackWidow V4 Pro 75%
-        0x02C4, // Pro Type Ergo
-        0x02CC, // BlackWidow V4 Low-profile HyperSpeed
-        0x02D4, // BlackWidow V4 Low-profile Tenkeyless HyperSpeed
-        0x02F4, // Reclusa Mini 65%
-    };
-
+    // Mains-powered models may also answer the battery command.
     public static bool SupportsBattery(RazerKeyboardConnection connection) =>
-        BatteryProductIds.Contains(RazerProductAliases.Canonical(connection.ProductId));
+        RazerKeyboardProtocol.BatteryProducts.Contains(RazerProductAliases.Canonical(connection.ProductId));
 
-    /// <summary>
-    /// Keyboards whose lighting runs on the older class 0x0F effect commands, which carry
-    /// no brightness command. The rest of the catalogue uses class 0x10.
-    /// </summary>
-    public static readonly IReadOnlySet<ushort> LegacyChromaProducts = new HashSet<ushort>
-    {
-        0x023E, 0x024F, 0x0250, 0x02B1, 0x02B3, 0x02CC, 0x02D0, 0x02D1,
-        0x02D4, 0x02D8, 0x02E3, 0x02E4, 0x02E5, 0x02EA, 0x02EB, 0x02F4,
-    };
+    /// <summary>Older effects without a separate brightness command.</summary>
+    public static readonly IReadOnlySet<ushort> LegacyChromaProducts = RazerKeyboardProtocol.LegacyChromaProducts;
 
     public static bool UsesLegacyChroma(ushort productId) =>
         LegacyChromaProducts.Contains(RazerProductAliases.Canonical(productId));
 
-    /// <summary>
-    /// The product page decides the device class with useFeature("rzDeviceType"). Only
-    /// 028E declares rzDevice25LegacyHardwareEffect, whose setChromaEffectCommon override
-    /// switches the whole-device effect to class 0x03 command 0x0A. Every other keyboard
-    /// page declares plain rzDevice25 and keeps the class 0x0F effect command.
-    /// </summary>
-    public static readonly IReadOnlySet<ushort> MatrixChromaProducts = new HashSet<ushort>
-    {
-        0x028E,
-    };
+    /// <summary>Whole-device effects that use the matrix command instead of the standard effect command.</summary>
+    public static readonly IReadOnlySet<ushort> MatrixChromaProducts = RazerKeyboardProtocol.MatrixChromaProducts;
 
     public static bool UsesMatrixChroma(ushort productId) =>
         MatrixChromaProducts.Contains(RazerProductAliases.Canonical(productId));
@@ -126,7 +71,7 @@ public sealed partial class RazerKeyboardService
     private readonly string _devicePath;
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
-    private byte _transactionId = 0x1F;
+    private int _transactionSequence = -1;
     private byte _profileId;
     private readonly ushort _requestedProductId;
     private readonly ushort _productId;
@@ -174,7 +119,7 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken = default)
     {
         var interfaces = await WindowsHidDiscovery.FindVendorFeatureInterfacesAsync(
-            0x1532,
+            RazerHidDeviceDefinition.VendorId,
             RazerKeyboardProtocol.ReportLength,
             cancellationToken).ConfigureAwait(false);
 
@@ -182,7 +127,7 @@ public sealed partial class RazerKeyboardService
         if (candidates.Length == 0)
         {
             diagnostic?.Invoke(
-                "keyboard found no admitted 91-byte interface; " +
+                $"keyboard found no admitted {RazerKeyboardProtocol.ReportLength}-byte interface; " +
                 $"enumerated={string.Join(",", interfaces.Select(item => $"{item.ProductId:X4}"))}");
             return [];
         }
@@ -193,19 +138,12 @@ public sealed partial class RazerKeyboardService
                 $"path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)} " +
                 $"usage=0x{item.UsagePage:X4}:0x{item.Usage:X4} access={item.Access}")));
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> allInterfaces = [];
-        if (candidates.Any(item => item.ProductId is 0x02B3 or 0x02B4))
+        if (candidates.Any(item => RazerKeyboardProtocol.OledFlashInterfaces.ContainsKey(item.ProductId)))
         {
             allInterfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
-                0x1532, cancellationToken).ConfigureAwait(false);
+                RazerHidDeviceDefinition.VendorId, cancellationToken).ConfigureAwait(false);
         }
-        var connections = new RazerKeyboardConnection[candidates.Length];
-        for (var index = 0; index < candidates.Length; index++)
-        {
-            connections[index] = CreateConnection(
-                candidates[index],
-                FindOledFlashPath(candidates[index], allInterfaces));
-        }
-        return connections;
+        return CreateConnections(candidates, allInterfaces);
     }
 
     /// <summary>
@@ -216,11 +154,12 @@ public sealed partial class RazerKeyboardService
     internal static WindowsHidDiscovery.HidInterfaceDescriptor[] SelectCandidates(
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
         interfaces
-            .Where(item => Products.ContainsKey(RazerProductAliases.Canonical(item.ProductId)))
+            .Where(item => item.VendorId == RazerHidDeviceDefinition.VendorId &&
+                item.FeatureReportByteLength == RazerKeyboardProtocol.ReportLength && IsSupported(item.ProductId))
             .Where(item => !RazerProductAliases.IsBleAlias(item.ProductId))
             // The RazerHid catalogue already owns these PIDs and shows its own page.
-            .Where(item => RazerHidDeviceCatalog.BuiltIn.Find(0x1532, item.ProductId) is null)
-            .GroupBy(item => item.PhysicalDeviceKey, StringComparer.OrdinalIgnoreCase)
+            .Where(item => RazerHidDeviceCatalog.BuiltIn.Find(item.VendorId, item.ProductId) is null)
+            .GroupBy(PhysicalKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group
                 .OrderByDescending(item => item.Access == DeviceAccessState.Available)
                 .ThenBy(item => RazerProductAliases.IsWirelessAlias(item.ProductId))
@@ -234,23 +173,27 @@ public sealed partial class RazerKeyboardService
             .ToArray();
 
     internal static IReadOnlyList<RazerKeyboardConnection> SelectConnections(
-        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces)
-    {
-        var candidates = SelectCandidates(interfaces);
-        var result = new RazerKeyboardConnection[candidates.Length];
-        for (var index = 0; index < candidates.Length; index++)
-            result[index] = CreateConnection(candidates[index]);
-        return result;
-    }
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
+        CreateConnections(SelectCandidates(interfaces), interfaces);
+
+    private static IReadOnlyList<RazerKeyboardConnection> CreateConnections(
+        WindowsHidDiscovery.HidInterfaceDescriptor[] candidates,
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
+        candidates.Select(item => CreateConnection(item, FindOledFlashPath(item, interfaces))).ToArray();
+
+    private static string PhysicalKey(WindowsHidDiscovery.HidInterfaceDescriptor descriptor) =>
+        string.IsNullOrWhiteSpace(descriptor.PhysicalDeviceKey)
+            ? WindowsHidDiscovery.GetPhysicalDeviceKey(descriptor.DevicePath) : descriptor.PhysicalDeviceKey;
 
     private static RazerKeyboardConnection CreateConnection(
         WindowsHidDiscovery.HidInterfaceDescriptor descriptor,
-        string? oledFlashDevicePath = null)
+        string? oledFlashDevicePath)
     {
         var canonical = RazerProductAliases.Canonical(descriptor.ProductId);
-        RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, descriptor.DevicePath,
-            string.IsNullOrWhiteSpace(descriptor.PhysicalDeviceKey)
-                ? WindowsHidDiscovery.GetPhysicalDeviceKey(descriptor.DevicePath) : descriptor.PhysicalDeviceKey);
+        var identity = PhysicalKey(descriptor);
+        RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, descriptor.DevicePath, identity);
+        if (oledFlashDevicePath is not null)
+            RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, oledFlashDevicePath, identity);
         return new RazerKeyboardConnection(
             descriptor.DevicePath,
             canonical,
@@ -265,26 +208,32 @@ public sealed partial class RazerKeyboardService
         WindowsHidDiscovery.HidInterfaceDescriptor featureInterface,
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> allInterfaces)
     {
-        var expectedInterface = featureInterface.ProductId switch
+        var same = StringComparer.OrdinalIgnoreCase;
+        if (!RazerKeyboardProtocol.OledFlashInterfaces.TryGetValue(featureInterface.ProductId, out var expected) ||
+            string.IsNullOrWhiteSpace(featureInterface.PhysicalDeviceKey) ||
+            same.Equals(featureInterface.PhysicalDeviceKey, WindowsHidDiscovery.GetPhysicalDeviceKey(featureInterface.DevicePath)))
+            return null;
+
+        bool SameLink(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
+            item.VendorId == featureInterface.VendorId && item.ProductId == featureInterface.ProductId &&
+            same.Equals(item.PhysicalDeviceKey, featureInterface.PhysicalDeviceKey);
+
+        // Never guess between two flash paths, even if only one is currently available.
+        string? match = null;
+        foreach (var item in allInterfaces)
         {
-            0x02B3 => 5,
-            0x02B4 => 3,
-            _ => -1,
-        };
-        if (expectedInterface < 0) return null;
-        return allInterfaces
-            .Where(item => item.DevicePath != featureInterface.DevicePath)
-            .Where(item => item.ProductId == featureInterface.ProductId)
-            .Where(item => item.OutputReportByteLength >= 65 &&
-                item.InputReportByteLength >= 64)
-            .Where(item => TryGetHidInterfaceNumber(item.DevicePath, out var number) &&
-                number == expectedInterface)
-            .Where(item => string.IsNullOrWhiteSpace(featureInterface.PhysicalDeviceKey) ||
-                string.Equals(item.PhysicalDeviceKey, featureInterface.PhysicalDeviceKey,
-                    StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(item => item.Access == DeviceAccessState.Available)
-            .Select(item => item.DevicePath)
-            .FirstOrDefault();
+            if (!SameLink(item) || same.Equals(item.DevicePath, featureInterface.DevicePath) ||
+                item.OutputReportByteLength < OledFlashWire.OutputReportLength ||
+                item.InputReportByteLength < OledFlashWire.ResponseLength ||
+                !TryGetHidInterfaceNumber(item.DevicePath, out var number) || number != expected)
+                continue;
+            if (match is not null && !same.Equals(match, item.DevicePath)) return null;
+            match ??= item.DevicePath;
+        }
+        // Registering a shared path would permanently join two devices' maintenance locks.
+        if (match is not null && allInterfaces.Any(item => same.Equals(item.DevicePath, match) && !SameLink(item)))
+            return null;
+        return match;
     }
 
     private static bool TryGetHidInterfaceNumber(string path, out int number)
@@ -293,9 +242,9 @@ public sealed partial class RazerKeyboardService
         var marker = path.IndexOf("&mi_", StringComparison.OrdinalIgnoreCase);
         if (marker < 0 || marker + 7 > path.Length) return false;
         var text = path.AsSpan(marker + 4, 2);
-        if (!int.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out number))
+        if (!int.TryParse(text, System.Globalization.NumberStyles.AllowHexSpecifier, null, out number))
             return false;
-        return marker + 6 == path.Length || path[marker + 6] is '&' or '#';
+        return path[marker + 6] is '&' or '#';
     }
 
     public async Task<RazerKeyboardState> ReadStateAsync(CancellationToken cancellationToken = default)
@@ -423,13 +372,20 @@ public sealed partial class RazerKeyboardService
         };
     }
 
-    public async Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken = default)
+    public Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken = default) =>
+        SetPollingRateAsync(hertz, cancellationToken, null);
+
+    internal async Task SetPollingRateAsync(int hertz, CancellationToken cancellationToken, byte? expectedProfileId)
     {
         Polling.ValidateRate(hertz);
 
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
-        _profileId = await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
+        // Older keyboards can use slot zero. A draft for a known preset must never fall back to it.
+        _profileId = expectedProfileId.HasValue
+            ? await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false)
+            : await TryReadActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         var profileId = _profileId;
+        EnsureWritableProfile(profileId, expectedProfileId);
         var previous = ReadPollingResponse(
             await QueryAsync(
                 transaction => PollingReadRequest(transaction, profileId),
@@ -687,9 +643,7 @@ public sealed partial class RazerKeyboardService
         if (_productId == 0x02D0)
         {
             var active = await ResolveActiveProfileIdAsync(cancellationToken).ConfigureAwait(false);
-            if (expectedProfileId is { } expected && active != expected)
-                throw new InvalidOperationException("The active onboard profile changed. Read the keyboard again.");
-            EnsureWritableProfile(active);
+            EnsureWritableProfile(active, expectedProfileId);
             verifiedProfile = active;
         }
         if (UsesKeyTable(buttonId))
@@ -787,8 +741,7 @@ public sealed partial class RazerKeyboardService
     }
 
     // These analogV3 bundles read 02:9E but keep analogKeyboard=false for 02:0D writes.
-    private bool UsesMultiKeyTable => _productId is 0x02D0 or 0x02D1 or 0x02D8 or
-        0x02E4 or 0x02E5 or 0x02EA or 0x02E6;
+    private bool UsesMultiKeyTable => RazerKeyboardProtocol.MultiKeyTableProducts.Contains(_productId);
 
     /// <summary>
     /// Mapping tables follow the profile the keyboard is on; profile 1 is only the fallback.
@@ -852,19 +805,7 @@ public sealed partial class RazerKeyboardService
                 _devicePath, _requestedProductId, report, _deviceWait, cancellationToken).ConfigureAwait(false);
     }
 
-    private byte NextTransactionId()
-    {
-        if (_transactionId >= 0x1F)
-        {
-            _transactionId = 0;
-        }
-        else
-        {
-            _transactionId++;
-        }
-
-        return _transactionId;
-    }
+    private byte NextTransactionId() => RazerFeatureTransport.NextTransactionId(ref _transactionSequence);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

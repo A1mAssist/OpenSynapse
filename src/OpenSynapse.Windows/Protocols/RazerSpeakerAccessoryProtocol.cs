@@ -1,3 +1,6 @@
+using OpenSynapse.Core.DevicePacks;
+using AudioWire = OpenSynapse.Windows.Protocols.RazerHeadsetAudioWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 internal sealed record RazerSpeakerState(
@@ -22,89 +25,48 @@ internal sealed record RazerSpeakerState(
 /// </summary>
 internal static class RazerSpeakerAccessoryProtocol
 {
-    internal const byte CommandClass = 0x08;
-    internal const byte GetVolume = 0x86;
-    internal const byte SetVolume = 0x06;
-    internal const byte GetBass = 0x87;
-    internal const byte SetBass = 0x07;
-    internal const byte GetEqPreset = 0x82;
-    internal const byte SetEqPreset = 0x02;
-    internal const byte GetEqSetting = 0x84;
-    internal const byte SetEqSetting = 0x04;
-    internal const byte GetMute = 0x89;
-    internal const byte SetMute = 0x09;
-    internal const byte GetInputSource = 0x8A;
-    internal const byte SetInputSource = 0x0A;
-    internal const byte GetOutputSource = 0x91;
-    internal const byte SetOutputSource = 0x11;
-    internal const byte GetMicVolume = 0x97;
-    internal const byte SetMicVolume = 0x17;
-    internal const byte GetMicMute = 0x88;
-    internal const byte SetMicMute = 0x08;
-    internal const byte GetInputControl = 0x96;
-    internal const byte SetInputControl = 0x16;
-    internal const byte GetAudioIo = 0x8B;
+    private static readonly PackJson Data = TrustedHidData.Load("razer-speakers")
+        .Object("nommo", "pro", "shortReport", "profile", "customPreset", "commands");
+    private static readonly HidCommandSet Commands = new(Data["commands"]);
+    internal static readonly ushort Nommo = Data["nommo"].HexId(), Pro = Data["pro"].HexId(), ShortReport = Data["shortReport"].HexId();
+    internal static readonly byte Profile = Data["profile"].Byte(), CustomPreset = Data["customPreset"].Byte();
+    internal static readonly HidFeatureCommand GetVolume = Commands["volume"], SetVolume = Commands["set-volume"],
+        GetMute = Commands["mute"], SetMute = Commands["set-mute"],
+        GetBass = AudioWire.Command("bass"), SetBass = AudioWire.Command("set-bass"),
+        GetEqPreset = AudioWire.Command("eq-preset"), SetEqPreset = AudioWire.Command("set-eq-preset"),
+        GetEqSetting = AudioWire.Command("eq-8-band"), SetEqSetting = AudioWire.Command("set-eq-10-band"),
+        GetInputSource = AudioWire.Command("audio-source"), SetInputSource = AudioWire.Command("set-audio-source"),
+        GetOutputSource = AudioWire.Command("audio-output-source"), SetOutputSource = Commands["set-audio-output-source"],
+        GetMicVolume = AudioWire.Command("mic-volume"), SetMicVolume = AudioWire.Command("set-mic-volume"),
+        GetMicMute = AudioWire.Command("mic-mute"), SetMicMute = AudioWire.Command("set-mic-mute"),
+        GetDolby = AudioWire.Command("dolby"), SetDolby = AudioWire.Command("set-dolby");
+    internal static readonly int ProBands = GetEqSetting.Size - AudioWire.First;
 
-    internal static byte[] CreateGet(byte commandId, int reportLength) =>
-        Request(reportLength, commandId, 2, [0, 0]);
-
-    internal static byte[] CreateSet(byte commandId, int value, int reportLength) =>
-        Request(reportLength, commandId, 2, [0, checked((byte)value)]);
-
-    internal static byte[] CreateSetBool(byte commandId, bool value, int reportLength) =>
-        CreateSet(commandId, value ? 1 : 0, reportLength);
-
-    internal static byte[] CreateSetEqSetting(
-        int reportLength,
-        IReadOnlyList<int> bands)
+    internal static byte[] Scalar(HidFeatureCommand command, int value = 0)
     {
-        if (bands.Count is < 1 or > 10)
-        {
+        var data = new byte[command.Size];
+        data[AudioWire.Profile] = Profile;
+        data[AudioWire.Value] = checked((byte)value);
+        return data;
+    }
+
+    internal static byte[] EqPayload(IReadOnlyList<int> bands)
+    {
+        if (bands.Count < 1 || bands.Count > SetEqSetting.Size - AudioWire.First)
             throw new ArgumentOutOfRangeException(nameof(bands));
-        }
-
-        var payload = new byte[1 + bands.Count];
-        payload[0] = 0;
+        var payload = new byte[AudioWire.First + bands.Count];
+        payload[AudioWire.ArrayProfile] = Profile;
         for (var index = 0; index < bands.Count; index++)
-        {
-            payload[index + 1] = checked((byte)bands[index]);
-        }
-
-        return Request(reportLength, SetEqSetting, checked((byte)payload.Length), payload);
+            payload[AudioWire.First + index] = checked((byte)bands[index]);
+        return payload;
     }
 
     internal static int ReadScalar(byte[] response)
     {
         var data = RazerAccessoryProtocol.Arguments(response);
-        return data.Length switch
-        {
-            0 => throw new InvalidDataException("Speaker scalar response is empty."),
-            1 => data[0],
-            _ => data[1],
-        };
+        if (data.Length == 0) throw new InvalidDataException("Speaker scalar response is empty.");
+        return data.Length == 1 ? data[0] : data[AudioWire.Value];
     }
 
     internal static bool ReadBool(byte[] response) => ReadScalar(response) != 0;
-
-    internal static IReadOnlyList<int> ReadEqBands(byte[] response)
-    {
-        var data = RazerAccessoryProtocol.Arguments(response);
-        return data.Length <= 1
-            ? []
-            : data[1..].ToArray().Select(value => (int)value).ToArray();
-    }
-
-    private static byte[] Request(
-        int reportLength,
-        byte commandId,
-        byte dataSize,
-        ReadOnlySpan<byte> arguments) =>
-        RazerAccessoryProtocol.CreateRequest(
-            reportLength,
-            reportLength == RazerAccessoryProtocol.ReportLength65 ? (byte)0x07 : (byte)0,
-            0x1F,
-            dataSize,
-            CommandClass,
-            commandId,
-            arguments);
 }

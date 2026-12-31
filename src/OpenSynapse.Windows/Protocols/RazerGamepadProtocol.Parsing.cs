@@ -1,213 +1,147 @@
+using System.Buffers.Binary;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public static partial class RazerGamepadProtocol
 {
-    public static IReadOnlyList<byte> ReadButtonIdList(ReadOnlySpan<byte> response)
-    {
-        var data = ReadData(response, 1);
-        var total = data[0];
-        if (total > 80 || data.Length < total + 1)
-        {
-            throw new InvalidDataException("The gamepad button-id reply is truncated.");
-        }
-
-        return data.Slice(1, total).ToArray();
-    }
+    public static IReadOnlyList<byte> ReadButtonIdList(ReadOnlySpan<byte> response) => ReadIdList(response);
 
     public static RazerGamepadButtonAssignment ReadButtonAssignment(ReadOnlySpan<byte> response,
         byte expectedProfileId, byte expectedButtonId, RazerGamepadButtonMode expectedMode)
     {
-        var data = ReadData(response);
-        if (data.Length < 10 || data[0] != expectedProfileId || data[1] != expectedButtonId || data[2] != (byte)expectedMode)
-        {
-            throw new InvalidDataException(
-                "The gamepad button assignment does not match the requested profile, button and mode.");
-        }
+        var layout = Wire.Assignment;
+        var data = ReadData(response, layout.Length + AssignmentDataLength);
+        var button = layout.ReadByte(data, 1);
+        var mode = (RazerGamepadButtonMode)layout.ReadByte(data, 2);
+        if (layout.ReadByte(data, 0) != expectedProfileId || button != expectedButtonId || mode != expectedMode)
+            throw new InvalidDataException("The gamepad button assignment does not match the requested profile, button and mode.");
 
-        var size = data[4];
-        if (size > 5)
-        {
+        var size = layout.ReadByte(data, 4);
+        if (size > AssignmentDataLength)
             throw new InvalidDataException("The gamepad button-assignment data size is out of range.");
-        }
 
-        return new(
-            data[1],
-            (RazerGamepadButtonMode)data[2],
-            (RazerGamepadFunction)data[3],
-            size,
-            data.Slice(5, 5).ToArray());
+        return new(button, mode, DecodeAssignmentFunction(layout.ReadByte(data, 3)), size,
+            data.Slice(layout.Length, AssignmentDataLength).ToArray());
     }
 
     public static byte ReadSensitivity(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId) =>
-        ReadValue(response, controlId, expectedProfileId)[2];
+        ReadScalar(response, controlId, expectedProfileId);
 
     public static byte ReadVibrationScale(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId) =>
-        ReadValue(response, controlId, expectedProfileId)[2];
+        ReadScalar(response, controlId, expectedProfileId);
 
     public static byte ReadTriggerMode(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId) =>
-        ReadValue(response, controlId, expectedProfileId)[2];
+        ReadScalar(response, controlId, expectedProfileId);
 
     public static (byte Start, byte End) ReadTriggerRange(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId)
     {
-        var value = ReadValue(response, controlId, expectedProfileId, 4);
-        return (value[2], value[3]);
+        var layout = Wire.ProfileControlPair;
+        var value = ReadValue(response, controlId, expectedProfileId, layout);
+        return (layout.ReadByte(value, 2), layout.ReadByte(value, 3));
     }
 
-    public static IReadOnlyList<byte> ReadControlIdList(ReadOnlySpan<byte> response)
+    public static IReadOnlyList<byte> ReadControlIdList(ReadOnlySpan<byte> response) => ReadIdList(response);
+
+    public static RazerGamepadAnalogControl ReadAnalogControl(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId)
     {
-        var data = ReadData(response, 1);
-        var total = data[0];
-        if (total > 80 || data.Length < total + 1)
-        {
-            throw new InvalidDataException("The gamepad control-id reply is truncated.");
-        }
-
-        return data.Slice(1, total).ToArray();
+        var layout = Wire.ProfileControlPair;
+        var value = ReadValue(response, controlId, expectedProfileId, layout);
+        return new(expectedProfileId, controlId, (RazerGamepadAnalogType)layout.ReadByte(value, 2), layout.ReadByte(value, 3));
     }
 
-    public static RazerGamepadAnalogControl ReadAnalogControl(
-        ReadOnlySpan<byte> response,
-        byte controlId, byte expectedProfileId)
-    {
-        var value = ReadValue(response, controlId, expectedProfileId);
-        if (value.Length < 4)
-        {
-            throw new InvalidDataException("The gamepad analog-control reply is truncated.");
-        }
-
-        return new(
-            value[0],
-            value[1],
-            (RazerGamepadAnalogType)value[2],
-            value[3]);
-    }
-
-    public static ushort ReadAdcMask(ReadOnlySpan<byte> response)
-    {
-        var data = ReadData(response);
-        if (data.Length < 2)
-        {
-            throw new InvalidDataException("The gamepad ADC-mask reply is truncated.");
-        }
-
-        return ReadUInt16(data, 0);
-    }
+    public static ushort ReadAdcMask(ReadOnlySpan<byte> response) =>
+        Wire.AdcMask.Read(ReadData(response, Wire.AdcMask.Length), 0);
 
     public static byte ReadCircularity(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId) =>
-        ReadValue(response, controlId, expectedProfileId)[2];
+        ReadScalar(response, controlId, expectedProfileId);
 
-    public static RazerGamepadDigitalTrigger ReadDigitalTrigger(
-        ReadOnlySpan<byte> response,
-        byte controlId, byte expectedProfileId)
+    public static RazerGamepadDigitalTrigger ReadDigitalTrigger(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId)
     {
-        var value = ReadValue(response, controlId, expectedProfileId);
-        if (value.Length < 4)
-        {
-            throw new InvalidDataException("The gamepad digital-trigger reply is truncated.");
-        }
-
-        return new(value[2], value[3] != 0);
+        var layout = Wire.ProfileControlPair;
+        var value = ReadValue(response, controlId, expectedProfileId, layout);
+        return new(layout.ReadByte(value, 2), layout.ReadByte(value, 3) != 0);
     }
 
-    public static byte ReadIgnoreDPadDiagonals(ReadOnlySpan<byte> response, byte expectedProfileId) => ReadOption(response, expectedProfileId);
+    public static byte ReadIgnoreDPadDiagonals(ReadOnlySpan<byte> response, byte expectedProfileId) =>
+        ReadOption(response, expectedProfileId);
 
     public static RazerGamepadSocdMode ReadSocdMode(ReadOnlySpan<byte> response, byte expectedProfileId) =>
         (RazerGamepadSocdMode)ReadOption(response, expectedProfileId);
 
-    public static byte ReadControllerModeSwitch(ReadOnlySpan<byte> response, byte expectedProfileId) => ReadOption(response, expectedProfileId);
+    public static byte ReadControllerModeSwitch(ReadOnlySpan<byte> response, byte expectedProfileId) =>
+        ReadOption(response, expectedProfileId);
 
-    public static byte ReadActiveProfileId(ReadOnlySpan<byte> response) => ReadData(response, 1)[0];
+    public static byte ReadActiveProfileId(ReadOnlySpan<byte> response) =>
+        Wire.Single.ReadByte(ReadData(response, Wire.Single.Length), 0);
 
     public static RazerGamepadRawInput ReadRawInput(ReadOnlySpan<byte> response)
     {
-        var data = ReadData(response);
-        if (data.Length < 12)
-        {
-            throw new InvalidDataException("The gamepad raw-input reply is truncated.");
-        }
-
-        return new(
-            ReadUInt16(data, 0),
-            ReadUInt16(data, 2),
-            ReadUInt16(data, 4),
-            ReadUInt16(data, 6),
-            ReadUInt16(data, 8),
-            ReadUInt16(data, 10));
+        var layout = Wire.RawInput;
+        var data = ReadData(response, layout.Length);
+        return new(layout.Read(data, 0), layout.Read(data, 1), layout.Read(data, 2),
+            layout.Read(data, 3), layout.Read(data, 4), layout.Read(data, 5));
     }
 
-    public static int ReadBatteryPercent(ReadOnlySpan<byte> response)
-    {
-        var data = ReadData(response, 2);
-        return data[1] * 100 / 255;
-    }
+    public static int ReadBatteryPercent(ReadOnlySpan<byte> response) =>
+        Wire.Pair.ReadByte(ReadData(response, Wire.Pair.Length), 1) * 100 / byte.MaxValue;
 
     public static RazerGamepadCalibration ReadCalibration(ReadOnlySpan<byte> response)
     {
-        var data = ReadData(response);
-        if (data.Length < 33)
-        {
-            throw new InvalidDataException("The gamepad calibration reply is truncated.");
-        }
-
-        var values = new ushort[16];
+        var data = ReadData(response, Wire.CalibrationValues + CalibrationValueCount * sizeof(ushort));
+        var values = new ushort[CalibrationValueCount];
         for (var index = 0; index < values.Length; index++)
-        {
-            values[index] = ReadUInt16(data, 1 + index * 2);
-        }
-
-        return new(data[0], values);
+            values[index] = BinaryPrimitives.ReadUInt16BigEndian(data[(Wire.CalibrationValues + index * sizeof(ushort))..]);
+        return new(data[Wire.CalibrationSelector], values);
     }
 
     public static RazerGamepadZones ReadZones(ReadOnlySpan<byte> response, byte controlId, byte expectedProfileId)
     {
-        var value = ReadValue(response, controlId, expectedProfileId, 9);
-        return new RazerGamepadZones(
-            ReadUInt16(value, 2),
-            ReadUInt16(value, 4),
-            ReadUInt16(value, 6),
-            value[8] != 0);
+        var layout = Wire.Zones;
+        var value = ReadValue(response, controlId, expectedProfileId, layout);
+        return new(layout.Read(value, 2), layout.Read(value, 3), layout.Read(value, 4), layout.ReadByte(value, 5) != 0);
     }
 
-    private static ReadOnlySpan<byte> ReadValue(ReadOnlySpan<byte> response, byte controlId,
-        byte expectedProfileId, int minimumLength = 3)
+    private static byte ReadScalar(ReadOnlySpan<byte> response, byte controlId, byte profileId)
     {
-        var value = ReadData(response);
-        if (value.Length < minimumLength || value[0] != expectedProfileId || value[1] != controlId)
-        {
-            throw new InvalidDataException(
-                $"The gamepad reply is truncated or does not match profile 0x{expectedProfileId:X2} control 0x{controlId:X2}.");
-        }
+        var layout = Wire.ProfileControlValue;
+        return layout.ReadByte(ReadValue(response, controlId, profileId, layout), 2);
+    }
 
+    private static ReadOnlySpan<byte> ReadValue(ReadOnlySpan<byte> response, byte controlId, byte profileId, FieldLayout layout)
+    {
+        var value = ReadData(response, layout.Length);
+        if (layout.ReadByte(value, 0) != profileId || layout.ReadByte(value, 1) != controlId)
+            throw new InvalidDataException($"The gamepad reply does not match profile 0x{profileId:X2} control 0x{controlId:X2}.");
         return value;
     }
 
+    // QueryPreparedAsync already validates the frame status, checksum and command echo.
     private static ReadOnlySpan<byte> ReadData(ReadOnlySpan<byte> response, int minimumLength = 0)
     {
         if (response.Length != RazerFeatureReport.Length)
-        {
-            throw new ArgumentException(
-                $"Razer feature reports must be {RazerFeatureReport.Length} bytes.",
-                nameof(response));
-        }
+            throw new ArgumentException($"Razer feature reports must be {RazerFeatureReport.Length} bytes.", nameof(response));
 
         var length = response[RazerFeatureReport.DataSizeOffset];
-        if (length < minimumLength || length > 80)
+        if (length < minimumLength || length > PayloadCapacity)
             throw new InvalidDataException("The gamepad reply has an invalid payload length.");
         return response.Slice(RazerFeatureReport.ArgumentsOffset, length);
     }
 
-    private static byte ReadOption(ReadOnlySpan<byte> response, byte expectedProfileId)
+    private static IReadOnlyList<byte> ReadIdList(ReadOnlySpan<byte> response)
     {
-        var value = ReadData(response);
-        if (value.Length < 2 || value[0] != expectedProfileId)
-        {
-            throw new InvalidDataException(
-                $"The gamepad option reply is truncated or does not match profile 0x{expectedProfileId:X2}.");
-        }
-
-        return value[1];
+        var data = ReadData(response, Wire.Single.Length);
+        var count = Wire.Single.ReadByte(data, 0);
+        if (count > data.Length - Wire.Single.Length)
+            throw new InvalidDataException("The gamepad ID list is truncated.");
+        return data.Slice(Wire.Single.Length, count).ToArray();
     }
 
-    private static ushort ReadUInt16(ReadOnlySpan<byte> data, int offset) =>
-        (ushort)((data[offset] << 8) | data[offset + 1]);
+    private static byte ReadOption(ReadOnlySpan<byte> response, byte expectedProfileId)
+    {
+        var layout = Wire.Pair;
+        var value = ReadData(response, layout.Length);
+        if (layout.ReadByte(value, 0) != expectedProfileId)
+            throw new InvalidDataException($"The gamepad option reply does not match profile 0x{expectedProfileId:X2}.");
+        return layout.ReadByte(value, 1);
+    }
 }

@@ -36,7 +36,7 @@ public static class RazerLaylaMappings
     public const string SettingKey = "layla.mappings";
     public static string DeviceKey(RazerBleDevice device) => $"ble:{device.Id}";
     public static DeviceDescriptor Descriptor(RazerBleDevice device) => new(
-        DeviceKey(device), device.Name, 0x1532, RazerLaylaProtocol.ProductId,
+        DeviceKey(device), device.Name, RazerLaylaProtocol.VendorId, RazerLaylaProtocol.ProductId,
         DeviceAccessState.Available, DeviceCapabilityState.PendingValidation, 0, 0, 0, "ble", DeviceCategory.Accessory);
 
     public static Dictionary<RazerLaylaInput, RazerLaylaBinding> Defaults() => new()

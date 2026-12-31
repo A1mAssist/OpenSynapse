@@ -1,0 +1,79 @@
+{
+  "transaction": 31,
+  "fan": { "class": 0, "id": 1, "value": 2 },
+  "pad": {
+    "class": 1, "id": 5, "rpmUnit": 50, "success": 2,
+    "commands": {
+      "speed": { "size": 3, "class": 13, "id": 129 },
+      "current": { "size": 3, "class": 13, "id": 136 },
+      "setSpeed": { "size": 3, "class": 13, "id": 1 },
+      "info": { "size": 12, "class": 13, "id": 131 },
+      "mode": { "size": 3, "class": 13, "id": 144 },
+      "setMode": { "size": 3, "class": 13, "id": 16 },
+      "regions": { "size": 80, "class": 15, "id": 128 },
+      "effects": { "size": 80, "class": 15, "id": 129 },
+      "effect": { "size": 80, "class": 15, "id": 130 },
+      "brightness": { "size": 3, "class": 15, "id": 132 },
+      "setBrightness": { "size": 3, "class": 15, "id": 4 }
+    },
+    "mode": { "owner": 0, "preset": 1, "units": 2, "shortLength": 2 },
+    "info": { "class": 0, "samplingBE": 1, "hysteresis": 3, "updateBE": 4, "deltaBE": 6 },
+    "light": {
+      "profile": 0, "regionRecord": [0, 1, 2, 3, 4], "effectIdsStart": 1,
+      "region": 1, "brightness": 2, "effect": 2, "flags": 3, "rate": 4, "count": 5, "colors": 6,
+      "defaults": { "2": [1, 0], "4": [0, 40], "8": [10, 0], "9": [0, 90] },
+      "wave": [4, 2, 1], "wheel": [13, 1, 2], "starlight": [0, 1, 2]
+    }
+  },
+  "pwm": {
+    "length": 65, "reportId": 7, "class": 1, "firstId": 5, "rpmUnit": 50,
+    "targetBE": 2, "currentBE": 4,
+    "commands": {
+      "speed": { "size": 6, "class": 13, "id": 129 },
+      "setSpeed": { "size": 6, "class": 13, "id": 1 },
+      "info": { "size": 8, "class": 13, "id": 131 },
+      "duty": { "size": 3, "class": 13, "id": 141 },
+      "setDuty": { "size": 3, "class": 13, "id": 13 },
+      "mode": { "size": 4, "class": 13, "id": 130 },
+      "setMode": { "size": 4, "class": 13, "id": 2 }
+    }
+  },
+  "egpu": {
+    "class": 0, "id": 6, "rangeUnit": 100, "minimum": 6, "maximum": 10,
+    "sensorCount": 0, "sensors": 1,
+    "commands": {
+      "speed": { "size": 6, "class": 13, "id": 129 },
+      "setSpeed": { "size": 6, "class": 13, "id": 1 },
+      "mode": { "size": 4, "class": 13, "id": 130 },
+      "setMode": { "size": 6, "class": 13, "id": 2 },
+      "info": { "size": 12, "class": 13, "id": 131 },
+      "temperature": { "size": 80, "class": 13, "id": 133 }
+    }
+  },
+  "elsa": {
+    "request": { "length": 65, "reportId": 0, "class": 1, "id": 2, "commandId": 1, "payload": 3 },
+    "transport": {
+      "method": "stream", "gateTimeoutMs": 2000, "timeoutMs": 2000,
+      "input": {
+        "length": 64, "optionalPrefix": 0, "untilMatch": true,
+        "deltaEcho": [
+          { "offset": 0, "fromOffset": 1, "delta": 1 },
+          { "offset": 1, "fromOffset": 2, "delta": 1 }
+        ]
+      }
+    },
+    "response": { "ack": 2, "success": 1 },
+    "commands": {
+      "info": 1, "fan": 32, "pump": 18, "fanCurve": 36, "pumpCurve": 22,
+      "setFan": 34, "setPump": 20, "brightness": 114, "setBrightness": 112,
+      "temperature": 192, "setFanCurve": 38, "setPumpCurve": 24
+    },
+    "acknowledged": ["setFan", "setPump", "temperature", "setFanCurve", "setPumpCurve"],
+    "editionLE": 26, "curveStart": 2, "pumpLed": 2, "fanLed": 3,
+    "curve": { "length": 12, "mode": 0, "points": 2 },
+    "temperature": { "length": 5, "cpu": 0, "gpu": 2 },
+    "pair": { "length": 3, "selector": 0, "value": 1 },
+    "fan": { "index": 2, "connected": 3, "mode": 4, "rpmBE": 6, "target": 8, "actual": 9 },
+    "pump": { "connected": 2, "mode": 3, "whole": 5, "fraction": 6, "unavailable": 255, "rpmBE": 7, "target": 9, "actual": 10 }
+  }
+}

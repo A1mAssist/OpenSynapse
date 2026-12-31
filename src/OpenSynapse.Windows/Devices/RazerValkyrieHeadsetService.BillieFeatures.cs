@@ -834,8 +834,7 @@ public sealed partial class RazerValkyrieHeadsetService
         }
 
         if (status != RazerValkyrieHeadsetProtocol.StatusOk ||
-            data.Length < 2 ||
-            data[1] != 1)
+            !RazerBillieHapticsProtocol.IsAcknowledged(data))
         {
             throw new InvalidDataException(
                 $"Billie haptics {label} failed with status {status}.");

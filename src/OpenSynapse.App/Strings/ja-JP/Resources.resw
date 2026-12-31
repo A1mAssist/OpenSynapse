@@ -5037,7 +5037,7 @@
   <data name="SurfaceCalibrationStart" xml:space="preserve"><value>Start</value></data>
   <data name="SurfaceCalibrationFinish" xml:space="preserve"><value>Finish sampling</value></data>
   <data name="SurfaceCalibrationCancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>Retry saving</value></data>
+  <data name="SurfaceCalibrationRetrySave" xml:space="preserve"><value>保存を再試行</value></data>
   <data name="SurfaceCalibrationRestoreSaved" xml:space="preserve"><value>Restore saved settings</value></data>
   <data name="SurfaceCalibrationApply" xml:space="preserve"><value>Apply and save</value></data>
   <data name="SurfaceCalibrationNotRead" xml:space="preserve"><value>Current calibration has not been read yet.</value></data>
@@ -6116,6 +6116,88 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>デバイスページの「Razer ドライバー」でドライバーをインストールまたは修復し、キーボードを接続し直してから更新してください。</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>キーボードの予約キー</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>キーの復元コンポーネントがありません。OpenSynapse のインストールを修復して再試行してください。</value></data>
+  <data name="PackReadOnly" xml:space="preserve"><value>実機への書き込みが未検証のため、現在は読み取り専用です。</value></data>
+  <data name="PackReadFailed" xml:space="preserve"><value>読み取れませんでした。接続を確認してもう一度お試しください。</value></data>
+  <data name="PackWriteFailed" xml:space="preserve"><value>変更を確認できませんでした。デバイスを再度読み取ってください。</value></data>
+  <data name="PackSaveFailed" xml:space="preserve"><value>デバイスの設定を変更しましたが、プロファイルを保存できませんでした。</value></data>
+  <data name="PackScopeChanged" xml:space="preserve"><value>デバイスまたはプロファイルが切り替わりました。もう一度編集してください。</value></data>
+  <data name="PackIncompatible" xml:space="preserve"><value>このデバイスはこれらの設定に対応していません。</value></data>
+  <data name="PackBusy" xml:space="preserve"><value>デバイスは一時的に使用できません。</value></data>
+  <data name="SettingsGroupDeviceSupport" xml:space="preserve"><value>デバイスサポート</value></data>
+  <data name="PackCatalogTitle" xml:space="preserve"><value>オフラインのコミュニティカタログ</value></data>
+  <data name="PackCatalogHint" xml:space="preserve"><value>選択したフォルダーの .osdevice ファイルのみ読み取ります。発行元は未確認です。バージョンごとに権限をご確認ください。</value></data>
+  <data name="PackCatalogBrowse" xml:space="preserve"><value>フォルダーを選択</value></data>
+  <data name="PackCatalogCount" xml:space="preserve"><value>検出したバージョン数：{0}。重複または無効でスキップしたファイル数：{1}。</value></data>
+  <data name="PackCatalogLimits" xml:space="preserve"><value>パック数が 32 個以下、合計 32 MiB 以下のローカルフォルダーを選択してください。</value></data>
+  <data name="PackCatalogOrigin" xml:space="preserve"><value>コミュニティカタログ · 発行元未確認 · {0}</value></data>
+  <data name="PackRevoke" xml:space="preserve"><value>この版を失効</value></data>
+  <data name="PackRevoked" xml:space="preserve"><value>このバージョンは失効しています。以前の版に戻すか、更新してください。</value></data>
+  <data name="PackConfirmRevoke" xml:space="preserve"><value>{0} v{1} を失効させますか？この版は直ちに無効になり、このユーザーは再インストールや有効化ができなくなります。他の版には影響しません。</value></data>
+  <data name="PackTitle" xml:space="preserve"><value>ローカルデバイスパック</value></data>
+  <data name="PackHint" xml:space="preserve"><value>.osdevice ファイルを選択して対象機種と権限を確認してください。インストール後にパックを有効にできます。</value></data>
+  <data name="PackImport" xml:space="preserve"><value>パックを読み込む</value></data>
+  <data name="PackInstall" xml:space="preserve"><value>インストール</value></data>
+  <data name="PackUpdate" xml:space="preserve"><value>更新</value></data>
+  <data name="PackRollback" xml:space="preserve"><value>{0} に戻す</value></data>
+  <data name="PackUninstall" xml:space="preserve"><value>アンインストール</value></data>
+  <data name="PackConfirmUninstall" xml:space="preserve"><value>「{0}」をアンインストールしますか？デバイスのプロファイルは保持されます。</value></data>
+  <data name="PackConfirmRollback" xml:space="preserve"><value>「{0}」を {1} に戻しますか？パックを再度有効にする必要があります。</value></data>
+  <data name="PackPreview" xml:space="preserve"><value>プレビュー · {0}</value></data>
+  <data name="PackOrigin" xml:space="preserve"><value>ローカルファイル · {0}</value></data>
+  <data name="PackMatches" xml:space="preserve"><value>対象デバイス：{0}</value></data>
+  <data name="PackRequestsRead" xml:space="preserve"><value>要求する読み取り権限：{0}</value></data>
+  <data name="PackRequestsWrite" xml:space="preserve"><value>要求する書き込み権限：{0}</value></data>
+  <data name="PackDpiStages" xml:space="preserve"><value>{0}～{1} 段階、{2}～{3} DPI（{4} 刻み）</value></data>
+  <data name="PackOffline" xml:space="preserve"><value>オフラインプレビュー専用です。このプロトコルまたは機種はデバイスへのアクセスが許可されていません。</value></data>
+  <data name="PackConflict" xml:space="preserve"><value>このデバイスは「{0}」が管理しています。先にそのパックを無効にしてください。</value></data>
+  <data name="PackReserved" xml:space="preserve"><value>このデバイスはすでに内蔵機能で管理されています。</value></data>
+  <data name="PackSimulation" xml:space="preserve"><value>シミュレーション専用です。実機にはアクセスしません。</value></data>
+  <data name="PackReplaces" xml:space="preserve"><value>バージョン {0} を置き換えます。更新後にパックを再度有効にしてください。</value></data>
+  <data name="PackPrevious" xml:space="preserve"><value>旧バージョン：{0}</value></data>
+  <data name="PackNeedsNewer" xml:space="preserve"><value>バージョン {0} がインストールされています。より新しいバージョンを選択してください。</value></data>
+  <data name="PackWrongId" xml:space="preserve"><value>パックが異なります。「{0}」の更新ファイルを選んでください。</value></data>
+  <data name="PackBadFile" xml:space="preserve"><value>デバイスパックが無効です。ファイルを確認して再度お試しください。{0}</value></data>
+  <data name="PackFileError" xml:space="preserve"><value>パックにアクセスできません。ファイルとアクセス権を確認して再度お試しください。</value></data>
+  <data name="PackInstalled" xml:space="preserve"><value>インストール済みパック</value></data>
+  <data name="PackLoadFailures" xml:space="preserve"><value>読み込めなかったパックを {0} 件スキップしました。ファイルとアクセス権を確認してください。</value></data>
+  <data name="PackCheckOnEnable" xml:space="preserve"><value>有効にすると接続を確認します。</value></data>
+  <data name="PackDpiRangeError" xml:space="preserve"><value>{0} から {1} までの DPI を {2} 刻みで入力してください。</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>アプリごとの切り替え</value></data>
+  <data name="ProfileManageRules.Content" xml:space="preserve"><value>自動切り替えを管理</value></data>
+  <data name="ProfileEffectiveContext" xml:space="preserve"><value>適用中：{0} · {1}</value></data>
+  <data name="PackReadTimeout" xml:space="preserve"><value>読み取りがタイムアウトしました。デバイスを起動してからもう一度お試しください。</value></data>
+  <data name="PackWrongSlot" xml:space="preserve"><value>オンボードプロファイル 1 のみ対応しています。デバイス側のスロットを確認して再読み込みしてください。</value></data>
+  <data name="PackUnsupportedDevice" xml:space="preserve"><value>デバイス、ファームウェア、または制御インターフェイスがこのパックと一致しません。</value></data>
+  <data name="PackAccessDenied" xml:space="preserve"><value>デバイスにアクセスできません。他の制御ソフトを終了してからもう一度お試しください。</value></data>
+  <data name="PackChargeLevel" xml:space="preserve"><value>バッテリー残量の段階</value></data>
+  <data name="PackChargeCritical" xml:space="preserve"><value>残量わずか</value></data>
+  <data name="PackChargeLow" xml:space="preserve"><value>少ない</value></data>
+  <data name="PackChargeMedium" xml:space="preserve"><value>中程度</value></data>
+  <data name="PackChargeHigh" xml:space="preserve"><value>多い</value></data>
+  <data name="PackChargeFull" xml:space="preserve"><value>満充電</value></data>
+  <data name="PackVectors" xml:space="preserve"><value>オフラインテスト成功：{0}</value></data>
+  <data name="PackAck" xml:space="preserve"><value>応答あり。現在の DPI は確認できません。</value></data>
+  <data name="PackRestored" xml:space="preserve"><value>DPI 同期失敗。元の値を復元し確認しました。</value></data>
+  <data name="PackRestoreDpi" xml:space="preserve"><value>起動・再接続・復帰時にこの DPI を復元</value></data>
+  <data name="PackReservedButton" xml:space="preserve"><value>ファームウェア予約済み</value></data>
+  <data name="PackAuthorTitle" xml:space="preserve"><value>パックエディター</value></data>
+  <data name="PackAuthorHint" xml:space="preserve"><value>コピーをオフラインで編集します。検証時にデバイスと通信しません。書き出したパックは別途インストールしてください。</value></data>
+  <data name="PackAuthorClose" xml:space="preserve"><value>閉じる</value></data>
+  <data name="PackAuthorSource" xml:space="preserve"><value>デバイスまたはパック</value></data>
+  <data name="PackAuthorStart" xml:space="preserve"><value>プロトコルを再利用</value></data>
+  <data name="PackAuthorDocument" xml:space="preserve"><value>定義ファイル</value></data>
+  <data name="PackAuthorSection" xml:space="preserve"><value>フィールドグループ</value></data>
+  <data name="PackAuthorKey" xml:space="preserve"><value>+ ボタン</value></data>
+  <data name="PackAuthorView" xml:space="preserve"><value>+ ビュー</value></data>
+  <data name="PackAuthorSample" xml:space="preserve"><value>+ サンプル</value></data>
+  <data name="PackAuthorVerify" xml:space="preserve"><value>検証とプレビュー</value></data>
+  <data name="PackAuthorExport" xml:space="preserve"><value>パックを書き出す…</value></data>
+  <data name="PackAuthorDiscard" xml:space="preserve"><value>書き出していない変更を破棄しますか？</value></data>
+  <data name="PackAuthorPassed" xml:space="preserve"><value>オフライン検証に成功しました。下のプレビューを確認してください。</value></data>
+  <data name="PackAuthorSnapshot" xml:space="preserve"><value>前回の読み取り値（読み取り専用）</value></data>
+  <data name="PackAuthorSimulated" xml:space="preserve"><value>シミュレーション（読み取り専用）</value></data>
+  <data name="PackAuthorSaved" xml:space="preserve"><value>{0} を書き出しました。</value></data>
+  <data name="PackStudioOwned" xml:space="preserve"><value>Studio が照明を制御中です。出力を停止すると固定色を変更できます。</value></data>
   <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock インジケーター</value></data>
   <data name="CapsLockLightFollow" xml:space="preserve"><value>元のライティングに従う</value></data>
   <data name="CapsLockLightDark" xml:space="preserve"><value>ロック中は消灯</value></data>

@@ -38,10 +38,7 @@ public sealed partial class RazerHidSpecialLightingService
                 reports.Add(RazerKrystalT2LightingProtocol.CreateForceChroma(true));
             }
 
-            var color = settings.Effect is RazerHidLightingEffect.Off or RazerHidLightingEffect.Spectrum
-                ? (RazerHidColor?)null
-                : settings.Primary;
-            reports.Add(RazerKrystalT2LightingProtocol.CreateEffect(settings.Effect, color));
+            reports.Add(RazerKrystalT2LightingProtocol.CreateEffect(settings.Effect, settings.Primary));
             if (settings.Effect == RazerHidLightingEffect.Custom)
             {
                 reports.Add(RazerKrystalT2LightingProtocol.CreateFrame(settings.Primary));
@@ -140,23 +137,10 @@ public sealed partial class RazerHidSpecialLightingService
         }
     }
 
-    private static KrakenDefinition Krystal(string name) => new(name,
-        RazerHidKrakenLayout.Kylie,
-        Effects(RazerHidLightingEffect.Off, RazerHidLightingEffect.Static,
-            RazerHidLightingEffect.BreathingSingle, RazerHidLightingEffect.Spectrum,
-            RazerHidLightingEffect.Custom),
-        true,
-        RazerHidSpecialLightingKind.KrystalT2,
-        LedCount: 1);
-
-    /// <summary>
-    /// AudioKrystalT3 (0537/056D/0582) is a thin wrapper over the same 62-byte
-    /// MI_03 frame and 0x40 command table as T2.
-    /// </summary>
-    private static void AddKrystalT3Devices(Dictionary<ushort, KrakenDefinition> devices)
+    private static void AddKrystalDevices(Dictionary<ushort, KrakenDefinition> devices)
     {
-        devices[0x0537] = Krystal("Razer Kraken V3 X");
-        devices[0x056D] = Krystal("Razer Kraken V4 X");
-        devices[0x0582] = Krystal("Razer Kraken V3 X");
+        foreach (var (product, name) in RazerKrystalT2LightingProtocol.Products)
+            devices.Add(product, new(name, RazerHidKrakenLayout.Kylie, RazerKrystalT2LightingProtocol.Effects,
+                true, RazerHidSpecialLightingKind.KrystalT2, LedCount: RazerKraken40LightingProtocol.StandardLeds));
     }
 }

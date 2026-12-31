@@ -1,3 +1,6 @@
+using OpenSynapse.Core.DevicePacks;
+using Wire = OpenSynapse.Windows.Protocols.RazerAnalogWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public readonly record struct RazerAnalogActuationPoint(
@@ -63,239 +66,143 @@ public readonly record struct RazerAnalogKeyKillSwitch(
 /// </summary>
 public static partial class RazerAnalogKeyProtocol
 {
-    public const int MaxActuationPoints = 15;
-    public const int MaxRapidTriggerKeys = 13;
-    public const int MaxModTapAssignments = 19;
-    public const int MaxKeyAssignments = 8;
+    public static int MaxActuationPoints => Wire.Actuation.MaxRows;
+    public static int MaxRapidTriggerKeys => Wire.RapidTrigger.MaxRows;
+    public static int MaxModTapAssignments => Wire.ModTap.MaxRows;
+    public static int MaxKeyAssignments => RazerHidMappingProtocol.MaxBatch;
+    public static int MaxActuationPointsFor(ushort productId) => Wire.ReadBatch(productId, Wire.Actuation);
+    public static int MaxRapidTriggerKeysFor(ushort productId) => Wire.ReadBatch(productId, Wire.RapidTrigger);
 
-    // The 02A7 firmware answers a full 15-key 0x99 read with 0x01 busy until
-    // the retry window expires, while the same firmware acknowledges 5-key
-    // batches. Only reads use the smaller batch; writes follow the middleware's
-    // full 15-key / 13-key batches (MzU / K0r in the 02A7 bundle).
-    public static int MaxActuationPointsFor(ushort productId) =>
-        productId == 0x02A7 ? 5 : MaxActuationPoints;
+    private static byte Flag(bool enabled) => enabled ? (byte)1 : (byte)0;
 
-    public static int MaxRapidTriggerKeysFor(ushort productId) =>
-        productId == 0x02A7 ? 5 : MaxRapidTriggerKeys;
-
-    private const byte CommandClass = 0x02;
-    // Tuples are [staging size, class, id] from the Huntsman V3 Pro / Mako bundles.
-    // List commands pass their actual record length to sendCommand, not the staging size.
-    private const byte GetMultiAnalogKeyActuationPoint = 0x99;
-    private const byte SetMultiAnalogKeyActuationPoint = 0x19;
-    private const byte GetMultiAnalogKeyRapidTrigger = 0x9A;
-    private const byte SetMultiAnalogKeyRapidTrigger = 0x1A;
-    private const byte GetMultiModTapKeyAssignment = 0x9B;
-    private const byte SetMultiModTapKeyAssignment = 0x1B;
-    private const byte GetMultiKeyAssignment = 0x9E;
-    private const byte SetMultiKeyAssignment = 0x1E;
-    private const byte GetAnalogKeyContinuousRapidTrigger = 0xA0;
-    private const byte SetAnalogKeyContinuousRapidTrigger = 0x20;
-    private const byte GetAnalogKeyBottomDeadZone = 0xA8;
-    private const byte SetAnalogKeyBottomDeadZone = 0x28;
-    private const byte GetAnalogReportMode = 0xAA;
-    private const byte SetAnalogReportMode = 0x2A;
-    private const byte GetKeyboardKillSwitchCtrl = 0xA1;
-    private const byte SetKeyboardKillSwitchCtrl = 0x21;
-
-    // The OBM call site passes (0, profileId) for these two prefix bytes.
-    public static byte[] CreateGetMultiAnalogKeyActuationPointRequest(
-        byte transactionId,
-        byte dataType,
-        byte classId,
+    private static byte[] ReadKeys(HidRecordCommand command, byte transactionId, ReadOnlySpan<byte> header,
         IReadOnlyList<byte> keyIds)
     {
         ArgumentNullException.ThrowIfNull(keyIds);
-        if (keyIds.Count > MaxActuationPoints)
-        {
-            throw new ArgumentOutOfRangeException(nameof(keyIds), $"At most {MaxActuationPoints} key ids fit.");
-        }
-
-        var arguments = new byte[2 + (keyIds.Count * 5)];
-        arguments[0] = dataType;
-        arguments[1] = classId;
-        for (var index = 0; index < keyIds.Count; index++)
-        {
-            arguments[2 + (index * 5)] = keyIds[index];
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            GetMultiAnalogKeyActuationPoint,
-            arguments);
+        var data = command.Payload(header, keyIds.Count);
+        for (var i = 0; i < keyIds.Count; i++) data[command.Offset(i) + command.Row[0]] = keyIds[i];
+        return command.Request(transactionId, false, data);
     }
 
+    public static byte[] CreateGetMultiAnalogKeyActuationPointRequest(
+        byte transactionId, byte dataType, byte classId, IReadOnlyList<byte> keyIds) =>
+        ReadKeys(Wire.Actuation, transactionId, [dataType, classId], keyIds);
+
     public static byte[] CreateSetMultiAnalogKeyActuationPointRequest(
-        byte transactionId,
-        byte dataType,
-        byte classId,
-        IReadOnlyList<RazerAnalogActuationPoint> points)
+        byte transactionId, byte dataType, byte classId, IReadOnlyList<RazerAnalogActuationPoint> points)
     {
         ArgumentNullException.ThrowIfNull(points);
-        if (points.Count > MaxActuationPoints)
+        var command = Wire.Actuation;
+        var data = command.Payload([dataType, classId], points.Count);
+        for (var i = 0; i < points.Count; i++)
         {
-            throw new ArgumentOutOfRangeException(nameof(points), $"At most {MaxActuationPoints} points fit.");
+            var entry = points[i];
+            var row = data.AsSpan(command.Offset(i), command.Stride);
+            row[command.Row[0]] = entry.KeyId;
+            command.WriteWord(row[command.Row[1]..], entry.ThresholdH);
+            command.WriteWord(row[command.Row[2]..], entry.ThresholdL);
         }
+        return command.Request(transactionId, true, data);
+    }
 
-        var arguments = new byte[2 + (points.Count * 5)];
-        arguments[0] = dataType;
-        arguments[1] = classId;
-        for (var index = 0; index < points.Count; index++)
+    public static RazerAnalogKeyActuationTable ParseMultiAnalogKeyActuationPoints(ReadOnlySpan<byte> response)
+    {
+        var command = Wire.Actuation;
+        var data = command.Read(response);
+        var entries = new RazerAnalogActuationPoint[(data.Length - command.Header.Length) / command.Stride];
+        for (var i = 0; i < entries.Length; i++)
         {
-            var point = points[index];
-            var offset = 2 + (index * 5);
-            arguments[offset] = point.KeyId;
-            WriteBigEndian(arguments.AsSpan(offset + 1), point.ThresholdH);
-            WriteBigEndian(arguments.AsSpan(offset + 3), point.ThresholdL);
+            var row = data.Slice(command.Offset(i), command.Stride);
+            entries[i] = new(row[command.Row[0]],
+                command.Word(row[command.Row[1]..]),
+                command.Word(row[command.Row[2]..]));
         }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            SetMultiAnalogKeyActuationPoint,
-            arguments);
+        return new(data[command.Header[0]], data[command.Header[1]], entries);
     }
 
     public static byte[] CreateGetMultiAnalogKeyRapidTriggerRequest(
-        byte transactionId,
-        byte dataType,
-        byte classId,
-        IReadOnlyList<byte> keyIds)
-    {
-        ArgumentNullException.ThrowIfNull(keyIds);
-        if (keyIds.Count > MaxRapidTriggerKeys)
-        {
-            throw new ArgumentOutOfRangeException(nameof(keyIds), $"At most {MaxRapidTriggerKeys} key ids fit.");
-        }
-
-        var arguments = new byte[2 + (keyIds.Count * 6)];
-        arguments[0] = dataType;
-        arguments[1] = classId;
-        for (var index = 0; index < keyIds.Count; index++)
-        {
-            arguments[2 + (index * 6)] = keyIds[index];
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            GetMultiAnalogKeyRapidTrigger,
-            arguments);
-    }
+        byte transactionId, byte dataType, byte classId, IReadOnlyList<byte> keyIds) =>
+        ReadKeys(Wire.RapidTrigger, transactionId, [dataType, classId], keyIds);
 
     public static byte[] CreateSetMultiAnalogKeyRapidTriggerRequest(
-        byte transactionId,
-        byte dataType,
-        byte classId,
-        IReadOnlyList<RazerAnalogRapidTrigger> settings)
+        byte transactionId, byte dataType, byte classId, IReadOnlyList<RazerAnalogRapidTrigger> settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.Count > MaxRapidTriggerKeys)
+        var command = Wire.RapidTrigger;
+        var data = command.Payload([dataType, classId], settings.Count);
+        for (var i = 0; i < settings.Count; i++)
         {
-            throw new ArgumentOutOfRangeException(nameof(settings), $"At most {MaxRapidTriggerKeys} keys fit.");
+            var entry = settings[i];
+            var row = data.AsSpan(command.Offset(i), command.Stride);
+            row[command.Row[0]] = entry.KeyId;
+            row[command.Row[1]] = Flag(entry.Enabled);
+            command.WriteWord(row[command.Row[2]..], entry.UpSensitivity);
+            command.WriteWord(row[command.Row[3]..], entry.DownSensitivity);
         }
-
-        var arguments = new byte[2 + (settings.Count * 6)];
-        arguments[0] = dataType;
-        arguments[1] = classId;
-        for (var index = 0; index < settings.Count; index++)
-        {
-            var setting = settings[index];
-            var offset = 2 + (index * 6);
-            arguments[offset] = setting.KeyId;
-            arguments[offset + 1] = setting.Enabled ? (byte)0x01 : (byte)0x00;
-            WriteBigEndian(arguments.AsSpan(offset + 2), setting.UpSensitivity);
-            WriteBigEndian(arguments.AsSpan(offset + 4), setting.DownSensitivity);
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            SetMultiAnalogKeyRapidTrigger,
-            arguments);
+        return command.Request(transactionId, true, data);
     }
 
-    // The bundle has no singular "Analog Key Rapid Trigger" string; these are the
-    // "Get/Set Analog Key Continuous Rapid Trigger" commands.
-    public static byte[] CreateGetAnalogKeyContinuousRapidTriggerRequest(byte transactionId, byte classId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            2,
-            CommandClass,
-            GetAnalogKeyContinuousRapidTrigger,
-            new[] { classId });
-
-    public static byte[] CreateSetAnalogKeyContinuousRapidTriggerRequest(
-        byte transactionId,
-        byte classId,
-        bool enabled) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            2,
-            CommandClass,
-            SetAnalogKeyContinuousRapidTrigger,
-            new[] { classId, enabled ? (byte)0x01 : (byte)0x00 });
+    public static RazerAnalogKeyRapidTriggerTable ParseMultiAnalogKeyRapidTriggers(ReadOnlySpan<byte> response)
+    {
+        var command = Wire.RapidTrigger;
+        var data = command.Read(response);
+        var entries = new RazerAnalogRapidTrigger[(data.Length - command.Header.Length) / command.Stride];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var row = data.Slice(command.Offset(i), command.Stride);
+            entries[i] = new(row[command.Row[0]], row[command.Row[1]] != 0,
+                command.Word(row[command.Row[2]..]),
+                command.Word(row[command.Row[3]..]));
+        }
+        return new(data[command.Header[0]], data[command.Header[1]], entries);
+    }
 
     public static byte[] CreateGetMultiModTapKeyAssignmentRequest(
-        byte transactionId,
-        byte classId,
-        IReadOnlyList<byte> keyIds)
-    {
-        ArgumentNullException.ThrowIfNull(keyIds);
-        if (keyIds.Count > MaxModTapAssignments)
-        {
-            throw new ArgumentOutOfRangeException(nameof(keyIds), $"At most {MaxModTapAssignments} key ids fit.");
-        }
-
-        var arguments = new byte[1 + (keyIds.Count * 4)];
-        arguments[0] = classId;
-        for (var index = 0; index < keyIds.Count; index++)
-        {
-            arguments[1 + (index * 4)] = keyIds[index];
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            GetMultiModTapKeyAssignment,
-            arguments);
-    }
+        byte transactionId, byte classId, IReadOnlyList<byte> keyIds) =>
+        ReadKeys(Wire.ModTap, transactionId, [classId], keyIds);
 
     public static byte[] CreateSetMultiModTapKeyAssignmentRequest(
-        byte transactionId,
-        byte classId,
-        IReadOnlyList<RazerAnalogModTapAssignment> assignments)
+        byte transactionId, byte classId, IReadOnlyList<RazerAnalogModTapAssignment> assignments)
     {
         ArgumentNullException.ThrowIfNull(assignments);
-        if (assignments.Count > MaxModTapAssignments)
+        var command = Wire.ModTap;
+        var data = command.Payload([classId], assignments.Count);
+        for (var i = 0; i < assignments.Count; i++)
         {
-            throw new ArgumentOutOfRangeException(nameof(assignments), $"At most {MaxModTapAssignments} assignments fit.");
+            var entry = assignments[i];
+            var row = data.AsSpan(command.Offset(i), command.Stride);
+            row[command.Row[0]] = entry.KeyId;
+            row[command.Row[1]] = Flag(entry.Enabled);
+            row[command.Row[2]] = entry.KeyCode;
+            row[command.Row[3]] = entry.HoldTime;
         }
+        return command.Request(transactionId, true, data);
+    }
 
-        var arguments = new byte[1 + (assignments.Count * 4)];
-        arguments[0] = classId;
-        for (var index = 0; index < assignments.Count; index++)
+    public static RazerAnalogKeyModTapTable ParseMultiModTapKeyAssignments(ReadOnlySpan<byte> response)
+    {
+        var command = Wire.ModTap;
+        var data = command.Read(response);
+        var entries = new RazerAnalogModTapAssignment[(data.Length - command.Header.Length) / command.Stride];
+        for (var i = 0; i < entries.Length; i++)
         {
-            var assignment = assignments[index];
-            var offset = 1 + (index * 4);
-            arguments[offset] = assignment.KeyId;
-            arguments[offset + 1] = assignment.Enabled ? (byte)0x01 : (byte)0x00;
-            arguments[offset + 2] = assignment.KeyCode;
-            arguments[offset + 3] = assignment.HoldTime;
+            var row = data.Slice(command.Offset(i), command.Stride);
+            entries[i] = new(row[command.Row[0]], row[command.Row[1]] != 0, row[command.Row[2]], row[command.Row[3]]);
         }
+        return new(data[command.Header[0]], entries);
+    }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            SetMultiModTapKeyAssignment,
-            arguments);
+    public static byte[] CreateGetAnalogKeyContinuousRapidTriggerRequest(byte transactionId, byte classId) =>
+        Wire.Continuous.Get(transactionId, [classId]);
+
+    public static byte[] CreateSetAnalogKeyContinuousRapidTriggerRequest(byte transactionId, byte classId, bool enabled) =>
+        Wire.Continuous.Set(transactionId, [classId, Flag(enabled)]);
+
+    public static RazerAnalogKeyContinuousRapidTrigger ParseAnalogKeyContinuousRapidTrigger(ReadOnlySpan<byte> response)
+    {
+        var command = Wire.Continuous;
+        var data = command.Read(response);
+        return new(data[command.Header[0]], data[command.Header[1]] != 0);
     }
 
     public static byte[] CreateGetMultiKeyAssignmentRequest(
@@ -309,22 +216,17 @@ public static partial class RazerAnalogKeyProtocol
             throw new ArgumentOutOfRangeException(nameof(selectors), $"At most {MaxKeyAssignments} selectors fit.");
         }
 
-        var arguments = new byte[1 + (selectors.Count * 9)];
+        var layout = RazerHidMappingProtocol.Assignment;
+        var arguments = new byte[1 + selectors.Count * layout.Stride];
         arguments[0] = classId;
         for (var index = 0; index < selectors.Count; index++)
         {
             var selector = selectors[index];
-            var offset = 1 + (index * 9);
-            arguments[offset] = selector.KeyId;
-            arguments[offset + 1] = (byte)selector.Mode;
+            layout.WriteSelector(arguments.AsSpan(1 + index * layout.Stride), selector.KeyId, (byte)selector.Mode);
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            GetMultiKeyAssignment,
-            arguments);
+        var command = RazerHidMappingProtocol.GetMultiKey;
+        return RazerFeatureReport.CreateRequest(transactionId, (byte)arguments.Length, command.Class, command.Id, arguments);
     }
 
     public static byte[] CreateSetMultiKeyAssignmentRequest(
@@ -338,209 +240,100 @@ public static partial class RazerAnalogKeyProtocol
             throw new ArgumentOutOfRangeException(nameof(assignments), $"At most {MaxKeyAssignments} assignments fit.");
         }
 
-        var arguments = new byte[1 + (assignments.Count * 9)];
+        var layout = RazerHidMappingProtocol.Assignment;
+        var arguments = new byte[1 + assignments.Count * layout.Stride];
         arguments[0] = classId;
         for (var index = 0; index < assignments.Count; index++)
         {
             var assignment = assignments[index];
-            if (assignment.Data.Count > 5)
+            if (assignment.Data.Count > layout.MaxData)
             {
                 throw new ArgumentOutOfRangeException(nameof(assignments), "Each assignment carries at most 5 data bytes.");
             }
 
-            var offset = 1 + (index * 9);
-            arguments[offset] = assignment.KeyId;
-            arguments[offset + 1] = (byte)assignment.Mode;
-            arguments[offset + 2] = (byte)assignment.FunctionId;
-            arguments[offset + 3] = assignment.DataSize;
+            var slot = arguments.AsSpan(1 + index * layout.Stride, layout.Stride);
+            layout.Write(slot, assignment.KeyId, (byte)assignment.Mode, (byte)assignment.FunctionId, assignment.DataSize, []);
             for (var dataIndex = 0; dataIndex < assignment.Data.Count; dataIndex++)
             {
-                arguments[offset + 4 + dataIndex] = assignment.Data[dataIndex];
+                slot[layout.Data + dataIndex] = assignment.Data[dataIndex];
             }
         }
 
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            (byte)arguments.Length,
-            CommandClass,
-            SetMultiKeyAssignment,
-            arguments);
-    }
-
-    // Get is [2,2,168] and set is [2,2,40]; the adjacent [2,2,169]/[2,2,41]
-    // pair is the data-report-delta command.
-    public static byte[] CreateGetAnalogKeyBottomDeadZoneRequest(byte transactionId, byte classId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            2,
-            CommandClass,
-            GetAnalogKeyBottomDeadZone,
-            new[] { classId });
-
-    public static byte[] CreateSetAnalogKeyBottomDeadZoneRequest(
-        byte transactionId,
-        byte classId,
-        byte bottomDeadZone) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            2,
-            CommandClass,
-            SetAnalogKeyBottomDeadZone,
-            new[] { classId, bottomDeadZone });
-
-    // Get is [1,2,170] and set is [1,2,42]; the adjacent [10,0,221]/[10,0,93]
-    // pair is game-mode custom keys.
-    public static byte[] CreateGetAnalogReportModeRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            1,
-            CommandClass,
-            GetAnalogReportMode,
-            new byte[] { 0x00 });
-
-    public static byte[] CreateSetAnalogReportModeRequest(byte transactionId, byte reportMode) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            1,
-            CommandClass,
-            SetAnalogReportMode,
-            new[] { reportMode });
-
-    public static byte[] CreateGetKeyboardKillSwitchRequest(byte transactionId, byte classId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            4,
-            CommandClass,
-            GetKeyboardKillSwitchCtrl,
-            new[] { classId });
-
-    public static byte[] CreateSetKeyboardKillSwitchRequest(
-        byte transactionId,
-        byte classId,
-        bool enabled,
-        byte keyId1,
-        byte keyId2) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId,
-            4,
-            CommandClass,
-            SetKeyboardKillSwitchCtrl,
-            new[] { classId, enabled ? (byte)0x01 : (byte)0x00, keyId1, keyId2 });
-
-    public static RazerAnalogKeyActuationTable ParseMultiAnalogKeyActuationPoints(ReadOnlySpan<byte> response)
-    {
-        var data = Arguments(response, 2);
-        RequireStride(data.Length - 2, 5, "actuation points");
-        var points = new List<RazerAnalogActuationPoint>((data.Length - 2) / 5);
-        for (var offset = 2; offset < data.Length; offset += 5)
-        {
-            points.Add(new RazerAnalogActuationPoint(
-                data[offset],
-                ReadBigEndian(data[offset + 1], data[offset + 2]),
-                ReadBigEndian(data[offset + 3], data[offset + 4])));
-        }
-
-        return new RazerAnalogKeyActuationTable(data[0], data[1], points);
-    }
-
-    public static RazerAnalogKeyRapidTriggerTable ParseMultiAnalogKeyRapidTriggers(ReadOnlySpan<byte> response)
-    {
-        var data = Arguments(response, 2);
-        RequireStride(data.Length - 2, 6, "rapid trigger entries");
-        var entries = new List<RazerAnalogRapidTrigger>((data.Length - 2) / 6);
-        for (var offset = 2; offset < data.Length; offset += 6)
-        {
-            entries.Add(new RazerAnalogRapidTrigger(
-                data[offset],
-                data[offset + 1] != 0,
-                ReadBigEndian(data[offset + 2], data[offset + 3]),
-                ReadBigEndian(data[offset + 4], data[offset + 5])));
-        }
-
-        return new RazerAnalogKeyRapidTriggerTable(data[0], data[1], entries);
-    }
-
-    public static RazerAnalogKeyContinuousRapidTrigger ParseAnalogKeyContinuousRapidTrigger(
-        ReadOnlySpan<byte> response)
-    {
-        var data = Arguments(response, 2);
-        return new RazerAnalogKeyContinuousRapidTrigger(data[0], data[1] != 0);
-    }
-
-    public static RazerAnalogKeyModTapTable ParseMultiModTapKeyAssignments(ReadOnlySpan<byte> response)
-    {
-        var data = Arguments(response, 1);
-        RequireStride(data.Length - 1, 4, "mod tap assignments");
-        var entries = new List<RazerAnalogModTapAssignment>((data.Length - 1) / 4);
-        for (var offset = 1; offset < data.Length; offset += 4)
-        {
-            entries.Add(new RazerAnalogModTapAssignment(
-                data[offset],
-                data[offset + 1] != 0,
-                data[offset + 2],
-                data[offset + 3]));
-        }
-
-        return new RazerAnalogKeyModTapTable(data[0], entries);
+        var command = RazerHidMappingProtocol.SetMultiKey;
+        return RazerFeatureReport.CreateRequest(transactionId, (byte)arguments.Length, command.Class, command.Id, arguments);
     }
 
     public static RazerAnalogKeyAssignmentTable ParseMultiKeyAssignments(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response, 1);
-        RequireStride(data.Length - 1, 9, "key assignments");
-        var entries = new List<RazerAnalogKeyAssignment>((data.Length - 1) / 9);
-        for (var offset = 1; offset < data.Length; offset += 9)
+        var data = RazerHidStandardProtocol.Arguments(response, 1);
+        var layout = RazerHidMappingProtocol.Assignment;
+        RequireStride(data.Length - 1, layout.Stride, "key assignments");
+        var entries = new List<RazerAnalogKeyAssignment>((data.Length - 1) / layout.Stride);
+        for (var offset = 1; offset < data.Length; offset += layout.Stride)
         {
+            var slot = data.Slice(offset, layout.Stride);
             entries.Add(new RazerAnalogKeyAssignment(
-                data[offset],
-                (RazerButtonAssignmentMode)data[offset + 1],
-                (RazerButtonFunctionType)data[offset + 2],
-                data[offset + 3],
-                data.Slice(offset + 4, 5).ToArray()));
+                slot[layout.Id], (RazerButtonAssignmentMode)slot[layout.Mode], (RazerButtonFunctionType)slot[layout.Action],
+                slot[layout.Size], slot[layout.Data..].ToArray()));
         }
 
         return new RazerAnalogKeyAssignmentTable(data[0], entries);
     }
 
+    public static byte[] CreateGetAnalogKeyBottomDeadZoneRequest(byte transactionId, byte classId) =>
+        Wire.BottomZone.Get(transactionId, [classId]);
+
+    public static byte[] CreateSetAnalogKeyBottomDeadZoneRequest(byte transactionId, byte classId, byte bottomDeadZone) =>
+        Wire.BottomZone.Set(transactionId, [classId, bottomDeadZone]);
+
     public static RazerAnalogKeyBottomDeadZone ParseAnalogKeyBottomDeadZone(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response, 2);
-        return new RazerAnalogKeyBottomDeadZone(data[0], data[1]);
+        var command = Wire.BottomZone;
+        var data = command.Read(response);
+        return new(data[command.Header[0]], data[command.Header[1]]);
     }
 
-    public static byte ParseAnalogReportMode(ReadOnlySpan<byte> response) => Arguments(response, 1)[0];
+    public static byte[] CreateGetAnalogReportModeRequest(byte transactionId) => Wire.ReportMode.Get(transactionId);
 
-    public const double UnitsPerMillimeter = 16_380d;
+    public static byte[] CreateSetAnalogReportModeRequest(byte transactionId, byte reportMode) =>
+        Wire.ReportMode.Set(transactionId, [reportMode]);
+
+    public static byte ParseAnalogReportMode(ReadOnlySpan<byte> response) =>
+        Wire.ReportMode.Read(response)[Wire.ReportMode.Header[0]];
+
+    public static byte[] CreateGetKeyboardKillSwitchRequest(byte transactionId, byte classId) =>
+        Wire.KillSwitch.Get(transactionId, [classId]);
+
+    public static byte[] CreateSetKeyboardKillSwitchRequest(
+        byte transactionId, byte classId, bool enabled, byte keyId1, byte keyId2) =>
+        Wire.KillSwitch.Set(transactionId, [classId, Flag(enabled), keyId1, keyId2]);
+
+    public static RazerAnalogKeyKillSwitch ParseKeyboardKillSwitch(ReadOnlySpan<byte> response)
+    {
+        var command = Wire.KillSwitch;
+        var data = command.Read(response);
+        var header = command.Header;
+        return new(data[header[0]], data[header[1]] != 0, data[header[2]], data[header[3]]);
+    }
+
+    public static double UnitsPerMillimeter { get; } = Wire.Definition["thresholdUnitsPerMillimeter"].Integer(1, ushort.MaxValue / 4);
+    private static readonly double BottomUnits = Wire.Definition["bottomUnitsPerMillimeter"].Integer(1, byte.MaxValue);
     public const double MinimumMillimeters = 0.1d;
     public const double MaximumMillimeters = 4.0d;
-
-    public const byte MinimumBottomDeadZone = 1;  // 0.1 mm
-    public const byte MaximumBottomDeadZone = 10; // 1.0 mm
+    public const byte MinimumBottomDeadZone = 1;
+    public const byte MaximumBottomDeadZone = 10;
 
     public static byte ToBottomDeadZone(double millimeters) =>
-        (byte)Math.Round(
-            Math.Clamp(millimeters, 0.1, 1.0) * 10,
+        (byte)Math.Round(Math.Clamp(millimeters * BottomUnits, MinimumBottomDeadZone, MaximumBottomDeadZone),
             MidpointRounding.AwayFromZero);
 
-    public static double BottomDeadZoneMillimeters(byte value) => value / 10d;
+    public static double BottomDeadZoneMillimeters(byte value) => value / BottomUnits;
 
-    /// <summary>
-    /// The middleware's actuationInfo unit is 1638 per 0.1 mm (1 mm = 16380).
-    /// </summary>
     public static ushort ToThreshold(double millimeters) =>
-        (ushort)Math.Round(
-            Math.Clamp(millimeters, MinimumMillimeters, MaximumMillimeters) * UnitsPerMillimeter,
+        (ushort)Math.Round(Math.Clamp(millimeters, MinimumMillimeters, MaximumMillimeters) * UnitsPerMillimeter,
             MidpointRounding.AwayFromZero);
 
     public static double ToMillimeters(ushort threshold) => threshold / UnitsPerMillimeter;
-    public static RazerAnalogKeyKillSwitch ParseKeyboardKillSwitch(ReadOnlySpan<byte> response)
-    {
-        var data = Arguments(response, 4);
-        return new RazerAnalogKeyKillSwitch(data[0], data[1] != 0, data[2], data[3]);
-    }
-
-    private static ReadOnlySpan<byte> Arguments(ReadOnlySpan<byte> response, byte minimumLength) =>
-        RazerHidStandardProtocol.Arguments(response, minimumLength);
 
     private static void RequireStride(int length, int stride, string name)
     {
@@ -548,13 +341,5 @@ public static partial class RazerAnalogKeyProtocol
         {
             throw new InvalidDataException($"Razer response has a partial {name} record.");
         }
-    }
-
-    private static ushort ReadBigEndian(byte high, byte low) => (ushort)((high << 8) | low);
-
-    private static void WriteBigEndian(Span<byte> destination, ushort value)
-    {
-        destination[0] = (byte)(value >> 8);
-        destination[1] = (byte)value;
     }
 }

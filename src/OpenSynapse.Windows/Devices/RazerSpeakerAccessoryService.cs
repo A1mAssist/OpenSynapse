@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+using Speaker = OpenSynapse.Windows.Protocols.RazerSpeakerAccessoryProtocol;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -9,14 +11,14 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
     internal RazerSpeakerAccessoryService(RazerAccessoryCommandClient client) => _client = client;
 
     internal ushort ProductId => _nommoProductId ?? _client!.ProductId;
-    internal int ReportLength => _nommoProductId is not null ? 91 : _client!.ReportLength;
+    internal int ReportLength => _nommoProductId is not null ? RazerAccessoryProtocol.ReportLength91 : _client!.ReportLength;
 
     internal static async Task<RazerSpeakerAccessoryService?> ConnectAsync(
         ushort productId,
         Action<string>? diagnostic = null,
         CancellationToken cancellationToken = default)
     {
-        var preferred = productId == 0x0F64 ? 65 : 91;
+        var preferred = productId == Speaker.ShortReport ? RazerAccessoryProtocol.ReportLength65 : RazerAccessoryProtocol.ReportLength91;
         var connection = await RazerAccessoryDiscovery.FindAsync(
             productId,
             preferred,
@@ -26,7 +28,7 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
         {
             connection = await RazerAccessoryDiscovery.FindAsync(
                 productId,
-                preferred == 65 ? 91 : 65,
+                preferred == RazerAccessoryProtocol.ReportLength65 ? RazerAccessoryProtocol.ReportLength91 : RazerAccessoryProtocol.ReportLength65,
                 diagnostic,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -42,28 +44,28 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
         if (_nommoProductId is not null) return await ReadNommoStateAsync(cancellationToken).ConfigureAwait(false);
         var errors = new List<string>();
         var volume = await TryReadAsync(
-            "volume", RazerSpeakerAccessoryProtocol.GetVolume, RazerSpeakerAccessoryProtocol.ReadScalar,
+            "volume", Speaker.GetVolume, Speaker.ReadScalar,
             errors, cancellationToken).ConfigureAwait(false);
         var muted = await TryReadAsync(
-            "mute", RazerSpeakerAccessoryProtocol.GetMute, RazerSpeakerAccessoryProtocol.ReadBool,
+            "mute", Speaker.GetMute, Speaker.ReadBool,
             errors, cancellationToken).ConfigureAwait(false);
         var bass = await TryReadAsync(
-            "bass", RazerSpeakerAccessoryProtocol.GetBass, RazerSpeakerAccessoryProtocol.ReadScalar,
+            "bass", Speaker.GetBass, Speaker.ReadScalar,
             errors, cancellationToken).ConfigureAwait(false);
         var eq = await TryReadAsync(
-            "EQ preset", RazerSpeakerAccessoryProtocol.GetEqPreset, RazerSpeakerAccessoryProtocol.ReadScalar,
+            "EQ preset", Speaker.GetEqPreset, Speaker.ReadScalar,
             errors, cancellationToken).ConfigureAwait(false);
         var input = await TryReadAsync(
-            "input source", RazerSpeakerAccessoryProtocol.GetInputSource, RazerSpeakerAccessoryProtocol.ReadScalar,
+            "input source", Speaker.GetInputSource, Speaker.ReadScalar,
             errors, cancellationToken).ConfigureAwait(false);
         var output = await TryReadAsync(
-            "output source", RazerSpeakerAccessoryProtocol.GetOutputSource, RazerSpeakerAccessoryProtocol.ReadScalar,
+            "output source", Speaker.GetOutputSource, Speaker.ReadScalar,
             errors, cancellationToken).ConfigureAwait(false);
         var micVolume = await TryReadAsync(
-            "mic volume", RazerSpeakerAccessoryProtocol.GetMicVolume, RazerSpeakerAccessoryProtocol.ReadScalar,
+            "mic volume", Speaker.GetMicVolume, Speaker.ReadScalar,
             errors, cancellationToken).ConfigureAwait(false);
         var micMuted = await TryReadAsync(
-            "mic mute", RazerSpeakerAccessoryProtocol.GetMicMute, RazerSpeakerAccessoryProtocol.ReadBool,
+            "mic mute", Speaker.GetMicMute, Speaker.ReadBool,
             errors, cancellationToken).ConfigureAwait(false);
 
         return new RazerSpeakerState(
@@ -80,43 +82,43 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
 
     internal Task SetVolumeAsync(int value, CancellationToken cancellationToken = default) =>
         _nommoProductId is not null ? SetEndpointAsync(value, null, cancellationToken) : WriteScalarAsync(
-            RazerSpeakerAccessoryProtocol.SetVolume,
-            RazerSpeakerAccessoryProtocol.GetVolume,
+            Speaker.SetVolume,
+            Speaker.GetVolume,
             value,
             cancellationToken);
 
     internal Task SetBassAsync(int value, CancellationToken cancellationToken = default) =>
         WriteScalarAsync(
-            RazerSpeakerAccessoryProtocol.SetBass,
-            RazerSpeakerAccessoryProtocol.GetBass,
+            Speaker.SetBass,
+            Speaker.GetBass,
             value,
             cancellationToken);
 
     internal Task SetEqPresetAsync(int value, CancellationToken cancellationToken = default) =>
         WriteScalarAsync(
-            RazerSpeakerAccessoryProtocol.SetEqPreset,
-            RazerSpeakerAccessoryProtocol.GetEqPreset,
+            Speaker.SetEqPreset,
+            Speaker.GetEqPreset,
             value,
             cancellationToken);
 
     internal Task SetInputSourceAsync(int value, CancellationToken cancellationToken = default) =>
         WriteScalarAsync(
-            RazerSpeakerAccessoryProtocol.SetInputSource,
-            RazerSpeakerAccessoryProtocol.GetInputSource,
+            Speaker.SetInputSource,
+            Speaker.GetInputSource,
             value,
             cancellationToken);
 
     internal Task SetOutputSourceAsync(int value, CancellationToken cancellationToken = default) =>
         WriteScalarAsync(
-            RazerSpeakerAccessoryProtocol.SetOutputSource,
-            RazerSpeakerAccessoryProtocol.GetOutputSource,
+            Speaker.SetOutputSource,
+            Speaker.GetOutputSource,
             value,
             cancellationToken);
 
     internal Task SetMicVolumeAsync(int value, CancellationToken cancellationToken = default) =>
         WriteScalarAsync(
-            RazerSpeakerAccessoryProtocol.SetMicVolume,
-            RazerSpeakerAccessoryProtocol.GetMicVolume,
+            Speaker.SetMicVolume,
+            Speaker.GetMicVolume,
             value,
             cancellationToken);
 
@@ -127,13 +129,10 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
             await SetEndpointAsync(null, value, cancellationToken).ConfigureAwait(false);
             return;
         }
-        await SendAsync(
-            RazerSpeakerAccessoryProtocol.CreateSetBool(
-                RazerSpeakerAccessoryProtocol.SetMute, value, ReportLength),
-            cancellationToken).ConfigureAwait(false);
+        await QueryAsync(Speaker.SetMute, value ? 1 : 0, cancellationToken).ConfigureAwait(false);
         var actual = await ReadAsync(
-            RazerSpeakerAccessoryProtocol.GetMute,
-            RazerSpeakerAccessoryProtocol.ReadBool,
+            Speaker.GetMute,
+            Speaker.ReadBool,
             cancellationToken).ConfigureAwait(false);
         if (actual != value)
         {
@@ -143,13 +142,10 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
 
     internal async Task SetMicMuteAsync(bool value, CancellationToken cancellationToken = default)
     {
-        await SendAsync(
-            RazerSpeakerAccessoryProtocol.CreateSetBool(
-                RazerSpeakerAccessoryProtocol.SetMicMute, value, ReportLength),
-            cancellationToken).ConfigureAwait(false);
+        await QueryAsync(Speaker.SetMicMute, value ? 1 : 0, cancellationToken).ConfigureAwait(false);
         var actual = await ReadAsync(
-            RazerSpeakerAccessoryProtocol.GetMicMute,
-            RazerSpeakerAccessoryProtocol.ReadBool,
+            Speaker.GetMicMute,
+            Speaker.ReadBool,
             cancellationToken).ConfigureAwait(false);
         if (actual != value)
         {
@@ -161,30 +157,23 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
         IReadOnlyList<int> bands,
         CancellationToken cancellationToken = default)
     {
-        if (_nommoProductId is not null)
-        {
-            if (ProductId != 0x0518 || bands.Count != 8 || bands.Any(value => value is < 0 or > 100))
-                throw new ArgumentOutOfRangeException(nameof(bands));
-            await SendAsync(RazerSpeakerAccessoryProtocol.CreateSetEqSetting(91, bands), cancellationToken).ConfigureAwait(false);
-            var actual = await ReadNommoBandsAsync(cancellationToken).ConfigureAwait(false);
-            if (!actual.SequenceEqual(bands)) throw new InvalidOperationException("Speaker EQ readback did not match.");
-            return;
-        }
-        await SendAsync(
-            RazerSpeakerAccessoryProtocol.CreateSetEqSetting(ReportLength, bands),
-            cancellationToken).ConfigureAwait(false);
+        if (_nommoProductId is not null && (ProductId != Speaker.Pro || bands.Count != Speaker.ProBands ||
+            bands.Any(value => value is < 0 or > 100))) throw new ArgumentOutOfRangeException(nameof(bands));
+        var payload = Speaker.EqPayload(bands);
+        await QueryAsync(Speaker.SetEqSetting, payload, cancellationToken).ConfigureAwait(false);
+        if (_nommoProductId is null) return;
+        var actual = await ReadNommoBandsAsync(cancellationToken).ConfigureAwait(false);
+        if (!actual.SequenceEqual(bands)) throw new InvalidOperationException("Speaker EQ readback did not match.");
     }
 
     private async Task WriteScalarAsync(
-        byte setCommand,
-        byte getCommand,
+        HidFeatureCommand setCommand,
+        HidFeatureCommand getCommand,
         int value,
         CancellationToken cancellationToken)
     {
-        await SendAsync(
-            RazerSpeakerAccessoryProtocol.CreateSet(setCommand, value, ReportLength),
-            cancellationToken).ConfigureAwait(false);
-        Func<byte[], int> parse = _nommoProductId is not null ? ReadNommoScalar : RazerSpeakerAccessoryProtocol.ReadScalar;
+        await QueryAsync(setCommand, value, cancellationToken).ConfigureAwait(false);
+        Func<byte[], int> parse = _nommoProductId is not null ? ReadNommoScalar : Speaker.ReadScalar;
         var actual = await ReadAsync(getCommand, parse, cancellationToken).ConfigureAwait(false);
         if (_nommoProductId is not null ? actual != value : Math.Abs(actual - value) > 1)
         {
@@ -193,50 +182,28 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
         }
     }
 
-    private Task SendAsync(byte[] request, CancellationToken cancellationToken) =>
-        _nommoProductId is not null ? QueryNommoAsync(request, cancellationToken) : _client!.QueryAsync(
-            request[6],
-            request[7],
-            request[8],
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, request[6]),
-            response => RazerAccessoryProtocol.MatchesCommand(response, request[7], request[8]),
-            cancellationToken);
+    private Task<byte[]> QueryAsync(HidFeatureCommand command, int value, CancellationToken ct) =>
+        QueryAsync(command, Speaker.Scalar(command, value), ct);
 
-    private Task<T> ReadAsync<T>(
-        byte commandId,
-        Func<byte[], T> parse,
-        CancellationToken cancellationToken) =>
-        ReadAsync(commandId, parse, cancellationToken, allowMissing: false);
+    private Task<byte[]> QueryAsync(HidFeatureCommand command, byte[] payload, CancellationToken ct) =>
+        _nommoProductId is not null
+            ? QueryNommoAsync(RazerFeatureReport.CreateRequest(RazerHeadsetAudioWire.TransactionMax,
+                checked((byte)payload.Length), command.Class, command.Id, payload), ct)
+            : _client!.QueryAsync(command.Class, command.Id, payload, ct);
 
-    private async Task<T> ReadAsync<T>(
-        byte commandId,
-        Func<byte[], T> parse,
-        CancellationToken cancellationToken,
-        bool allowMissing)
-    {
-        var request = RazerSpeakerAccessoryProtocol.CreateGet(commandId, ReportLength);
-        var response = _nommoProductId is not null
-            ? await QueryNommoAsync(request, cancellationToken).ConfigureAwait(false)
-            : await _client!.QueryAsync(
-            request[6],
-            request[7],
-            request[8],
-            request.AsMemory(RazerAccessoryProtocol.ArgumentsOffset, request[6]),
-            candidate => RazerAccessoryProtocol.MatchesCommand(candidate, request[7], request[8]),
-            cancellationToken).ConfigureAwait(false);
-        return parse(response);
-    }
+    private async Task<T> ReadAsync<T>(HidFeatureCommand command, Func<byte[], T> parse, CancellationToken ct) =>
+        parse(await QueryAsync(command, 0, ct).ConfigureAwait(false));
 
     private async Task<int?> TryReadAsync(
         string label,
-        byte commandId,
+        HidFeatureCommand command,
         Func<byte[], int> parse,
         List<string> errors,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await ReadAsync(commandId, parse, cancellationToken).ConfigureAwait(false);
+            return await ReadAsync(command, parse, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
@@ -247,14 +214,14 @@ internal sealed partial class RazerSpeakerAccessoryService : IAsyncDisposable
 
     private async Task<bool?> TryReadAsync(
         string label,
-        byte commandId,
+        HidFeatureCommand command,
         Func<byte[], bool> parse,
         List<string> errors,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await ReadAsync(commandId, parse, cancellationToken).ConfigureAwait(false);
+            return await ReadAsync(command, parse, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpected(exception))
         {

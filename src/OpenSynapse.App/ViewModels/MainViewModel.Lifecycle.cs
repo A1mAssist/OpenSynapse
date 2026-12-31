@@ -5,6 +5,12 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    internal void SetSessionLocked(bool locked)
+    {
+        Refresh.SetSessionLocked(locked);
+        PackMice.SetLocked(locked);
+    }
+
     private void OnRazerWirelessConnectionChanged()
     {
         if (Volatile.Read(ref _disposed) != 0) return;
@@ -46,6 +52,7 @@ public sealed partial class MainViewModel
             row.RefreshLocalization();
         }
         RazerHid.RefreshLocalization();
+        foreach (var mouse in PackMice.Rows) mouse.RefreshLocalization();
         Accessories.RazerIot.RefreshLocalization();
         foreach (var row in BlackSharkDevices)
         {
@@ -65,9 +72,22 @@ public sealed partial class MainViewModel
         OnPropertyChanged(string.Empty);
     }
 
+    internal async Task InitializeProfileAsync(CancellationToken cancellationToken = default)
+    {
+        await LoadProfileAndPacksAsync(cancellationToken);
+        await InitializeDeviceHomeAsync(cancellationToken);
+        _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken);
+        CapsLockLights.Initialize();
+        Macros.InitializeMacroRuntime();
+        if (!IsLiteMode) Firmware.RefreshVersions();
+    }
+
+    private Task LoadProfileAndPacksAsync(CancellationToken token) =>
+        Task.WhenAll(Profiles.LoadAsync(token), DevicePacks.LoadAsync());
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await Profiles.LoadAsync(cancellationToken);
+        await LoadProfileAndPacksAsync(cancellationToken);
         if (!IsLiteMode) await Telemetry.RefreshBatteryHealthAsync(cancellationToken);
         await Refresh.RefreshDevicesAsync(cancellationToken);
         if (!IsLiteMode)
@@ -88,6 +108,7 @@ public sealed partial class MainViewModel
             return;
         }
 
+        PackMice.Dispose();
         CapsLockLights.Dispose();
         WindowsGipHeadsetDiscovery.DevicesChanged -= OnGipHeadsetsChanged;
         Macros.WirelessConnectionChanged -= OnRazerWirelessConnectionChanged;

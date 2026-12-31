@@ -61,6 +61,42 @@ public sealed partial class RazerKeyboardViewModel
         await ApplyPersistedMappingsAsync([new() { ButtonId = 31, FunctionId = 0 }], 3, default);
         if (transport.Writes != writes + 3)
             throw new InvalidOperationException("A mapping snapshot was replayed into a different onboard preset.");
+        await VerifyPresetSettingsAsync();
+    }
+
+    private static async Task VerifyPresetSettingsAsync()
+    {
+        var profile = ProfileDocument.CreateDefault();
+        var transport = new AutoApplyTransport { ActiveProfile = 4 };
+        var vm = new RazerKeyboardViewModel(new("qa-keyboard", 0x02D0, "QA", 91, false), transport,
+            () => profile, _ => Task.FromResult(true));
+        vm.ApplyState(new(null, null, null, null, false, 1000, []) { GameModeOptions = new(true, false, false) });
+        var analog = vm.Analog!;
+        await analog.LoadAsync();
+        vm.SelectedPollingIndex = Array.IndexOf(vm.PollingRates, 500);
+        vm.GameModeDisableAltTab = true;
+        var polling = vm.PreparePollingAutoApply(default)!;
+        var options = vm.PrepareGameModeOptionsAutoApply(default)!;
+        transport.ActiveProfile = 3;
+        await analog.RefreshForProfileAsync(3);
+        if (string.IsNullOrEmpty(await polling()) || string.IsNullOrEmpty(await options()) ||
+            vm.SelectedPollingIndex != vm._appliedPollingIndex || vm.GameModeDisableAltTab || transport.Writes != 0)
+            throw new InvalidOperationException("A queued polling or game-mode edit followed the keyboard to a new slot.");
+
+        transport.ActiveProfile = 2;
+        await analog.RefreshForProfileAsync(2);
+        profile.Devices[vm.ProfileDeviceKey] = new DeviceProfileSettings
+        {
+            Keyboard = new() { PollingRateHertz = 500, GameModeDisableAltTab = true },
+        };
+        await vm.ApplyPersistedProfileAsync(OpenSynapse.Core.Sensors.PowerSourceKind.Unknown);
+        if (vm.CanEditPresetSettings || !vm.CanEdit || transport.Writes != 0)
+            throw new InvalidOperationException("The factory preset accepted restored options or locked unrelated controls.");
+        transport.ActiveProfile = 6;
+        await analog.RefreshForProfileAsync(6);
+        await vm.ApplyPersistedProfileAsync(OpenSynapse.Core.Sensors.PowerSourceKind.Unknown);
+        if (!vm.CanEditPresetSettings || transport.Writes != 2 || transport.Polling != 0x10 || transport.Selection != 7)
+            throw new InvalidOperationException("Writable preset did not restore polling and game-mode options.");
     }
 
     internal static RazerKeyboardViewModel CreateFullscreenPollingPreview(
@@ -152,6 +188,7 @@ public sealed partial class RazerKeyboardViewModel
     {
         internal bool GameMode;
         internal byte Polling = 0x08;
+        internal byte Selection = 3;
         internal byte Brightness = 153;
         internal byte DeadZone = 5;
         internal byte ActiveProfile = 3;
@@ -170,12 +207,13 @@ public sealed partial class RazerKeyboardViewModel
             if (devicePath != "qa-keyboard") throw new InvalidOperationException("Unexpected QA target");
             var bytes = request.ToArray();
             var command = (bytes[7], bytes[8]);
-            if (command is (0x00, 0x08) or (0x00, 0x40) or (0x10, 0x05) or (0x02, 0x28) or (0x05, 0x04))
+            if (command is (0x00, 0x08) or (0x00, 0x40) or (0x00, 0x5A) or (0x10, 0x05) or (0x02, 0x28) or (0x05, 0x04))
             {
                 Writes++;
                 if (FailNextWrite) { FailNextWrite = false; throw new IOException("QA rejected write"); }
                 if (command == (0x00, 0x08)) GameMode = bytes[9] != 0;
                 else if (command == (0x00, 0x40)) Polling = bytes[10];
+                else if (command == (0x00, 0x5A)) Selection = bytes[10];
                 else if (command == (0x02, 0x28)) DeadZone = bytes[10];
                 else if (command == (0x05, 0x04)) ActiveProfile = bytes[9];
                 else Brightness = bytes[11];
@@ -190,7 +228,8 @@ public sealed partial class RazerKeyboardViewModel
                 (0x02, 0xA8) or (0x02, 0x28) => [bytes[9], DeadZone],
                 (0x02, 0xA7) => [bytes[9], 1, 1, 31, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 (0x00, 0x88) or (0x00, 0x08) => [(byte)(GameMode ? 1 : 0), 0, 0, 0],
-                (0x00, 0xC0) or (0x00, 0x40) => [0, Polling],
+                (0x00, 0xC0) or (0x00, 0x40) => [bytes[9], Polling],
+                (0x00, 0xDA) or (0x00, 0x5A) => [bytes[9], Selection, 0],
                 (0x10, 0x85) or (0x10, 0x05) => [Brightness],
                 _ => throw new NotSupportedException(),
             };

@@ -7,10 +7,10 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class BladeProduct710Protocol
 {
-    public const byte TransactionId = 0x1F;
+    public static readonly byte TransactionId = BladeWire.Transaction;
 
     public static byte[] CreateGetNativeDisplayModeRequest() =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x01, 0x0D, 0x8E, new byte[] { 0x00 });
+        BladePanelConfigProtocol.CreateGetMiniLedPanelResolutionRequest();
 
     public static byte[] CreateSetNativeDisplayModeRequest(BladeNativeDisplayMode mode)
     {
@@ -19,12 +19,11 @@ public static class BladeProduct710Protocol
             throw new ArgumentOutOfRangeException(nameof(mode));
         }
 
-        return RazerFeatureReport.CreateRequest(
-            TransactionId, 0x01, 0x0D, 0x0E, new[] { (byte)mode });
+        return BladePanelConfigProtocol.CreateSetMiniLedPanelResolutionRequest(mode);
     }
 
     public static byte[] CreateGetSkuHardwareConfigurationRequest() =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x01, 0x0D, 0x8F, new byte[] { 0x00 });
+        BladePanelConfigProtocol.CreateGetSkuHardwareConfigurationRequest();
 
     public static BladeNativeDisplayMode ParseNativeDisplayMode(ReadOnlySpan<byte> response)
         => ParseNativeDisplayMode(response, CreateGetNativeDisplayModeRequest());
@@ -51,9 +50,9 @@ public static class BladeProduct710Protocol
         Validate(response, request, 1, "Blade SKU hardware configuration", allowRemainingPacketsMismatch: true);
         var raw = response[RazerFeatureReport.ArgumentsOffset];
         return new(
-            (raw & 0x01) != 0,
-            (raw & 0x02) != 0,
-            (raw & 0x04) != 0,
+            (raw & BladeWire.Sku[0]) != 0,
+            (raw & BladeWire.Sku[1]) != 0,
+            (raw & BladeWire.Sku[2]) != 0,
             raw);
     }
 

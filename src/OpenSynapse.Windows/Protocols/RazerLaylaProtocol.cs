@@ -1,51 +1,83 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
-public enum RazerLaylaInput { Click, DoubleClick, TripleClick, Hold, SourceClick, SourceDoubleClick, Clockwise, Anticlockwise }
+public enum RazerLaylaInput
+{
+    Click = 0, DoubleClick = 1, TripleClick = 2, Hold = 3,
+    SourceClick = 4, SourceDoubleClick = 5, Clockwise = 6, Anticlockwise = 7,
+}
 
 /// <summary>0566/rzDevice30Layla and rzHardwareEventsProtocolLaylaParser.</summary>
 public static class RazerLaylaProtocol
 {
-    public const ushort ProductId = 0x0566;
-    public static readonly Guid ServiceUuid = new("0000fd65-0000-1000-8000-00805f9b34fb");
-    public static readonly Guid WriteUuid = new("416d0000-2d52-617a-6572-424c4501f40a");
-    public static readonly Guid NotifyUuid = new("416d0001-2d52-617a-6572-424c4501f40a");
+    private static readonly PackJson Data = TrustedHidData.Load("razer-layla").Object("vendor", "product", "gatt",
+        "lengthType", "retryLittleEndianAbove", "timeoutMs", "restoreTimeoutMs", "mode", "input");
+    private static readonly PackJson Gatt = Data["gatt"].Object("service", "write", "notify");
+    private static readonly PackJson Input = Data["input"].Object("reportId", "minimumLength", "priority");
+    private static readonly PackJson Mode = Data["mode"].Object("id", "enter", "restore");
+    private static readonly byte ModeId = Mode["id"].Byte(), Enter = Mode["enter"].Byte(), Restore = Mode["restore"].Byte();
+    private static readonly PackJson Frame = TrustedHidData.Load("razer-ble30")["frame"];
+    private static readonly int Header = RazerBleProtocol30.RequestHeaderLength,
+        Size = Frame["lengthOffset"].Integer(0, Header - 3), Class = Frame["classOffset"].Integer(0, Header - 1),
+        Command = Frame["commandOffset"].Integer(0, Header - 1), Status = Frame["statusOffset"].Integer(0, Header - 1),
+        RetryLittleEndianAbove = Data["retryLittleEndianAbove"].Integer(1, 0xFFFFFF);
 
-    public static byte[] CreateFrame(byte transaction, byte commandClass, byte command, ReadOnlySpan<byte> payload = default)
+    internal static readonly ushort VendorId = Data["vendor"].HexId();
+    public static readonly ushort ProductId = Data["product"].HexId();
+    public static readonly Guid ServiceUuid = Guid.ParseExact(Gatt["service"].Text(), "D");
+    public static readonly Guid WriteUuid = Guid.ParseExact(Gatt["write"].Text(), "D");
+    public static readonly Guid NotifyUuid = Guid.ParseExact(Gatt["notify"].Text(), "D");
+    internal static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(Data["timeoutMs"].Integer(1, 10000));
+    internal static readonly TimeSpan RestoreTimeout = TimeSpan.FromMilliseconds(Data["restoreTimeoutMs"].Integer(1, 10000));
+    internal static readonly byte InputReport = Input["reportId"].Byte();
+    internal static readonly int InputLength = Input["minimumLength"].Integer(2, 255);
+    private static readonly HidByteLookup[] Inputs;
+
+    static RazerLaylaProtocol()
     {
-        var frame = RazerBleProtocol30.CreateFrame(transaction, commandClass, command, payload: payload);
-        (frame[1], frame[3]) = (frame[3], frame[1]);
-        return frame;
+        Data["lengthType"].Require("u24be");
+        var occupied = new HashSet<int> { 0 };
+        Inputs = Input["priority"].Array(1, InputLength - 1)
+            .Select(field => HidByteLookup.Parse(field, InputLength, 0, (int)RazerLaylaInput.Anticlockwise, occupied)).ToArray();
     }
+
+    public static byte[] CreateFrame(byte transaction, byte commandClass, byte command, ReadOnlySpan<byte> payload = default) =>
+        CreateFrame(transaction, commandClass, command, 0, payload);
 
     public static byte[] CreateFrame(
         byte transaction,
         byte commandClass,
         byte command,
         byte param6,
-        ReadOnlySpan<byte> payload = default)
+        ReadOnlySpan<byte> payload = default) =>
+        WithLaylaLength(RazerBleProtocol30.CreateFrame(transaction, commandClass, command, param6, 0, payload));
+
+    internal static byte[] CreateMode(byte transaction, bool restore) =>
+        WithLaylaLength(RazerBleProtocol30.CreateSetDeviceMode(transaction, ModeId, restore ? Restore : Enter));
+
+    private static byte[] WithLaylaLength(byte[] frame)
     {
-        var frame = RazerBleProtocol30.CreateFrame(
-            transaction, commandClass, command, param6, 0, payload);
-        (frame[1], frame[3]) = (frame[3], frame[1]);
+        frame.AsSpan(Size, 3).Reverse();
         return frame;
     }
 
     public static RazerBleResponse ParseResponse(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < 8) throw new InvalidOperationException("Layla reply has no complete header.");
-        var length = (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
+        if (bytes.Length < Header) throw new InvalidOperationException("Layla reply has no complete header.");
+        var length = (bytes[Size] << 16) | (bytes[Size + 1] << 8) | bytes[Size + 2];
         // The local Electron strategy accepts this firmware length anomaly.
-        if (length > 65535) length = bytes[1] | (bytes[2] << 8) | (bytes[3] << 16);
-        if (bytes.Length != 8 + length) throw new InvalidOperationException("Layla reply length mismatch.");
-        return new(bytes[0], bytes[4], bytes[5], bytes[7], bytes[8..].ToArray(), 8);
+        if (length > RetryLittleEndianAbove) length = RazerBleProtocol30.PayloadLength(bytes);
+        if (bytes.Length != Header + length) throw new InvalidOperationException("Layla reply length mismatch.");
+        return new(RazerBleProtocol30.Transaction(bytes), bytes[Class], bytes[Command], bytes[Status], bytes[Header..].ToArray(), Header);
     }
 
     public static RazerLaylaInput? ParseInput(ReadOnlySpan<byte> report)
     {
-        if (report.Length < 4 || report[0] != 1) return null;
-        // The JS gives source precedence over top, and top precedence over rotation.
-        if (report[1] != 0) return report[1] switch { 1 => RazerLaylaInput.SourceClick, 2 => RazerLaylaInput.SourceDoubleClick, _ => null };
-        if (report[2] != 0) return report[2] switch { 1 => RazerLaylaInput.Click, 2 => RazerLaylaInput.DoubleClick, 3 => RazerLaylaInput.TripleClick, 4 => RazerLaylaInput.Hold, _ => null };
-        return report[3] switch { 1 => RazerLaylaInput.Clockwise, 255 => RazerLaylaInput.Anticlockwise, _ => null };
+        if (report.Length < InputLength || report[0] != InputReport) return null;
+        // A nonzero unknown code still suppresses lower-priority inputs.
+        foreach (var input in Inputs)
+            if (input.Code(report) != 0) return (RazerLaylaInput?)input.Read(report);
+        return null;
     }
 }

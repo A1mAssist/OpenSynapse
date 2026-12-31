@@ -28,8 +28,8 @@ public sealed partial class RazerGamepadService
     // The JS feature modules address the two sticks/triggers as control 1/2 and the
     // four motors as 5..8; the control-id list is diagnostic, not a replacement for
     // those fixed middleware handles.
-    private static readonly byte[] StickControlIds = [1, 2];
-    private static readonly byte[] VibrationMotorIds = [5, 6, 7, 8];
+    private static IReadOnlyList<byte> StickControlIds => RazerGamepadProtocol.StickIds;
+    private static IReadOnlyList<byte> VibrationMotorIds => RazerGamepadProtocol.MotorIds;
 
     private readonly IRazerFeatureTransport _transport;
     private readonly string _devicePath;
@@ -40,7 +40,7 @@ public sealed partial class RazerGamepadService
     private readonly ushort _endpointProductId;
     private readonly RazerGamepadLink? _linkOverride;
     private RazerGamepadLink? _resolvedLink;
-    private byte _transactionId = 0x1F;
+    private byte _transactionId = RazerGamepadProtocol.InitialTransaction;
     private byte _profileId;
 
     internal RazerGamepadService(
@@ -69,9 +69,7 @@ public sealed partial class RazerGamepadService
     public static bool IsSupported(ushort productId) => Products.ContainsKey(RazerProductAliases.Canonical(productId));
 
     public static byte ReportIdFor(ushort productId) =>
-        RazerProductAliases.Canonical(productId) is 0x0A57 or 0x0A74 or 0x0A7C
-            ? (byte)10
-            : RazerGamepadProtocol.ReportId;
+        RazerGamepadProtocol.EndpointReportId(RazerProductAliases.Canonical(productId));
 
     public static bool SupportsBattery(ushort productId) =>
         RazerProductAliases.Canonical(productId) is 0x0A4C or 0x0A57 or 0x0A74 or 0x1025 or 0x1030;
@@ -264,8 +262,8 @@ public sealed partial class RazerGamepadService
 
         var vibration = await TryReadAsync(
             "vibration scale",
-            transaction => RazerGamepadProtocol.CreateGetVibrationScaleRequest(transaction, _profileId, 5),
-            response => RazerGamepadProtocol.ReadVibrationScale(response, 5, _profileId),
+            transaction => RazerGamepadProtocol.CreateGetVibrationScaleRequest(transaction, _profileId, VibrationMotorIds[0]),
+            response => RazerGamepadProtocol.ReadVibrationScale(response, VibrationMotorIds[0], _profileId),
             cancellationToken).ConfigureAwait(false);
         var ignoreDPad = await TryReadAsync(
             "ignore d-pad diagonals",
@@ -462,9 +460,10 @@ public sealed partial class RazerGamepadService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(assignment);
-        if (assignment.Size > 5 || assignment.Data.Length > 5)
+        if (assignment.Size > RazerGamepadProtocol.AssignmentDataLength ||
+            assignment.Data.Length > RazerGamepadProtocol.AssignmentDataLength)
         {
-            throw new ArgumentException("Button-assignment data is limited to five bytes.", nameof(assignment));
+            throw new ArgumentException($"Button-assignment data is limited to {RazerGamepadProtocol.AssignmentDataLength} bytes.", nameof(assignment));
         }
 
         RazerGamepadButtonAssignment? previous = null;
@@ -614,19 +613,7 @@ public sealed partial class RazerGamepadService
         actual.DataSize == expected.Size &&
         actual.Data.Take(actual.DataSize).SequenceEqual(expected.Data.Take(expected.Size));
 
-    private byte NextTransactionId()
-    {
-        if (_transactionId >= 0x1F)
-        {
-            _transactionId = 0;
-        }
-        else
-        {
-            _transactionId++;
-        }
-
-        return _transactionId;
-    }
+    private byte NextTransactionId() => _transactionId = RazerGamepadProtocol.NextTransaction(_transactionId);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

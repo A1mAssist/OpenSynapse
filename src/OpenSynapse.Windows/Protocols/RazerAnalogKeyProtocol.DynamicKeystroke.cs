@@ -20,25 +20,10 @@ public sealed record RazerDynamicKeystrokeInterruptSettings(
 
 public static partial class RazerAnalogKeyProtocol
 {
-    public const int MaxDynamicKeystrokeInterruptKeys = 4;
-    private const byte DynamicKeystrokeProtocolClass = 0x02;
-    private const byte GetDynamicKeystrokeInterruptsCommand = 0xAE;
-    private const byte SetDynamicKeystrokeInterruptsCommand = 0x2E;
-    private const byte DynamicKeystrokeInterruptsSize = 7;
+    public static int MaxDynamicKeystrokeInterruptKeys => RazerAnalogWire.Interrupt.MaxRows;
 
-    public static byte[] CreateGetDynamicKeystrokeInterruptsRequest(
-        byte transactionId,
-        byte profileId)
-    {
-        Span<byte> arguments = stackalloc byte[DynamicKeystrokeInterruptsSize];
-        arguments[0] = profileId;
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            DynamicKeystrokeInterruptsSize,
-            DynamicKeystrokeProtocolClass,
-            GetDynamicKeystrokeInterruptsCommand,
-            arguments);
-    }
+    public static byte[] CreateGetDynamicKeystrokeInterruptsRequest(byte transactionId, byte profileId) =>
+        RazerAnalogWire.Interrupt.Get(transactionId, [profileId]);
 
     public static byte[] CreateSetDynamicKeystrokeInterruptsRequest(
         byte transactionId,
@@ -59,51 +44,26 @@ public static partial class RazerAnalogKeyProtocol
                 $"At most {MaxDynamicKeystrokeInterruptKeys} interrupt keys fit.");
         }
 
-        Span<byte> arguments = stackalloc byte[DynamicKeystrokeInterruptsSize];
-        arguments[0] = profileId;
-        arguments[1] = enabled ? (byte)0x01 : (byte)0x00;
-        arguments[2] = (byte)mode;
-        for (var index = 0; index < keyIds.Count; index++)
-        {
-            arguments[3 + index] = keyIds[index];
-        }
-
-        return RazerFeatureReport.CreateRequest(
-            transactionId,
-            DynamicKeystrokeInterruptsSize,
-            DynamicKeystrokeProtocolClass,
-            SetDynamicKeystrokeInterruptsCommand,
-            arguments);
+        var command = RazerAnalogWire.Interrupt;
+        var data = command.Payload([profileId, Flag(enabled), (byte)mode], keyIds.Count);
+        for (var i = 0; i < keyIds.Count; i++) data[command.Offset(i) + command.Row[0]] = keyIds[i];
+        return command.Request(transactionId, true, data);
     }
 
-    public static RazerDynamicKeystrokeInterruptSettings ParseDynamicKeystrokeInterrupts(
-        ReadOnlySpan<byte> response)
+    public static RazerDynamicKeystrokeInterruptSettings ParseDynamicKeystrokeInterrupts(ReadOnlySpan<byte> response)
     {
-        var data = Arguments(response, 3);
-        if (data.Length > DynamicKeystrokeInterruptsSize)
-        {
-            throw new InvalidDataException(
-                "Dynamic keystroke interrupt settings exceed the seven-byte response.");
-        }
-        if (data[1] > 1 || data[2] > 1)
-        {
-            throw new InvalidDataException(
-                "Dynamic keystroke interrupt settings contain an invalid enabled or mode value.");
-        }
+        var command = RazerAnalogWire.Interrupt;
+        var data = command.Read(response);
+        if (data.Length > command.Capacity)
+            throw new InvalidDataException("Dynamic keystroke interrupt settings exceed the response capacity.");
+        var enabled = data[command.Header[1]];
+        var mode = (RazerDynamicKeystrokeInterruptMode)data[command.Header[2]];
+        if (enabled > 1 || !Enum.IsDefined(mode))
+            throw new InvalidDataException("Dynamic keystroke interrupt settings contain an invalid enabled or mode value.");
 
-        var keys = new List<byte>(MaxDynamicKeystrokeInterruptKeys);
-        for (var index = 3; index < data.Length; index++)
-        {
-            if (data[index] != 0)
-            {
-                keys.Add(data[index]);
-            }
-        }
-
-        return new RazerDynamicKeystrokeInterruptSettings(
-            data[0],
-            data[1] == 1,
-            (RazerDynamicKeystrokeInterruptMode)data[2],
-            keys);
+        var keys = new List<byte>(command.MaxRows);
+        for (var offset = command.Header.Length + command.Row[0]; offset < data.Length; offset += command.Stride)
+            if (data[offset] != 0) keys.Add(data[offset]);
+        return new(data[command.Header[0]], enabled == 1, mode, keys);
     }
 }

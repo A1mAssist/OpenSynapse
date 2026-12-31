@@ -6,25 +6,25 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class RazerLaylaOledProtocol
 {
-    public const byte CommandClass = 0x17;
+    public static readonly byte CommandClass = RazerOledWire.Class;
 
-    public const byte GetBrightness = 0x83;
-    public const byte SetBrightness = 0x03;
-    public const byte GetTimeToHome = 0x84;
-    public const byte SetTimeToHome = 0x04;
-    public const byte GetTimeToDim = 0x85;
-    public const byte SetTimeToDim = 0x05;
-    public const byte GetHomeScreenItem = 0x88;
-    public const byte SetHomeScreenItem = 0x08;
-    public const byte GetLanguage = 0x89;
-    public const byte SetLanguage = 0x09;
-    public const byte GetLowPowerMode = 0x8A;
-    public const byte GetRollerDirection = 0x8C;
-    public const byte SetRollerDirection = 0x0C;
-    public const byte GetLowBatteryPercent = 0x8D;
-    public const byte SetLowBatteryPercent = 0x0D;
-    public const byte GetScreensaver = 0x8F;
-    public const byte SetScreensaver = 0x0F;
+    public static readonly byte GetBrightness = RazerOledWire.Layla(nameof(GetBrightness));
+    public static readonly byte SetBrightness = RazerOledWire.Layla(nameof(SetBrightness));
+    public static readonly byte GetTimeToHome = RazerOledWire.Layla(nameof(GetTimeToHome));
+    public static readonly byte SetTimeToHome = RazerOledWire.Layla(nameof(SetTimeToHome));
+    public static readonly byte GetTimeToDim = RazerOledWire.Layla(nameof(GetTimeToDim));
+    public static readonly byte SetTimeToDim = RazerOledWire.Layla(nameof(SetTimeToDim));
+    public static readonly byte GetHomeScreenItem = RazerOledWire.Layla(nameof(GetHomeScreenItem));
+    public static readonly byte SetHomeScreenItem = RazerOledWire.Layla(nameof(SetHomeScreenItem));
+    public static readonly byte GetLanguage = RazerOledWire.Layla(nameof(GetLanguage));
+    public static readonly byte SetLanguage = RazerOledWire.Layla(nameof(SetLanguage));
+    public static readonly byte GetLowPowerMode = RazerOledWire.Layla(nameof(GetLowPowerMode));
+    public static readonly byte GetRollerDirection = RazerOledWire.Layla(nameof(GetRollerDirection));
+    public static readonly byte SetRollerDirection = RazerOledWire.Layla(nameof(SetRollerDirection));
+    public static readonly byte GetLowBatteryPercent = RazerOledWire.Layla(nameof(GetLowBatteryPercent));
+    public static readonly byte SetLowBatteryPercent = RazerOledWire.Layla(nameof(SetLowBatteryPercent));
+    public static readonly byte GetScreensaver = RazerOledWire.Layla(nameof(GetScreensaver));
+    public static readonly byte SetScreensaver = RazerOledWire.Layla(nameof(SetScreensaver));
 
     public const int MaxBrightness = 100;
     public const int MaxLowBatteryPercent = 100;
@@ -64,6 +64,7 @@ public static class RazerLaylaOledProtocol
             throw new InvalidDataException("Layla OLED screensaver response is malformed.");
         }
 
-        return (data[0], data[1]);
+        var offsets = RazerOledWire.Screensaver;
+        return (data[offsets[0]], data[offsets[1]]);
     }
 }

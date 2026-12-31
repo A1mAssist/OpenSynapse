@@ -77,7 +77,6 @@ public sealed partial class BladeLightingController : IBladeLightingController
     // Stay well below the observed sub-30-second firmware idle window without becoming a frame pump.
     private static readonly TimeSpan NativeEffectKeepAliveInterval = TimeSpan.FromSeconds(5);
     private static readonly RazerRgb DefaultRestoreColor = new(0x99, 0xDD, 0x72);
-    private static readonly TimeSpan MatrixWait = TimeSpan.FromMilliseconds(1);
 
     private readonly IRazerFeatureTransport _transport;
     private readonly RazerDeviceRegistry _registry;
@@ -91,7 +90,7 @@ public sealed partial class BladeLightingController : IBladeLightingController
     private WindowsKeyboardLightingAdapter? _keyboardInput;
     private BladeSoftwareModeCoordinator.BladeSoftwareModeLease? _modeLease;
     private Task _runtimeCompletion = Task.CompletedTask;
-    private byte _transactionId;
+    private int _transactionSequence = -1;
     private bool _nativeEffectActive;
     private string? _nativeEffectDevicePath;
     private CancellationTokenSource? _nativeEffectKeepAliveCancellation;

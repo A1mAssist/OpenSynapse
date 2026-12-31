@@ -161,6 +161,7 @@ internal sealed partial class DisplayPowerNotification
             (unchecked((nuint)wParam.ToInt64()) is DbtDeviceArrival or DbtDeviceRemoveComplete or DbtDevNodesChanged))
         {
             WindowsHidDiscovery.InvalidateInterfaceCache();
+            _viewModel.PackMice.Invalidate(usbOnly: true);
             _viewModel.RazerHid.InvalidateUnresolvedEndpointCache();
             _viewModel.RazerHid.InvalidateKeyboardMappingReplay();
             _viewModel.Refresh.RequestDeviceRefresh("device-change");
@@ -305,6 +306,7 @@ internal sealed partial class DisplayPowerNotification
     private void QueueDisplayTransition(bool suspending)
     {
         var available = _displayStateOn && !_systemSuspended;
+        _dispatcherQueue.TryEnqueue(() => _viewModel.PackMice.SetDisplayAvailable(available));
         DisplayCaptureLifecycle.Shared.SetDisplayAvailable(available);
         _powerTransition = _powerTransition.ContinueWith(
             _ => RunDisplayTransitionAsync(available, suspending),

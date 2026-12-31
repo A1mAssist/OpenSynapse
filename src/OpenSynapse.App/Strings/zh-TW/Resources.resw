@@ -6546,6 +6546,88 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>請在裝置頁的「Razer 驅動程式」中安裝或修復驅動程式，然後重新插拔鍵盤並重新整理。</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>鍵盤保留鍵</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>缺少按鍵復原元件。請修復 OpenSynapse 安裝後再試一次。</value></data>
+  <data name="PackReadOnly" xml:space="preserve"><value>尚未驗證實機寫入，目前僅能讀取。</value></data>
+  <data name="PackReadFailed" xml:space="preserve"><value>讀取失敗。請檢查連線後重試。</value></data>
+  <data name="PackWriteFailed" xml:space="preserve"><value>無法確認變更。請重新讀取裝置。</value></data>
+  <data name="PackSaveFailed" xml:space="preserve"><value>裝置設定已變更，但設定檔尚未儲存。</value></data>
+  <data name="PackScopeChanged" xml:space="preserve"><value>裝置或設定檔已切換，請重新編輯。</value></data>
+  <data name="PackIncompatible" xml:space="preserve"><value>目前的裝置不支援這些設定。</value></data>
+  <data name="PackBusy" xml:space="preserve"><value>裝置暫時無法使用。</value></data>
+  <data name="SettingsGroupDeviceSupport" xml:space="preserve"><value>裝置支援</value></data>
+  <data name="PackCatalogTitle" xml:space="preserve"><value>離線社群目錄</value></data>
+  <data name="PackCatalogHint" xml:space="preserve"><value>只讀取所選資料夾中的 .osdevice。發行者未經驗證，請逐版核對權限。</value></data>
+  <data name="PackCatalogBrowse" xml:space="preserve"><value>選擇資料夾</value></data>
+  <data name="PackCatalogCount" xml:space="preserve"><value>找到 {0} 個版本，略過 {1} 個重複或無效的檔案。</value></data>
+  <data name="PackCatalogLimits" xml:space="preserve"><value>請選擇本機資料夾，最多 32 個裝置套件，合計不超過 32 MiB。</value></data>
+  <data name="PackCatalogOrigin" xml:space="preserve"><value>社群目錄 · 發行者未驗證 · {0}</value></data>
+  <data name="PackRevoke" xml:space="preserve"><value>撤銷此版本</value></data>
+  <data name="PackRevoked" xml:space="preserve"><value>此版本已撤銷。請還原或更新至其他版本。</value></data>
+  <data name="PackConfirmRevoke" xml:space="preserve"><value>撤銷 {0} v{1}？此版本將立即停用，此使用者無法重新安裝或啟用。其他版本不受影響。</value></data>
+  <data name="PackTitle" xml:space="preserve"><value>本機裝置套件</value></data>
+  <data name="PackHint" xml:space="preserve"><value>選取 .osdevice 檔案，先查看適用機型和權限。安裝後需手動啟用。</value></data>
+  <data name="PackImport" xml:space="preserve"><value>匯入本機套件</value></data>
+  <data name="PackInstall" xml:space="preserve"><value>安裝</value></data>
+  <data name="PackUpdate" xml:space="preserve"><value>更新</value></data>
+  <data name="PackRollback" xml:space="preserve"><value>回復至 {0}</value></data>
+  <data name="PackUninstall" xml:space="preserve"><value>解除安裝</value></data>
+  <data name="PackConfirmUninstall" xml:space="preserve"><value>要解除安裝「{0}」嗎？將保留裝置設定檔。</value></data>
+  <data name="PackConfirmRollback" xml:space="preserve"><value>要將「{0}」回復至 {1} 嗎？回復後需重新啟用。</value></data>
+  <data name="PackPreview" xml:space="preserve"><value>預覽 · {0}</value></data>
+  <data name="PackOrigin" xml:space="preserve"><value>本機檔案 · {0}</value></data>
+  <data name="PackMatches" xml:space="preserve"><value>適用裝置：{0}</value></data>
+  <data name="PackRequestsRead" xml:space="preserve"><value>要求讀取：{0}</value></data>
+  <data name="PackRequestsWrite" xml:space="preserve"><value>要求寫入：{0}</value></data>
+  <data name="PackDpiStages" xml:space="preserve"><value>{0}–{1} 段，{2}–{3} DPI，間距 {4}</value></data>
+  <data name="PackOffline" xml:space="preserve"><value>僅可離線預覽。此通訊協定或機型尚未獲准存取裝置。</value></data>
+  <data name="PackConflict" xml:space="preserve"><value>「{0}」已在使用此裝置。請先停用該套件。</value></data>
+  <data name="PackReserved" xml:space="preserve"><value>此裝置已由內建功能管理。</value></data>
+  <data name="PackSimulation" xml:space="preserve"><value>僅用於模擬裝置，不會存取實體硬體。</value></data>
+  <data name="PackReplaces" xml:space="preserve"><value>將取代 {0} 版。更新後需重新啟用。</value></data>
+  <data name="PackPrevious" xml:space="preserve"><value>舊版：{0}</value></data>
+  <data name="PackNeedsNewer" xml:space="preserve"><value>已安裝 {0} 版。請選取較新的版本。</value></data>
+  <data name="PackWrongId" xml:space="preserve"><value>所選檔案不適用於此裝置套件。請選取「{0}」的更新檔。</value></data>
+  <data name="PackBadFile" xml:space="preserve"><value>裝置套件無效。請檢查檔案後重試。{0}</value></data>
+  <data name="PackFileError" xml:space="preserve"><value>無法處理裝置套件。請檢查檔案和存取權限後重試。</value></data>
+  <data name="PackInstalled" xml:space="preserve"><value>已安裝的裝置套件</value></data>
+  <data name="PackLoadFailures" xml:space="preserve"><value>有 {0} 個裝置套件無法載入，已跳過。請檢查檔案與存取權限。</value></data>
+  <data name="PackCheckOnEnable" xml:space="preserve"><value>啟用後會檢查連線。</value></data>
+  <data name="PackDpiRangeError" xml:space="preserve"><value>請輸入介於 {0} 到 {1} 的 DPI，間距為 {2}。</value></data>
+  <data name="ProfileRulesReadOnly.Text" xml:space="preserve"><value>程式自動切換</value></data>
+  <data name="ProfileManageRules.Content" xml:space="preserve"><value>管理自動切換</value></data>
+  <data name="ProfileEffectiveContext" xml:space="preserve"><value>目前套用：{0} · {1}</value></data>
+  <data name="PackReadTimeout" xml:space="preserve"><value>讀取逾時。請喚醒裝置後重試。</value></data>
+  <data name="PackWrongSlot" xml:space="preserve"><value>目前僅支援內建設定檔 1。請在裝置上確認插槽後重新讀取。</value></data>
+  <data name="PackUnsupportedDevice" xml:space="preserve"><value>裝置、韌體或控制介面與此裝置包不符。</value></data>
+  <data name="PackAccessDenied" xml:space="preserve"><value>無法存取裝置介面。請關閉其他控制軟體後重試。</value></data>
+  <data name="PackChargeLevel" xml:space="preserve"><value>電量等級</value></data>
+  <data name="PackChargeCritical" xml:space="preserve"><value>電量極低</value></data>
+  <data name="PackChargeLow" xml:space="preserve"><value>電量低</value></data>
+  <data name="PackChargeMedium" xml:space="preserve"><value>電量中等</value></data>
+  <data name="PackChargeHigh" xml:space="preserve"><value>電量高</value></data>
+  <data name="PackChargeFull" xml:space="preserve"><value>滿電</value></data>
+  <data name="PackVectors" xml:space="preserve"><value>離線樣本通過：{0}</value></data>
+  <data name="PackAck" xml:space="preserve"><value>裝置已回應，目前 DPI 無法讀回。</value></data>
+  <data name="PackRestored" xml:space="preserve"><value>同步 DPI 失敗，已核對並還原原值。</value></data>
+  <data name="PackRestoreDpi" xml:space="preserve"><value>啟動、重新連線或喚醒時還原此 DPI</value></data>
+  <data name="PackReservedButton" xml:space="preserve"><value>韌體保留</value></data>
+  <data name="PackAuthorTitle" xml:space="preserve"><value>適配工作室</value></data>
+  <data name="PackAuthorHint" xml:space="preserve"><value>編輯裝置套件副本。離線驗證不會讀寫裝置，匯出後需另行安裝。</value></data>
+  <data name="PackAuthorClose" xml:space="preserve"><value>關閉</value></data>
+  <data name="PackAuthorSource" xml:space="preserve"><value>從裝置或套件開始</value></data>
+  <data name="PackAuthorStart" xml:space="preserve"><value>沿用協定</value></data>
+  <data name="PackAuthorDocument" xml:space="preserve"><value>定義檔</value></data>
+  <data name="PackAuthorSection" xml:space="preserve"><value>欄位群組</value></data>
+  <data name="PackAuthorKey" xml:space="preserve"><value>+ 按鍵</value></data>
+  <data name="PackAuthorView" xml:space="preserve"><value>+ 檢視</value></data>
+  <data name="PackAuthorSample" xml:space="preserve"><value>+ 樣本</value></data>
+  <data name="PackAuthorVerify" xml:space="preserve"><value>離線驗證並預覽</value></data>
+  <data name="PackAuthorExport" xml:space="preserve"><value>匯出套件…</value></data>
+  <data name="PackAuthorDiscard" xml:space="preserve"><value>捨棄尚未匯出的變更？</value></data>
+  <data name="PackAuthorPassed" xml:space="preserve"><value>離線驗證通過。請在下方核對裝置預覽。</value></data>
+  <data name="PackAuthorSnapshot" xml:space="preserve"><value>上次讀數（唯讀）</value></data>
+  <data name="PackAuthorSimulated" xml:space="preserve"><value>模擬值（唯讀）</value></data>
+  <data name="PackAuthorSaved" xml:space="preserve"><value>已匯出 {0}。</value></data>
+  <data name="PackStudioOwned" xml:space="preserve"><value>Studio 正在控制燈光。停止輸出後可調整靜態顏色。</value></data>
   <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>大寫鎖定指示燈</value></data>
   <data name="CapsLockLightFollow" xml:space="preserve"><value>跟隨原有燈效</value></data>
   <data name="CapsLockLightDark" xml:space="preserve"><value>大寫時熄滅</value></data>

@@ -1,3 +1,5 @@
+using Wire = OpenSynapse.Windows.Protocols.RazerAnalogWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public readonly record struct RazerAnalogJoystickMappingMode(byte ProfileId, byte MappingMode);
@@ -42,11 +44,6 @@ public enum RazerControllerButton : byte
 /// </summary>
 public static class RazerAnalogJoystickProtocol
 {
-    private const byte CommandClass = 0x02;
-    private const byte GetReportMode = 0xB8;
-    private const byte SetReportMode = 0x38;
-    private const byte GetMappingMode = 0xB9;
-    private const byte SetMappingMode = 0x39;
     private const ushort HuntsmanV3ProProductId = 0x02A6;
     private const byte HuntsmanV3ProKeyLFirmwareId = 39;
 
@@ -54,11 +51,8 @@ public static class RazerAnalogJoystickProtocol
     /// Firmware key ids exposed by the existing analog-joystick editor for every
     /// analog keyboard generation.
     /// </summary>
-    public static IReadOnlyList<byte> DefaultJoystickKeyIds { get; } = Array.AsReadOnly<byte>(
-    [
-        18, 31, 32, 33, 17, 19, 20, 26, 21, 35,
-        61, 44, 58, 60, 16, 2, 3, 4, 5,
-    ]);
+    public static IReadOnlyList<byte> DefaultJoystickKeyIds { get; } = Array.AsReadOnly(
+        Wire.Definition["joystickKeys"].Array(1, byte.MaxValue).Select(key => key.Byte()).ToArray());
 
     /// <summary>
     /// Bundle 6737 for 02A6 defines these four controller inputs with firmware ids
@@ -104,31 +98,24 @@ public static class RazerAnalogJoystickProtocol
             RazerControllerButton.RightStickLeft or
             RazerControllerButton.RightStickRight;
 
-    public static byte[] CreateGetReportModeRequest(byte transactionId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId, 1, CommandClass, GetReportMode, new byte[] { 0x00 });
+    public static byte[] CreateGetReportModeRequest(byte transactionId) => Wire.JoystickReport.Get(transactionId);
 
     public static byte[] CreateSetReportModeRequest(byte transactionId, byte reportMode) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId, 1, CommandClass, SetReportMode, new[] { reportMode });
+        Wire.JoystickReport.Set(transactionId, [reportMode]);
 
     public static byte[] CreateGetMappingModeRequest(byte transactionId, byte profileId) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId, 2, CommandClass, GetMappingMode, new[] { profileId, (byte)0x00 });
+        Wire.JoystickMapping.Get(transactionId, [profileId]);
 
-    public static byte[] CreateSetMappingModeRequest(
-        byte transactionId,
-        byte profileId,
-        byte mappingMode) =>
-        RazerFeatureReport.CreateRequest(
-            transactionId, 2, CommandClass, SetMappingMode, new[] { profileId, mappingMode });
+    public static byte[] CreateSetMappingModeRequest(byte transactionId, byte profileId, byte mappingMode) =>
+        Wire.JoystickMapping.Set(transactionId, [profileId, mappingMode]);
 
     public static byte ParseReportMode(ReadOnlySpan<byte> response) =>
-        RazerHidStandardProtocol.Arguments(response, 1)[0];
+        Wire.JoystickReport.Read(response)[Wire.JoystickReport.Header[0]];
 
     public static RazerAnalogJoystickMappingMode ParseMappingMode(ReadOnlySpan<byte> response)
     {
-        var data = RazerHidStandardProtocol.Arguments(response, 2);
-        return new RazerAnalogJoystickMappingMode(data[0], data[1]);
+        var command = Wire.JoystickMapping;
+        var data = command.Read(response);
+        return new(data[command.Header[0]], data[command.Header[1]]);
     }
 }

@@ -19,7 +19,7 @@ public sealed partial class RazerHeadsetAudioService
         List<string> errors, CancellationToken token)
     {
         var power = await ProbeCarolPowerAsync(errors, token).ConfigureAwait(false);
-        var externalPower = _productId == 0x05A2
+        var externalPower = RazerCarolAudioProtocol.HasExternalPower(_productId)
             ? await ProbeProtocol25Async("external power", RazerCarolAudioProtocol.GetExternalPower,
                 RazerCarolAudioProtocol.ReadExternalPower, errors, token).ConfigureAwait(false)
             : (Ok: false, Value: (byte)0);

@@ -1,3 +1,5 @@
+using OpenSynapse.Core.DevicePacks;
+
 namespace OpenSynapse.Windows.Protocols;
 
 public enum RazerGipSetting
@@ -19,62 +21,34 @@ public sealed record RazerGipControl(
 
 public static partial class RazerGipHeadsetProtocol
 {
-    // Only controls exposed for this product in devicefactory.js and its device pages.
+    private sealed record ControlDefinition(RazerGipControl Control, HashSet<ushort>? Products,
+        RazerGipHeadsetDialect[]? Dialects, Version? MinimumFirmware);
+
+    private static class ControlCatalog
+    {
+        internal static readonly ControlDefinition[] Items = Definition["controls"].Array(1, 256).Select(json =>
+        {
+            json.Object("setting", "read", "write", "request", "offset", "size", "maximum", "group", "products", "dialects", "firmware", "divisor");
+            var size = json["size"].Integer(1, 2);
+            var divisor = json.Has("divisor") ? Number(json["divisor"]) : 1;
+            if (divisor <= 0) throw json.Error("positive display divisor required");
+            var setting = Enum.GetValues<RazerGipSetting>().Single(value => value.ToString() == json["setting"].Text());
+            var control = new RazerGipControl(setting, json["read"].HexId(), json["write"].HexId(), Bytes(json["request"], FrameLength),
+                json["offset"].Integer(0, FrameLength - size), size, json["maximum"].Integer(1, size == 2 ? ushort.MaxValue : byte.MaxValue),
+                json["group"].Text(), divisor);
+            return new ControlDefinition(control, json.Has("products") ? ProductSet(json["products"]) : null,
+                json.Has("dialects") ? json["dialects"].Array(1, 6).Select(x => CommandTable[x.Text()].Dialect).ToArray() : null,
+                json.Has("firmware") ? Version.Parse(json["firmware"].Text()) : null);
+        }).ToArray();
+    }
+
     public static IReadOnlyList<RazerGipControl> Controls(ushort productId, Version? firmware = null)
     {
         var dialect = ResolveDialect(productId);
-        var result = new List<RazerGipControl>();
-        void Add(RazerGipSetting setting, ushort read, ushort write, byte[] request,
-            int offset, int size, int maximum, string group, double divisor = 1) =>
-            result.Add(new(setting, read, write, request, offset, size, maximum, group, divisor));
-
-        if (dialect == RazerGipHeadsetDialect.Simone)
-        {
-            Add(RazerGipSetting.MicBoost, 0x088C, 0x080C, [0, 0], 1, 1, 1, "Microphone");
-            Add(RazerGipSetting.MicNoiseReduction, 0x088D, 0x080D, [0, 0], 1, 1, 1, "Microphone");
-            Add(RazerGipSetting.MicNormalizationEnabled, 0x088E, 0x080E, [0, 0, 0], 1, 1, 1, "Microphone");
-            Add(RazerGipSetting.MicNormalizationLevel, 0x088E, 0x080E, [0, 0, 0], 2, 1, 100, "Microphone");
-        }
-        if (productId == 0x0A25)
-        {
-            Add(RazerGipSetting.DimLightingSeconds, 0x078B, 0x070B, [1, 0, 0, 33, 0], 1, 2, 3600, "Lighting", 60);
-            Add(RazerGipSetting.OffLightingSeconds, 0x078A, 0x070A, [0, 0], 0, 2, 3600, "Lighting", 60);
-        }
-        if (productId is 0x0A30 or 0x0A41 or 0x0A4D or 0x0A50)
-            Add(RazerGipSetting.SidetoneLevel, 0x1900, 0x9900, [], 0, 1, 255, "Microphone", 2.55);
-        if (dialect is RazerGipHeadsetDialect.SimoneX or RazerGipHeadsetDialect.OdessaT1R or RazerGipHeadsetDialect.ValkyrieT1T2)
-            Add(RazerGipSetting.AutoShutdownMinutes, 0x2C00, 0xAC00, [], 0, 1, 60, "Power");
-        if (dialect is RazerGipHeadsetDialect.ValkyrieT3 or RazerGipHeadsetDialect.Protocol40)
-        {
-            Add(RazerGipSetting.SleepSeconds, 0x0783, 0x0703,
-                dialect == RazerGipHeadsetDialect.ValkyrieT3 ? [0, 0] : [], 0, 2, 3600, "Power", 60);
-            Add(RazerGipSetting.AutoSleepEnabled, 0x0788, 0x0708,
-                dialect == RazerGipHeadsetDialect.ValkyrieT3 ? [1, 0] : [1], 1, 1, 1, "Power");
-        }
-        if (dialect == RazerGipHeadsetDialect.ValkyrieT3)
-        {
-            Add(RazerGipSetting.SidetoneLevel, 0x1883, 0x1803, [1, 3, 0], 2, 1, 255, "Microphone", 2.55);
-            Add(RazerGipSetting.MicNoiseReduction, 0x188F, 0x180F, [0, 0], 1, 1, 1, "Microphone");
-            if (firmware is null || firmware >= new Version(1, 5, 0))
-                Add(RazerGipSetting.MicMutePrompt, 0x1890, 0x1810, [1, 0, 0], 2, 1, 1, "Other");
-        }
-        if (dialect == RazerGipHeadsetDialect.ValkyrieT1T2)
-        {
-            Add(RazerGipSetting.LowLatency, 0x5F00, 0xDF00, [], 0, 1, 1, "Audio");
-            Add(RazerGipSetting.IncomingCallAction, 0x5D00, 0xDD00, [], 0, 1, 2, "Audio");
-            Add(RazerGipSetting.DongleIndicator, 0x6600, 0xE600, [], 0, 1, 1, "Other");
-            Add(RazerGipSetting.MicMutePrompt, 0x6500, 0xE500, [], 1, 1, 1, "Other");
-        }
-        if (dialect == RazerGipHeadsetDialect.Protocol40)
-        {
-            Add(RazerGipSetting.MicrophoneMuted, 0x1884, 0x1804, [1, 2], 2, 1, 1, "Microphone");
-            Add(RazerGipSetting.AutoPause, 0x189E, 0x181E, [1], 1, 1, 1, "Audio");
-            Add(RazerGipSetting.GestureControl, 0x18A2, 0x1822, [1], 1, 1, 1, "Other");
-            Add(RazerGipSetting.MicMutePrompt, 0x1890, 0x1810, [1, 0xFF], 2, 1, 1, "Other");
-            if (firmware is null || firmware >= new Version(1, 3, 2))
-                Add(RazerGipSetting.TapSpeed, 0x18A7, 0x1827, [1, 1], 2, 2, 120, "Other", 30);
-        }
-        return result;
+        return ControlCatalog.Items.Where(item => (item.Products is null || item.Products.Contains(productId)) &&
+                (item.Dialects is null || item.Dialects.Contains(dialect)) &&
+                (firmware is null || item.MinimumFirmware is null || firmware >= item.MinimumFirmware))
+            .Select(item => item.Control with { ReadPayload = item.Control.ReadPayload.ToArray() }).ToArray();
     }
 
     public static int ReadControl(RazerGipControl control, ReadOnlySpan<byte> payload)

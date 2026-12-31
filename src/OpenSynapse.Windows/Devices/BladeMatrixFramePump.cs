@@ -12,7 +12,6 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 public sealed class BladeMatrixFramePump : IAsyncDisposable
 {
-    private static readonly TimeSpan DeviceWait = TimeSpan.FromMilliseconds(1);
     // The EC drops a custom frame after its short idle window. The official
     // lighting engine re-sends an unchanged static frame to keep the effect armed.
     // Two seconds is enough for that idle window without paying seven reports per tick.
@@ -192,7 +191,7 @@ public sealed class BladeMatrixFramePump : IAsyncDisposable
                 catch (RazerReportMismatchException) when (!_stop.IsCancellationRequested)
                 {
                     // The session reopens after a mismatch; replay the complete idempotent frame once.
-                    await Task.Delay(TimeSpan.FromMilliseconds(25), _stop.Token).ConfigureAwait(false);
+                    await Task.Delay(BladeWire.Matrix.ReplayDelay, _stop.Token).ConfigureAwait(false);
                     await SendFrameAsync(frame, session, _stop.Token).ConfigureAwait(false);
                 }
                 _lastSentFrame = frame;
@@ -287,7 +286,7 @@ public sealed class BladeMatrixFramePump : IAsyncDisposable
                 await _transport.QueryPreparedAsync(
                     _devicePath,
                     request,
-                    DeviceWait,
+                    BladeWire.Matrix.Wait,
                     cancellationToken,
                     allowRemainingPacketsMismatch: true).ConfigureAwait(false);
             }
@@ -301,7 +300,7 @@ public sealed class BladeMatrixFramePump : IAsyncDisposable
         {
             await session.QueryPreparedFastAsync(
                 request,
-                DeviceWait,
+                BladeWire.Matrix.Wait,
                 request[0],
                 cancellationToken,
                 allowRemainingPacketsMismatch: true).ConfigureAwait(false);

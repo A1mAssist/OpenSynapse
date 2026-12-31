@@ -23,7 +23,7 @@
             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" Visibility="{Binding BatteryRow.IsBatteryAvailable, Converter={StaticResource BoolToVisibilityConverter}}">
               <TextBlock Text="&#183;" FontSize="11" Foreground="{StaticResource LineStrongBrush}" />
               <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center" Visibility="{Binding BatteryGaugeVisibility}">
                   <Grid Width="16" Height="10">
                     <Border BorderBrush="{StaticResource MutedBrush}" BorderThickness="1" CornerRadius="2" />
                     <Border Margin="2" HorizontalAlignment="Left" CornerRadius="1" Background="{Binding BatteryRow.BatteryPercent, Converter={StaticResource BatteryLevelBrushConverter}}" Width="{Binding BatteryRow.BatteryPercent, Converter={StaticResource BatteryFillWidthConverter}}" />

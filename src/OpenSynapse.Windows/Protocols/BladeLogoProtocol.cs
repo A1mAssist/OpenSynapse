@@ -11,21 +11,18 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class BladeLogoProtocol
 {
-    private const byte DataSize = 0x03;
-    private const byte CommandClass = 0x03;
-    private const byte LogoLedId = 0x04;
-    private const byte TransactionId = 0xFF;
+    private static readonly byte LogoLedId = BladeWire.Selectors["logo"].Byte();
 
-    public static byte[] CreateGetPowerRequest(byte profileId) => CreateRequest(0x80, 0x00, profileId);
+    public static byte[] CreateGetPowerRequest(byte profileId) => CreateRequest(CapabilityIds.LogoPowerGet, 0x00, profileId);
 
-    public static byte[] CreateGetModeRequest(byte profileId) => CreateRequest(0x82, 0x00, profileId);
+    public static byte[] CreateGetModeRequest(byte profileId) => CreateRequest(CapabilityIds.LogoModeGet, 0x00, profileId);
 
     public static byte[] CreateSetPowerRequest(bool powered, byte profileId) =>
-        CreateRequest(0x00, powered ? (byte)0x01 : (byte)0x00, profileId);
+        CreateRequest(CapabilityIds.LogoPowerSet, powered ? (byte)0x01 : (byte)0x00, profileId);
 
     public static byte[] CreateSetModeRequest(BladeLogoMode mode, byte profileId) =>
         CreateRequest(
-            0x02,
+            CapabilityIds.LogoModeSet,
             mode switch
             {
                 BladeLogoMode.Static => 0x00,
@@ -123,18 +120,13 @@ public static class BladeLogoProtocol
         return arguments;
     }
 
-    private static byte[] CreateRequest(byte commandId, byte value, byte profileId)
+    private static byte[] CreateRequest(string capability, byte value, byte profileId)
     {
         if (profileId > 1)
         {
             throw new ArgumentOutOfRangeException(nameof(profileId));
         }
 
-        return RazerFeatureReport.CreateRequest(
-            TransactionId,
-            DataSize,
-            CommandClass,
-            commandId,
-            new byte[] { profileId, LogoLedId, value });
+        return RazerFeatureReport.CreateRequest(BladeWire.Logo, BladeWire.Command(capability), [profileId, LogoLedId, value]);
     }
 }

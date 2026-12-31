@@ -8,22 +8,11 @@ public sealed record ViperDpiStagesState(
 
 /// <summary>
 /// Parser for the source-backed Viper 00B8 persistent DPI-stage GET response.
-/// The source-backed SET builder remains hardware-validation-only until write/readback/restore succeeds.
 /// </summary>
 public static class ViperDpiStagesProtocol
 {
-    private const byte TransactionId = 0x1F;
-    private const byte DataSize = 0x50;
-    private const byte CommandClass = 0x04;
-    private const byte CommandId = 0x86;
-    private const byte VariableStorage = 0x01;
-    private const int MaximumStages = 5;
-    private const int StageSize = 7;
-    private const byte ResponseArguments = 3 + (MaximumStages * StageSize);
-
     public static ViperDpiStagesState Parse(ReadOnlySpan<byte> response) =>
-        Parse(response, RazerFeatureReport.CreateRequest(
-            TransactionId, DataSize, CommandClass, CommandId, new byte[] { VariableStorage }));
+        Parse(response, ViperProduct184Protocol.CreateGetDpiStagesRequest());
 
     internal static ViperDpiStagesState Parse(
         ReadOnlySpan<byte> response,
@@ -33,64 +22,32 @@ public static class ViperDpiStagesProtocol
         if (!RazerFeatureReport.IsSuccessfulResponse(
                 request,
                 response,
-                ResponseArguments,
+                checked((byte)RazerHidMouseProtocol.StageLayout.Size(RazerHidMouseProtocol.StageLayout.MaxCount)),
                 allowRemainingPacketsMismatch: true))
         {
             throw new InvalidOperationException("Viper DPI stages returned an invalid or out-of-order feature report.");
         }
 
-        var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if (arguments[0] != VariableStorage)
+        try
         {
-            throw new InvalidOperationException($"Viper DPI stages returned an incorrect storage ID: 0x{arguments[0]:X2}.");
-        }
-
-        var activeStage = arguments[1];
-        var count = arguments[2];
-        if (count is < 1 or > MaximumStages)
-        {
-            throw new InvalidOperationException($"Viper returned an invalid DPI stage count: {count}.");
-        }
-        if (activeStage is < 1 || activeStage > count)
-        {
-            throw new InvalidOperationException($"Viper returned an invalid active DPI stage: {activeStage}/{count}.");
-        }
-
-        var stages = new ViperDpiStage[count];
-        var rawNumberBase = arguments[3];
-        if (rawNumberBase is not (0x00 or 0x01))
-        {
-            throw new InvalidOperationException($"Viper returned an unknown DPI stage number base: {rawNumberBase}.");
-        }
-        for (var index = 0; index < count; index++)
-        {
-            var offset = 3 + (index * StageSize);
-            var expectedRawNumber = (byte)(rawNumberBase + index);
-            var number = (byte)(index + 1);
-            if (arguments[offset] != expectedRawNumber)
+            var (storage, active, rows) = RazerHidMouseProtocol.StageLayout.Read(response[RazerFeatureReport.ArgumentsOffset..]);
+            if (storage != ViperProduct184Protocol.StageStorage)
+                throw new InvalidOperationException($"Viper DPI stages returned an incorrect storage ID: 0x{storage:X2}.");
+            var stages = new ViperDpiStage[rows.Length];
+            for (int i = 0; i < rows.Length; i++)
             {
-                throw new InvalidOperationException(
-                    $"Viper DPI stage numbers are not contiguous: expected {expectedRawNumber}, received {arguments[offset]}.");
+                var row = rows[i];
+                if (!ViperProduct184Protocol.IsValidDpi(row.X) || !ViperProduct184Protocol.IsValidDpi(row.Y))
+                    throw new InvalidOperationException(
+                        $"Viper DPI stage {row.Number} is outside 100..30000 with a step of 50: {row.X} x {row.Y}.");
+                stages[i] = new(row.Number, row.X, row.Y);
             }
-            var x = (arguments[offset + 1] << 8) | arguments[offset + 2];
-            var y = (arguments[offset + 3] << 8) | arguments[offset + 4];
-            // Bytes +5/+6 of the seven-byte record carry device data on 00B8; the
-            // parser only depends on the number and the DPI pair.
-            if (!IsValidDpi(x) || !IsValidDpi(y))
-            {
-                throw new InvalidOperationException(
-                    $"Viper DPI stage {number} is outside 100..30000 with a step of 50: {x} x {y}.");
-            }
-
-            stages[index] = new ViperDpiStage(number, x, y);
+            return new(active, stages);
         }
-
-        return new ViperDpiStagesState(activeStage, stages);
+        catch (InvalidDataException error) { throw new InvalidOperationException(error.Message, error); }
     }
 
     public static string Format(ViperDpiStagesState state) =>
         $"Active {state.ActiveStage}/{state.Stages.Count}: " +
         string.Join(", ", state.Stages.Select(stage => $"{stage.Number}={stage.X}x{stage.Y}"));
-
-    private static bool IsValidDpi(int value) => value is >= 100 and <= 30000 && value % 50 == 0;
 }

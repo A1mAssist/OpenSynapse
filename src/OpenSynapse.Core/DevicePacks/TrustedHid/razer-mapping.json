@@ -1,0 +1,22 @@
+{
+  "transaction": 31,
+  "commands": {
+    "getButtonList": { "size": 80, "class": 2, "id": 132 },
+    "getKeyAssignmentList": { "size": 80, "class": 2, "id": 143 },
+    "getAssignment": { "size": 10, "class": 2, "id": 140 },
+    "setAssignment": { "size": 10, "class": 2, "id": 12 },
+    "getKeyAssignment": { "size": 10, "class": 2, "id": 141 },
+    "setKeyAssignment": { "size": 10, "class": 2, "id": 13 },
+    "getMultiKeyAssignment": { "size": 10, "class": 2, "id": 158 },
+    "setMultiKeyAssignment": { "size": 10, "class": 2, "id": 30 },
+    "getAnalogKeyAssignment": { "size": 10, "class": 2, "id": 146 },
+    "setAnalogKeyAssignment": { "size": 10, "class": 2, "id": 18 },
+    "getActiveKeymap": { "size": 2, "class": 2, "id": 182 },
+    "getObmKeymap": { "size": 1, "class": 2, "id": 183 },
+    "setObmKeymap": { "size": 1, "class": 2, "id": 55 }
+  },
+  "assignment": { "selectorOffsets": [0, 1], "actionOffset": 2, "sizeOffset": 3, "dataOffset": 4, "maxData": 5 },
+  "buttonReadback": { "mediaBytes": 2, "hyperShiftValue": 1 },
+  "analog": { "selectorOffsets": [0, 1], "thresholdOffsets": [2, 3], "actionOffset": 4, "sizeOffset": 5, "dataOffset": 6, "maxData": 5 },
+  "maxBatch": 8
+}

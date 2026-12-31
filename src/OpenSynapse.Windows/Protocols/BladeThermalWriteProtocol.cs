@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using static OpenSynapse.Windows.Protocols.BladeThermalWire;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>
@@ -6,20 +9,16 @@ namespace OpenSynapse.Windows.Protocols;
 /// </summary>
 public static class BladeThermalWriteProtocol
 {
-    public const byte CommandClass = 0x0D;
-    public const byte SetFanModeCommandId = 0x02;
-    public const byte SetFanTableCommandId = 0x04;
-    public const byte SetAdvanceFanModeCommandId = 0x07;
-    public const byte SetFanDutyCycleCommandId = 0x0D;
-    public const byte GetFanSpeedCommandId = 0x81;
-    public const byte GetFanInformationCommandId = 0x83;
-    public const byte GetFanDutyCycleCommandId = 0x8D;
-    public const int FanTableDataSize = 0x50;
-
-    // No count byte: the table ends with 0xFF. The JS allocates 80 + 3*N
-    // bytes, but rzDevice25 sends at most command[0] = 80 payload bytes.
-    // 3 header + 3*N + 0xFF => N <= 25.
-    public const int MaximumFanTableStages = 25;
+    public static readonly byte CommandClass = SetTable.Class;
+    public static readonly byte SetFanModeCommandId = SetMode.Id;
+    public static readonly byte SetFanTableCommandId = SetTable.Id;
+    public static readonly byte SetAdvanceFanModeCommandId = SetAdvancedMode.Id;
+    public static readonly byte SetFanDutyCycleCommandId = SetDutyCycle.Id;
+    public static readonly byte GetFanSpeedCommandId = FanTarget.Id;
+    public static readonly byte GetFanInformationCommandId = FanInformation.Id;
+    public static readonly byte GetFanDutyCycleCommandId = DutyCycle.Id;
+    public static readonly int FanTableDataSize = SetTable.Size;
+    public static readonly int MaximumFanTableStages = (FanTableDataSize - TableHeaderLength - 1) / TableStageLength;
 
     public static byte[] CreateSetFanTableRequest(
         byte classId,
@@ -28,33 +27,24 @@ public static class BladeThermalWriteProtocol
         IReadOnlyList<BladeThermalFanTableStage> stages)
     {
         ArgumentNullException.ThrowIfNull(stages);
-        if (stages.Count is < 1 or > MaximumFanTableStages)
+        if (stages.Count < 1 || stages.Count > MaximumFanTableStages)
         {
             throw new ArgumentException(
                 $"Fan table must contain 1..{MaximumFanTableStages} stages.",
                 nameof(stages));
         }
 
-        var arguments = new byte[3 + (stages.Count * 3) + 1];
-        arguments[0] = classId;
-        arguments[1] = ValidateFanId(fanId);
-        arguments[2] = thermalCurve;
-
-        var offset = 3;
+        var arguments = new byte[TableHeaderLength + stages.Count * TableStageLength + 1];
+        WriteSelector(arguments, classId, ValidateFanId(fanId), thermalCurve);
+        var offset = TableHeaderLength;
         foreach (var stage in stages)
         {
-            arguments[offset++] = stage.Temperature;
-            arguments[offset++] = (byte)(stage.TargetRaw >> 8);
-            arguments[offset++] = (byte)stage.TargetRaw;
+            arguments[offset + Temperature] = stage.Temperature;
+            BinaryPrimitives.WriteUInt16BigEndian(arguments.AsSpan(offset + Target), stage.TargetRaw);
+            offset += TableStageLength;
         }
-        arguments[offset] = 0xFF;
-
-        return RazerFeatureReport.CreateRequest(
-            BladeThermalProtocol.TransactionId,
-            FanTableDataSize,
-            CommandClass,
-            SetFanTableCommandId,
-            arguments);
+        arguments[offset] = TableTerminator;
+        return Request(SetTable, arguments);
     }
 
     public static byte[] CreateSetFanDutyCycleRequest(byte classId, byte fanId, byte speedPercent)
@@ -64,12 +54,7 @@ public static class BladeThermalWriteProtocol
             throw new ArgumentOutOfRangeException(nameof(speedPercent), "Fan duty cycle must be 0..100 percent.");
         }
 
-        return RazerFeatureReport.CreateRequest(
-            BladeThermalProtocol.TransactionId,
-            0x03,
-            CommandClass,
-            SetFanDutyCycleCommandId,
-            new[] { classId, ValidateFanId(fanId), speedPercent });
+        return ScalarRequest(SetDutyCycle, classId, ValidateFanId(fanId), speedPercent);
     }
 
     public static byte[] CreateSetFanModeRequest(
@@ -77,20 +62,10 @@ public static class BladeThermalWriteProtocol
         byte fanId,
         byte fanMode,
         byte fanModeValue = 0) =>
-        RazerFeatureReport.CreateRequest(
-            BladeThermalProtocol.TransactionId,
-            0x04,
-            CommandClass,
-            SetFanModeCommandId,
-            new[] { classId, ValidateFanId(fanId), ValidateFanMode(fanMode), fanModeValue });
+        Request(SetMode, ModePayload(classId, ValidateFanId(fanId), ValidateFanMode(fanMode), fanModeValue));
 
     public static byte[] CreateSetAdvanceFanModeRequest(byte classId, byte fanId, byte fanMode) =>
-        RazerFeatureReport.CreateRequest(
-            BladeThermalProtocol.TransactionId,
-            0x03,
-            CommandClass,
-            SetAdvanceFanModeCommandId,
-            new[] { classId, ValidateFanId(fanId), ValidateFanMode(fanMode) });
+        ScalarRequest(SetAdvancedMode, classId, ValidateFanId(fanId), ValidateFanMode(fanMode));
 
     /// <summary>
     /// Compares one 0D:81, 0D:83, or 0D:8D read-back payload with the expected
@@ -102,30 +77,14 @@ public static class BladeThermalWriteProtocol
         byte commandId,
         ReadOnlySpan<byte> expectedArguments)
     {
-        ReadOnlySpan<byte> request;
-        switch (commandId)
+        byte[] request;
+        if (commandId == FanInformation.Id && expectedArguments.Length == FanInformation.Size)
+            request = BladeThermalProtocol.CreateGetFanInformationRequest();
+        else
         {
-            case GetFanSpeedCommandId when expectedArguments.Length == 3:
-                request = RazerFeatureReport.CreateRequest(
-                    BladeThermalProtocol.TransactionId,
-                    0x03,
-                    CommandClass,
-                    GetFanSpeedCommandId,
-                    new[] { expectedArguments[0], expectedArguments[1], (byte)0x00 });
-                break;
-            case GetFanInformationCommandId when expectedArguments.Length == 0x0C:
-                request = BladeThermalProtocol.CreateGetFanInformationRequest();
-                break;
-            case GetFanDutyCycleCommandId when expectedArguments.Length == 3:
-                request = RazerFeatureReport.CreateRequest(
-                    BladeThermalProtocol.TransactionId,
-                    0x03,
-                    CommandClass,
-                    GetFanDutyCycleCommandId,
-                    new[] { expectedArguments[0], expectedArguments[1] });
-                break;
-            default:
-                return false;
+            var command = commandId == FanTarget.Id ? FanTarget : DutyCycle;
+            if (commandId != command.Id || expectedArguments.Length != command.Size) return false;
+            request = ScalarRequest(command, expectedArguments[ObjectOffset], expectedArguments[FanOffset]);
         }
 
         if (!RazerFeatureReport.IsSuccessfulResponse(

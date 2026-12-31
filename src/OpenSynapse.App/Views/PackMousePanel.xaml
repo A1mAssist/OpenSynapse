@@ -1,0 +1,68 @@
+<UserControl x:Class="OpenSynapse.App.Views.PackMousePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:panels="using:OpenSynapse.App.Views.DevicePanels"
+    xmlns:views="using:OpenSynapse.App.Views"
+    xmlns:local="using:OpenSynapse.App">
+  <StackPanel Spacing="16">
+    <Border Style="{StaticResource CardStyle}" Padding="16">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="6" VerticalAlignment="Center">
+            <TextBlock x:Name="CurrentDpi" Text="{Binding SummaryText}" Visibility="{Binding SummaryVisibility}"
+                       FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold"
+                       AutomationProperties.AutomationId="PackMouseDpi" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{Binding BatteryVisibility}">
+              <TextBlock local:Localized.Uid="RazerHidBatteryLabel" Foreground="{StaticResource MutedBrush}" />
+              <TextBlock x:Name="Battery" Text="{Binding BatteryText}" />
+              <TextBlock Text="{Binding ChargingText}" Foreground="{StaticResource MutedBrush}" />
+            </StackPanel>
+          </StackPanel>
+          <Button x:Name="ManualRefresh" Grid.Column="1" local:Localized.Uid="RazerHidWirelessRefreshButton" VerticalAlignment="Center"
+                  Click="RefreshClick" Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+        <TextBlock Text="{Binding StatusText}" Visibility="{Binding StatusVisibility}" AutomationProperties.LiveSetting="Polite"
+                   TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+        <Button local:Localized.Uid="SurfaceCalibrationRetrySave" Visibility="{Binding RetrySaveVisibility}" AutomationProperties.AutomationId="PackMouseRetrySave"
+                Click="RetrySaveClick" Style="{StaticResource SecondaryButtonStyle}" />
+      </StackPanel>
+    </Border>
+    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding AxisVisibility}">
+      <StackPanel Spacing="10" x:Name="Axes">
+        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="10">
+          <NumberBox x:Name="AxisX" IsEnabled="{Binding CanWriteAxes}" Header="{Binding AxisXLabel}" AutomationProperties.Name="{Binding AxisXLabel}" Value="{Binding AxisX, Mode=OneWay}" Minimum="{Binding AxisMinimum}"
+                     Maximum="{Binding AxisMaximum}" SmallChange="{Binding AxisStep}" SpinButtonPlacementMode="Compact" />
+          <NumberBox x:Name="AxisY" IsEnabled="{Binding CanWriteAxes}" Visibility="{Binding AxisYVisibility}" Grid.Column="1" Header="DPI Y" AutomationProperties.Name="DPI Y" Value="{Binding AxisY, Mode=OneWay}" Minimum="{Binding AxisMinimum}"
+                     Maximum="{Binding AxisMaximum}" SmallChange="{Binding AxisStep}" SpinButtonPlacementMode="Compact" />
+          <Button x:Name="ApplyAxes" IsEnabled="{Binding CanWriteAxes}" Grid.Column="2" local:Localized.Uid="RazerHidApplyButton" VerticalAlignment="Bottom"
+                  Style="{StaticResource SecondaryButtonStyle}" Click="ApplyAxesClick" />
+        </Grid>
+        <CheckBox x:Name="RestoreDpi" local:Localized.Uid="PackRestoreDpi" IsChecked="{Binding RestoreDpi, Mode=OneWay}"
+                  Visibility="{Binding RestoreVisibility}" Click="RestoreDpiClick" />
+      </StackPanel>
+    </Border>
+    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding DpiStagesVisibility}">
+      <StackPanel x:Name="PackStages" Spacing="10">
+        <panels:MouseDpiStagesPanel x:Name="Stages" />
+      </StackPanel>
+    </Border>
+    <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding PollingVisibility}">
+      <StackPanel x:Name="PackPolling" Spacing="8">
+        <panels:MousePollingPanel x:Name="Polling" />
+      </StackPanel>
+    </Border>
+    <views:PackButtonMap x:Name="ButtonMap" />
+    <Border x:Name="LightCard" x:Load="False" Style="{StaticResource CardStyle}" Visibility="Collapsed" Padding="16" GotFocus="LightFocused">
+      <StackPanel Spacing="10">
+        <TextBlock local:Localized.Uid="RazerHidLightingTitle" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock x:Name="StudioOwned" local:Localized.Uid="PackStudioOwned" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock x:Name="BrightnessTitle" local:Localized.Uid="RazerHidBrightnessLabel" />
+        <Slider x:Name="Intensity" Minimum="0" Maximum="255" StepFrequency="1" AutomationProperties.LabeledBy="{Binding ElementName=BrightnessTitle}" />
+        <TextBlock x:Name="ColorTitle" local:Localized.Uid="RazerLightingPrimaryColor" />
+        <ColorPicker x:Name="LightColor" IsAlphaEnabled="False" IsHexInputVisible="True" IsColorChannelTextInputVisible="False"
+                     AutomationProperties.LabeledBy="{Binding ElementName=ColorTitle}" Width="280" HorizontalAlignment="Left" />
+        <Button x:Name="LightApply" local:Localized.Uid="RazerHidApplyButton" Click="ApplyLightClick" Style="{StaticResource SecondaryButtonStyle}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+using static OpenSynapse.Windows.Protocols.RazerLegacyMouseWire;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -9,51 +9,42 @@ internal sealed class RazerLegacyMappingTableProtocol(IReadOnlyList<byte> source
     RazerLegacyMappingSourceParser tryGetSource, Func<byte, byte[]> defaultRecord,
     Func<byte[], byte, bool> isManagedRecord)
 {
-    internal const int RecordLength = 64;
-    internal const int MaximumRecords = 512;
-    internal const int GetReplyLength = 32784;
+    internal static int RecordLength => Record.Length;
+    internal static int MaximumRecords => Table.Limit;
+    internal static int GetReplyLength => Table.GetReplyLength;
+    internal static int SetReplyLength => Table.SetReplyLength;
 
     internal static byte[] CreateRecord(ushort productId, uint inputType, uint source, uint mappingType, uint modifier)
     {
         var record = new byte[RecordLength];
-        Write(record, 0, productId);
-        Write(record, 4, inputType);
-        Write(record, 8, mappingType);
-        Write(record, 12, source);
-        Write(record, 16, modifier);
+        Write(record, Record.Product, productId);
+        Write(record, Record.Input, inputType);
+        Write(record, Record.Type, mappingType);
+        Write(record, Record.Code, source);
+        Write(record, Record.Modifier, modifier);
         return record;
     }
 
-    internal static byte[] GetMappingsRequest()
-    {
-        var request = new byte[24];
-        Write(request, 8, 3);
-        Write(request, 12, 34);
-        Write(request, 16, MaximumRecords);
-        return request;
-    }
+    internal static byte[] GetMappingsRequest() => Table.Request();
 
     internal static IReadOnlyList<byte[]> ParseMappings(ReadOnlySpan<byte> reply)
     {
         RazerRzUddProtocol.CheckStatus(reply, "Legacy mapping");
-        if (reply.Length < 12) throw new InvalidDataException("The legacy mapping reply is truncated.");
-        var count = Read(reply, 8);
-        if (count > MaximumRecords || reply.Length < 12 + count * RecordLength)
+        if (reply.Length < Table.ReplyRecords) throw new InvalidDataException("The legacy mapping reply is truncated.");
+        var count = Read(reply, Table.ReplyCount);
+        if (count > MaximumRecords || reply.Length < Table.ReplyRecords + count * RecordLength)
             throw new InvalidDataException("The legacy mapping count is invalid.");
         var records = new List<byte[]>((int)count);
-        for (var i = 0; i < count; i++) records.Add(reply.Slice(12 + i * RecordLength, RecordLength).ToArray());
+        for (var i = 0; i < count; i++) records.Add(reply.Slice(Table.ReplyRecords + i * RecordLength, RecordLength).ToArray());
         return records;
     }
 
     internal static byte[] SetMappingsRequest(IReadOnlyList<byte[]> records)
     {
-        if (records.Count is 0 or > MaximumRecords || records.Any(record => record.Length != RecordLength))
+        if (records.Count == 0 || records.Count > MaximumRecords || records.Any(record => record.Length != RecordLength))
             throw new ArgumentException("Invalid legacy mapping records.", nameof(records));
-        var request = new byte[32792];
-        Write(request, 8, 3);
-        Write(request, 12, 1);
-        Write(request, 16, (uint)records.Count);
-        for (var i = 0; i < records.Count; i++) records[i].CopyTo(request, 20 + i * RecordLength);
+        var request = Table.Request(records.Count);
+        for (var i = 0; i < records.Count; i++) records[i].CopyTo(request, Table.Records + i * RecordLength);
         return request;
     }
 
@@ -87,7 +78,7 @@ internal sealed class RazerLegacyMappingTableProtocol(IReadOnlyList<byte> source
         for (var i = 0; i < sources.Count; i++)
         {
             var record = data.AsSpan(i * RecordLength, RecordLength).ToArray();
-            if (!tryGetSource(record, out var source) || source != sources[i] || Read(record, 8) is > 16)
+            if (!tryGetSource(record, out var source) || source != sources[i] || Read(record, Record.Type) is > 16)
                 throw new ArgumentException("Invalid legacy mapping recovery source or assignment.");
             records.Add(record);
         }
@@ -146,6 +137,4 @@ internal sealed class RazerLegacyMappingTableProtocol(IReadOnlyList<byte> source
         catch (FormatException error) { throw new ArgumentException("Invalid legacy mapping recovery data.", nameof(snapshot), error); }
     }
 
-    private static uint Read(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
-    private static void Write(Span<byte> data, int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(data[offset..], value);
 }

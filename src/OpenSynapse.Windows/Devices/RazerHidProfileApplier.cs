@@ -52,6 +52,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     public IReadOnlyCollection<DeviceCategory> Categories => SupportedCategories;
 
     public bool Accepts(DeviceDescriptor device) =>
+        device.ProtocolFamily != DeviceProtocolFamilies.DevicePack &&
         !device.Id.StartsWith("ble:", StringComparison.OrdinalIgnoreCase) &&
         (device.Category != DeviceCategory.Accessory ||
          device.ProductId == LeviathanV2XProtocol.ProductId ||
@@ -78,7 +79,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         DeviceProfileApplyContext context, CancellationToken cancellationToken, bool lightingOnly)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (context.Device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Accessory) ||
+        if (context.Device.ProtocolFamily == DeviceProtocolFamilies.DevicePack ||
+            context.Device.Category is not (DeviceCategory.Mouse or DeviceCategory.Keyboard or DeviceCategory.Accessory) ||
             context.Device.Category == DeviceCategory.Accessory &&
             context.Device.ProductId != LeviathanV2XProtocol.ProductId &&
             (_mouseDockLighting is null || context.Device.ProductId != 0x007E))

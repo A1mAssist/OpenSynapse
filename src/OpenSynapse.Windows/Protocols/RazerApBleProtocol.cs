@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using OpenSynapse.Core.DevicePacks;
 
 namespace OpenSynapse.Windows.Protocols;
 
@@ -68,19 +69,42 @@ public sealed record RazerApBleResponse(
 /// </summary>
 public static class RazerApBleProtocol
 {
-    public static readonly Guid GenericWriteUuid = new("416d0000-2d52-617a-6572-424c4501f40a");
-    public static readonly Guid GenericNotifyUuid = new("416d0001-2d52-617a-6572-424c4501f40a");
+    private static readonly PackJson Definition = TrustedHidData.Load("razer-ap-ble")
+        .Object("frame", "commands", "gatt", "payload");
+    private static readonly PackJson Frame = Definition["frame"].Object("headerLength", "status", "routing", "reserved", "transaction", "length", "command", "routeMask", "routeValue", "maximumTransaction", "maximumProfile", "checksumStart", "trailerLength", "requestStatus", "constant", "replyMaxStatus", "replyMinStatus");
+    private static readonly PackJson Gatt = Definition["gatt"].Object(nameof(GenericWriteUuid), nameof(GenericNotifyUuid), nameof(LegacyWriteUuid), nameof(LegacyNotifyUuid), nameof(LegacyExternalNotifyUuid), nameof(AirohaServiceUuid), nameof(AirohaWriteUuid), nameof(AirohaNotifyUuid), nameof(AirohaNotify2Uuid), nameof(AirohaControlUuid), nameof(AirohaExternalNotifyUuid));
+    private static readonly PackJson Commands = Definition["commands"].Object(
+        nameof(FirmwareGet), nameof(SerialGet), nameof(BatteryGet), nameof(ChargingGet),
+        nameof(ConnectionGet), nameof(EqPresetGet), nameof(EqPresetSet), nameof(EqCustomGet),
+        nameof(EqCustomSet), nameof(ThxGet), nameof(ThxSet), nameof(VolumeGet),
+        nameof(VolumeSet), nameof(MuteGet), nameof(MuteSet), nameof(DndGet),
+        nameof(DndSet), nameof(AncGet), nameof(AncSet), nameof(GameModeGet),
+        nameof(GameModeSet), nameof(MultipointGet), nameof(MultipointSet), nameof(MicNoiseReductionGet),
+        nameof(MicNoiseReductionSet), nameof(VoicePromptGet), nameof(VoicePromptSet), nameof(GestureGet),
+        nameof(GestureSet), nameof(WearingGet), nameof(FitTestGet), nameof(FitTestSet),
+        nameof(PlayPauseGet), nameof(PlayPauseSet), nameof(AudioSourceGet), nameof(AudioSourceSet),
+        nameof(AutoPowerOffStatusGet), nameof(AutoPowerOffStatusSet), nameof(AutoPowerOffValueGet), nameof(AutoPowerOffValueSet),
+        nameof(ChromaModeGet), nameof(ChromaModeSet), nameof(ChromaBrightnessGet), nameof(ChromaBrightnessSet),
+        nameof(FactoryReset));
+    private static readonly PackJson Payload = Definition["payload"].Object(
+        "battery", "charging", "boolean", "mute", "voicePromptFallback", "thx",
+        "volume", "brightness", "firmware", "connection", "anc", "eqTarget",
+        "eqStart", "eqBandCount", "eqNeutral", "eqNegativeFlag", "eqWrite", "chromaWrite",
+        "chromaMinimumLength");
+    private static ushort Command(string name) => (ushort)Commands[name].Integer(0, ushort.MaxValue);
+    public static readonly Guid GenericWriteUuid = Guid.Parse(Gatt[nameof(GenericWriteUuid)].Text());
+    public static readonly Guid GenericNotifyUuid = Guid.Parse(Gatt[nameof(GenericNotifyUuid)].Text());
 
-    public static readonly Guid LegacyWriteUuid = new("52401524-f97c-7f90-0e7f-6c6f4e36db1c");
-    public static readonly Guid LegacyNotifyUuid = new("52401525-f97c-7f90-0e7f-6c6f4e36db1c");
-    public static readonly Guid LegacyExternalNotifyUuid = new("52401526-f97c-7f90-0e7f-6c6f4e36db1c");
+    public static readonly Guid LegacyWriteUuid = Guid.Parse(Gatt[nameof(LegacyWriteUuid)].Text());
+    public static readonly Guid LegacyNotifyUuid = Guid.Parse(Gatt[nameof(LegacyNotifyUuid)].Text());
+    public static readonly Guid LegacyExternalNotifyUuid = Guid.Parse(Gatt[nameof(LegacyExternalNotifyUuid)].Text());
 
-    public static readonly Guid AirohaServiceUuid = new("e49a25e0-f69a-11e8-8eb2-f2801f1b9fd1");
-    public static readonly Guid AirohaWriteUuid = new("50524000-2dab-0341-6972-6f6861424c45");
-    public static readonly Guid AirohaNotifyUuid = new("43484152-2dab-3141-6972-6f6861424c45");
-    public static readonly Guid AirohaNotify2Uuid = new("43484152-2dab-3241-6972-6f6861424c45");
-    public static readonly Guid AirohaControlUuid = new("e49a25f8-f69a-11e8-8eb2-f2801f1b9fd1");
-    public static readonly Guid AirohaExternalNotifyUuid = new("e49a28e1-f69a-11e8-8eb2-f2801f1b9fd1");
+    public static readonly Guid AirohaServiceUuid = Guid.Parse(Gatt[nameof(AirohaServiceUuid)].Text());
+    public static readonly Guid AirohaWriteUuid = Guid.Parse(Gatt[nameof(AirohaWriteUuid)].Text());
+    public static readonly Guid AirohaNotifyUuid = Guid.Parse(Gatt[nameof(AirohaNotifyUuid)].Text());
+    public static readonly Guid AirohaNotify2Uuid = Guid.Parse(Gatt[nameof(AirohaNotify2Uuid)].Text());
+    public static readonly Guid AirohaControlUuid = Guid.Parse(Gatt[nameof(AirohaControlUuid)].Text());
+    public static readonly Guid AirohaExternalNotifyUuid = Guid.Parse(Gatt[nameof(AirohaExternalNotifyUuid)].Text());
 
     /// <summary>Write/notify pairs seen on Razer audio GATT services.</summary>
     public static readonly (Guid Write, Guid Notify, Guid? External)[] GattLayouts =
@@ -91,58 +115,82 @@ public static class RazerApBleProtocol
         (AirohaWriteUuid, AirohaControlUuid, AirohaExternalNotifyUuid),
     ];
 
-    public const int HeaderLength = 8;
-    public const byte MaximumTransactionId = 31;
+    public static readonly int HeaderLength = Frame["headerLength"].Integer(8, 32);
+    private static readonly int StatusOffset = Frame["status"].Integer(0, HeaderLength - 1);
+    private static readonly int RoutingOffset = Frame["routing"].Integer(0, HeaderLength - 1);
+    private static readonly int ReservedOffset = Frame["reserved"].Integer(0, HeaderLength - 1);
+    private static readonly int TransactionOffset = Frame["transaction"].Integer(0, HeaderLength - 1);
+    private static readonly int LengthOffset = Frame["length"].Integer(0, HeaderLength - 2);
+    private static readonly int CommandOffset = Frame["command"].Integer(0, HeaderLength - 2);
+    private static readonly byte RouteMask = Frame["routeMask"].Byte();
+    private static readonly byte RouteValue = Frame["routeValue"].Byte();
+    private static readonly byte MaximumProfile = Frame["maximumProfile"].Byte();
+    private static readonly int ChecksumStart = Frame["checksumStart"].Integer(0, HeaderLength);
+    private static readonly int TrailerLength = Frame["trailerLength"].Integer(2, 2);
+    private static readonly byte RequestStatus = Frame["requestStatus"].Byte();
+    private static readonly byte Constant = Frame["constant"].Byte();
+    private static readonly byte ReplyMaxStatus = Frame["replyMaxStatus"].Byte();
+    private static readonly byte ReplyMinStatus = Frame["replyMinStatus"].Byte();
+
+    static RazerApBleProtocol()
+    {
+        if (new[] { StatusOffset, RoutingOffset, ReservedOffset, TransactionOffset, LengthOffset,
+                LengthOffset + 1, CommandOffset, CommandOffset + 1 }.Distinct().Count() != 8 ||
+            (RouteValue & RouteMask) != RouteValue || (RouteMask & MaximumProfile) != 0 ||
+            MaximumTransactionId == 0 || ReplyMinStatus >= ReplyMaxStatus)
+            throw Frame.Error("invalid header fields or routing");
+    }
+    public static readonly byte MaximumTransactionId = Frame["maximumTransaction"].Byte();
     public const byte DefaultProfile = 0;
     public const byte StereoState = 2;
     public const byte ThxSpatialState = 1;
 
-    public const ushort FirmwareGet = 0x0087;
-    public const ushort SerialGet = 0x0082;
-    public const ushort BatteryGet = 0x0780;
-    public const ushort ChargingGet = 0x0784;
-    public const ushort ConnectionGet = 0x189A;
+    public static readonly ushort FirmwareGet = Command(nameof(FirmwareGet));
+    public static readonly ushort SerialGet = Command(nameof(SerialGet));
+    public static readonly ushort BatteryGet = Command(nameof(BatteryGet));
+    public static readonly ushort ChargingGet = Command(nameof(ChargingGet));
+    public static readonly ushort ConnectionGet = Command(nameof(ConnectionGet));
 
-    public const ushort EqPresetGet = 0x1880;
-    public const ushort EqPresetSet = 0x1800;
-    public const ushort EqCustomGet = 0x1881;
-    public const ushort EqCustomSet = 0x1801;
-    public const ushort ThxGet = 0x1882;
-    public const ushort ThxSet = 0x1802;
-    public const ushort VolumeGet = 0x1883;
-    public const ushort VolumeSet = 0x1803;
-    public const ushort MuteGet = 0x1884;
-    public const ushort MuteSet = 0x1804;
-    public const ushort DndGet = 0x1885;
-    public const ushort DndSet = 0x1805;
-    public const ushort AncGet = 0x1886;
-    public const ushort AncSet = 0x1806;
-    public const ushort GameModeGet = 0x1889;
-    public const ushort GameModeSet = 0x1809;
-    public const ushort MultipointGet = 0x18A6;
-    public const ushort MultipointSet = 0x1826;
-    public const ushort MicNoiseReductionGet = 0x188F;
-    public const ushort MicNoiseReductionSet = 0x180F;
-    public const ushort VoicePromptGet = 0x1890;
-    public const ushort VoicePromptSet = 0x1810;
-    public const ushort GestureGet = 0x18A2;
-    public const ushort GestureSet = 0x1822;
-    public const ushort WearingGet = 0x189F;
-    public const ushort FitTestGet = 0x18A0;
-    public const ushort FitTestSet = 0x1820;
-    public const ushort PlayPauseGet = 0x189E;
-    public const ushort PlayPauseSet = 0x181E;
-    public const ushort AudioSourceGet = 0x189D;
-    public const ushort AudioSourceSet = 0x181D;
-    public const ushort AutoPowerOffStatusGet = 0x0788;
-    public const ushort AutoPowerOffStatusSet = 0x0708;
-    public const ushort AutoPowerOffValueGet = 0x0783;
-    public const ushort AutoPowerOffValueSet = 0x0703;
-    public const ushort ChromaModeGet = 0x0F82;
-    public const ushort ChromaModeSet = 0x0F02;
-    public const ushort ChromaBrightnessGet = 0x0F84;
-    public const ushort ChromaBrightnessSet = 0x0F04;
-    public const ushort FactoryReset = 0x000B;
+    public static readonly ushort EqPresetGet = Command(nameof(EqPresetGet));
+    public static readonly ushort EqPresetSet = Command(nameof(EqPresetSet));
+    public static readonly ushort EqCustomGet = Command(nameof(EqCustomGet));
+    public static readonly ushort EqCustomSet = Command(nameof(EqCustomSet));
+    public static readonly ushort ThxGet = Command(nameof(ThxGet));
+    public static readonly ushort ThxSet = Command(nameof(ThxSet));
+    public static readonly ushort VolumeGet = Command(nameof(VolumeGet));
+    public static readonly ushort VolumeSet = Command(nameof(VolumeSet));
+    public static readonly ushort MuteGet = Command(nameof(MuteGet));
+    public static readonly ushort MuteSet = Command(nameof(MuteSet));
+    public static readonly ushort DndGet = Command(nameof(DndGet));
+    public static readonly ushort DndSet = Command(nameof(DndSet));
+    public static readonly ushort AncGet = Command(nameof(AncGet));
+    public static readonly ushort AncSet = Command(nameof(AncSet));
+    public static readonly ushort GameModeGet = Command(nameof(GameModeGet));
+    public static readonly ushort GameModeSet = Command(nameof(GameModeSet));
+    public static readonly ushort MultipointGet = Command(nameof(MultipointGet));
+    public static readonly ushort MultipointSet = Command(nameof(MultipointSet));
+    public static readonly ushort MicNoiseReductionGet = Command(nameof(MicNoiseReductionGet));
+    public static readonly ushort MicNoiseReductionSet = Command(nameof(MicNoiseReductionSet));
+    public static readonly ushort VoicePromptGet = Command(nameof(VoicePromptGet));
+    public static readonly ushort VoicePromptSet = Command(nameof(VoicePromptSet));
+    public static readonly ushort GestureGet = Command(nameof(GestureGet));
+    public static readonly ushort GestureSet = Command(nameof(GestureSet));
+    public static readonly ushort WearingGet = Command(nameof(WearingGet));
+    public static readonly ushort FitTestGet = Command(nameof(FitTestGet));
+    public static readonly ushort FitTestSet = Command(nameof(FitTestSet));
+    public static readonly ushort PlayPauseGet = Command(nameof(PlayPauseGet));
+    public static readonly ushort PlayPauseSet = Command(nameof(PlayPauseSet));
+    public static readonly ushort AudioSourceGet = Command(nameof(AudioSourceGet));
+    public static readonly ushort AudioSourceSet = Command(nameof(AudioSourceSet));
+    public static readonly ushort AutoPowerOffStatusGet = Command(nameof(AutoPowerOffStatusGet));
+    public static readonly ushort AutoPowerOffStatusSet = Command(nameof(AutoPowerOffStatusSet));
+    public static readonly ushort AutoPowerOffValueGet = Command(nameof(AutoPowerOffValueGet));
+    public static readonly ushort AutoPowerOffValueSet = Command(nameof(AutoPowerOffValueSet));
+    public static readonly ushort ChromaModeGet = Command(nameof(ChromaModeGet));
+    public static readonly ushort ChromaModeSet = Command(nameof(ChromaModeSet));
+    public static readonly ushort ChromaBrightnessGet = Command(nameof(ChromaBrightnessGet));
+    public static readonly ushort ChromaBrightnessSet = Command(nameof(ChromaBrightnessSet));
+    public static readonly ushort FactoryReset = Command(nameof(FactoryReset));
 
     public static byte ClassOf(ushort command) => (byte)(command >> 8);
 
@@ -154,11 +202,11 @@ public static class RazerApBleProtocol
         ushort command,
         ReadOnlySpan<byte> payload = default)
     {
-        if (profile > 31)
+        if (profile > MaximumProfile)
         {
             throw new ArgumentOutOfRangeException(nameof(profile), "AP-BLE profiles are 0..31.");
         }
-        if (transactionId is 0 or > MaximumTransactionId)
+        if (transactionId == 0 || transactionId > MaximumTransactionId)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(transactionId), "AP-BLE transactions are 1..31.");
@@ -168,24 +216,23 @@ public static class RazerApBleProtocol
             throw new ArgumentOutOfRangeException(nameof(payload), "AP-BLE payloads fit in 16 bits.");
         }
 
-        var frame = new byte[HeaderLength + payload.Length + 2];
-        frame[0] = 0x00;
-        frame[1] = (byte)(0x60 | profile);
-        frame[2] = 0x00;
-        frame[3] = transactionId;
-        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4), (ushort)payload.Length);
-        frame[6] = ClassOf(command);
-        frame[7] = IdOf(command);
+        var frame = new byte[HeaderLength + payload.Length + TrailerLength];
+        frame[StatusOffset] = RequestStatus;
+        frame[RoutingOffset] = (byte)(RouteValue | profile);
+        frame[ReservedOffset] = Constant;
+        frame[TransactionOffset] = transactionId;
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(LengthOffset), (ushort)payload.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(CommandOffset), command);
         payload.CopyTo(frame.AsSpan(HeaderLength));
 
         var checksum = 0;
-        for (var index = 2; index < HeaderLength + payload.Length; index++)
+        for (var index = ChecksumStart; index < HeaderLength + payload.Length; index++)
         {
             checksum ^= frame[index];
         }
 
         frame[^2] = (byte)checksum;
-        frame[^1] = 0x00;
+        frame[^1] = Constant;
         return frame;
     }
 
@@ -206,15 +253,15 @@ public static class RazerApBleProtocol
         while (buffer.Count >= HeaderLength)
         {
             // A trailer can arrive after its body was consumed; resync before reading length.
-            if (buffer[0] > (byte)RazerApBleStatus.Broadcast ||
-                (buffer[1] & 0xE0) != 0x60 || buffer[2] != 0 ||
-                buffer[3] > MaximumTransactionId)
+            if (buffer[StatusOffset] > ReplyMaxStatus ||
+                (buffer[RoutingOffset] & RouteMask) != RouteValue || buffer[ReservedOffset] != Constant ||
+                buffer[TransactionOffset] > MaximumTransactionId)
             {
                 buffer.RemoveAt(0);
                 continue;
             }
 
-            var length = (buffer[4] << 8) | buffer[5];
+            var length = (buffer[LengthOffset] << 8) | buffer[LengthOffset + 1];
             var bodyEnd = HeaderLength + length;
             if (buffer.Count < bodyEnd)
             {
@@ -224,20 +271,20 @@ public static class RazerApBleProtocol
             // The iOS parser reads 8+len and ignores the tail. Accept the request-style
             // XOR+0x00 trailer when it is present, but do not require it.
             var total = bodyEnd;
-            if (buffer.Count >= bodyEnd + 2 &&
-                buffer[bodyEnd + 1] == 0 &&
-                Checksum(buffer, 2, bodyEnd) == buffer[bodyEnd])
+            if (buffer.Count >= bodyEnd + TrailerLength &&
+                buffer[bodyEnd + 1] == Constant &&
+                Checksum(buffer, ChecksumStart, bodyEnd) == buffer[bodyEnd])
             {
-                total = bodyEnd + 2;
+                total = bodyEnd + TrailerLength;
             }
 
             var frame = buffer.GetRange(0, total).ToArray();
             buffer.RemoveRange(0, total);
             response = new RazerApBleResponse(
-                frame[0],
-                frame[1],
-                frame[3],
-                BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(6)),
+                frame[StatusOffset],
+                frame[RoutingOffset],
+                frame[TransactionOffset],
+                BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(CommandOffset)),
                 frame.AsSpan(HeaderLength, length).ToArray());
             return true;
         }
@@ -247,9 +294,9 @@ public static class RazerApBleProtocol
 
     internal static bool IsReplyForRequest(RazerApBleResponse response, ReadOnlySpan<byte> request) =>
         request.Length >= HeaderLength &&
-        response.Status is >= (byte)RazerApBleStatus.Success and < (byte)RazerApBleStatus.Broadcast &&
-        response.Routing == request[1] && response.TransactionId == request[3] &&
-        response.Command == BinaryPrimitives.ReadUInt16BigEndian(request[6..]);
+        response.Status >= ReplyMinStatus && response.Status < ReplyMaxStatus &&
+        response.Routing == request[RoutingOffset] && response.TransactionId == request[TransactionOffset] &&
+        response.Command == BinaryPrimitives.ReadUInt16BigEndian(request[CommandOffset..]);
 
     private static byte Checksum(IReadOnlyList<byte> buffer, int start, int end)
     {
@@ -262,17 +309,37 @@ public static class RazerApBleProtocol
         return (byte)checksum;
     }
 
+    private static readonly int Battery = Payload["battery"].Byte();
+    private static readonly int Charging = Payload["charging"].Byte();
+    private static readonly int Boolean = Payload["boolean"].Byte();
+    private static readonly int Mute = Payload["mute"].Byte();
+    private static readonly int VoicePromptFallback = Payload["voicePromptFallback"].Byte();
+    private static readonly int Thx = Payload["thx"].Byte();
+    private static readonly int Volume = Payload["volume"].Byte();
+    private static readonly int Brightness = Payload["brightness"].Byte();
+    private static readonly int EqTarget = Payload["eqTarget"].Byte();
+    private static readonly int EqStart = Payload["eqStart"].Byte();
+    private static readonly int EqBandCount = Payload["eqBandCount"].Byte();
+    private static readonly int EqNeutral = Payload["eqNeutral"].Byte();
+    private static readonly int EqNegativeFlag = Payload["eqNegativeFlag"].Byte();
+    private static readonly int ChromaMinimumLength = Payload["chromaMinimumLength"].Byte();
+    private static readonly int[] FirmwareFields = Payload["firmware"].Array(4, 4).Select(x => (int)x.Byte()).ToArray();
+    private static readonly int[] ConnectionFields = Payload["connection"].Array(2, 2).Select(x => (int)x.Byte()).ToArray();
+    private static readonly int[] AncFields = Payload["anc"].Array(2, 2).Select(x => (int)x.Byte()).ToArray();
+    private static readonly int[] EqWriteFields = Payload["eqWrite"].Array(3, 3).Select(x => (int)x.Byte()).ToArray();
+    private static readonly int[] ChromaWriteFields = Payload["chromaWrite"].Array(7, 7).Select(x => (int)x.Byte()).ToArray();
+
     public static int ReadBatteryPercent(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 2
-            ? payload[1]
+        payload.Length > Battery
+            ? payload[Battery]
             : throw new InvalidDataException("AP-BLE battery reply is empty.");
 
     public static bool? ReadCharging(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 3 ? payload[2] == 1 : null;
+        payload.Length > Charging ? payload[Charging] == 1 : null;
 
     public static Version ReadFirmware(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 4
-            ? new Version(payload[0], payload[1], payload[2], payload[3])
+        payload.Length > FirmwareFields.Max()
+            ? new Version(payload[FirmwareFields[0]], payload[FirmwareFields[1]], payload[FirmwareFields[2]], payload[FirmwareFields[3]])
             : throw new InvalidDataException("AP-BLE firmware reply is too short.");
 
     public static string ReadSerial(ReadOnlySpan<byte> payload)
@@ -291,58 +358,58 @@ public static class RazerApBleProtocol
 
     /// <summary>Bool getters carry the value at data[1] (len &gt;= 2).</summary>
     public static bool ReadBoolean(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 2
-            ? payload[1] == 1
+        payload.Length > Boolean
+            ? payload[Boolean] == 1
             : throw new InvalidDataException("AP-BLE boolean reply is too short.");
 
     public static bool ReadMute(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 3 && payload[2] <= 1
-            ? payload[2] == 1
+        payload.Length > Mute && payload[Mute] <= 1
+            ? payload[Mute] == 1
             : throw new InvalidDataException("AP-BLE mute reply has no known state.");
 
     public static bool ReadVoicePrompt(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length >= 3 && payload[2] <= 1) return payload[2] == 1;
-        if (payload.Length >= 2 && payload[1] <= 1) return payload[1] == 1;
+        if (payload.Length > Mute && payload[Mute] <= 1) return payload[Mute] == 1;
+        if (payload.Length > VoicePromptFallback && payload[VoicePromptFallback] <= 1) return payload[VoicePromptFallback] == 1;
         throw new InvalidDataException("AP-BLE voice prompt reply has no known state.");
     }
 
     public static byte[] ReadCustomEq(ReadOnlySpan<byte> payload, RazerApBleAudioDeviceType type)
     {
-        if (payload.Length < 11 || payload[0] != (byte)type)
+        if (payload.Length < Math.Max(EqTarget + 1, EqStart + EqBandCount) || payload[EqTarget] != (byte)type)
             throw new InvalidDataException("AP-BLE custom EQ reply has the wrong target or band count.");
-        return payload.Slice(1, 10).ToArray();
+        return payload.Slice(EqStart, EqBandCount).ToArray();
     }
 
     public static byte[] CreateCustomEqPayload(byte profile, RazerApBleAudioDeviceType type, ReadOnlySpan<byte> bands)
     {
         if (!Enum.IsDefined(type)) throw new ArgumentOutOfRangeException(nameof(type));
-        if (bands.Length != 10) throw new ArgumentException("AP-BLE custom EQ requires ten bands.", nameof(bands));
-        var payload = new byte[12];
-        payload[0] = profile;
-        payload[1] = (byte)type;
-        bands.CopyTo(payload.AsSpan(2));
+        if (bands.Length != EqBandCount) throw new ArgumentException("AP-BLE custom EQ requires ten bands.", nameof(bands));
+        var payload = new byte[Math.Max(Math.Max(EqWriteFields[0], EqWriteFields[1]) + 1, EqWriteFields[2] + bands.Length)];
+        payload[EqWriteFields[0]] = profile;
+        payload[EqWriteFields[1]] = (byte)type;
+        bands.CopyTo(payload.AsSpan(EqWriteFields[2]));
         return payload;
     }
 
     // RzMobileAudioBLE APBLECustomEqBandMapper, 0x75B9DC: UI 0..12, neutral 6.
     public static byte EncodeEqLevel(int level) => level switch
     {
-        >= 0 and < 6 => (byte)(0x86 - level),
-        >= 6 and <= 12 => (byte)(level - 6),
+        >= 0 when level < EqNeutral => (byte)(EqNegativeFlag + EqNeutral - level),
+        _ when level >= EqNeutral && level <= EqNeutral * 2 => (byte)(level - EqNeutral),
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     };
 
     public static int DecodeEqLevel(byte value) => value switch
     {
-        <= 6 => value + 6,
-        >= 0x81 and <= 0x86 => 0x86 - value,
+        _ when value <= EqNeutral => value + EqNeutral,
+        _ when value > EqNegativeFlag && value <= EqNegativeFlag + EqNeutral => EqNegativeFlag + EqNeutral - value,
         _ => throw new InvalidDataException($"Unknown AP-BLE EQ level 0x{value:X2}."),
     };
 
     public static bool ReadThx(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 3
-            ? payload[2] == 1
+        payload.Length > Thx
+            ? payload[Thx] == 1
             : throw new InvalidDataException("AP-BLE THX reply is too short.");
 
     /// <summary>
@@ -350,31 +417,31 @@ public static class RazerApBleProtocol
     /// high byte = ConnectionType.
     /// </summary>
     public static ushort ReadConnection(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 3
-            ? (ushort)(payload[0] | (payload[2] << 8))
+        payload.Length > Math.Max(ConnectionFields[0], ConnectionFields[1])
+            ? (ushort)(payload[ConnectionFields[0]] | (payload[ConnectionFields[1]] << 8))
             : throw new InvalidDataException("AP-BLE connection reply is too short.");
 
     /// <summary>Volume getters carry the value at data[2] (len &gt;= 3).</summary>
     public static byte ReadVolume(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 3
-            ? payload[2]
+        payload.Length > Volume
+            ? payload[Volume]
             : throw new InvalidDataException("AP-BLE volume reply is too short.");
 
     /// <summary>Chroma brightness carries the value at data[2] (len &gt;= 3).</summary>
     public static byte ReadChromaBrightness(ReadOnlySpan<byte> payload) =>
-        payload.Length >= 3
-            ? payload[2]
+        payload.Length > Brightness
+            ? payload[Brightness]
             : throw new InvalidDataException("AP-BLE brightness reply is too short.");
 
     public static (byte Mode, byte Level) ReadAnc(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length < 2)
+        if (payload.Length <= AncFields[0])
         {
             throw new InvalidDataException("AP-BLE ANC reply is too short.");
         }
 
         // Wire layout is [profile, mode, level]; the two-byte form omits level.
-        return (payload[1], payload.Length >= 3 ? payload[2] : (byte)0);
+        return (payload[AncFields[0]], payload.Length > AncFields[1] ? payload[AncFields[1]] : (byte)0);
     }
 
     public static byte[] CreateAncPayload(byte profile, byte mode, byte level) =>
@@ -407,14 +474,14 @@ public static class RazerApBleProtocol
             throw new ArgumentException("Chroma colors must be RGB triples.", nameof(colors));
         }
 
-        var payload = new byte[Math.Max(12, 6 + colors.Length)];
-        payload[0] = profile;
-        payload[1] = 0x00;
-        payload[2] = (byte)effect;
-        payload[3] = pattern;
-        payload[4] = directionSpeed;
-        payload[5] = (byte)(colors.Length / 3);
-        colors.CopyTo(payload.AsSpan(6));
+        var payload = new byte[Math.Max(ChromaMinimumLength, ChromaWriteFields[6] + colors.Length)];
+        payload[ChromaWriteFields[0]] = profile;
+        payload[ChromaWriteFields[1]] = 0;
+        payload[ChromaWriteFields[2]] = (byte)effect;
+        payload[ChromaWriteFields[3]] = pattern;
+        payload[ChromaWriteFields[4]] = directionSpeed;
+        payload[ChromaWriteFields[5]] = (byte)(colors.Length / 3);
+        colors.CopyTo(payload.AsSpan(ChromaWriteFields[6]));
         return payload;
     }
 

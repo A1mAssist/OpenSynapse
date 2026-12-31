@@ -1,3 +1,5 @@
+using Pad = OpenSynapse.Windows.Protocols.RazerThermalAccessoryWire.Pad;
+
 namespace OpenSynapse.Windows.Protocols;
 
 /// <summary>One 0F:80 Chroma region record: [id, updateRate, dataType, x, y].</summary>
@@ -19,38 +21,20 @@ public sealed record RazerCoolingPadLightingState(
 
 public static partial class RazerCoolingPadProtocol
 {
-    internal const byte ChromaClass = 0x0F;
-    private const byte ChromaProfile = 0x00;
-    private const byte GetRegionIdsCommand = 0x80;
-    private const byte GetEffectIdsCommand = 0x81;
-    private const byte GetEffectCommand = 0x82;
-    private const byte SetEffectCommand = 0x02;
-    private const byte GetBrightnessCommand = 0x84;
-    private const byte SetBrightnessCommand = 0x04;
+    internal static byte ChromaClass => Pad.Regions.Class;
 
-    public static byte[] CreateGetLightingRegionsRequest() =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x50, ChromaClass, GetRegionIdsCommand, []);
+    public static byte[] CreateGetLightingRegionsRequest() => Pad.Create(Pad.Regions, []);
 
-    public static byte[] CreateGetLightingEffectsRequest(byte regionId) =>
-        RazerFeatureReport.CreateRequest(TransactionId, 0x50, ChromaClass, GetEffectIdsCommand, [regionId]);
+    public static byte[] CreateGetLightingEffectsRequest(byte regionId) => Pad.Create(Pad.Effects, [regionId]);
 
-    public static byte[] CreateGetLightingEffectRequest(byte regionId) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId, 0x50, ChromaClass, GetEffectCommand, [ChromaProfile, regionId]);
+    public static byte[] CreateGetLightingEffectRequest(byte regionId) => Pad.Create(Pad.Effect, [Pad.Profile, regionId]);
 
-    public static byte[] CreateGetLightingBrightnessRequest(byte regionId) =>
-        RazerFeatureReport.CreateRequest(
-            TransactionId, 0x03, ChromaClass, GetBrightnessCommand, [ChromaProfile, regionId]);
+    public static byte[] CreateGetLightingBrightnessRequest(byte regionId) => Pad.Create(Pad.Brightness, [Pad.Profile, regionId]);
 
     public static byte[] CreateSetLightingBrightnessRequest(byte regionId, int percent)
     {
         if (percent is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(percent));
-        return RazerFeatureReport.CreateRequest(
-            TransactionId,
-            0x03,
-            ChromaClass,
-            SetBrightnessCommand,
-            [ChromaProfile, regionId, (byte)Math.Floor(percent / 100d * 255d)]);
+        return Pad.Create(Pad.SetBrightness, [Pad.Profile, regionId, (byte)Math.Floor(percent / 100d * 255d)]);
     }
 
     public static byte[] CreateSetLightingEffectRequest(
@@ -62,25 +46,13 @@ public static partial class RazerCoolingPadProtocol
     {
         if (colors.Length % 3 != 0) throw new ArgumentException("RGB colors must be triples.", nameof(colors));
         if (colors.Length / 3 > 24) throw new ArgumentException("At most 24 colors fit the feature report.", nameof(colors));
-        var payload = new byte[6 + colors.Length];
-        payload[0] = ChromaProfile;
-        payload[1] = regionId;
-        payload[2] = effectId;
-        payload[3] = flags;
-        payload[4] = rate;
-        payload[5] = (byte)(colors.Length / 3);
-        colors.CopyTo(payload.AsSpan(6));
-        return RazerFeatureReport.CreateRequest(
-            TransactionId, (byte)payload.Length, ChromaClass, SetEffectCommand, payload);
+        return RazerMatrixWire.Extended.Encode("regional-effect", new(Storage: Pad.Profile, Zone: regionId,
+            Effect: effectId, Mode: flags, Speed: rate, Count: (byte)(colors.Length / 3)), colors)
+            .Create(RazerThermalAccessoryWire.Transaction);
     }
 
     /// <summary>Flags used by the bundle for each parameter-free quick effect.</summary>
-    public static byte LightingFlagsFor(byte effectId) => effectId switch
-    {
-        2 => 0x01,
-        8 => 0x0A, // Legacy encoding, not the Fire animation.
-        _ => 0x00,
-    };
+    public static byte LightingFlagsFor(byte effectId) => Pad.Default(effectId).Flags;
 
     /// <summary>
     /// The pad is a single light strip, so Wave only has horizontal directions.
@@ -90,8 +62,8 @@ public static partial class RazerCoolingPadProtocol
     /// </summary>
     public static byte LightingFlagsFor(byte effectId, int directionIndex) => effectId switch
     {
-        4 => (byte)(directionIndex == 0 ? 2 : 1),
-        13 => (byte)(1 + Math.Clamp(directionIndex, 0, 1)),
+        var id when id == Pad.Wave[0] => Pad.Wave[directionIndex == 0 ? 1 : 2],
+        var id when id == Pad.Wheel[0] => Pad.Wheel[1 + Math.Clamp(directionIndex, 0, 1)],
         _ => LightingFlagsFor(effectId),
     };
 
@@ -102,8 +74,8 @@ public static partial class RazerCoolingPadProtocol
     /// </summary>
     public static int LightingDirectionIndexFor(byte effectId, byte flags) => effectId switch
     {
-        4 => flags == 2 ? 0 : 1,
-        13 => flags == 2 ? 1 : 0,
+        var id when id == Pad.Wave[0] => flags == Pad.Wave[1] ? 0 : 1,
+        var id when id == Pad.Wheel[0] => flags == Pad.Wheel[2] ? 1 : 0,
         _ => 0,
     };
 
@@ -111,16 +83,11 @@ public static partial class RazerCoolingPadProtocol
     /// 0F43 uses effect 9 for Fire (firmware readback: flags 0, rate 90).
     /// Effect 8 is separate and is not exposed in the cooling-pad effect list.
     /// </summary>
-    public static byte LightingRateFor(byte effectId) => effectId switch
-    {
-        4 => 40,
-        9 => 90,
-        _ => 0,
-    };
+    public static byte LightingRateFor(byte effectId) => Pad.Default(effectId).Rate;
 
     /// <summary>Starlight flags are a tri-state: random, one color, or two colors.</summary>
     public static byte LightingFlagsForStarlight(bool random, bool dualColor) =>
-        (byte)(random ? 0 : dualColor ? 2 : 1);
+        Pad.Starlight[random ? 0 : dualColor ? 2 : 1];
 
     /// <summary>Starlight rate is the bundle's 1..3 duration level.</summary>
     public static byte LightingRateForStarlight(int duration)
@@ -132,17 +99,18 @@ public static partial class RazerCoolingPadProtocol
     public static IReadOnlyList<RazerCoolingPadLightingRegion> ParseLightingRegions(ReadOnlySpan<byte> response)
     {
         ValidateChromaResponse(response, CreateGetLightingRegionsRequest(), 1);
-        var count = Math.Min((int)response[6], 80);
+        var count = Math.Min(response[RazerFeatureReport.DataSizeOffset], Pad.Regions.Size);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
         var regions = new List<RazerCoolingPadLightingRegion>();
-        for (var offset = 0; offset + 5 <= count; offset += 5)
+        var fields = Pad.RegionRecord;
+        for (var offset = 0; offset + fields.Length <= count; offset += fields.Length)
         {
             regions.Add(new RazerCoolingPadLightingRegion(
-                arguments[offset],
-                arguments[offset + 1],
-                arguments[offset + 2],
-                arguments[offset + 3],
-                arguments[offset + 4]));
+                arguments[offset + fields[0]],
+                arguments[offset + fields[1]],
+                arguments[offset + fields[2]],
+                arguments[offset + fields[3]],
+                arguments[offset + fields[4]]));
         }
 
         return regions;
@@ -151,12 +119,12 @@ public static partial class RazerCoolingPadProtocol
     public static IReadOnlyList<byte> ParseLightingEffectIds(ReadOnlySpan<byte> response, byte regionId = 0)
     {
         ValidateChromaResponse(response, CreateGetLightingEffectsRequest(regionId), 1);
-        var count = Math.Min((int)response[6], 80);
+        var count = Math.Min(response[RazerFeatureReport.DataSizeOffset], Pad.Effects.Size);
         // 0F:81 starts with the region, not an effect (rzDevice25 module 65430).
         var arguments = response.Slice(RazerFeatureReport.ArgumentsOffset, count);
         if (arguments[0] != regionId)
             throw new InvalidDataException("Cooling pad effect list did not echo the requested region.");
-        return arguments[1..]
+        return arguments[Pad.EffectsStart..]
             .ToArray()
             .Where(id => id != 0)
             .ToArray();
@@ -164,34 +132,34 @@ public static partial class RazerCoolingPadProtocol
 
     public static int ParseLightingBrightness(ReadOnlySpan<byte> response, byte regionId)
     {
-        ValidateChromaResponse(response, CreateGetLightingBrightnessRequest(regionId), 3);
+        ValidateChromaResponse(response, CreateGetLightingBrightnessRequest(regionId), Pad.Brightness.Size);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if (arguments[1] != regionId)
+        if (arguments[Pad.Region] != regionId)
         {
             throw new InvalidDataException("Cooling pad brightness reply did not echo the requested region.");
         }
 
-        return (int)Math.Ceiling(arguments[2] / 255d * 100d);
+        return (int)Math.Ceiling(arguments[Pad.Level] / 255d * 100d);
     }
 
     public static (byte EffectId, byte Flags, byte Rate, IReadOnlyList<byte> Colors)
         ParseLightingEffect(ReadOnlySpan<byte> response, byte regionId)
     {
-        ValidateChromaResponse(response, CreateGetLightingEffectRequest(regionId), 6);
+        ValidateChromaResponse(response, CreateGetLightingEffectRequest(regionId), Pad.Colors);
         var arguments = response[RazerFeatureReport.ArgumentsOffset..];
-        if (arguments[1] != regionId)
+        if (arguments[Pad.Region] != regionId)
         {
             throw new InvalidDataException("Cooling pad effect reply did not echo the requested region.");
         }
 
-        var colorCount = arguments[5];
-        if (6 + colorCount * 3 > Math.Min(response[6], arguments.Length))
+        var colorCount = arguments[Pad.Count];
+        if (Pad.Colors + colorCount * 3 > Math.Min(response[RazerFeatureReport.DataSizeOffset], arguments.Length))
         {
             throw new InvalidDataException("Cooling pad effect reply is truncated.");
         }
 
-        return (arguments[2], arguments[3], arguments[4],
-            arguments.Slice(6, colorCount * 3).ToArray());
+        return (arguments[Pad.EffectId], arguments[Pad.Flags], arguments[Pad.Rate],
+            arguments.Slice(Pad.Colors, colorCount * 3).ToArray());
     }
 
     private static void ValidateChromaResponse(

@@ -1,0 +1,15 @@
+{
+  "timeoutMs": 2000,
+  "init": { "bytes": [90, 73, 84, 69, 32, 84, 101, 99, 104, 46, 32, 73, 110, 99, 46, 0, 0] },
+  "command": { "bytes": [90], "length": 17, "input": { "offset": 1, "type": "u8" } },
+  "read": { "volume": 11, "mute": 38, "firmware": 22, "serialHigh": 24, "serialLow": 26, "edition": 28, "hdmi": 45 },
+  "setVolume": { "Mic": 13, "Speaker": 12, "Hdmi": 14, "Pc": 15, "PcMic": 16 },
+  "setMute": 39,
+  "writeOffset": 7,
+  "channelOffset": 6,
+  "firmware": { "offset": 6, "length": 4 },
+  "edition": { "offset": 6, "length": 2 },
+  "serialHigh": { "offset": 6, "length": 7 },
+  "serialLow": { "offset": 6, "length": 8 },
+  "hdmi": { "connected": 6, "widthLE": 7, "heightLE": 9, "fps": 11 }
+}
