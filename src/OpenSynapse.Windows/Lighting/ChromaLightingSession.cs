@@ -34,13 +34,10 @@ internal sealed class ChromaLightingSession(
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!enabled()) return true;
-            if (IsRuleBlocked)
-            {
-                // Profile lighting owns the output; keep the frame for replay instead of
-                // reporting an error to the game.
-                _latestFrames[channel] = apply;
-                return true;
-            }
+            // Acknowledge blocked clients, but only the suspended owner can replace a frame.
+            if (IsRuleBlocked && !IsOwnedBy(source)) return true;
+            if (_restorePending && _outputAvailable && !IsRuleBlocked)
+                await RestorePendingAsync().ConfigureAwait(false);
             if (!HasTargets(channel))
             {
                 if (_owner == (int)source)
@@ -50,28 +47,18 @@ internal sealed class ChromaLightingSession(
                 }
                 return true;
             }
-            if (IsActive && _owner != (int)source) return false;
-            if (!_outputAvailable)
+            if (!IsActive)
             {
-                if (!IsActive) _needsTakeover = true;
+                _needsTakeover = true;
                 Volatile.Write(ref _owner, (int)source);
+            }
+            else if (!IsOwnedBy(source)) return false;
+            if (!_outputAvailable || IsRuleBlocked)
+            {
                 _latestFrames[channel] = apply;
                 return true;
             }
-            if (!IsActive || _needsTakeover || needsSuspension?.Invoke() == true)
-            {
-                // Mark ownership before suspension; partial takeover still needs cleanup.
-                Volatile.Write(ref _owner, (int)source);
-                try { await suspendLighting().ConfigureAwait(false); }
-                catch
-                {
-                    Volatile.Write(ref _owner, 0);
-                    _latestFrames.Clear();
-                    await restoreLighting().ConfigureAwait(false);
-                    throw;
-                }
-                _needsTakeover = false;
-            }
+            await EnsureTakeoverAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             _latestFrames[channel] = apply;
             var applied = await apply(cancellationToken).ConfigureAwait(false);
@@ -120,13 +107,41 @@ internal sealed class ChromaLightingSession(
                 if (IsActive && stopOutput is not null) await stopOutput().ConfigureAwait(false);
                 return;
             }
-            if (IsActive && _outputAvailable)
-            {
-                foreach (var (channel, frame) in _latestFrames)
-                    if (HasTargets(channel)) await frame(CancellationToken.None).ConfigureAwait(false);
-            }
+            await ResumeOutputAsync().ConfigureAwait(false);
         }
         finally { _gate.Release(); }
+    }
+
+    private async Task EnsureTakeoverAsync()
+    {
+        if (!_needsTakeover && needsSuspension?.Invoke() != true) return;
+        // Even a partial suspension must be undone on failure.
+        _needsTakeover = false;
+        try { await suspendLighting().ConfigureAwait(false); }
+        catch
+        {
+            await ReleaseCoreAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task RestorePendingAsync()
+    {
+        _restorePending = false;
+        try { await restoreLighting().ConfigureAwait(false); }
+        catch { _restorePending = true; throw; }
+    }
+
+    private async Task ResumeOutputAsync()
+    {
+        if (!_outputAvailable || IsRuleBlocked) return;
+        if (_restorePending) await RestorePendingAsync().ConfigureAwait(false);
+        await RestoreIfNoTargetsAsync().ConfigureAwait(false);
+        if (!IsActive || !enabled()) return;
+        await EnsureTakeoverAsync().ConfigureAwait(false);
+        // Static clients may never send another frame after wake or a rule change.
+        foreach (var (channel, frame) in _latestFrames)
+            if (HasTargets(channel)) await frame(CancellationToken.None).ConfigureAwait(false);
     }
 
     private bool HasTargets(int channel) => hasTargets?.Invoke(channel) != false;
@@ -151,28 +166,10 @@ internal sealed class ChromaLightingSession(
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_outputAvailable == available) return;
-            if (available && _restorePending)
-            {
-                _restorePending = false;
-                try { await restoreLighting().ConfigureAwait(false); }
-                catch { _restorePending = true; throw; }
-            }
+            if (_outputAvailable == available && (!available || !_restorePending)) return;
             _outputAvailable = available;
-            if (available) await RestoreIfNoTargetsAsync().ConfigureAwait(false);
-            if (!available && IsActive) await stopOutput().ConfigureAwait(false);
-            else if (available && IsActive && enabled())
-            {
-                if (IsRuleBlocked) return;
-                if (_needsTakeover || needsSuspension?.Invoke() == true)
-                {
-                    await suspendLighting().ConfigureAwait(false);
-                    _needsTakeover = false;
-                }
-                // Static clients send only once; waking must repaint without another game frame.
-                foreach (var (channel, frame) in _latestFrames)
-                    if (HasTargets(channel)) await frame(CancellationToken.None).ConfigureAwait(false);
-            }
+            if (available) await ResumeOutputAsync().ConfigureAwait(false);
+            else if (IsActive) await stopOutput().ConfigureAwait(false);
         }
         finally { _gate.Release(); }
     }
