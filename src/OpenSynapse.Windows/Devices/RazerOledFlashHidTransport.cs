@@ -21,8 +21,9 @@ internal sealed class RazerOledFlashTransport : IRazerOledFlashTransport
         Func<string, int, IHidDuplexChannel>? open = null)
     {
         _session = new(devicePath, OledFlashWire.ResponseLength,
-            "The OLED flash HID input channel closed while awaiting a response.", open,
-            writeIntervalMs: Plan["writeIntervalMs"].Integer(1, 100), gateKey: $"OLED flash:{devicePath}");
+            "The OLED flash HID input channel closed while awaiting a response.",
+            RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, open,
+            writeIntervalMs: Plan["writeIntervalMs"].Integer(1, 100));
         _diagnostic = diagnostic;
         _diagnostic?.Invoke($"OLED flash HID opened: path={RazerFeatureTransport.DescribeDevicePath(devicePath)}");
     }

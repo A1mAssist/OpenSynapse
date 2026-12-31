@@ -1,13 +1,8 @@
-using OpenSynapse.Windows.Devices;
-
 namespace OpenSynapse.Windows.Protocols;
 
 public sealed partial class RazerFeatureTransport
 {
     internal static bool IsNativeCallPending(string devicePath) => HidEndpointGate.IsNativeCallPending(devicePath);
-
-    internal static void TrackPendingCall(string devicePath, Task task) => HidEndpointGate.TrackPendingCall(
-        devicePath, task, RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(devicePath));
 
     private sealed class RazerFeatureSession(HidFeaturePipeline.Endpoint endpoint) : IRazerFeatureSession
     {

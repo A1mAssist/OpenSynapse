@@ -24,7 +24,8 @@ internal sealed class RazerMxicHeadsetTransport : IHidReportTransport
         _useControlStatusReport = useControlStatusReport;
         _diagnostic = diagnostic;
         _session = new(devicePath, Math.Max(inputReportLength, RazerMxicHeadsetProtocol.ReportLength),
-            "MXIC headset input stream closed.", open);
+            "MXIC headset input stream closed.",
+            RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, open);
     }
 
     public Task SendAsync(byte[] report, CancellationToken cancellationToken) =>
@@ -109,8 +110,7 @@ internal sealed class RazerMxicHeadsetTransport : IHidReportTransport
     {
         await Task.Delay(ReadDelayMs, token).ConfigureAwait(false);
         if (!_useControlStatusReport) return null;
-        var input = await _session.ReadControlAsync(report[0], StatusTimeout, token,
-            RazerFeatureTransport.TrackPendingCall).ConfigureAwait(false);
+        var input = await _session.ReadControlAsync(report[0], StatusTimeout, token).ConfigureAwait(false);
         return input is not null && input.Length > RazerMxicWire.StatusOffset ? input[RazerMxicWire.StatusOffset] : null;
     }
 

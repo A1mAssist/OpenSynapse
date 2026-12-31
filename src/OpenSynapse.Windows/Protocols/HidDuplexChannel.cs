@@ -9,6 +9,7 @@ namespace OpenSynapse.Windows.Protocols;
 internal interface IHidDuplexChannel : IAsyncDisposable
 {
     ChannelReader<byte[]> Reports { get; }
+    Task WriteCompletion { get; }
     Task WriteAsync(byte[] report, CancellationToken token);
     bool ReadControl(byte[] report, CancellationToken token);
 }
@@ -40,7 +41,6 @@ internal sealed class HidDuplexChannel : IHidDuplexChannel
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(devicePath);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(reportLength);
-        HidEndpointGate.ThrowIfNativeCallPending(devicePath);
         lock (StoppingReaders)
         {
             if (StoppingReaders.ContainsKey(devicePath))
@@ -65,6 +65,7 @@ internal sealed class HidDuplexChannel : IHidDuplexChannel
     }
 
     public ChannelReader<byte[]> Reports => _reports.Reader;
+    public Task WriteCompletion => _writeTask;
 
     // A synchronous control read must not block or share the interrupt handle. No write access or fallback.
     public bool ReadControl(byte[] report, CancellationToken token)
@@ -76,7 +77,6 @@ internal sealed class HidDuplexChannel : IHidDuplexChannel
 
     public async Task WriteAsync(byte[] report, CancellationToken cancellationToken)
     {
-        HidEndpointGate.ThrowIfNativeCallPending(_devicePath);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, cancellationToken);
         deadline.CancelAfter(HidDuplexSettings.WriteTimeout);
         var token = deadline.Token;

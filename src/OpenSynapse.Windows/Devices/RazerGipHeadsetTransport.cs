@@ -23,7 +23,8 @@ internal sealed class RazerGipHeadsetTransport : IRazerGipHeadsetTransport
     {
         // Windows counts the report ID. An exact payload-sized descriptor has an implicit ID.
         _prefixLength = outputReportByteLength > RazerGipHeadsetProtocol.FrameLength ? 1 : 0;
-        _session = new(devicePath, RazerGipHeadsetProtocol.FrameLength + _prefixLength, "GIP headset input stream closed.", open);
+        _session = new(devicePath, RazerGipHeadsetProtocol.FrameLength + _prefixLength, "GIP headset input stream closed.",
+            RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, open);
     }
 
     public async Task<byte[]> QueryAsync(byte[] frame, Func<byte[], bool> matches, TimeSpan timeout,

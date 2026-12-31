@@ -17,7 +17,8 @@ public sealed partial class DevicesPage
         internal List<byte[]> Writes { get; } = [];
         internal Queue<byte?> Statuses { get; } = [];
         internal int Length, Opens, Closes;
-        internal Action? Written;
+        internal Action? Written, ReadingStatus;
+        public Task WriteCompletion { get; set; } = Task.CompletedTask;
         internal IHidDuplexChannel Open(string path, int length)
         {
             Opens++;
@@ -35,6 +36,7 @@ public sealed partial class DevicesPage
         public bool ReadControl(byte[] report, CancellationToken token)
         {
             Check(report.Length == Length && report[0] == Writes[^1][0], "control read length and ID");
+            ReadingStatus?.Invoke();
             if (Statuses.Dequeue() is not byte status) return false;
             report[1] = status;
             return true;
@@ -173,6 +175,55 @@ public sealed partial class DevicesPage
         fragments.Written = () => fragments.Reply(wide);
         Check(await stream.QueryAsync(RazerProtocol40HeadsetProtocol.CreateGetBattery(), [], default) is [0xFF, 0x3E],
             "empty selectors request the wide reply layout");
+
+        // A status read can ignore cancellation even after firmware maintenance starts draining.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var limit = TimeSpan.FromSeconds(5);
+        status.ReadingStatus = () => { started.TrySetResult(); if (!release.Task.Wait(limit)) throw new TimeoutException(); };
+        status.Statuses.Enqueue(0x4F);
+        using var stop = new CancellationTokenSource();
+        var reading = control.SendAndReadStatusAsync(battery, stop.Token);
+        try
+        {
+            await started.Task.WaitAsync(limit);
+            var queued = oled.ExchangeAsync(valid, _ => true, default);
+            Check(!queued.IsCompleted, "a second service cannot write the same collection during a status read");
+            var draining = RazerPeripheralFirmwareMaintenance.BeginAsync(0x05B9, path);
+            stop.Cancel();
+            try { await reading; throw new InvalidOperationException("Control cancellation was swallowed."); }
+            catch (OperationCanceledException) { }
+            try { await queued; throw new InvalidOperationException("Flash raced a pending control read."); }
+            catch (IOException) { }
+            Check(!draining.IsCompleted && HidEndpointGate.IsNativeCallPending(path) && flash.Writes.Count == 1,
+                "pending status retains the admitted lease and prevents writes from another session");
+            release.SetResult();
+            using (await draining.WaitAsync(limit))
+            {
+                try { await oled.ExchangeAsync(valid, _ => true, default); throw new InvalidOperationException("Write during maintenance."); }
+                catch (RazerPeripheralFirmwareMaintenanceException) { }
+            }
+            try { await control.SendAsync(battery, default); throw new InvalidOperationException("Interrupted session reused."); }
+            catch (IOException) { }
+            Check(await oled.ExchangeAsync(valid, b => b[0] == 5, default) is not null && flash.Writes.Count == 2,
+                "only the healthy peer resumes after maintenance");
+        }
+        finally { release.TrySetResult(); }
+
+        var unfinished = new TaskCompletionSource();
+        flash.WriteCompletion = unfinished.Task;
+        flash.Written = () => throw new IOException("Simulated late write");
+        try
+        {
+            try { await oled.ExchangeAsync(valid, _ => true, default); throw new InvalidOperationException("Lost write failure."); }
+            catch (IOException) { }
+            var draining = RazerPeripheralFirmwareMaintenance.BeginAsync(0x02B3, path);
+            Check(!draining.IsCompleted && HidEndpointGate.IsNativeCallPending(path), "late write still owns the collection");
+            unfinished.SetResult();
+            using var maintenance = await draining.WaitAsync(limit);
+            Check(!HidEndpointGate.IsNativeCallPending(path), "completed write releases maintenance");
+        }
+        finally { unfinished.TrySetResult(); }
     }
 }
 #endif

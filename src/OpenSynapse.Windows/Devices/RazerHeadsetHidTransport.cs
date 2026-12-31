@@ -28,7 +28,8 @@ internal sealed class RazerHeadsetHidTransport : IRazerHeadsetHidTransport
         Func<string, int, IHidDuplexChannel>? open = null)
     {
         var length = Math.Max(inputReportLength, MinimumReply);
-        _session = new(devicePath, length, "The headset HID input channel closed while awaiting a response.", open,
+        _session = new(devicePath, length, "The headset HID input channel closed while awaiting a response.",
+            RazerPeripheralFirmwareMaintenance.EnterEndpointOperation, open,
             beforeWriteMs: BeforeWriteMs);
         _diagnostic = diagnostic;
         _diagnostic?.Invoke($"Headset HID opened: duplex=overlapped inputLength={length} path={devicePath}");

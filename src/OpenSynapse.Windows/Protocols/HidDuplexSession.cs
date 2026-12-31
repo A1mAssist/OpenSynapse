@@ -13,10 +13,11 @@ internal sealed class HidDuplexSession : IAsyncDisposable
     private readonly TimeSpan _writeInterval;
     private DateTimeOffset _lastWrite;
     private volatile bool _disposed;
-    private bool _controlInterrupted;
+    private readonly Func<string, IDisposable> _enterOperation;
+    private Task? _pendingControl;
 
-    internal HidDuplexSession(string path, int inputLength, string closed, Func<string, int, IHidDuplexChannel>? open,
-        int beforeWriteMs = 0, int writeIntervalMs = 0, string? gateKey = null)
+    internal HidDuplexSession(string path, int inputLength, string closed, Func<string, IDisposable> enterOperation,
+        Func<string, int, IHidDuplexChannel>? open, int beforeWriteMs = 0, int writeIntervalMs = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         _path = path;
@@ -24,7 +25,10 @@ internal sealed class HidDuplexSession : IAsyncDisposable
         _closed = closed;
         _beforeWriteMs = beforeWriteMs;
         _writeInterval = TimeSpan.FromMilliseconds(writeIntervalMs);
-        _gate = HidEndpointGate.For(gateKey ?? path);
+        _gate = HidEndpointGate.For(path);
+        _enterOperation = enterOperation;
+        using var lease = enterOperation(path);
+        HidEndpointGate.ThrowIfNativeCallPending(path);
         _channel = open is null ? new HidDuplexChannel(path, inputLength) : open(path, inputLength);
     }
 
@@ -37,10 +41,13 @@ internal sealed class HidDuplexSession : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         await _gate.WaitAsync(token).ConfigureAwait(false);
+        IDisposable? lease = null;
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfControlInterrupted();
+            HidEndpointGate.ThrowIfNativeCallPending(_path);
+            lease = _enterOperation(_path);
             var engine = new HidReportEngine(sends, 1);
             byte[]? result = null;
             async ValueTask<HidReply> Attempt()
@@ -66,7 +73,14 @@ internal sealed class HidDuplexSession : IAsyncDisposable
             await engine.ExchangeAsync(null, Attempt, token).ConfigureAwait(false);
             return result;
         }
-        finally { _gate.Release(); }
+        finally
+        {
+            // A driver may still own the write buffer or status read when the caller stops waiting.
+            if (lease is not null && (_pendingControl ?? _channel.WriteCompletion) is { IsCompleted: false } worker)
+                HidEndpointGate.TrackPendingCall(_path, worker, lease);
+            else lease?.Dispose();
+            _gate.Release();
+        }
     }
 
     // Arm the deadline only after the write and any status phase. Unsolicited reports do not
@@ -100,20 +114,14 @@ internal sealed class HidDuplexSession : IAsyncDisposable
         }
     }
 
-    internal async ValueTask<byte[]?> ReadControlAsync(byte reportId, TimeSpan timeout, CancellationToken token,
-        Action<string, Task> trackPending)
+    internal async ValueTask<byte[]?> ReadControlAsync(byte reportId, TimeSpan timeout, CancellationToken token)
     {
         var input = new byte[_inputLength];
         input[0] = reportId;
-        HidEndpointGate.ThrowIfNativeCallPending(_path);
         try
         {
             var success = await CancellableNativeCall.RunAsync(ct => _channel.ReadControl(input, ct), timeout, token,
-                pending =>
-                {
-                    _controlInterrupted = true;
-                    trackPending(_path, pending);
-                }).ConfigureAwait(false);
+                pending => _pendingControl = pending).ConfigureAwait(false);
             return success ? input : null;
         }
         catch (TimeoutException)
@@ -125,7 +133,7 @@ internal sealed class HidDuplexSession : IAsyncDisposable
 
     private void ThrowIfControlInterrupted()
     {
-        if (_controlInterrupted) throw new IOException("HID session cannot be reused after an unfinished status call.");
+        if (_pendingControl is not null) throw new IOException("HID session cannot be reused after an unfinished status call.");
     }
 
     public ValueTask DisposeAsync()
