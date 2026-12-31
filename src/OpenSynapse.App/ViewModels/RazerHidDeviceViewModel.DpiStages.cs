@@ -158,33 +158,12 @@ public sealed partial class RazerHidDeviceViewModel : IMouseDpiStageEditor
         }
     }
 
-    private async Task<CurrentDpi?> WriteDpiStagesAndDpiAsync(
-        RazerHidDpiStages state, (int X, int Y)? target, byte profileId, long generation, CancellationToken token)
+    private static async Task<CurrentDpi?> WriteDpiStagesAndDpiAsync(HidDpiWriter writer,
+        RazerHidDpiStages state, (int X, int Y)? target, CancellationToken token)
     {
-        await CheckTargetAsync();
-        await _service.SetDpiStagesAsync(Connection, state, token, profileId);
-        token.ThrowIfCancellationRequested();
-        if (!SameDpiLink(generation)) throw new RazerReportMismatchException("DPI connection changed.");
-        var reported = await _service.GetDpiStagesAsync(Connection, token, profileId: profileId);
-        if (!reported.Matches(state))
-            throw new RazerReportMismatchException("DPI stage readback differs from the requested table.");
-
-        // The table alone does not move the pointer on every model.
+        await writer.WriteTableAsync(state, token);
         if (target is not { } live) return null;
-        await CheckTargetAsync();
-        var (x, y) = (live.X, Connection.Definition.SupportsIndependentDpi ? live.Y : live.X);
-        var dpi = await _service.SetDpiAsync(Connection, x, y, token, profileId);
-        // null means the firmware refuses the legacy current-DPI read-back. The stage
-        // table above already confirmed the write, so an unreadable DPI is not a mismatch.
-        if (dpi is { } value && value != (x, y))
-            throw new RazerReportMismatchException("Active DPI readback differs from the requested sensitivity.");
-        return new(x, y, dpi is null ? DpiSource.Stage : DpiSource.Device);
-
-        async Task CheckTargetAsync()
-        {
-            token.ThrowIfCancellationRequested();
-            if (!SameDpiLink(generation) || !await IsOnboardEditCurrentAsync(profileId, token) || !SameDpiLink(generation))
-                throw new RazerReportMismatchException("DPI edit target changed.");
-        }
+        var dpi = await writer.WriteLiveAsync(live, token);
+        return new(dpi.X, dpi.Y, dpi.Verified ? DpiSource.Device : DpiSource.Stage);
     }
 }

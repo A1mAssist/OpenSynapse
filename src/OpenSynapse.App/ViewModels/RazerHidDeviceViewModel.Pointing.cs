@@ -275,12 +275,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             {
                 var profileId = await ResolveDpiEditSlotAsync(slot, profile, token);
                 var saved = ReadProfile(settings => (settings.Viper.DpiStages, settings.Viper.DpiX, settings.Viper.DpiY), profile, dpiKey);
+                var writer = new HidDpiWriter(_service, Connection, profileId, () => SameDpiLink(generation), IsOnboardEditCurrentAsync);
                 try
                 {
-                    var dpi = await WriteDpiStagesAndDpiAsync(state, sync ? (active.X, active.Y) : null, profileId, generation, token);
-                    token.ThrowIfCancellationRequested();
-                    if (!SameDpiLink(generation) || !await IsOnboardEditCurrentAsync(profileId, token))
-                        throw new RazerReportMismatchException("DPI edit target changed.");
+                    var dpi = await WriteDpiStagesAndDpiAsync(writer, state, sync ? (active.X, active.Y) : null, token);
+                    await writer.CheckTargetAsync(token);
                     await SaveProfileAsync(
                         settings =>
                         {
@@ -312,8 +311,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 async Task RestoreAsync(CancellationToken _)
                 {
                     if (!SameDpiLink(generation) || slot != ActiveOnboardProfileId) return;
-                    await WriteDpiStagesAndDpiAsync(previous,
-                        sync && previousDpi is { } old ? (old.X, old.Y) : null, profileId, generation, _dpiLifetime.Token);
+                    await WriteDpiStagesAndDpiAsync(writer, previous,
+                        sync && previousDpi is { } old ? (old.X, old.Y) : null, _dpiLifetime.Token);
                 }
             }, lifetime.Token), lifetime.Token);
         if (!_operationSucceeded && SameDpiLink(generation) && _confirmedMouseDpiStages == previous)

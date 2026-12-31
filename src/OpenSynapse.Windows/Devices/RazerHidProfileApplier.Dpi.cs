@@ -33,28 +33,7 @@ public sealed partial class RazerHidProfileApplier
         bool Connected() => !connection.IsDisconnected && !_service.IsCalibrationLinkDown(connection) &&
             ReferenceEquals(connection, _resolveConnection(context.Device)) &&
             generation == _service.GetCalibrationConnectionGeneration(connection);
-        async Task CheckSlotAsync()
-        {
-            token.ThrowIfCancellationRequested();
-            if (!Connected() || await _service.ResolveActiveProfileIdAsync(connection, false, token) != slot || !Connected())
-                throw new RazerReportMismatchException("DPI profile connection or onboard slot changed.");
-        }
-        async Task WriteTableAsync(RazerHidDpiStages value)
-        {
-            await CheckSlotAsync();
-            await _service.SetDpiStagesAsync(connection, value, token, slot);
-            if (!Connected() || !value.Matches(await _service.GetDpiStagesAsync(connection, token, false, slot)))
-                throw new RazerReportMismatchException("DPI stage read-back did not match the requested table.");
-        }
-        async Task<bool> WriteDpiAsync((int X, int Y) value)
-        {
-            await CheckSlotAsync();
-            var actual = await _service.SetDpiAsync(connection, value.X, value.Y, token, slot);
-            if (actual.HasValue && actual != value)
-                throw new RazerReportMismatchException($"DPI read-back was {actual}, expected {value}.");
-            return actual.HasValue;
-        }
-
+        HidDpiWriter? writer = null;
         RazerHidDpiStages? previous = null;
         (int X, int Y)? original = null;
         bool writeTable = false, writeLive = false;
@@ -89,11 +68,13 @@ public sealed partial class RazerHidProfileApplier
             // An old acknowledgement is usable only after a fresh table read has observed physical changes.
             if (previous is not null) original ??= connection.GetAcknowledgedDpi(slot);
             writeTable = desired is not null && !desired.Matches(previous!);
-            if (writeTable) await WriteTableAsync(desired!);
+            writer = new HidDpiWriter(_service, connection, slot, Connected,
+                async (expected, ct) => await _service.ResolveActiveProfileIdAsync(connection, false, ct) == expected);
+            if (writeTable) await writer.WriteTableAsync(desired!, token);
             key = "mouse.dpi";
             writeLive = target.HasValue && (writeTable || (original != target && (source != MouseDpiReplayKind.Wake || verified)));
-            if (writeLive) verified = await WriteDpiAsync(target!.Value);
-            if (writeTable || writeLive) await CheckSlotAsync();
+            if (writeLive) verified = (await writer.WriteLiveAsync(target!.Value, token)).Verified;
+            if (writeTable || writeLive) await writer.CheckTargetAsync(token);
             if (desired is not null) results.Add(Applied("mouse.dpi-stages") with { Changed = writeTable });
             if (target.HasValue && (writeLive || original == target))
                 results.Add(new(key, verified ? ProfileSettingApplyStatus.Applied : ProfileSettingApplyStatus.AppliedUnverified)
@@ -106,12 +87,12 @@ public sealed partial class RazerHidProfileApplier
         {
             results.Add(Failed(key, error));
             Log($"failed={key} reason={error.Message}");
-            if (!Connected() || token.IsCancellationRequested) return;
+            if (writer is null || !Connected() || token.IsCancellationRequested) return;
             try
             {
-                if (writeTable) await WriteTableAsync(previous!);
+                if (writeTable) await writer.WriteTableAsync(previous!, token);
                 if (original is null && previous?.Active is { } row) original = (row.X, row.Y);
-                if (writeLive && original.HasValue) await WriteDpiAsync(original.Value);
+                if (writeLive && original.HasValue) await writer.WriteLiveAsync(original.Value, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception rollback)

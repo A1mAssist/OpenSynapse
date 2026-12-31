@@ -154,7 +154,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHidDeviceViewModel.cs",
-      "maxLines": 981,
+      "maxLines": 977,
       "maxPublicMembers": 179
     },
     {
@@ -624,7 +624,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RazerHidDeviceViewModel*.cs",
-      "maxLines": 14199,
+      "maxLines": 13465,
       "maxPublicMembers": 788
     },
     {
@@ -679,7 +679,7 @@
     },
     {
       "pattern": "src/OpenSynapse.Windows/Devices/RazerHidProfileApplier*.cs",
-      "maxLines": 2650,
+      "maxLines": 2627,
       "maxPublicMembers": 4
     },
     {
