@@ -110,8 +110,28 @@
       <Path x:Name="Ring" Canvas.Left="365" Canvas.Top="205" Opacity="0" Stroke="{StaticResource Accent}" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
         <Path.RenderTransform><RotateTransform x:Name="Spin" /></Path.RenderTransform>
       </Path>
-      <TextBlock x:Name="Working" Width="730" Canvas.Top="318" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
-      <TextBlock x:Name="Done" Width="730" Canvas.Top="318" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
+      <TextBlock x:Name="Working" Width="730" Canvas.Top="300" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
+      <TextBlock x:Name="Done" Width="730" Canvas.Top="300" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
+      <Grid x:Name="ProgressTrack" Canvas.Left="205" Canvas.Top="354" Width="320" Height="6" Visibility="Collapsed">
+        <ProgressBar x:Name="OperationBar" Foreground="{StaticResource Accent}" AutomationProperties.LabeledBy="{Binding ElementName=Working}">
+          <ProgressBar.Template>
+            <ControlTemplate TargetType="ProgressBar">
+              <Grid x:Name="PART_Track">
+                <Border CornerRadius="3" Background="#393E40" />
+                <Border x:Name="PART_Indicator" CornerRadius="3" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" />
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsIndeterminate" Value="True">
+                  <Setter TargetName="PART_Indicator" Property="Visibility" Value="Hidden" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </ProgressBar.Template>
+        </ProgressBar>
+        <Border x:Name="Sweep" Width="80" CornerRadius="3" Background="{StaticResource Accent}">
+          <Border.RenderTransform><TranslateTransform x:Name="Slide" /></Border.RenderTransform>
+        </Border>
+      </Grid>
     </Canvas>
     <Button x:Name="Stop" Content="取消" Click="CancelClick" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,40,26" />
     <StackPanel x:Name="Finish" Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,40,26" Visibility="Collapsed">

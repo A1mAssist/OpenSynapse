@@ -77,7 +77,7 @@ internal sealed class MachineInstall : IDisposable
         }
     }
 
-    public static InstallResult Run(WizardContext context, bool desktop, StartupIntent intent, bool delete, CancellationToken token)
+    public static InstallResult Run(WizardContext context, bool desktop, StartupIntent intent, bool delete, CancellationToken token, MsiProgress progress)
     {
         using var operation = new Mutex(false, SetupAccount.WizardSession, out var created);
         if (!created) return new InstallResult(false, "另一个 OpenSynapse 向导正在运行，请稍后重试。");
@@ -100,7 +100,7 @@ internal sealed class MachineInstall : IDisposable
                 current.StepAside();
                 move = current;
             }
-            result = MsiOperation.Execute(context, desktop, log, token);
+            result = MsiOperation.Execute(context, desktop, log, token, progress);
             success = result.Success;
         }
         finally

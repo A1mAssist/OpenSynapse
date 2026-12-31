@@ -22,6 +22,7 @@ public partial class Wizard : Window
     private readonly Stopwatch _clock = new Stopwatch();
     private readonly bool _motionEnabled = SystemParameters.ClientAreaAnimation;
     private CancellationTokenSource _cancel;
+    private MsiProgress _progress;
     private double _doneAt = -1;
     private bool _finished;
     private bool _startupChanged;
@@ -155,16 +156,30 @@ public partial class Wizard : Window
         _log = null;
         _closeOnCancel = false;
         SetStatus(_context.Upgrade ? "升级过程中不能取消，请等待完成。" : null);
+        _progress = new MsiProgress();
+        OperationBar.Value = ProgressTrack.Opacity = 0;
+        OperationBar.IsIndeterminate = true;
+        ProgressTrack.Visibility = Visibility.Visible;
         _clock.Restart();
         CompositionTarget.Rendering += Render;
         InstallResult result;
         try
         {
 #if PREVIEW
-            await Task.Delay(_review && _forceFailure ? 120 : 2200, token);
+            if (_review && _forceFailure) await Task.Delay(120, token);
+            else
+            {
+                await Task.Delay(600, token);
+                _progress.Update(0, 16);
+                for (var step = 0; step < 16; step++)
+                {
+                    await Task.Delay(100, token);
+                    _progress.Update(2, 1);
+                }
+            }
             result = _forceFailure ? new InstallResult(false, "预览：操作没有完成，请重试。") : new InstallResult(true, null);
 #else
-            result = await Task.Run(() => MachineInstall.Run(_context, desktop, startup, delete, token));
+            result = await Task.Run(() => MachineInstall.Run(_context, desktop, startup, delete, token, _progress));
 #endif
         }
         catch (OperationCanceledException) { result = new InstallResult(false, "已取消。", canceled: true); }
@@ -219,6 +234,12 @@ public partial class Wizard : Window
         var working = _motionEnabled ? Ease(elapsed / 220) : 1;
         Working.Opacity = working * (1 - complete);
         Done.Opacity = complete;
+        var percent = _finished ? 100 : _cancel.IsCancellationRequested ? -1 : _progress.Percent;
+        if (OperationBar.IsIndeterminate != (percent < 0)) OperationBar.IsIndeterminate = percent < 0;
+        Sweep.Visibility = percent < 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (percent < 0) Slide.X = _motionEnabled ? (ProgressTrack.Width - Sweep.Width) / 2 * Math.Sin(time / 300) : 0;
+        else if (OperationBar.Value != percent) OperationBar.Value = percent;
+        ProgressTrack.Opacity = (1 - fade) * (1 - complete);
         Stop.Visibility = _cancel != null && !_context.Upgrade && !_cancel.IsCancellationRequested && fade == 0
             ? Visibility.Visible : Visibility.Collapsed;
         if (_doneAt < 0 || sinceDone < 0) return;
@@ -237,6 +258,8 @@ public partial class Wizard : Window
     private void StopRendering()
     {
         CompositionTarget.Rendering -= Render;
+        ProgressTrack.Visibility = Visibility.Collapsed;
+        OperationBar.IsIndeterminate = false;
         _clock.Reset();
     }
 

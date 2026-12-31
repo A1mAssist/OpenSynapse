@@ -5,6 +5,40 @@ using System.Threading;
 
 namespace OpenSynapse.Setup;
 
+// The MSI worker publishes a single value for the wizard's existing render loop.
+internal sealed class MsiProgress
+{
+    private long _total;
+    private long _completed;
+    private int _perAction;
+    private volatile int _percent = -1;
+    internal int Percent => _percent;
+
+    internal void ActionStart() => _perAction = 0;
+    internal void ActionData()
+    {
+        if (_perAction > 0) Update(2, _perAction);
+    }
+
+    internal void Update(int kind, int ticks, int flag = 0, int phase = 0)
+    {
+        switch (kind)
+        {
+            case 0: // Reset. Script generation and rollback are not forward execution.
+                _total = flag == 0 && phase == 0 ? ticks : 0;
+                _completed = _perAction = 0;
+                break;
+            case 1: // Each ACTIONDATA record advances this action by the specified ticks.
+                _perAction = flag == 1 ? ticks : 0;
+                return;
+            case 2 when ticks > 0 && _total > 0: _completed += ticks; break;
+            case 3 when ticks > 0 && _total > 0: _total += ticks; break;
+            default: return;
+        }
+        _percent = _total > 0 ? (int)Math.Min(99, 100 * _completed / _total) : -1;
+    }
+}
+
 internal static class MsiOperation
 {
     internal static string Arguments(bool desktop) => "REBOOT=ReallySuppress" + (desktop ? " DESKTOPSHORTCUT=1" : "");
@@ -51,10 +85,24 @@ internal static class MsiOperation
     }
 
 #if !PREVIEW
-    public static InstallResult Execute(WizardContext context, bool desktop, string log, CancellationToken token)
+    public static InstallResult Execute(WizardContext context, bool desktop, string log, CancellationToken token, MsiProgress progress)
     {
-        const uint messages = 0x02000000 | 0x1000 | 0x400 | 0x200 | 0x20;
-        Handler callback = (_, message, _) => Respond(context.Upgrade, token.IsCancellationRequested, message);
+        const uint messages = 0x02000000 | 0x1000 | 0x400 | 0x200 | 0x100 | 0x20;
+        Handler callback = (_, message, record) =>
+        {
+            switch (message >> 24)
+            {
+                case 8: progress.ActionStart(); break;
+                case 9: progress.ActionData(); break;
+                case 10 when record != 0:
+                    var kind = MsiRecordGetInteger(record, 1);
+                    progress.Update(kind, MsiRecordGetInteger(record, 2),
+                        kind == 0 || kind == 1 ? MsiRecordGetInteger(record, 3) : 0,
+                        kind == 0 ? MsiRecordGetInteger(record, 4) : 0);
+                    break;
+            }
+            return Respond(context.Upgrade, token.IsCancellationRequested, message);
+        };
         MsiPackage.Check(MsiEnableLog(0x1fff, log, 0));
         var previous = MsiSetInternalUI(2, IntPtr.Zero);
         uint code;
@@ -84,6 +132,8 @@ internal static class MsiOperation
     private static extern uint MsiConfigureProductEx(string code, int level, int state, string command);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)]
     private static extern uint MsiEnableLog(uint mode, string path, uint attributes);
+    [DllImport("msi.dll")]
+    private static extern int MsiRecordGetInteger(uint record, uint field);
     [DllImport("msi.dll")]
     private static extern uint MsiSetInternalUI(uint level, IntPtr window);
     [DllImport("msi.dll")]
