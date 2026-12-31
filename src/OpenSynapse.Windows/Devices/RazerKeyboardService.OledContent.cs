@@ -73,7 +73,7 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
         {
             cancellationToken.ThrowIfCancellationRequested();
             var warning = string.Empty;
-            if (upload.HeaderAccepted && hadCachedPrevious && previousCached is not null)
+            if (upload.PartialWrite && hadCachedPrevious && previousCached is not null)
             {
                 try
                 {
@@ -94,7 +94,7 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
                         $"Upload failed and restoring cached previous content also failed: {recoveryException.Message}";
                 }
             }
-            else if (upload.HeaderAccepted)
+            else if (upload.PartialWrite)
             {
                 warning =
                     previousInfo.Valid

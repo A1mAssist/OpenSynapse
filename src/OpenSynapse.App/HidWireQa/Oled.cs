@@ -180,6 +180,7 @@ internal static partial class HidWireQa
             var transfer = image with { DataPackets = [image.DataPackets[0]] };
             var replies = new Queue<(byte Command, byte? Status)>([
                 (0x12, 2), (0x13, null), (0x13, 1), (0x13, 3), (0x13, 2), // timeout, busy, failed, accepted
+                (0x12, 2), (0x13, 2), // fully acknowledged, readback fails
                 (0x12, 5), (0x12, 2), (0x13, 1), // unsupported, then cancel during busy
             ]);
             using var stop = new CancellationTokenSource();
@@ -189,12 +190,15 @@ internal static partial class HidWireQa
                 "OLED", "OLED");
             var upload = Create();
             Check(upload.SendAndVerifyAsync(transfer, null, default).GetAwaiter().GetResult() == 2 &&
-                upload.HeaderAccepted && reads == 2 && replies.Count == 3, "OLED stale GUID polls without rewriting");
+                !upload.PartialWrite && reads == 2 && replies.Count == 5, "OLED stale GUID polls without rewriting");
             Reject<InvalidDataException>(() => upload.ReadFinalAsync(transfer, default).GetAwaiter().GetResult());
-            Check(reads == 3 && replies.Count == 3, "OLED changed after verification: no success or rewrite");
+            Check(reads == 3 && replies.Count == 5, "OLED changed after verification: no success or rewrite");
+            var unverified = new OledFlashUpload(wire, Exchange, _ => throw new IOException(), "OLED", "OLED");
+            Reject<IOException>(() => unverified.SendAndVerifyAsync(transfer, null, default).GetAwaiter().GetResult());
+            Check(!unverified.PartialWrite && replies.Count == 3, "OLED read failure after final ACK cannot authorize recovery");
             var unsupported = Create();
             Reject<NotSupportedException>(() => unsupported.SendAndVerifyAsync(transfer, null, default).GetAwaiter().GetResult());
-            Check(!unsupported.HeaderAccepted && replies.Count == 2, "OLED unsupported header cannot authorize recovery");
+            Check(!unsupported.PartialWrite && replies.Count == 2, "OLED unsupported header cannot authorize recovery");
             Reject<OperationCanceledException>(() => Create().SendAndVerifyAsync(transfer, null, stop.Token).GetAwaiter().GetResult());
             Check(reads == 3 && replies.Count == 0, "OLED cancel stops retries and verification");
 

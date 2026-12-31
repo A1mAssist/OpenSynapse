@@ -13,17 +13,18 @@ internal sealed class OledFlashUpload(
     string flashLabel,
     string readbackLabel)
 {
-    internal bool HeaderAccepted { get; private set; }
+    internal bool PartialWrite { get; private set; }
 
     internal async Task<int> SendAndVerifyAsync(RazerOledFlashTransfer transfer, IProgress<double>? progress,
         CancellationToken token)
     {
         await SendAsync(transfer.HeaderPacket, wire.HeaderRetry, token).ConfigureAwait(false);
-        HeaderAccepted = true;
         var total = transfer.DataPackets.Count + 1;
+        PartialWrite = transfer.DataPackets.Count > 0;
         for (var index = 0; index < transfer.DataPackets.Count; index++)
         {
             await SendAsync(transfer.DataPackets[index], OledFlashWire.DataRetry, token).ConfigureAwait(false);
+            if (index + 1 == transfer.DataPackets.Count) PartialWrite = false;
             progress?.Report(100d * (index + 1) / total);
         }
 
