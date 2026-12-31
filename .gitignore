@@ -47,6 +47,12 @@ docs/
 docs/*
 !docs/ARCHITECTURE.md
 !docs/MAINTAINABILITY-PLAN.md
+!/docs/refactor/
+/docs/refactor/*
+!/docs/refactor/README.md
+!/docs/refactor/hardware.zh-CN.md
+!/docs/refactor/runtime.zh-CN.md
+!/docs/refactor/experience.zh-CN.md
 !docs/CHROMA_SUPPORTED_DEVICES.md
 !docs/CHROMA_SDK_SHIM.md
 !docs/CHROMA_SUPPORTED_DEVICES.zh-CN.md

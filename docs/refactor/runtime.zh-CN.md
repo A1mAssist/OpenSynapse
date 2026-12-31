@@ -1,0 +1,48 @@
+# 运行时：输入释放与灯光控制权
+
+04 按**按下时的来源和层**配对释放，08 按**实际接管的设备**恢复。沿用 01 的连接失效信号、02 的端点互斥和 07 的能力判定。App 负责会话切换，Windows 负责输入输出；03 只提供规则占用状态。这里不改资产、DPI、配置解析或配置回放。
+
+## 04 · 输入、宏与改键
+
+**现状。** `MacroRuntime.HandleInputCore` 处理触发、抑制和松键；`PlayCoreAsync` 与 `RunTurboAsync` 共用 `SendOwnedInputAsync`。输出锁、持有者和松键失败记录分散在主类与播放代码中。`FlushPendingOutputReleasesAsync` 重试失败会调用 `ReleaseAllAsync` 并清空全部持有者；若另一键仍在连发，局部停止可能误放它。
+
+**首批：先固定输出顺序，再收拢释放。**
+
+1. 在本机 `MacroOwnershipTests` 用模拟输出阻塞写入并指定松键失败：连发持有 B，停止宏 A，A 连续两次松键失败。检查 B 未被释放，A 的失败仍可重试。保留 `MacroRuntimeTests.StoppedPlaybackRetriesAFailedReleaseThenReleaseAll` 的单独持有场景。
+2. 从 `MacroRuntime.cs` 和 `MacroRuntime.Playback.cs` 提取同一份输出持有与待释放记录，沿用 `KeyOf`、原输出锁和 `IMacroInputSink`。播放、连发、停止和销毁共用，保留现有调用入口。不同持有者共享一次按下，最后一个才松；同一持有者的重复按下和独立抬键步骤不能被去重。
+3. 在输出锁内重试失败的键。仍有无关持有者时不全放，保留失败记录，最后一个无关持有者退出时再清理；同键再次按下前必须先补放成功。无其他持有者时保留全放兜底，失败不得清账。取消播放的令牌不能取消清理。结构移动和行为修复分别验证、回退。
+
+**后续切片。**
+
+- **原生键与改键。** 沿 `HostRemapPolicy.Decide`、`RazerMouseHostMappingSession.PrepareAssignments/Dispatch` 核对按下归属。未接管的键留给固件，已接管但未绑定的键保留原生动作；目标已改键时只取其原生动作，不递归。仅既有五个标准鼠标键可走主机注入，私有键沿用原生分配；无法完整复现则拒绝接管。切层、换绑定、拔出时按原实例和原层收尾，不把迟到的松键交给新会话。
+- **暂停和退出。** 对照 `SetDeviceIoPaused`、`StopAllTurbo` 和 `Dispose`，先阻止新输入，再取消并等已启动的播放、连发完成释放，最后关闭输出。不能在钩子线程同步等待；恢复只按现有需求重建监听，不重播按下。
+- **Blade Fn。** 保留 `BladeFnRuntime.StartAsync` 在重定向前检查 RecoveryHost、`ConsumeAsync` 对普通键直通和动作分流。无映射不接管。收拢 `SuperviseAsync/DisposeAsync` 的故障与退出清理：先停重复动作，过滤器释放按键，再清理执行器、归还模式租约；部分提交或松键失败保留恢复快照。Fn 不改走通用宏注入。
+
+## 08 · 灯光控制权与恢复
+
+**现状。** SDK 和 REST 共用 `ChromaLightingSession`。`ApplyAsync` 在规则占用分支先按通道缓存，之后才判断来源；`SetRuleBlockedAsync(false)` 直接使用该缓存。例：SDK 已接管键盘，规则生效后 REST 发同通道的帧，解除规则时可能显示 REST 的颜色。现有用例分别覆盖来源互斥和单来源规则阻塞，需补交叉场景。
+
+**首批：在会话内限定缓存归属。** 只改 `ChromaLightingSession.cs` 和本机 `ChromaLightingSessionTests`。沿用会话锁，规则占用时仍应答成功、不写灯；只有当前持有者的有效通道能更新末帧。没有持有者时不暗中接管或留下能被下一来源使用的帧。解除规则与唤醒复用同一套重绘判断：输出可用、集成启用、规则已让出、目标仍允许，且完成必要的暂停后才写。释放清除本次缓存；未实际接管不恢复，熄屏期间退出按原策略延迟恢复。
+
+**后续切片。**
+
+- **Studio 范围。** `LightingStudioViewModel.SetRouterTargetsAsync` 下发已应用范围；`StudioHidOutputRouter.SetTargetsAsync/RestoreOutputsAsync` 先停离开设备的队列，再按实例和产品核对当前连接。保留全选与空选之别，未写过不恢复，留下的设备时间轴不断。优先走已有设备卡恢复；无配置用接管前基线，缺基线才按能力走退出效果。离线、策略暂停或恢复失败保留原基线；拒写不能伪装成无配置。
+- **Chroma 交还。** 沿 `ChromaDeviceRouter.ApplyHidLightingSettingsAsync/RestoreAsync` 区分单设备退出与整场结束，保留队列排空和会话版本检查。`App.RestoreChromaAsync` 负责恢复设备设置和先前暂停的 Studio；单设备失败要报告但不能阻断其他设备。关闭“会话后恢复灯光”时只停输出并取消 Studio 续播，不补写默认灯效。
+- **固件优先。** 普通效果沿 `BladeLightingController.ApplyAsync/TryCreateNativeEffectRequest` 先选当前方言能准确表达的固件效果；保留显式软件模式、自定义调色板及外部帧。只按现有明确拒绝条件降级，超时不改能力。04 和 08 继续共用 `BladeSoftwareModeCoordinator`，停灯不能撤销 Fn 租约。合盖照常熄灯，唤醒先核实 Fn 会话，禁用灯光时也要恢复 Fn。
+
+## 定向验收与回退
+
+实施时在有本机测试源的仓库根目录按切片选跑，确认命中用例且退出码为 0。竞态用可控的写入闸门和事件顺序断言，不靠固定延时。
+
+```powershell
+# 04 首批；后续原生键与 Fn
+dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~MacroOwnershipTests|FullyQualifiedName~MacroRuntimeTests|FullyQualifiedName~RazerFilterMacroInputSinkTests'
+dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~HostRemapPolicyTests|FullyQualifiedName~RazerMouseHostMappingTests|FullyQualifiedName~BladeFnOutputTests|FullyQualifiedName~BladeFnDisplayLifecycleTests'
+# 08 首批；后续路由与固件
+dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~ChromaLightingSessionTests'
+dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~StudioHidOutputRouterTests|FullyQualifiedName~ChromaDeviceRouterLifecycleTests|FullyQualifiedName~BladeLightingRuntimeDialectTests|FullyQualifiedName~BladeSoftwareModeCoordinatorTests'
+```
+
+- **04：** 按住改键切 HyperShift、锁屏或断开，再接入同型号设备。原键只释放一次，新实例不收到旧事件。实机对照普通 F1、Fn 媒体键长按及松开，关灯后仍可用，退出后固件快捷键正常。
+- **08：** SDK 与 REST 交换先后顺序，用不同颜色验证阻塞期间零写入，解除后只出现持有者末帧；再测阻塞期间退出、熄屏与目标撤销。Studio 三台改一台，只恢复离开的两台；故意让一台失败，重试不覆盖已恢复设备。实机核对固件效果不启动软件帧泵、合盖不反亮、开盖静态帧可恢复。
+- **回退：** 出现卡键、重复动作、串设备写或旧帧回灌时停止迁移。先走原有释放或停帧路径，保留未完成的恢复记录，再撤回对应切片；不清用户设置、不扩大设备准入、不并跑两套输出。

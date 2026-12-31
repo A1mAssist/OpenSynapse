@@ -1,5 +1,7 @@
 # Maintainability Plan
 
+See the [execution plan (Chinese)](refactor/README.md) for work packages, behavior contracts and validation gates.
+
 The architecture is intentionally a layered monolith. The goal is to stop its
 largest aggregates from continuing to grow, then reduce them through small
 extractions that keep hardware behavior stable.
