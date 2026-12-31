@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using OpenSynapse.App.Updates;
 
 namespace OpenSynapse.App.Views;
 
@@ -12,6 +13,15 @@ public sealed partial class SettingsPage
     private string? _promptedUpdateVersion;
     private string? _pendingUpdateStatus;
     private int? _updateProgress;
+
+    private async void ReleaseHistoryClick(object sender, RoutedEventArgs e)
+    {
+        if (_updatePromptVisible || XamlRoot is null) return;
+        _updatePromptVisible = true;
+        try { await ReleaseNotes.ShowHistoryAsync(XamlRoot); }
+        catch (Exception error) { ViewModel.ReportApplicationError(error.Message); }
+        finally { _updatePromptVisible = false; }
+    }
 
     private void SetUpdateStatus(string text)
     {
@@ -97,7 +107,7 @@ public sealed partial class SettingsPage
             return;
         }
 
-        if (_availableUpdate is null)
+        if (_availableUpdate is null || _updatePromptVisible || !Host.CanShowLaunchDialog)
         {
             return;
         }

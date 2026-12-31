@@ -1355,6 +1355,9 @@
   <data name="UpdateTitle.Text" xml:space="preserve"><value>Mises à jour automatiques</value></data>
   <data name="UpdateDescription.Text" xml:space="preserve"><value>Vérifier au démarrage et demander avant de télécharger une mise à jour.</value></data>
   <data name="AutomaticUpdatesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Mises à jour automatiques</value></data>
+  <data name="ReleaseHistory.Content" xml:space="preserve"><value>Historique des mises à jour</value></data>
+  <data name="ReleaseNotesTitle" xml:space="preserve"><value>Notes de version</value></data>
+  <data name="ReleaseNotesDone" xml:space="preserve"><value>Compris</value></data>
   <data name="CheckUpdateButton.Content" xml:space="preserve"><value>Rechercher des mises à jour</value></data>
   <data name="UpdateInstallerRequired" xml:space="preserve"><value>Il s’agit d’une ancienne version portable. Installez le nouveau paquet d’installation pour activer les mises à jour automatiques.</value></data>
   <data name="UpdateReadyElevated" xml:space="preserve"><value>La version {0} est téléchargée. OpenSynapse l’installera via son service et redémarrera automatiquement.</value></data>

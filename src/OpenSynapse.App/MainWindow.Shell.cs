@@ -220,7 +220,7 @@ public sealed partial class MainWindow
         {
             _diagnosticLog.TryWrite("launch", $"brand animation cleanup skipped: {exception.Message}");
         }
-        if (!_silentLaunch) StartPendingIntroduction();
+        TryShowLaunchPrompts();
     }
 
     private void ShowTitleBarBrand()

@@ -1487,6 +1487,9 @@
   <data name="AutomaticUpdatesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Автоматическая проверка обновлений</value>
   </data>
+  <data name="ReleaseHistory.Content" xml:space="preserve"><value>История обновлений</value></data>
+  <data name="ReleaseNotesTitle" xml:space="preserve"><value>Список изменений</value></data>
+  <data name="ReleaseNotesDone" xml:space="preserve"><value>Понятно</value></data>
   <data name="CheckUpdateButton.Content" xml:space="preserve">
     <value>Проверить обновления</value>
   </data>

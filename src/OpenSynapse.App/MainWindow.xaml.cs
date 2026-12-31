@@ -122,6 +122,7 @@ public sealed partial class MainWindow : Window
             // geometry once the layout is live so a low-DPI fallback cannot pin the window
             // to the minimum size for the rest of the session.
             ResizeForCurrentDisplay();
+            TryShowLaunchPrompts();
         };
         var appIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "OpenSynapse.ico");
         if (File.Exists(appIconPath))
@@ -249,7 +250,6 @@ public sealed partial class MainWindow : Window
         {
             if (_macroEditorWindow is { } editor && !await editor.PrepareCloseAsync()) return;
             _exitRequested = true;
-            _introductionPendingAfterLaunch = false;
             IntroductionOverlay.Visibility = Visibility.Collapsed;
             SetIntroductionTarget(null);
             await CloseIntroductionTipAsync();
@@ -275,7 +275,7 @@ public sealed partial class MainWindow : Window
         // Opening the window is the user's cue that the strip should show the
         // same fresh reading as the tray, not wait for the next battery tick.
         _refreshTaskbarStatus?.Invoke(true);
-        TryPromptForStartupUpdate();
+        TryShowLaunchPrompts();
     }
 
     private async Task RefreshRestoredWindowAsync()
@@ -377,7 +377,11 @@ public sealed partial class MainWindow : Window
         if (args.DidVisibilityChange || visible != _viewModel.MainWindowVisible)
         {
             UpdatePerformanceSamplingState();
-            if (visible) _workingSetTrimVersion++;
+            if (visible)
+            {
+                _workingSetTrimVersion++;
+                _dispatcherQueue.TryEnqueue(TryShowLaunchPrompts);
+            }
             else _ = TrimWorkingSetAfterHideAsync();
             _settingsPage?.UpdateChromaRestStatusTimer(visible);
             if (visible) RequestStudioDeviceRefresh();
@@ -453,7 +457,6 @@ public sealed partial class MainWindow : Window
 
         SetLaunchProgress(3, 100);
         LaunchStatusText.Text = AppStrings.Text("Text_470691B2");
-        _introductionPendingAfterLaunch = !HasSeenIntroduction && !OverviewLoadFailed;
         HideLaunchOverlay();
     }
 
@@ -488,6 +491,8 @@ public sealed partial class MainWindow : Window
             _viewModel.ReportApplicationError(AppStrings.FormatText("ApplicationInitializationError",
                 exception.Message));
         }
+        _runtimeReady = true;
+        if (_silentLaunch) TryShowLaunchPrompts();
     }
 
     private async Task ObserveBackgroundLoopAsync(Func<Task> loop, string label)

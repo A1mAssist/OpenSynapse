@@ -44,7 +44,7 @@ public sealed partial class MainWindow
             {
                 SettingsPage.StartStartupUpdateCheck();
                 _startupPromptPending = true;
-                if (LaunchContent.Visibility == Visibility.Collapsed) TryPromptForStartupUpdate();
+                TryShowLaunchPrompts();
             }
             catch (Exception error) when (error is COMException or InvalidCastException or Microsoft.UI.Xaml.Markup.XamlParseException)
             {

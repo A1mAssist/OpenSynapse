@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Windowing;
+using OpenSynapse.App.Updates;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Storage;
@@ -17,7 +18,9 @@ public sealed partial class MainWindow
     private static readonly string LegacyIntroductionMarkerPath =
         AppDataPaths.Combine("introduction-v1.done");
     private bool _introductionTransitioning;
-    private bool _introductionPendingAfterLaunch;
+    private bool _runtimeReady;
+    private bool _launchPromptBusy;
+    private bool _launchPromptChecked;
     private bool _startupPromptPending;
     private int _introductionStep = -1;
     private FrameworkElement? _introductionTarget;
@@ -330,7 +333,6 @@ public sealed partial class MainWindow
 
     private void DismissIntroduction()
     {
-        _introductionPendingAfterLaunch = false;
         IntroductionTip.IsOpen = false;
         IntroductionOverlay.Visibility = Visibility.Collapsed;
         SetIntroductionTarget(null);
@@ -441,29 +443,40 @@ public sealed partial class MainWindow
         SweepDirection = SweepDirection.Clockwise,
     };
 
-    private void StartPendingIntroduction()
+    internal bool CanShowLaunchDialog => _runtimeReady && !_exitRequested && !_lifetime.IsCancellationRequested &&
+        !OverviewLoadFailed && !_introductionTransitioning && _introductionStep < 0 &&
+        LaunchContent.Visibility == Visibility.Collapsed && IsMainWindowVisible && RootLayout.IsLoaded &&
+        RootLayout.XamlRoot is not null;
+
+    // A silent launch can reach the tray before the first layout. Only the visible shell
+    // consumes onboarding or release notes, independently of discovery and online checks.
+    private async void TryShowLaunchPrompts()
     {
-        if (!_introductionPendingAfterLaunch)
+        if (_launchPromptBusy || !CanShowLaunchDialog) return;
+        _launchPromptBusy = true;
+        try
         {
-            TryPromptForStartupUpdate();
-            return;
+            if (!_launchPromptChecked)
+            {
+                var firstRun = !HasSeenIntroduction;
+                var shown = await ReleaseNotes.TryShowAsync(RootLayout.XamlRoot, firstRun, () => CanShowLaunchDialog);
+                if (!shown && !CanShowLaunchDialog) return;
+                _launchPromptChecked = true;
+                if (firstRun) await ShowIntroductionStepAsync(0);
+                if (firstRun || shown) return;
+            }
+
+            if (!_startupPromptPending) return;
+            _startupPromptPending = false;
+            await SettingsPage.PromptForStartupUpdateAsync();
         }
-
-        _introductionPendingAfterLaunch = false;
-        _ = ShowIntroductionStepAsync(0);
-    }
-
-    private void TryPromptForStartupUpdate()
-    {
-        if (!_startupPromptPending || OverviewLoadFailed || _introductionPendingAfterLaunch ||
-            _introductionTransitioning ||
-            _introductionStep >= 0 || !AppWindow.IsVisible)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
         {
-            return;
+            _diagnosticLog.TryWrite("launch", $"Startup dialog unavailable: {error}");
+            if (!_lifetime.IsCancellationRequested) _viewModel.ReportApplicationError(error.Message);
         }
-
-        _startupPromptPending = false;
-        _ = SettingsPage.PromptForStartupUpdateAsync();
+        finally { _launchPromptBusy = false; }
     }
 
     private void RefreshIntroductionLocalization()

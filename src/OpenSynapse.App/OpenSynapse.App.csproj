@@ -47,6 +47,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="OpenSynapse.CHANGELOG.md" WithCulture="false" />
+    <EmbeddedResource Include="..\..\CHANGELOG.zh-CN.md" LogicalName="OpenSynapse.CHANGELOG.zh-CN.md" WithCulture="false" />
     <Content Include="..\..\LICENSE"
              Link="LICENSE"
              CopyToOutputDirectory="PreserveNewest"

@@ -1365,6 +1365,9 @@
   <data name="UpdateTitle.Text" xml:space="preserve"><value>Automatic updates</value></data>
   <data name="UpdateDescription.Text" xml:space="preserve"><value>Check at startup and ask before downloading an update.</value></data>
   <data name="AutomaticUpdatesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Automatic updates</value></data>
+  <data name="ReleaseHistory.Content" xml:space="preserve"><value>Update history</value></data>
+  <data name="ReleaseNotesTitle" xml:space="preserve"><value>Release notes</value></data>
+  <data name="ReleaseNotesDone" xml:space="preserve"><value>Got it</value></data>
   <data name="CheckUpdateButton.Content" xml:space="preserve"><value>Check for updates</value></data>
   <data name="UpdateInstallerRequired" xml:space="preserve"><value>This is an older portable build. Install the new setup package to enable automatic updates.</value></data>
   <data name="UpdateReadyElevated" xml:space="preserve"><value>Version {0} is downloaded. OpenSynapse will install it through its service and restart automatically.</value></data>

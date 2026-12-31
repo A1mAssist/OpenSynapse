@@ -21,7 +21,7 @@ public partial class App
     private bool TryLaunchTaskbarStartupQa()
     {
         var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_TASKBAR_STARTUP_QA");
-        if (mode is not ("1" or "visible" or "silent")) return false;
+        if (mode is not ("1" or "visible" or "silent" or "release")) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Taskbar startup QA requires isolated storage.");
         StartupQaMode = mode;
@@ -43,6 +43,11 @@ public partial class App
             .SetValue(model.Refresh, (Func<CancellationToken, Task>)(_ => Task.CompletedTask));
         var settings = new AppBehaviorSettings { TaskbarStatusEnabled = true };
         var window = new MainWindow(model, settings, silentLaunch: StartupQaMode != "visible");
+        if (StartupQaMode == "release")
+        {
+            await RunLaunchDialogQaAsync(window);
+            return;
+        }
         if (StartupQaMode == "visible")
         {
             try

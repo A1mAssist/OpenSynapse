@@ -1737,6 +1737,9 @@
   <data name="UpdateTitle.Text" xml:space="preserve"><value>自動更新</value><comment>自动更新</comment></data>
   <data name="UpdateDescription.Text" xml:space="preserve"><value>啟動時自動檢查；發現新版本會提示你下載安裝。</value><comment>启动时自动检查；发现新版本会提示你下载安装。</comment></data>
   <data name="AutomaticUpdatesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>自動更新</value><comment>自动更新</comment></data>
+  <data name="ReleaseHistory.Content" xml:space="preserve"><value>更新歷程</value></data>
+  <data name="ReleaseNotesTitle" xml:space="preserve"><value>更新內容</value></data>
+  <data name="ReleaseNotesDone" xml:space="preserve"><value>知道了</value></data>
   <data name="CheckUpdateButton.Content" xml:space="preserve"><value>檢查更新</value><comment>检查更新</comment></data>
   <data name="UpdateInstallerRequired" xml:space="preserve"><value>目前為舊版便攜包；安裝新版安裝包後可使用自動更新。</value><comment>当前为旧版便携包；安装新版安装包后可使用自动更新。</comment></data>
   <data name="UpdateReadyElevated" xml:space="preserve"><value>版本 {0} 已下載；更新會透過 OpenSynapse 服務安裝，安裝後自動重啟。</value><comment>MSI 机器级安装的更新提示。</comment></data>

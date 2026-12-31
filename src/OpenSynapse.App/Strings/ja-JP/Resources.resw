@@ -1355,6 +1355,9 @@
   <data name="UpdateTitle.Text" xml:space="preserve"><value>自動更新</value></data>
   <data name="UpdateDescription.Text" xml:space="preserve"><value>起動時に確認し、更新をダウンロードする前に確認を求めます。</value></data>
   <data name="AutomaticUpdatesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>自動更新</value></data>
+  <data name="ReleaseHistory.Content" xml:space="preserve"><value>更新履歴</value></data>
+  <data name="ReleaseNotesTitle" xml:space="preserve"><value>更新内容</value></data>
+  <data name="ReleaseNotesDone" xml:space="preserve"><value>確認しました</value></data>
   <data name="CheckUpdateButton.Content" xml:space="preserve"><value>更新を確認</value></data>
   <data name="UpdateInstallerRequired" xml:space="preserve"><value>これは古いポータブル ビルドです。自動更新を有効にするには、新しいセットアップ パッケージをインストールしてください。</value></data>
   <data name="UpdateReadyElevated" xml:space="preserve"><value>バージョン {0} をダウンロードしました。OpenSynapse はサービス経由でインストールし、自動的に再起動します。</value></data>

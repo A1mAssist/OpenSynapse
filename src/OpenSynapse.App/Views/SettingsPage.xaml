@@ -495,14 +495,16 @@
                       <Button x:Name="UpdateActionButton" local:Localized.Uid="UpdateDownloadButton" Grid.Column="2" Click="UpdateActionClick" Style="{StaticResource PrimaryButtonStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource LineBrush}" />
-                    <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                       <ComboBox x:Name="UpdateSourceComboBox" local:Localized.Uid="UpdateSourceLabel" SelectionChanged="UpdateSourceChanged">
                         <ComboBoxItem local:Localized.Uid="UpdateSourceAutomatic" />
                         <ComboBoxItem local:Localized.Uid="UpdateSourceGitee" />
                         <ComboBoxItem local:Localized.Uid="UpdateSourceGitHub" />
                       </ComboBox>
-                      <TextBlock local:Localized.Uid="UpdateSourceDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
+                      <Button Grid.Column="1" VerticalAlignment="Bottom" local:Localized.Uid="ReleaseHistory" Click="ReleaseHistoryClick"
+                              AutomationProperties.AutomationId="ReleaseHistory" Style="{StaticResource SecondaryButtonStyle}" />
+                    </Grid>
+                    <TextBlock local:Localized.Uid="UpdateSourceDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
               </StackPanel>
