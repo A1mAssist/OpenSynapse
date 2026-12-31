@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using OpenSynapse.Windows.Lifecycle;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -42,6 +43,7 @@ internal sealed class MsiPackage
         MsiPackage installed = null;
         var legacyClose = false;
         string location = null;
+        string cache = null;
         Version display = null;
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
@@ -56,38 +58,103 @@ internal sealed class MsiPackage
                 if (key?.GetValue("DisplayName") as string != Name) continue;
                 if (arp)
                 {
-                    location = key.GetValue("InstallLocation") as string;
-                    Version.TryParse((key.GetValue("DisplayVersion") as string)?.Split('-', '+')[0], out display);
+                    var path = key.GetValue("InstallLocation") as string;
+                    if (!string.IsNullOrWhiteSpace(path)) location ??= path;
+                    if (Version.TryParse((key.GetValue("DisplayVersion") as string)?.Split('-', '+')[0], out var version) &&
+                        version > display) display = version;
                     continue;
                 }
                 if (!Equals(key.GetValue("WindowsInstaller"), 1)) continue;
                 var cached = new StringBuilder(1024);
                 var size = (uint)cached.Capacity;
-                Check(MsiGetProductInfoEx(id, null, 4, "LocalPackage", cached, ref size));
+                var status = MsiGetProductInfoEx(id, null, 4, "LocalPackage", cached, ref size);
+                if (status == 1605) continue; // Orphaned uninstall key, not a registered machine product.
+                Check(status);
                 var product = Read(cached.ToString(), id);
                 legacyClose |= product.LegacyClose;
                 product.Folder = key.GetValue("InstallLocation") as string;
-                if (installed == null || product.Version > installed.Version) installed = product;
+                if (installed == null || product.Version > installed.Version)
+                {
+                    installed = product;
+                    cache = cached.ToString();
+                }
             }
         }
         if (installed == null)
         {
-            if (location != null || display != null) throw new InvalidDataException("缺少 Windows Installer 产品记录，请先修复原安装。");
+            if ((location != null || display != null) && !IsOrphan(location, MachineUninstall.Folder))
+                throw new InvalidDataException("缺少 Windows Installer 产品记录，请先修复原安装。");
             return null;
         }
         installed.LegacyClose = legacyClose;
-        if (string.IsNullOrWhiteSpace(installed.Folder)) installed.Folder = location;
+        installed.Folder = ResolveFolder(installed.Folder, location, () => RegisteredFolder(cache, installed.Code));
         // In-app updates can be newer than the cached MSI.
         if (display != null && display.Build >= 0 && display > installed.Version) installed.Version = display;
         return installed;
     }
 
+    internal static string ResolveFolder(string product, string entry, Func<string> registeredFolder) =>
+        !string.IsNullOrWhiteSpace(product) ? product : !string.IsNullOrWhiteSpace(entry) ? entry : registeredFolder();
+
+    internal static bool IsOrphan(string location, string folder)
+    {
+        if (location != null && !SameFolder(location, folder)) return false;
+        try
+        {
+            if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return false;
+            using var entries = Directory.EnumerateFileSystemEntries(folder).GetEnumerator();
+            return !entries.MoveNext();
+        }
+        catch (FileNotFoundException) { return true; }
+        catch (DirectoryNotFoundException) { return true; }
+    }
+
+    // Older bundles wrote InstallLocation only to Velopack's separate uninstall entry.
+    // Ask Windows Installer for this verified product's root file key paths, even if files were removed.
+    private static string RegisteredFolder(string cache, string code)
+    {
+        Check(MsiOpenDatabase(cache, IntPtr.Zero, out var db));
+        uint view = 0;
+        try
+        {
+            Check(MsiDatabaseOpenView(db, "SELECT `File`.`FileName`, `Component`.`ComponentId` FROM `File`, `Component` " +
+                "WHERE `Component`.`Component` = `File`.`Component_` AND `Component`.`KeyPath` = `File`.`File` " +
+                "AND `Component`.`Directory_` = 'INSTALLFOLDER'", out view));
+            Check(MsiViewExecute(view, 0));
+            while (true)
+            {
+                var status = MsiViewFetch(view, out var record);
+                if (status == 259) return null;
+                Check(status);
+                try
+                {
+                    var file = Field(record, 1);
+                    var path = new StringBuilder(1024);
+                    var size = (uint)path.Capacity;
+                    var state = MsiGetComponentPathEx(code, Field(record, 2), null, 4, path, ref size);
+                    if (state is not (2 or 3) || path.Length == 0) continue; // ABSENT or LOCAL, machine context only.
+                    var keyPath = path.ToString();
+                    if (string.Equals(Path.GetFileName(keyPath), file.Substring(file.LastIndexOf('|') + 1), StringComparison.OrdinalIgnoreCase))
+                        return Path.GetDirectoryName(keyPath);
+                }
+                finally { MsiCloseHandle(record); }
+            }
+        }
+        finally
+        {
+            if (view != 0) MsiCloseHandle(view);
+            MsiCloseHandle(db);
+        }
+    }
+
+    private static bool SameFolder(string path, string folder) =>
+        string.Equals(path?.TrimEnd('\\', '/'), folder, StringComparison.OrdinalIgnoreCase);
+
     internal static string Blocked(bool uninstall, string folder, string previousFolder,
         string previousCode, Version previousVersion, string code, Version target)
     {
         if (previousCode == null) return uninstall ? "找不到已安装的 OpenSynapse。" : null;
-        if (string.IsNullOrWhiteSpace(previousFolder) || !string.Equals(previousFolder.TrimEnd('\\', '/'), folder,
-                StringComparison.OrdinalIgnoreCase)) return "无法确认原安装位置，已保留现有安装。";
+        if (!SameFolder(previousFolder, folder)) return "无法确认原安装位置。请用原版安装包修复后重试，无需删除个人设置。";
         if (uninstall) return null;
         if (previousVersion > target && !SameRelease(previousVersion, target)) return "已安装更新版本，不能降级。";
         return string.Equals(code, previousCode, StringComparison.OrdinalIgnoreCase) ? "此版本已经安装，无需重复安装。" : null;
@@ -143,6 +210,8 @@ internal sealed class MsiPackage
         if (code != 0) throw new Win32Exception((int)code);
     }
 
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    private static extern int MsiGetComponentPathEx(string product, string component, string sid, uint context, StringBuilder path, ref uint size);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)]
     private static extern uint MsiGetProductInfoEx(string product, string sid, uint context, string property, StringBuilder value, ref uint size);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)]

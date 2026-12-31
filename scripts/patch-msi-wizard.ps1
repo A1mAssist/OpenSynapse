@@ -62,8 +62,14 @@ try {
         Invoke-Query "INSERT INTO ``Property`` (``Property``, ``Value``) VALUES ('MSIRMSHUTDOWN', '1')"
         Invoke-Query "UPDATE ``Registry`` SET ``Value`` = '$uninstall' WHERE ``Registry`` = '$key'"
 
+        # Register the resolved directory on the MSI product itself, independently of Velopack's ARP entry.
+        Invoke-Query "DELETE FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'SetOpenSynapseLocation'"
+        Invoke-Query "DELETE FROM ``CustomAction`` WHERE ``Action`` = 'SetOpenSynapseLocation'"
+        Invoke-Query "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('SetOpenSynapseLocation', 51, 'ARPINSTALLLOCATION', '[INSTALLFOLDER]')"
+        Invoke-Query "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('SetOpenSynapseLocation', 'NOT REMOVE', 1001)"
+
         # Name-based UUID (v5). vpk generates a new ProductCode for each new payload.
-        $revision = 'wizard-2'
+        $revision = 'wizard-3'
         $name = [Text.Encoding]::UTF8.GetBytes("$version|$revision")
         $bytes = [Security.Cryptography.SHA1]::HashData([byte[]](([guid]$code).ToByteArray($true) + $name))
         $bytes[6] = ($bytes[6] -band 15) -bor 80
@@ -106,7 +112,9 @@ try {
         Verify "SELECT ``Target`` FROM ``CustomAction`` WHERE ``Action`` = 'SetQuietDefaultInstallFolder'" '[ProgramFiles64Folder][ApplicationFolderName]'
         Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'SetQuietDefaultInstallFolder'" '1'
         Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'CloseOpenSynapseApp'" 'Installed OR WIX_UPGRADE_DETECTED'
-        foreach ($item in @{'CloseOpenSynapseApp'=1399;'RemoveExistingProducts'=1401;'InstallInitialize'=1500;
+        Verify "SELECT ``Target`` FROM ``CustomAction`` WHERE ``Action`` = 'SetOpenSynapseLocation' AND ``Source`` = 'ARPINSTALLLOCATION' AND ``Type`` = 51" '[INSTALLFOLDER]'
+        Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'SetOpenSynapseLocation'" 'NOT REMOVE'
+        foreach ($item in @{'CostFinalize'=1000;'SetOpenSynapseLocation'=1001;'CloseOpenSynapseApp'=1399;'RemoveExistingProducts'=1401;'InstallInitialize'=1500;
             'RemoveShortcuts'=3200;'SetUninstallHookData'=3498;'UninstallHookDeferred'=3499;
             'SetInstallHookData'=4003;'InstallHookDeferred'=4004;'InstallOpenSynapseService'=4005;'InstallFinalize'=6600}.GetEnumerator()) {
             Verify "SELECT ``Sequence`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = '$($item.Key)'" $item.Value
