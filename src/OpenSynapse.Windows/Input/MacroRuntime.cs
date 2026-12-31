@@ -50,8 +50,6 @@ internal sealed partial class MacroRuntime : IDisposable
     private CancellationTokenSource? _playbackCountdown;
     private MacroInput? _playbackStartShortcut;
     private MacroInput _playbackStopShortcut = CreateDefaultStopShortcut();
-    private bool _playbackStartHotkeyHeld;
-    private bool _playbackStopHotkeyHeld;
     private bool _hyperShiftHeld;
     private bool _activePlaybackUsesDeviceLayer;
 

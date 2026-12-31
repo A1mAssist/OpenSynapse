@@ -42,8 +42,6 @@ internal sealed partial class MacroRuntime
         {
             _playbackStartShortcut = NormalizePlaybackShortcut(start);
             _playbackStopShortcut = NormalizePlaybackShortcut(stop) ?? CreateDefaultStopShortcut();
-            _playbackStartHotkeyHeld = false;
-            _playbackStopHotkeyHeld = false;
             if (CanDetachHookLocked())
             {
                 hookToDispose = DetachHookLocked();

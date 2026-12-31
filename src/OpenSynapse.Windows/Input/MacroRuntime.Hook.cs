@@ -52,8 +52,6 @@ internal sealed partial class MacroRuntime
                 _physicalModifierKeys.Clear();
                 _suppressedCapture = null;
                 _recordingStopInput = null;
-                _playbackStartHotkeyHeld = false;
-                _playbackStopHotkeyHeld = false;
                 _hyperShiftHeld = false;
             }
         }
@@ -154,8 +152,6 @@ internal sealed partial class MacroRuntime
         }
         _suppressedInputs.Clear();
         _pendingProfileKeys.Clear();
-        _playbackStartHotkeyHeld = false;
-        _playbackStopHotkeyHeld = false;
         return hook;
     }
 
@@ -218,7 +214,7 @@ internal sealed partial class MacroRuntime
 
         var demand = _isPlaying ? MacroLowLevelHooks.Keyboard : MacroLowLevelHooks.None;
         demand |= HooksForInput(_playbackStartShortcut);
-        if (_isPlaying || _playbackCountdown is not null || _playbackStopHotkeyHeld)
+        if (_isPlaying || _playbackCountdown is not null)
             demand |= HooksForInput(_playbackStopShortcut);
         demand |= HooksForInput(_recordingStopInput) | HooksForInput(_suppressedCapture);
         foreach (var key in _suppressedInputs.Keys)
@@ -256,7 +252,6 @@ internal sealed partial class MacroRuntime
         !_isPlaying &&
         _playbackCountdown is null &&
         _playbackStartShortcut is null &&
-        !_playbackStartHotkeyHeld && !_playbackStopHotkeyHeld &&
         _recordingStopInput is null && _suppressedCapture is null &&
         _suppressedInputs.Count == 0 &&
         !HasTrigger(_macros);
