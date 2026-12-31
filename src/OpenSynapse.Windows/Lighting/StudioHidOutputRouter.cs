@@ -133,7 +133,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             var connections = _connections();
             var current = connections.FirstOrDefault(connection =>
                 connection.IsReady && StringComparer.OrdinalIgnoreCase.Equals(connection.InstanceId, instanceId) &&
-                (output?.Connection is null || connection.IsSameEndpoint(output.Connection)));
+                (output?.Connection is null || MatchesEndpoint(connection, output.Connection)));
             if (current is null) return true;
             if (!IsTarget(current)) return false;
             if (UsesSoftwareBrightness(current))
@@ -344,7 +344,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 // layout object; either invalidates this device's frame source and dedup state.
                 if (output is null || output.Queue is null ||
                     output.Connection is null ||
-                    !output.Connection.IsSameEndpoint(target) ||
+                    !MatchesEndpoint(output.Connection, target) ||
                     output.Rows != dimensions.Rows ||
                     output.Columns != dimensions.Columns ||
                     !ReferenceEquals(output.Layout, layout) ||
@@ -387,17 +387,17 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         : _desiredBrightness.TryGetValue(target.InstanceId, out var desired)
                             ? desired
                             : _brightnessProvider?.Invoke(target, brightnessZone) ?? byte.MaxValue;
-                    if (previousOutput is not null)
+                    if (previousOutput?.Connection is { } oldConnection &&
+                        oldConnection.Definition.ProductId == target.Definition.ProductId)
                     {
                         // The physical instance owns the baseline even when the endpoint
                         // object changes after a reconnect.
                         output.Baseline = previousOutput.Baseline;
                         output.BaselineAttempted = previousOutput.BaselineAttempted;
                         output.Touched = previousOutput.Touched;
-                        output.TakeOverPrepared = previousOutput.TakeOverPrepared &&
-                            previousOutput.Connection?.IsSameEndpoint(target) == true;
-                        output.CustomEffectPrepared = previousOutput.CustomEffectPrepared &&
-                            previousOutput.Connection?.IsSameEndpoint(target) == true;
+                        var sameEndpoint = MatchesEndpoint(oldConnection, target);
+                        output.TakeOverPrepared = previousOutput.TakeOverPrepared && sameEndpoint;
+                        output.CustomEffectPrepared = previousOutput.CustomEffectPrepared && sameEndpoint;
                         output.CustomEffectPreparedAt = previousOutput.CustomEffectPreparedAt;
                     }
                     lock (_inputGate)
@@ -460,7 +460,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 {
                     if (Volatile.Read(ref _stopped) != 0 || !IsTarget(target) || _service.IsFrameSuspended(target.InstanceId) ||
                         IsOutputSuspended?.Invoke(target.InstanceId) == true) return false;
-                    if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
+                    if (!IsCurrentEndpoint(target)) return false;
                     var now = Environment.TickCount64;
                     var rearmEffect = NeedsEffectReArm(currentOutput, target, now);
                     var unchanged = currentOutput.Frame is { } previous && previous.AsSpan().SequenceEqual(frame);
@@ -471,13 +471,18 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                         currentOutput.Baseline = await RazerHidLightingBaseline
                             .CaptureAsync(_service, target, token).ConfigureAwait(false);
                         currentOutput.BaselineAttempted = true;
+                        if (!IsCurrentEndpoint(target)) return false;
                     }
                     try
                     {
                         currentOutput.Touched = true;
                         if (!currentOutput.TakeOverPrepared)
                         {
-                            if (BeforeTakeOverAsync is { } prepare) await prepare(target.InstanceId).ConfigureAwait(false);
+                            if (BeforeTakeOverAsync is { } prepare)
+                            {
+                                await prepare(target.InstanceId).ConfigureAwait(false);
+                                if (!IsCurrentEndpoint(target)) return false;
+                            }
                             currentOutput.TakeOverPrepared = true;
                         }
                         if (isMatrix)
@@ -578,85 +583,22 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 continue;
             }
 
-            // Restore the endpoint that is live now, not a stale path from before a
-            // reconnect. A device that is gone keeps its last state and is skipped.
-            var connection = output.Connection;
             var current = _connections().FirstOrDefault(candidate =>
-                candidate.IsReady &&
-                candidate.Definition.ProductId == connection.Definition.ProductId &&
-                string.Equals(candidate.InstanceId, connection.InstanceId,
-                    StringComparison.OrdinalIgnoreCase));
-            if (current is null)
-            {
-                // Keep the baseline so a later Stop can restore the reconnected instance.
-                continue;
-            }
-            // A power-policy pause retains the original baseline. Restoring its
-            // brightness here would undo the user's display/idle light-off setting.
-            if (IsOutputSuspended?.Invoke(key) == true) continue;
-
-            if (RestoreTargetsAsync is { } restore)
-            {
-                try
-                {
-                    if (UseBaselineAsync is not { } useBaseline || !await useBaseline(current).ConfigureAwait(false))
-                    {
-                        await restore([key]).ConfigureAwait(false);
-                        _outputs.TryRemove(key, out _);
-                        continue;
-                    }
-                }
-                catch (Exception exception) when (RazerHidLightingBaseline.IsDeviceFailure(exception))
-                {
-                    ReportRestoreFailure(current, [exception], failures);
-                    continue;
-                }
-            }
-
-            if (output.Baseline is { } baseline)
-            {
-                var restoreFailures = await baseline.RestoreAsync(_service, current, cancellationToken)
-                    .ConfigureAwait(false);
-                if (restoreFailures.Count == 0)
-                {
-                    _outputs.TryRemove(key, out _);
-                    continue;
-                }
-
-                ReportRestoreFailure(current, restoreFailures, failures);
-                // Keep the entry so a later Stop retries the capture-based restore.
-                continue;
-            }
-
-            if (!applyFallback && RestoreTargetsAsync is null) continue;
-
-            // Without a card effect or baseline, leave custom mode using quickEffectOnExit.
-            bool exitApplied;
+                candidate.IsReady && !candidate.IsDisconnected &&
+                candidate.Definition.ProductId == output.Connection.Definition.ProductId &&
+                StringComparer.OrdinalIgnoreCase.Equals(candidate.InstanceId, key));
+            // An offline or suspended device keeps its original baseline for a later retry.
+            if (current is null || IsOutputSuspended?.Invoke(key) == true) continue;
             try
             {
-                exitApplied = await RazerHidLightingBaseline
-                    .ApplyExitEffectAsync(_service, current, cancellationToken).ConfigureAwait(false);
+                if (await RestoreTargetAsync(current, output.Baseline, applyFallback, failures, cancellationToken)
+                        .ConfigureAwait(false))
+                    _outputs.TryRemove(key, out _);
             }
             catch (Exception exception) when (RazerHidLightingBaseline.IsDeviceFailure(exception))
             {
                 ReportRestoreFailure(current, [exception], failures);
-                // Keep the entry so a later Stop retries the exit effect.
-                continue;
             }
-
-            if (exitApplied)
-            {
-                _outputs.TryRemove(key, out _);
-                if (RestoreTargetsAsync is null)
-                    RestoreFailed?.Invoke(current.Definition.DisplayName, new NotSupportedException(
-                        "The device exposes no readable original effect; the documented Studio exit effect (Spectrum) was applied."));
-                continue;
-            }
-
-            var unsupported = new NotSupportedException(
-                "The device exposes no readable original effect and does not admit the documented Studio exit effect.");
-            RestoreFailed?.Invoke(current.Definition.DisplayName, unsupported);
-            failures.Add($"{current.Definition.DisplayName}: {unsupported.Message}");
         }
 
         return failures;
@@ -701,9 +643,16 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
             ? layout
             : null;
 
+    private static bool MatchesEndpoint(RazerHidDeviceConnection current, RazerHidDeviceConnection expected) =>
+        !current.IsDisconnected && !expected.IsDisconnected &&
+        current.Definition.ProductId == expected.Definition.ProductId && current.IsSameEndpoint(expected);
+
+    private bool IsCurrentEndpoint(RazerHidDeviceConnection target) =>
+        _connections().Any(current => current.IsReady && MatchesEndpoint(current, target));
+
     private bool IsTarget(RazerHidDeviceConnection connection) =>
         IsSelected(connection.InstanceId) &&
-        connection.IsReady &&
+        connection.IsReady && !connection.IsDisconnected &&
         _isEnabled(connection) &&
         _isOverrideEnabled(connection) &&
         (IsMatrixTarget(connection) || FindStaticZone(connection) is not null);

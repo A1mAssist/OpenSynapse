@@ -37,6 +37,40 @@ public sealed partial class StudioHidOutputRouter
 
     private bool IsSelected(string id) => Volatile.Read(ref _targetIds)?.Contains(id) ?? true;
 
+    private async Task<bool> RestoreTargetAsync(RazerHidDeviceConnection current,
+        RazerHidLightingBaseline? baseline, bool applyFallback, List<string> failures, CancellationToken cancellationToken)
+    {
+        var restore = RestoreTargetsAsync;
+        if (restore is not null)
+        {
+            var useBaseline = UseBaselineAsync is { } lookup && await lookup(current).ConfigureAwait(false);
+            // The card lookup may yield to the UI while the endpoint changes or sleeps.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsCurrentEndpoint(current) || IsOutputSuspended?.Invoke(current.InstanceId) == true) return false;
+            if (!useBaseline)
+            {
+                await restore([current.InstanceId]).ConfigureAwait(false);
+                return true;
+            }
+        }
+
+        if (baseline is not null)
+        {
+            var errors = await baseline.RestoreAsync(_service, current, cancellationToken).ConfigureAwait(false);
+            if (errors.Count != 0) ReportRestoreFailure(current, errors, failures);
+            return errors.Count == 0;
+        }
+
+        if (!applyFallback && restore is null) return false;
+        if (!await RazerHidLightingBaseline.ApplyExitEffectAsync(_service, current, cancellationToken).ConfigureAwait(false))
+            throw new NotSupportedException(
+                "The device exposes no readable original effect and does not admit the documented Studio exit effect.");
+        if (restore is null)
+            RestoreFailed?.Invoke(current.Definition.DisplayName, new NotSupportedException(
+                "The device exposes no readable original effect; the documented Studio exit effect (Spectrum) was applied."));
+        return true;
+    }
+
     private void ReportRestoreFailure(
         RazerHidDeviceConnection connection,
         IReadOnlyList<Exception> restoreFailures,

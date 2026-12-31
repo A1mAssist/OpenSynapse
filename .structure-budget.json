@@ -566,7 +566,7 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Lighting/StudioHidOutputRouter.cs",
-      "maxLines": 762
+      "maxLines": 711
     },
     {
       "path": "src/OpenSynapse.Windows/Lighting/WasapiAudioMeterAdapter.cs",
