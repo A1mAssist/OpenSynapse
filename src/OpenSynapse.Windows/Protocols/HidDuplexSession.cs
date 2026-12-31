@@ -33,13 +33,14 @@ internal sealed class HidDuplexSession : IAsyncDisposable
     }
 
     internal Task<byte[]?> QueryAsync(byte[] report, Func<byte[], byte[]?> extract, TimeSpan timeout, CancellationToken token) =>
-        ExchangeAsync(report, token, async _ =>
+        ExchangeAsync(report, token, async (_, _) =>
             new(await ReceiveAsync(extract, timeout, token, finishBatch: true).ConfigureAwait(false)));
 
     internal async Task<byte[]?> ExchangeAsync(byte[] report, CancellationToken token,
-        Func<int, ValueTask<HidReply>>? afterWrite = null, int sends = 1)
+        Func<byte[], int, ValueTask<HidReply>>? afterWrite = null, int sends = 1)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        var request = report.ToArray();
         await _gate.WaitAsync(token).ConfigureAwait(false);
         IDisposable? lease = null;
         try
@@ -61,9 +62,9 @@ internal sealed class HidDuplexSession : IAsyncDisposable
                     if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token).ConfigureAwait(false);
                     _lastWrite = DateTimeOffset.UtcNow;
                 }
-                await _channel.WriteAsync(report, token).ConfigureAwait(false);
+                await _channel.WriteAsync(request, token).ConfigureAwait(false);
                 if (afterWrite is null) return new([]);
-                var reply = await afterWrite(engine.Attempt).ConfigureAwait(false);
+                var reply = await afterWrite(request, engine.Attempt).ConfigureAwait(false);
                 if (reply.Resend) return reply;
                 // A terminal timeout is distinct from a valid empty payload. Only an explicit
                 // SendAgain may repeat the output, even on channels which allow several sends.

@@ -36,9 +36,9 @@ internal sealed class RazerMxicHeadsetTransport : IHidReportTransport
 
     public async Task<byte?> SendAndReadStatusAsync(byte[] report, CancellationToken cancellationToken)
     {
-        var response = await _session.ExchangeAsync(report, cancellationToken, async _ =>
+        var response = await _session.ExchangeAsync(report, cancellationToken, async (request, _) =>
         {
-            var status = await ReadStatusAsync(report, cancellationToken).ConfigureAwait(false);
+            var status = await ReadStatusAsync(request, cancellationToken).ConfigureAwait(false);
             return new(status.HasValue ? [status.Value] : null);
         }).ConfigureAwait(false);
         return response?[0];
@@ -48,12 +48,13 @@ internal sealed class RazerMxicHeadsetTransport : IHidReportTransport
     public Task<byte[]?> QueryRawAsync(byte[] report, Func<byte[], bool> matches, CancellationToken cancellationToken) =>
         ExecuteAsync(report, null, matches, cancellationToken);
 
-    private Task<byte[]?> ExecuteAsync(byte[] report, byte[]? expectedHeader, Func<byte[], bool>? rawMatches,
+    private Task<byte[]?> ExecuteAsync(byte[] source, byte[]? expectedHeader, Func<byte[], bool>? rawMatches,
         CancellationToken token)
     {
-        var multipart = expectedHeader is not null && report[0] == RazerMxicHeadsetProtocol.MabelT1ReportId;
+        expectedHeader = expectedHeader?.ToArray();
+        var multipart = expectedHeader is not null && source[0] == RazerMxicHeadsetProtocol.MabelT1ReportId;
         var attempts = expectedHeader is not null && (_useControlStatusReport || multipart) ? Sends : 1;
-        async ValueTask<HidReply> AfterWrite(int attempt)
+        async ValueTask<HidReply> AfterWrite(byte[] report, int attempt)
         {
             _diagnostic?.Invoke($"mxic output attempt={attempt}/{attempts} " +
                 $"path={RazerFeatureTransport.DescribeDevicePath(_devicePath)} " +
@@ -103,7 +104,7 @@ internal sealed class RazerMxicHeadsetTransport : IHidReportTransport
                 (last is null ? "none" : Convert.ToHexString(last.AsSpan(0, Math.Min(24, last.Length)))));
             return multipart ? HidReply.SendAgain : default;
         }
-        return _session.ExchangeAsync(report, token, AfterWrite, attempts);
+        return _session.ExchangeAsync(source, token, AfterWrite, attempts);
     }
 
     private async ValueTask<byte?> ReadStatusAsync(byte[] report, CancellationToken token)

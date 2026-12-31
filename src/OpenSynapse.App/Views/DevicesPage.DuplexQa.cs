@@ -74,7 +74,7 @@ public sealed partial class DevicesPage
                 "drain before sending; skip short packets; neither poll count nor diagnostics cap matching");
             io.Written = null;
             await audio.SendAsync(tx, default);
-            Check(io.Writes.Count == 2 && io.Writes.All(report => report == tx), "send without padding or polling");
+            Check(io.Writes.Count == 2 && io.Writes.All(report => report.SequenceEqual(tx)), "send without padding or polling");
             using var cancel = new CancellationTokenSource();
             var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             io.Written = () => sent.SetResult();
@@ -141,7 +141,7 @@ public sealed partial class DevicesPage
         await using var oled = new RazerOledFlashTransport(path, open: flash.Open);
         flash.Written = () => { flash.Reply([5, 2]); flash.Reply([5, 2, .. tx.AsSpan(2)]); };
         var ack = await oled.ExchangeAsync(valid, b => b[0] == 5, default);
-        Check(flash.Length == 64 && ack?.Length == 64 && flash.Writes.Single() == valid, "flash requires a full ACK, no output repadding");
+        Check(flash.Length == 64 && ack?.Length == 64 && flash.Writes.Single().SequenceEqual(valid), "flash requires a full ACK, no output repadding");
 
         var status = new DuplexQaChannel();
         await using var control = new RazerMxicHeadsetTransport(path, 55, open: status.Open);
@@ -151,7 +151,19 @@ public sealed partial class DevicesPage
         status.Statuses.Enqueue(5);
         status.Written = () => status.Reply([2, 0, 0x50, 0x49, 0, 0, 0, 0, 0, 0, 4, 0, 0x21, 1, 1, (byte)status.Writes.Count]);
         var battery = Mxic.CreateRequest(Mxic.GetBattery);
-        Check(await control.QueryAsync(battery, Mxic.BatteryHeader, default) is [2] && status.Length == 64 &&
+        var mutable = battery.ToArray();
+        var header = Mxic.BatteryHeader.ToArray();
+        var gate = HidEndpointGate.For(path);
+        await gate.WaitAsync();
+        Task<byte[]?> query;
+        try
+        {
+            query = control.QueryAsync(mutable, header, default);
+            mutable[0] ^= 1;
+            header[0] ^= 1;
+        }
+        finally { gate.Release(); }
+        Check(await query is [2] && status.Length == 64 && status.Writes.All(report => report.SequenceEqual(battery)) &&
             await control.QueryAsync(battery, Mxic.BatteryHeader, default) is [3], "retry only rejected statuses, drain stale payload, tolerate missing status");
         Check(await control.SendAndReadStatusAsync(battery, default) == 5 && status.Writes.Count == 4 && status.Statuses.Count == 0,
             "status-only writes do not retry or consume interrupt payloads");
