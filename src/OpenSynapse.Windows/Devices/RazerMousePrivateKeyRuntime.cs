@@ -14,7 +14,7 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 internal sealed class RazerMousePrivateKeyRuntime
 {
-    private const ushort VendorId = RazerHidDeviceDefinition.VendorId;
+    private const ushort RazerVendorId = RazerHidDeviceDefinition.VendorId;
     private static readonly PackJson StageKeys = PrivateKeys["stageKeys"].Object("up", "down", "cycle");
     private static readonly byte DpiStageUpKey = StageKeys["up"].Byte(), DpiStageDownKey = StageKeys["down"].Byte(),
         DpiCycleKey = StageKeys["cycle"].Byte();
@@ -73,7 +73,7 @@ internal sealed class RazerMousePrivateKeyRuntime
     {
         _log = log;
         _transport = transport ?? new RazerFeatureTransport();
-        _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(VendorId, token));
+        _findInterfaces = findInterfaces ?? (token => WindowsHidDiscovery.FindVendorInterfacesAsync(RazerVendorId, token));
         _modeStore = modeStore;
         _retryDelay = retryDelay ?? Task.Delay;
         _isDeviceIoPaused = isDeviceIoPaused;
@@ -175,7 +175,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                 if (owned)
                 {
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} device mode suspend skipped: runtime still owns mode recovery");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: runtime still owns mode recovery");
                     continue;
                 }
 
@@ -184,27 +184,27 @@ internal sealed class RazerMousePrivateKeyRuntime
                 if (calibrationExclusion is null)
                 {
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} device mode suspend skipped: device mode is busy");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: device mode is busy");
                     continue;
                 }
                 var paths = await ResolvePathsAsync(productId, cancellationToken).ConfigureAwait(false);
                 if (paths.Count == 0)
                 {
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} device mode suspend skipped: no feature path");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: no feature path");
                     continue;
                 }
                 var mode = await ReadModeAsync(productId, cancellationToken).ConfigureAwait(false);
                 if (mode is not { } currentMode)
                 {
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} device mode suspend skipped: mode is unreadable");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode suspend skipped: mode is unreadable");
                     continue;
                 }
                 if (currentMode != DriverDeviceMode)
                 {
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} device mode is already 0x{currentMode:X2} for system suspend");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode is already 0x{currentMode:X2} for system suspend");
                     continue;
                 }
 
@@ -217,13 +217,13 @@ internal sealed class RazerMousePrivateKeyRuntime
                 {
                     lock (_gate) _pauseRestoreModes[productId] = DriverDeviceMode;
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} device mode 0x{DriverDeviceMode:X2} -> 0x{NormalDeviceMode:X2} for system suspend");
+                        $"{RazerVendorId:X4}:{productId:X4} device mode 0x{DriverDeviceMode:X2} -> 0x{NormalDeviceMode:X2} for system suspend");
                 }
                 else
                 {
                     succeeded = false;
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} device mode could not enter suspend state; " +
+                        $"{RazerVendorId:X4}:{productId:X4} device mode could not enter suspend state; " +
                         $"readback is {(readback is { } value ? $"0x{value:X2}" : "unknown")}");
                 }
             }
@@ -299,7 +299,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             }
             lock (_gate) _pauseRestoreModes.Remove(productId);
             _log?.Invoke(
-                $"{VendorId:X4}:{productId:X4} device mode 0x{NormalDeviceMode:X2} -> 0x{target:X2} after system resume");
+                $"{RazerVendorId:X4}:{productId:X4} device mode 0x{NormalDeviceMode:X2} -> 0x{target:X2} after system resume");
         }
         return succeeded;
     }
@@ -371,7 +371,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                     _applied[productId] = true;
                     _verifiedAt[productId] = DateTime.UtcNow;
                 }
-                _log?.Invoke($"{VendorId:X4}:{productId:X4} driver mode belongs to another owner; left alone");
+                _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} driver mode belongs to another owner; left alone");
                 continue;
             }
             if (mode is null)
@@ -430,7 +430,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                 _modeStore?.Remove(productId);
             }
             if (mode != target)
-                _log?.Invoke($"{VendorId:X4}:{productId:X4} device mode 0x{mode:X2} -> 0x{target:X2}" +
+                _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} device mode 0x{mode:X2} -> 0x{target:X2}" +
                     (enable ? " for a private-key macro" : string.Empty));
             if (!enable || verified) continue;
             var table = await ReadStagesAsync(productId, cancellationToken).ConfigureAwait(false);
@@ -601,7 +601,7 @@ internal sealed class RazerMousePrivateKeyRuntime
                     exception is Win32Exception or IOException or OperationCanceledException)
                 {
                     _log?.Invoke(
-                        $"{VendorId:X4}:{productId:X4} could not restore device mode 0x{original:X2}: {exception.Message}");
+                        $"{RazerVendorId:X4}:{productId:X4} could not restore device mode 0x{original:X2}: {exception.Message}");
                 }
             }
         }
@@ -643,7 +643,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             if (current == DriverDeviceMode)
             {
                 _log?.Invoke(
-                    $"{VendorId:X4}:{productId:X4} recovered device mode 0x{DriverDeviceMode:X2} -> 0x{original:X2} after an unclean exit");
+                    $"{RazerVendorId:X4}:{productId:X4} recovered device mode 0x{DriverDeviceMode:X2} -> 0x{original:X2} after an unclean exit");
             }
         }
     }
@@ -702,7 +702,7 @@ internal sealed class RazerMousePrivateKeyRuntime
             }
             _modeStore?.Remove(productId);
             RazerDeviceModeOwnership.Release(productId);
-            _log?.Invoke($"{VendorId:X4}:{productId:X4} device mode 0x{current:X2} -> 0x{NormalDeviceMode:X2} on request");
+            _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} device mode 0x{current:X2} -> 0x{NormalDeviceMode:X2} on request");
             return true;
         }
         finally { _syncGate.Release(); }
@@ -811,7 +811,7 @@ internal sealed class RazerMousePrivateKeyRuntime
 
     private async Task<byte?> ReadModeAsync(ushort productId, CancellationToken cancellationToken)
     {
-        var definition = RazerHidDeviceCatalog.BuiltIn.Find(VendorId, productId);
+        var definition = RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId);
         (bool Protocol25, byte Transaction)? cached = null;
         lock (_gate)
         {
@@ -855,7 +855,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
         if (firstFailure)
         {
-            _log?.Invoke($"{VendorId:X4}:{productId:X4} device mode unreadable; private-key arming will retry");
+            _log?.Invoke($"{RazerVendorId:X4}:{productId:X4} device mode unreadable; private-key arming will retry");
         }
         return null;
     }
@@ -924,7 +924,7 @@ internal sealed class RazerMousePrivateKeyRuntime
         }
 
         _log?.Invoke(
-            $"{VendorId:X4}:{productId:X4} device mode is " +
+            $"{RazerVendorId:X4}:{productId:X4} device mode is " +
             $"{(readback is { } answered ? $"0x{answered:X2}" : "unknown")}, expected 0x{mode:X2}");
         return false;
     }
@@ -1097,8 +1097,8 @@ internal sealed class RazerMousePrivateKeyRuntime
     // Driver mode is a mouse contract. A keyboard's feature collection belongs to
     // Fn takeover and must not receive the mouse device-mode command.
     private static bool IsMouseProduct(ushort productId) =>
-        RazerHidDeviceCatalog.BuiltIn.Find(VendorId, productId)?.Category == DeviceCategory.Mouse ||
-        RazerDeviceRegistry.BuiltIn.Find(VendorId, productId)?.Category == DeviceCategory.Mouse;
+        RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId)?.Category == DeviceCategory.Mouse ||
+        RazerDeviceRegistry.BuiltIn.Find(RazerVendorId, productId)?.Category == DeviceCategory.Mouse;
 
     // The Viper V4 Pro loses the firmware's long-press power-off in driver mode.
     internal static bool RequiresFirmwareDpiPower(ushort productId) =>
@@ -1110,6 +1110,6 @@ internal sealed class RazerMousePrivateKeyRuntime
     // These declare set_device_mode, and RazerHidWorkspace keeps them in driver mode
     // for their link. Writing normal mode here would drop the 2.4 GHz connection.
     internal static bool OwnsItsOwnMode(ushort productId) =>
-        RazerHidDeviceCatalog.BuiltIn.Find(VendorId, productId) is { } definition &&
+        RazerHidDeviceCatalog.BuiltIn.Find(RazerVendorId, productId) is { } definition &&
         definition.Transactions.ContainsKey(RazerHidStandardProtocol.SetModeBuilder);
 }

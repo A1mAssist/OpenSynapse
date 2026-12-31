@@ -353,11 +353,13 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
 
         var layer = IsHyperShiftHeld;
         var assignment = GetAssignment(buttonId, layer ? (byte)1 : (byte)0);
-        var trigger = _options.Trigger(buttonId);
+        var press = new Press(
+            _options.Trigger(buttonId),
+            layer,
+            assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
         // Keep matching the saved wheel direction, but pair a physical tilt with its own release.
-        if (!isPulse && trigger is { Kind: MacroInputKind.MouseWheel, WheelHorizontal: true })
-            trigger.MouseButton = buttonId;
-        var press = new Press(trigger, layer, assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
+        if (!isPulse && press.Trigger is { Kind: MacroInputKind.MouseWheel, WheelHorizontal: true })
+            press.Trigger.MouseButton = buttonId;
         _pressed.Add(buttonId, press);
         if (RazerKeypadInputCatalog.IsKeymapSwitchFunction(assignment.FunctionId))
         {
@@ -636,15 +638,9 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
         }
     }
 
-    private void MarkKeymapChanged()
-    {
-        Interlocked.Increment(ref _keymapChangeVersion);
-    }
+    private void MarkKeymapChanged() => Interlocked.Increment(ref _keymapChangeVersion);
 
-    private void MarkKeymapStructureChanged()
-    {
-        Interlocked.Increment(ref _keymapStructureVersion);
-    }
+    private void MarkKeymapStructureChanged() => Interlocked.Increment(ref _keymapStructureVersion);
 
     private static RazerHidButtonAssignment Clone(RazerHidButtonAssignment assignment) =>
         assignment with { Data = assignment.Data.ToArray() };
