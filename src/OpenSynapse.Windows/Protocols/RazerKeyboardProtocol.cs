@@ -17,13 +17,16 @@ public static class RazerKeyboardProtocol
     public const int ArgumentsOffset = RazerFeatureReport.ArgumentsOffset;
 
     internal static readonly PackJson Data = TrustedHidData.Load("razer-keyboard").Object(
-        "products", "battery", "legacyChroma", "matrixChroma", "multiKeyTable",
+        "products", "battery", "legacyChroma", "matrixChroma", "multiKeyTable", "oledFlashInterfaces",
         "dualLink", "polling", "profileRates", "commands", "layout", "gameLed", "keyswitch", "mute");
     internal static readonly IReadOnlyDictionary<ushort, string> Products = TrustedHidData.Products(Data["products"],
         row => row.Object("ids", "name")["name"].Text()).AsReadOnly();
     internal static readonly IReadOnlySet<ushort> BatteryProducts = ModelGroup("battery"),
         LegacyChromaProducts = ModelGroup("legacyChroma"), MatrixChromaProducts = ModelGroup("matrixChroma"),
         MultiKeyTableProducts = ModelGroup("multiKeyTable");
+    // Physical links, not model aliases: wired and wireless have different flash interfaces.
+    internal static readonly IReadOnlyDictionary<ushort, byte> OledFlashInterfaces = TrustedHidData.Products(
+        Data["oledFlashInterfaces"], row => row.Object("ids", "mi")["mi"].Byte()).AsReadOnly();
 
     private static readonly HidCommandSet Commands = new(Data["commands"], RazerFeatureReport.Frame);
     private static readonly HashSet<ushort> DualLink = Data["dualLink"].Array(1, 256).Select(id => id.HexId()).ToHashSet();
@@ -49,6 +52,8 @@ public static class RazerKeyboardProtocol
     {
         if (Products.Keys.Any(id => RazerProductAliases.Canonical(id) != id) || LegacyChromaProducts.Overlaps(MatrixChromaProducts))
             throw Data.Error("expected canonical keyboard models with distinct lighting groups");
+        if (OledFlashInterfaces.Keys.Any(id => RazerProductAliases.IsBleAlias(id) || !Products.ContainsKey(RazerProductAliases.Canonical(id))))
+            throw Data["oledFlashInterfaces"].Error("expected a supported USB keyboard link");
         if (Selection.Length != 3 || Selection[2] != 2 || Shortcut.Length != 3 || Led.Length != 3 || Power.Length != 2 ||
             Compare[0] == Compare[1] || Compare.All(i => Typing[i] == Gaming[i]))
             throw Data.Error("invalid keyboard layout");

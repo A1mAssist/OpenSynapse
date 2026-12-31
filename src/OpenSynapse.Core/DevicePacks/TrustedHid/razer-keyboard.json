@@ -30,6 +30,10 @@
   ],
   "matrixChroma": ["028E"],
   "multiKeyTable": ["02D0", "02D1", "02D8", "02E4", "02E5", "02EA", "02E6"],
+  "oledFlashInterfaces": [
+    { "ids": ["02B3"], "mi": 5 },
+    { "ids": ["02B4"], "mi": 3 }
+  ],
   "dualLink": ["02C9", "02D2", "02C2", "02F5", "0271", "0290", "0296", "02BA", "02D5"],
   "polling": {
     "transaction": 31, "profileGet": "keyboard_get_profile_polling_rate", "profileSet": "keyboard_set_profile_polling_rate",

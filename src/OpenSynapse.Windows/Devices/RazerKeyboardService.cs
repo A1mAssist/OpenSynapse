@@ -119,7 +119,7 @@ public sealed partial class RazerKeyboardService
         CancellationToken cancellationToken = default)
     {
         var interfaces = await WindowsHidDiscovery.FindVendorFeatureInterfacesAsync(
-            0x1532,
+            RazerHidDeviceDefinition.VendorId,
             RazerKeyboardProtocol.ReportLength,
             cancellationToken).ConfigureAwait(false);
 
@@ -127,7 +127,7 @@ public sealed partial class RazerKeyboardService
         if (candidates.Length == 0)
         {
             diagnostic?.Invoke(
-                "keyboard found no admitted 91-byte interface; " +
+                $"keyboard found no admitted {RazerKeyboardProtocol.ReportLength}-byte interface; " +
                 $"enumerated={string.Join(",", interfaces.Select(item => $"{item.ProductId:X4}"))}");
             return [];
         }
@@ -138,19 +138,12 @@ public sealed partial class RazerKeyboardService
                 $"path={RazerFeatureTransport.DescribeDevicePath(item.DevicePath)} " +
                 $"usage=0x{item.UsagePage:X4}:0x{item.Usage:X4} access={item.Access}")));
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> allInterfaces = [];
-        if (candidates.Any(item => item.ProductId is 0x02B3 or 0x02B4))
+        if (candidates.Any(item => RazerKeyboardProtocol.OledFlashInterfaces.ContainsKey(item.ProductId)))
         {
             allInterfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
-                0x1532, cancellationToken).ConfigureAwait(false);
+                RazerHidDeviceDefinition.VendorId, cancellationToken).ConfigureAwait(false);
         }
-        var connections = new RazerKeyboardConnection[candidates.Length];
-        for (var index = 0; index < candidates.Length; index++)
-        {
-            connections[index] = CreateConnection(
-                candidates[index],
-                FindOledFlashPath(candidates[index], allInterfaces));
-        }
-        return connections;
+        return CreateConnections(candidates, allInterfaces);
     }
 
     /// <summary>
@@ -161,11 +154,12 @@ public sealed partial class RazerKeyboardService
     internal static WindowsHidDiscovery.HidInterfaceDescriptor[] SelectCandidates(
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
         interfaces
-            .Where(item => Products.ContainsKey(RazerProductAliases.Canonical(item.ProductId)))
+            .Where(item => item.VendorId == RazerHidDeviceDefinition.VendorId &&
+                item.FeatureReportByteLength == RazerKeyboardProtocol.ReportLength && IsSupported(item.ProductId))
             .Where(item => !RazerProductAliases.IsBleAlias(item.ProductId))
             // The RazerHid catalogue already owns these PIDs and shows its own page.
-            .Where(item => RazerHidDeviceCatalog.BuiltIn.Find(0x1532, item.ProductId) is null)
-            .GroupBy(item => item.PhysicalDeviceKey, StringComparer.OrdinalIgnoreCase)
+            .Where(item => RazerHidDeviceCatalog.BuiltIn.Find(item.VendorId, item.ProductId) is null)
+            .GroupBy(PhysicalKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group
                 .OrderByDescending(item => item.Access == DeviceAccessState.Available)
                 .ThenBy(item => RazerProductAliases.IsWirelessAlias(item.ProductId))
@@ -179,23 +173,27 @@ public sealed partial class RazerKeyboardService
             .ToArray();
 
     internal static IReadOnlyList<RazerKeyboardConnection> SelectConnections(
-        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces)
-    {
-        var candidates = SelectCandidates(interfaces);
-        var result = new RazerKeyboardConnection[candidates.Length];
-        for (var index = 0; index < candidates.Length; index++)
-            result[index] = CreateConnection(candidates[index]);
-        return result;
-    }
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
+        CreateConnections(SelectCandidates(interfaces), interfaces);
+
+    private static IReadOnlyList<RazerKeyboardConnection> CreateConnections(
+        WindowsHidDiscovery.HidInterfaceDescriptor[] candidates,
+        IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces) =>
+        candidates.Select(item => CreateConnection(item, FindOledFlashPath(item, interfaces))).ToArray();
+
+    private static string PhysicalKey(WindowsHidDiscovery.HidInterfaceDescriptor descriptor) =>
+        string.IsNullOrWhiteSpace(descriptor.PhysicalDeviceKey)
+            ? WindowsHidDiscovery.GetPhysicalDeviceKey(descriptor.DevicePath) : descriptor.PhysicalDeviceKey;
 
     private static RazerKeyboardConnection CreateConnection(
         WindowsHidDiscovery.HidInterfaceDescriptor descriptor,
-        string? oledFlashDevicePath = null)
+        string? oledFlashDevicePath)
     {
         var canonical = RazerProductAliases.Canonical(descriptor.ProductId);
-        RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, descriptor.DevicePath,
-            string.IsNullOrWhiteSpace(descriptor.PhysicalDeviceKey)
-                ? WindowsHidDiscovery.GetPhysicalDeviceKey(descriptor.DevicePath) : descriptor.PhysicalDeviceKey);
+        var identity = PhysicalKey(descriptor);
+        RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, descriptor.DevicePath, identity);
+        if (oledFlashDevicePath is not null)
+            RazerPeripheralFirmwareMaintenance.RegisterEndpoint(descriptor.ProductId, oledFlashDevicePath, identity);
         return new RazerKeyboardConnection(
             descriptor.DevicePath,
             canonical,
@@ -210,26 +208,32 @@ public sealed partial class RazerKeyboardService
         WindowsHidDiscovery.HidInterfaceDescriptor featureInterface,
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> allInterfaces)
     {
-        var expectedInterface = featureInterface.ProductId switch
+        var same = StringComparer.OrdinalIgnoreCase;
+        if (!RazerKeyboardProtocol.OledFlashInterfaces.TryGetValue(featureInterface.ProductId, out var expected) ||
+            string.IsNullOrWhiteSpace(featureInterface.PhysicalDeviceKey) ||
+            same.Equals(featureInterface.PhysicalDeviceKey, WindowsHidDiscovery.GetPhysicalDeviceKey(featureInterface.DevicePath)))
+            return null;
+
+        bool SameLink(WindowsHidDiscovery.HidInterfaceDescriptor item) =>
+            item.VendorId == featureInterface.VendorId && item.ProductId == featureInterface.ProductId &&
+            same.Equals(item.PhysicalDeviceKey, featureInterface.PhysicalDeviceKey);
+
+        // Never guess between two flash paths, even if only one is currently available.
+        string? match = null;
+        foreach (var item in allInterfaces)
         {
-            0x02B3 => 5,
-            0x02B4 => 3,
-            _ => -1,
-        };
-        if (expectedInterface < 0) return null;
-        return allInterfaces
-            .Where(item => item.DevicePath != featureInterface.DevicePath)
-            .Where(item => item.ProductId == featureInterface.ProductId)
-            .Where(item => item.OutputReportByteLength >= 65 &&
-                item.InputReportByteLength >= 64)
-            .Where(item => TryGetHidInterfaceNumber(item.DevicePath, out var number) &&
-                number == expectedInterface)
-            .Where(item => string.IsNullOrWhiteSpace(featureInterface.PhysicalDeviceKey) ||
-                string.Equals(item.PhysicalDeviceKey, featureInterface.PhysicalDeviceKey,
-                    StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(item => item.Access == DeviceAccessState.Available)
-            .Select(item => item.DevicePath)
-            .FirstOrDefault();
+            if (!SameLink(item) || same.Equals(item.DevicePath, featureInterface.DevicePath) ||
+                item.OutputReportByteLength < OledFlashWire.OutputReportLength ||
+                item.InputReportByteLength < OledFlashWire.ResponseLength ||
+                !TryGetHidInterfaceNumber(item.DevicePath, out var number) || number != expected)
+                continue;
+            if (match is not null && !same.Equals(match, item.DevicePath)) return null;
+            match ??= item.DevicePath;
+        }
+        // Registering a shared path would permanently join two devices' maintenance locks.
+        if (match is not null && allInterfaces.Any(item => same.Equals(item.DevicePath, match) && !SameLink(item)))
+            return null;
+        return match;
     }
 
     private static bool TryGetHidInterfaceNumber(string path, out int number)
@@ -238,9 +242,9 @@ public sealed partial class RazerKeyboardService
         var marker = path.IndexOf("&mi_", StringComparison.OrdinalIgnoreCase);
         if (marker < 0 || marker + 7 > path.Length) return false;
         var text = path.AsSpan(marker + 4, 2);
-        if (!int.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out number))
+        if (!int.TryParse(text, System.Globalization.NumberStyles.AllowHexSpecifier, null, out number))
             return false;
-        return marker + 6 == path.Length || path[marker + 6] is '&' or '#';
+        return path[marker + 6] is '&' or '#';
     }
 
     public async Task<RazerKeyboardState> ReadStateAsync(CancellationToken cancellationToken = default)

@@ -109,6 +109,7 @@ internal sealed class OledFlashWire
         PacketsOffset = Header["packetsBE"].Integer(0, PacketLength - 2),
         WidthOffset = Header["widthBE"].Integer(0, PacketLength - 2),
         HeightOffset = Header["heightBE"].Integer(0, PacketLength - 2);
+    internal static int OutputReportLength => PacketLength + 1;
     internal static readonly int ResponseLength = Layout["responseLength"].Integer(3, 256);
     private static readonly int AnimationLength = Animation["length"].Integer(8 + RazerOledWire.GuidLength, 1024),
         AnimationFrames = Animation["frames"].Integer(0, AnimationLength - 1),
@@ -212,7 +213,7 @@ internal sealed class OledFlashWire
     {
         if (packet.Length != PacketLength)
             throw new ArgumentException($"OLED flash packet must be {PacketLength} bytes.", nameof(packet));
-        var report = new byte[PacketLength + 1];
+        var report = new byte[OutputReportLength];
         report[0] = _reportId;
         packet.CopyTo(report.AsSpan(1));
         return report;

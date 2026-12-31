@@ -20,10 +20,9 @@ public sealed partial class RazerKeyboardService
 {
     private byte[]? _lastOledSystemInformation;
 
-    // 02B4 is the wireless identity admitted by SelectCandidates. 02B5 is the BLE
-    // identity and does not expose this protocol-25 OLED channel.
+    // An admitted link supports settings even when the separate flash endpoint is unavailable.
     public bool SupportsOledConfiguration =>
-        _productId == 0x02B3 && _requestedProductId is 0x02B3 or 0x02B4;
+        RazerKeyboardProtocol.OledFlashInterfaces.ContainsKey(_requestedProductId);
 
     public async Task<RazerKeyboardOledState> ReadOledStateAsync(
         CancellationToken cancellationToken = default)
@@ -600,7 +599,7 @@ public sealed partial class RazerKeyboardService
     {
         if (!SupportsOledConfiguration)
             throw new NotSupportedException(
-                $"Keyboard {_productId:X4} does not expose the verified 02B3 OLED channel.");
+                $"Keyboard link {_requestedProductId:X4} does not expose the OLED channel.");
     }
 
 }

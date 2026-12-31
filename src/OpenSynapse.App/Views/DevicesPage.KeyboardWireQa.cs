@@ -1,6 +1,8 @@
 #if DEBUG
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
+using KeyboardInterface = OpenSynapse.Windows.Devices.WindowsHidDiscovery.HidInterfaceDescriptor;
 using KeysWire = OpenSynapse.Windows.Protocols.RazerKeyboardProtocol;
 
 namespace OpenSynapse.App.Views;
@@ -20,6 +22,7 @@ public sealed partial class DevicesPage
             RazerKeyboardService.UsesMatrixChroma(0x028E) && !RazerKeyboardService.UsesMatrixChroma(0x02B4) &&
             KeysWire.MultiKeyTableProducts.Contains(0x02E6) && !KeysWire.MultiKeyTableProducts.Contains(0x02F4),
             "keyboard battery, effect and mapping groups");
+        VerifyKeyboardOledEndpoints();
 
         const byte tx = 0x1F;
         foreach (var (actual, expected) in new (byte[], string)[]
@@ -81,6 +84,55 @@ public sealed partial class DevicesPage
             catch (InvalidDataException) { return; }
             throw new InvalidOperationException("Accepted invalid keyboard data.");
         }
+    }
+
+    private static void VerifyKeyboardOledEndpoints()
+    {
+        var transport = new RazerFeatureTransport();
+        RazerKeyboardService Keyboard(ushort pid) => new(transport, "qa-keyboard", TimeSpan.Zero, productId: pid);
+        Check(Keyboard(0x02B3).SupportsOledConfiguration && Keyboard(0x02B4).SupportsOledConfiguration &&
+            !Keyboard(0x02B5).SupportsOledConfiguration && !Keyboard(0x02B3).SupportsOledImageContent,
+            "keyboard OLED settings require the physical link but not the flash interface");
+
+        var a = new KeyboardInterface("qa-keyboard-a", "qa-unit-a", 0x1532, 0x02B3, 0, 0, 91, 1, 0,
+            DeviceAccessState.Available, "Twin");
+        var b = a with { DevicePath = "qa-keyboard-b", PhysicalDeviceKey = "qa-unit-b" };
+        static KeyboardInterface Flash(KeyboardInterface main, string suffix) => main with
+        {
+            DevicePath = main.DevicePath + suffix, FeatureReportByteLength = 0,
+            InputReportByteLength = 64, OutputReportByteLength = 65,
+        };
+        var left = Flash(a, "&mi_05#1") with { PhysicalDeviceKey = "QA-UNIT-A" };
+        var right = Flash(b, "&MI_05&col01#1");
+        var receiver = a with { DevicePath = "qa-keyboard-rx", ProductId = 0x02B4 };
+        var wireless = Flash(receiver, "&mi_03#1");
+        var twins = RazerKeyboardService.SelectConnections([right, receiver, b, left, a, wireless]);
+        Check(twins.Count == 2 && twins[0].DevicePath == a.DevicePath && twins[0].OledFlashDevicePath == left.DevicePath &&
+            twins[1].DevicePath == b.DevicePath && twins[1].OledFlashDevicePath == right.DevicePath,
+            "same-model keyboards use their own flash interfaces, preferring wired links");
+        static RazerKeyboardConnection Select(params KeyboardInterface[] items) => RazerKeyboardService.SelectConnections(items).Single();
+        var selected = Select(a with { Access = DeviceAccessState.BusyOrUnavailable }, receiver, left, wireless);
+        Check(selected is { ProductId: 0x02B3, DisplayProductId: 0x02B4 } && selected.OledFlashDevicePath == wireless.DevicePath,
+            "available wireless keyboard uses its own flash interface");
+
+        Check(RazerKeyboardService.SelectConnections([a with { VendorId = 1 }, a with { ProductId = 0x02B5 }, left]).Count == 0 &&
+            Select(a, right, left with { VendorId = 1 }, left with { ProductId = 0x02B4 }, Flash(a, "&mi_03#1"),
+                left with { InputReportByteLength = 63 }, left with { OutputReportByteLength = 64 }).OledFlashDevicePath is null &&
+            Select(a, left, Flash(a, "&mi_05#2") with { Access = DeviceAccessState.BusyOrUnavailable }).OledFlashDevicePath is null &&
+            Select(a with { DevicePath = "qa-unknown", PhysicalDeviceKey = "" }, left).OledFlashDevicePath is null,
+            "reject cross-vendor, sibling, short, ambiguous and unidentified keyboard endpoints");
+        Check(Select(a, left, left with { DevicePath = left.DevicePath.ToUpperInvariant() }).OledFlashDevicePath == left.DevicePath &&
+            RazerKeyboardService.SelectConnections([a, b, left, left with { PhysicalDeviceKey = b.PhysicalDeviceKey }])
+                .All(item => item.OledFlashDevicePath is null), "one flash path cannot belong to two physical keyboards");
+
+        using (RazerPeripheralFirmwareMaintenance.BeginAsync(a.ProductId, a.DevicePath).GetAwaiter().GetResult())
+        {
+            using var main = RazerPeripheralFirmwareMaintenance.TryEnterOperation(a.ProductId, a.DevicePath);
+            using var flash = RazerPeripheralFirmwareMaintenance.TryEnterOperation(a.ProductId, left.DevicePath);
+            using var other = RazerPeripheralFirmwareMaintenance.TryEnterOperation(b.ProductId, right.DevicePath);
+            Check(main is null && flash is null && other is not null, "keyboard maintenance isolates both endpoints of one unit");
+        }
+        using var reopened = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(left.DevicePath);
     }
 }
 #endif
