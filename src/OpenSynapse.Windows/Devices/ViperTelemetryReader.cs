@@ -1,5 +1,6 @@
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Protocols;
+using Mapping = OpenSynapse.Windows.Protocols.ViperProduct184Protocol.Mapping;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -44,19 +45,6 @@ internal sealed partial class ViperTelemetryReader
     private delegate byte[] ViperObmIdsParser(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request);
-
-    private static readonly byte ViperProduct184ProfileId = (byte)ViperProduct184Protocol.Model["profile"].Integer(1, 255);
-    private static readonly byte[] ViperProduct184ButtonIds = ButtonIds("buttons", 8);
-    private static readonly byte[] ViperProduct184MouseButtonCodes = ButtonIds("buttonCodes", 7);
-
-    private static byte[] ButtonIds(string key, int count)
-    {
-        var field = ViperProduct184Protocol.Model[key];
-        var ids = field.Array(count, count).Select(value => (byte)value.Integer(1, 255)).ToArray();
-        if (!ids.SequenceEqual(ids.Distinct().Order()) ||
-            key == "buttonCodes" && ids.Except(ViperProduct184ButtonIds).Any()) throw field.Error("invalid button IDs");
-        return ids;
-    }
 
     private readonly SemaphoreSlim _viperButtonMappingTransactionGate = new(1, 1);
     private string? _validatedViperButtonMappingsPath;
@@ -254,15 +242,7 @@ internal sealed partial class ViperTelemetryReader
             ViperObmProtocol.ParseButtonIds,
             cancellationToken);
 
-        if (maximumProfiles != 1 || profileCount != 1 ||
-            !profileIds.SequenceEqual(new byte[] { ViperProduct184ProfileId }) ||
-            !buttonIds.Order().SequenceEqual(ViperProduct184ButtonIds))
-        {
-            throw new InvalidOperationException(
-                "Product 184 onboard metadata does not match the verified scope; mapping writes were rejected: " +
-                $"max={maximumProfiles},count={profileCount}," +
-                $"profiles={Convert.ToHexString(profileIds)},buttons={Convert.ToHexString(buttonIds)}.");
-        }
+        Mapping.ValidateMetadata(maximumProfiles, profileCount, profileIds, buttonIds);
     }
 
     private async Task<byte> ReadViperObmByteAsync(
@@ -298,18 +278,18 @@ internal sealed partial class ViperTelemetryReader
         var (request, response) = await QueryViperObmAsync(
             device,
             CapabilityIds.ObmAssignmentGet,
-            ViperObmProtocol.CreateGetAssignmentRequest(ViperProduct184ProfileId, buttonId, mode),
+            ViperObmProtocol.CreateGetAssignmentRequest(Mapping.ProfileId, buttonId, mode),
             cancellationToken);
         return ViperObmProtocol.ParseAssignment(
-            response, request, ViperProduct184ProfileId, buttonId, mode);
+            response, request, Mapping.ProfileId, buttonId, mode);
     }
 
     private async Task<IReadOnlyList<ViperObmAssignment>> ReadAllViperObmAssignmentsAsync(
         ResolvedRazerDevice device,
         CancellationToken cancellationToken)
     {
-        var assignments = new List<ViperObmAssignment>(ViperProduct184ButtonIds.Length * 2);
-        foreach (var buttonId in ViperProduct184ButtonIds)
+        var assignments = new List<ViperObmAssignment>(Mapping.ButtonIds.Count * 2);
+        foreach (var buttonId in Mapping.ButtonIds)
         {
             assignments.Add(await ReadViperObmAssignmentAsync(
                 device, buttonId, ViperObmMappingMode.Normal, cancellationToken));
@@ -338,12 +318,13 @@ internal sealed partial class ViperTelemetryReader
         CancellationToken cancellationToken)
     {
         var request = RazerCapabilityClient.CreateConfiguredRequest(device, capabilityId, builtRequest);
+        var size = request[RazerFeatureReport.DataSizeOffset];
         var response = await _client.QueryAsync(
             device,
             capabilityId,
-            request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
+            request.AsMemory(RazerFeatureReport.ArgumentsOffset, size),
             cancellationToken,
-            request[6]);
+            size);
         return (request, response);
     }
 
@@ -430,7 +411,7 @@ internal sealed partial class ViperTelemetryReader
         IReadOnlyList<ViperButtonAssignment> assignments)
     {
         ArgumentNullException.ThrowIfNull(assignments);
-        if (assignments.Count != ViperProduct184ButtonIds.Length * 2)
+        if (assignments.Count != Mapping.ButtonIds.Count * 2)
         {
             throw new ArgumentException("A Product 184 mapping batch must contain exactly 16 records.", nameof(assignments));
         }
@@ -461,7 +442,7 @@ internal sealed partial class ViperTelemetryReader
         var keys = converted.Select(AssignmentKey).Concat(skipped).ToHashSet();
         if (keys.Count != converted.Count + skipped.Count ||
             keys.Count != assignments.Count ||
-            ViperProduct184ButtonIds.Any(buttonId =>
+            Mapping.ButtonIds.Any(buttonId =>
                 !keys.Contains((buttonId, ViperObmMappingMode.Normal)) ||
                 !keys.Contains((buttonId, ViperObmMappingMode.HyperShift))))
         {
@@ -471,18 +452,18 @@ internal sealed partial class ViperTelemetryReader
         }
 
         return converted
-            .OrderBy(item => Array.IndexOf(ViperProduct184ButtonIds, item.ButtonId))
+            .OrderBy(item => item.ButtonId)
             .ThenBy(item => item.Mode)
             .ToArray();
     }
 
     private static ViperObmAssignment ToProtocolAssignment(ViperButtonAssignment assignment)
     {
-        if (assignment.ProfileId != ViperProduct184ProfileId)
+        if (assignment.ProfileId != Mapping.ProfileId)
         {
             throw new ArgumentOutOfRangeException(nameof(assignment), "Product 184 supports Profile 1 only.");
         }
-        if (!ViperProduct184ButtonIds.Contains(assignment.ButtonId))
+        if (!Mapping.ButtonIds.Contains(assignment.ButtonId))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(assignment),
@@ -536,32 +517,10 @@ internal sealed partial class ViperTelemetryReader
                 "This Product 184 mapping payload is not exposed by the verified mapping engine.",
                 exception);
         }
-        // Bundle-aligned: the payloads come from the 00B8 middleware mapping engine.
-        // Write/readback/restore is exercised for every assignment, but these types
-        // have not been individually confirmed against hardware.
-        var bundleAligned = snapshot.Function switch
-        {
-            ViperObmFunctionId.Off => true,
-            ViperObmFunctionId.ButtonCode =>
-                ViperProduct184MouseButtonCodes.Contains(snapshot.FunctionData[0]),
-            ViperObmFunctionId.KeyCode => true,
-            ViperObmFunctionId.MacroTypeI or ViperObmFunctionId.MacroTypeII or
-                ViperObmFunctionId.MacroTypeIII or ViperObmFunctionId.MacroTypeIV => true,
-            ViperObmFunctionId.Dpi => true,
-            ViperObmFunctionId.Profile => true,
-            ViperObmFunctionId.PowerKeys => true,
-            ViperObmFunctionId.MediaKeys => true,
-            ViperObmFunctionId.DoubleClick => true,
-            ViperObmFunctionId.ModeButtonKey => true,
-            ViperObmFunctionId.TurboModeKey => true,
-            ViperObmFunctionId.TurboModeButton => true,
-            ViperObmFunctionId.RazerKey => true,
-            ViperObmFunctionId.ScrollWheelMode => true,
-            ViperObmFunctionId.WindowsShortcutsKey => true,
-            ViperObmFunctionId.Perfect180 => true,
-            _ => false,
-        };
-        if (!bundleAligned)
+        // The conversion above already rejects unsupported functions. Mouse button codes
+        // are a strict subset of assignable IDs: ID 96 is a source, never a target.
+        if (snapshot.Function == ViperObmFunctionId.ButtonCode &&
+            !Mapping.MouseButtonCodes.Contains(snapshot.FunctionData[0]))
         {
             throw new NotSupportedException(
                 "This Product 184 mapping type is not exposed by the verified mapping engine.");

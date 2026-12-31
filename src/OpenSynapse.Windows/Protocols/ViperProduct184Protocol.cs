@@ -186,6 +186,34 @@ public static class ViperProduct184Protocol
     private static readonly int MinIdle = Idle["min"].Integer(60, 900), MaxIdle = Idle["max"].Integer(MinIdle, 900),
         IdleReadStep = Idle["readStep"].Integer(1, MaxIdle);
 
+    internal static class Mapping
+    {
+        internal static readonly byte ProfileId = (byte)Model["profile"].Integer(1, 255);
+        internal static readonly IReadOnlyList<byte> ButtonIds = ReadIds(Model["buttons"], 8);
+        internal static readonly IReadOnlyList<byte> MouseButtonCodes = ReadIds(Model["buttonCodes"], 7, ButtonIds);
+
+        private static IReadOnlyList<byte> ReadIds(PackJson field, int count, IReadOnlyList<byte>? allowed = null)
+        {
+            var ids = field.Array(count, count).Select(value => (byte)value.Integer(1, 255)).ToArray();
+            if (!ids.SequenceEqual(ids.Distinct().Order()) || allowed is not null && ids.Except(allowed).Any())
+                throw field.Error("invalid button IDs");
+            return Array.AsReadOnly(ids);
+        }
+
+        internal static void ValidateMetadata(byte maximumProfiles, byte profileCount, byte[] profileIds, byte[] buttonIds)
+        {
+            if (maximumProfiles != 1 || profileCount != 1 ||
+                profileIds.Length != 1 || profileIds[0] != ProfileId ||
+                !buttonIds.Order().SequenceEqual(ButtonIds))
+            {
+                throw new InvalidOperationException(
+                    "Product 184 onboard metadata does not match the verified scope; mapping writes were rejected: " +
+                    $"max={maximumProfiles},count={profileCount}," +
+                    $"profiles={Convert.ToHexString(profileIds)},buttons={Convert.ToHexString(buttonIds)}.");
+            }
+        }
+    }
+
     private static void ValidateResponse(
         ReadOnlySpan<byte> response,
         ReadOnlySpan<byte> request,
