@@ -116,10 +116,9 @@ public sealed class BladeProfileSettings
                 xtu.OffsetMillivolts is < IntelXtuState.MinOffsetMillivolts or > 0)
                 throw new InvalidDataException("Invalid Intel XTU settings.");
         }
-        ValidateCpuPowerLimit(CpuPowerLimitPl1Watts, nameof(CpuPowerLimitPl1Watts),
-            CpuPowerXtu is null ? CpuPowerLimit.MaximumWatts : IntelXtuState.MaxLongWatts);
-        ValidateCpuPowerLimit(CpuPowerLimitPl2Watts, nameof(CpuPowerLimitPl2Watts),
-            CpuPowerXtu is null ? CpuPowerLimit.MaximumWatts : IntelXtuState.MaxShortWatts);
+        var maximum = CpuPowerXtu is null ? CpuPowerLimit.MaximumWatts : IntelXtuState.MaximumRequestWatts;
+        ValidateCpuPowerLimit(CpuPowerLimitPl1Watts, nameof(CpuPowerLimitPl1Watts), maximum);
+        ValidateCpuPowerLimit(CpuPowerLimitPl2Watts, nameof(CpuPowerLimitPl2Watts), maximum);
     }
 
     private static void ValidateCpuPowerLimit(double? watts, string name, double maximum)

@@ -29,19 +29,29 @@ internal sealed record OpenSynapseServiceConfiguration(
     {
         if (!OpenSynapseServiceInstaller.IsMachineInstallPath(path) || !File.Exists(path) ||
             !Path.GetFileName(path).Equals("OpenSynapse.App.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        return IsProtectedProgramFilePath(new FileInfo(Path.GetFullPath(path)));
+    }
+
+    internal static bool IsProtectedProgramFilePath(FileSystemInfo entry)
+    {
         // Parent delete/create rights can replace a read-only executable too. Reject junctions and writable ancestors.
-        for (FileSystemInfo? item = new FileInfo(Path.GetFullPath(path)); item is not null;
+        for (FileSystemInfo? item = entry; item is not null;
             item = item is FileInfo file ? file.Directory : ((DirectoryInfo)item).Parent)
         {
-            if ((item.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-            var sections = AccessControlSections.Access | AccessControlSections.Owner;
-            FileSystemSecurity security = item is FileInfo target ? target.GetAccessControl(sections)
-                : ((DirectoryInfo)item).GetAccessControl(sections);
-            if (!IsProtectedDescriptor(security.GetSecurityDescriptorSddlForm(sections))) return false;
+            if (!IsProtectedFileSystemEntry(item)) return false;
             if (item.FullName.Equals(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase) ||
                 item.FullName.Equals(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
+    }
+
+    internal static bool IsProtectedFileSystemEntry(FileSystemInfo item)
+    {
+        if ((item.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+        const AccessControlSections sections = AccessControlSections.Access | AccessControlSections.Owner;
+        FileSystemSecurity security = item is FileInfo target ? target.GetAccessControl(sections)
+            : ((DirectoryInfo)item).GetAccessControl(sections);
+        return IsProtectedDescriptor(security.GetSecurityDescriptorSddlForm(sections));
     }
 
     internal static bool IsProtectedDescriptor(string sddl)

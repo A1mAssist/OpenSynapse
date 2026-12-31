@@ -21,6 +21,7 @@ internal static class XtuTuningQa
         var platform = IntelXtuPlatform.For(0x029F)
             ?? throw new InvalidOperationException("The QA platform is unavailable.");
         Check("delayed EC readback is accepted", DelayedReadbackSucceeds(platform));
+        Check("manual limits track each SDK control and reject gaps and stale ranges", CheckPowerRanges(platform));
         Check("stalled readback reports the mismatched control and values",
             ReadbackMismatchIsReported(platform));
         Check("uniform per-core offsets permit the matching aggregate control",
@@ -40,6 +41,32 @@ internal static class XtuTuningQa
             ? "xtu-tuning QA: PASS"
             : $"xtu-tuning QA: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static bool CheckPowerRanges(IntelXtuPlatform platform)
+    {
+        var state = InitialState();
+        state[XtuTuning.Pl1] = new(XtuTuning.Pl1, 46, true, [46, 100, 150], "W");
+        state[XtuTuning.Pl2] = new(XtuTuning.Pl2, 95, true, [95, 100, 101, 175, 300], "W");
+        var submissions = 0;
+        var tuning = new XtuTuning(platform, () => new(state), (changes, validate) =>
+        {
+            submissions++;
+            validate(changes.Select(p => new XtuProposedChange(p.Key, p.Value, false)).ToArray());
+            foreach (var pair in changes) state[pair.Key] = WithValue(state[pair.Key], pair.Value);
+        });
+        bool Rejected(int pl1, int pl2)
+        {
+            try { tuning.Execute(new() { Pl1 = pl1, Pl2 = pl2 }); return false; }
+            catch (InvalidDataException) { return true; }
+        }
+        if (tuning.Execute(new()) is not { MinPl1: 46, MaxPl1: 150, MinPl2: 95, MaxPl2: 175 } ||
+            !Rejected(151, 175) || !Rejected(150, 300) || !Rejected(110, 175) || !Rejected(150, 101)) return false;
+        if (tuning.Execute(new() { Pl1 = 150, Pl2 = 175 }) is not { Pl1: 150, Pl2: 175 } ||
+            tuning.Execute(new() { Pl1 = 100, Pl2 = 101 }) is not { Pl1: 100, Pl2: 101 } ||
+            tuning.Execute(new() { Restore = true, Pl1 = 150, Pl2 = 175 }) is not { Pl1: 150, Pl2: 175 }) return false;
+        state[XtuTuning.Pl1] = new(XtuTuning.Pl1, 46, true, [46, 85], "W");
+        return tuning.Execute(new()) is { MaxPl1: 85 } && Rejected(150, 175) && submissions == 3;
     }
 
     private static bool DelayedReadbackSucceeds(IntelXtuPlatform platform)

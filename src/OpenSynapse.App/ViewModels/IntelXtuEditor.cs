@@ -45,8 +45,12 @@ public sealed class IntelXtuEditor
     internal CpuPowerLimitProfileIntent Intent(bool auto, double pl1, double pl2)
     {
         if (MissingBackend)
-            throw new InvalidOperationException(AppStrings.Text("CpuXtuUnsupported"));
+            throw new InvalidOperationException(AppStrings.Text("CpuXtuUnavailable"));
         if (auto) return new(true, 0, 0, _state is null ? null : new IntelXtuSettings());
+        if (_state is null && (pl1 > CpuPowerLimit.MaximumWatts || pl2 > CpuPowerLimit.MaximumWatts))
+            throw new InvalidOperationException(AppStrings.FormatText("CpuPowerLimitInvalid",
+                CpuPowerLimit.MinimumWatts, CpuPowerLimit.MaximumWatts,
+                CpuPowerLimit.MinimumWatts, CpuPowerLimit.MaximumWatts));
         if (_state is null) return new(false, pl1, pl2);
         if (WindowIndex < 0 || WindowIndex >= Windows.Length || OffsetIndex < 0 ||
             OffsetIndex >= Offsets.Length || Pl2Index is < 0 or > 2 ||

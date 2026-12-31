@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -15,7 +16,7 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.XtuHelper;
 
 // The Intel SDK uses .NET Framework WCF. Keep its static state and native dependencies
-// in a user process, never in WinUI or the SYSTEM service.
+// in a disposable child process, never in WinUI or the service itself.
 internal static class Program
 {
     [STAThread]
@@ -36,6 +37,10 @@ internal static class Program
                 ?? throw new InvalidDataException("Unsupported Blade model.");
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 "Razer", "Razer IntelOverClock", "IntelOverclockingSDK.dll");
+            if (args.Contains("--machine-service") && (request.Monitor ||
+                !NativeMethods.SetDefaultDllDirectories(0x1000) ||
+                NativeMethods.AddDllDirectory(Path.GetDirectoryName(path)) == IntPtr.Zero))
+                throw new InvalidOperationException("Cannot isolate XTU service dependencies.");
             var name = AssemblyName.GetAssemblyName(path);
             if (name.Name != "IntelOverclockingSDK" || name.Version.ToString() != platform.SdkVersion ||
                 BitConverter.ToString(name.GetPublicKeyToken()) != "69-2E-2E-AD-06-42-4A-D0")
@@ -97,13 +102,25 @@ internal static class Program
         // SDK 7 returns void; in SDK 10 the obsolete InitializeCheck calls Initialize again.
         var type = sdk.GetType("Intel.Overclocking.SDK." + contract, true);
         Console.Error.WriteLine("stage=" + contract);
-        // SDK 10 swallows pipe errors and retries for 55 s. Report only the first failure per stage.
+        // SDK 10 retries internally. One first-chance exception doesn't establish a persistent denial.
         int reported = 0;
+        int reportedDenial = 0;
+        long firstDenial = 0;
         void OnFailure(object sender, FirstChanceExceptionEventArgs args)
         {
-            if (args.Exception is not (CommunicationException or TimeoutException) ||
-                Interlocked.Exchange(ref reported, 1) != 0) return;
-            try { Console.Error.WriteLine($"stage={contract} wcf={args.Exception.GetType().Name}"); }
+            if (args.Exception is not (CommunicationException or TimeoutException)) return;
+            var first = Interlocked.Exchange(ref reported, 1) == 0;
+            var repeated = false;
+            if (args.Exception is AddressAccessDeniedException)
+            {
+                var now = Stopwatch.GetTimestamp();
+                var previous = Interlocked.CompareExchange(ref firstDenial, now, 0);
+                repeated = previous != 0 && now - previous >= Stopwatch.Frequency / 4 &&
+                    Interlocked.Exchange(ref reportedDenial, 1) == 0;
+            }
+            if (!first && !repeated) return;
+            try { Console.Error.WriteLine($"stage={contract} wcf={args.Exception.GetType().Name}" +
+                (repeated ? " repeated=true" : "")); }
             catch (IOException) { }
         }
         AppDomain.CurrentDomain.FirstChanceException += OnFailure;
@@ -119,6 +136,12 @@ internal static class Program
 
     private static class NativeMethods
     {
+        [DllImport("kernel32.dll")]
+        internal static extern bool SetDefaultDllDirectories(uint flags);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        internal static extern IntPtr AddDllDirectory(string path);
+
         [DllImport("kernel32.dll")]
         internal static extern IntPtr GetCurrentProcess();
 

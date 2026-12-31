@@ -201,6 +201,16 @@ public sealed record CpuPowerLimitReport(
     IntelXtuState? Xtu = null,
     bool CanInstallXtu = false)
 {
+    public bool XtuViaService { get; init; }
+    public bool XtuMachineServiceRequired { get; init; }
+
+    public double ManualPl1Maximum() => Xtu is { } x
+        ? Math.Min((double)x.MaxPl1, IntelXtuState.MaximumRequestWatts) : ManualPl2Maximum();
+
+    public double ManualPl2Maximum() => Xtu is { } x
+        ? Math.Min((double)x.MaxPl2, IntelXtuState.MaximumRequestWatts)
+        : Math.Min(MaximumWatts, CpuPowerLimit.MaximumWatts);
+
     public static CpuPowerLimitReport Unavailable(
         CpuPowerLimitAvailability availability,
         string? detail) => new(

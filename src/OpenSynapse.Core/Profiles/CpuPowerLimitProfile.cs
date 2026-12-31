@@ -17,6 +17,7 @@ public enum CpuPowerLimitIntentValidation
     Pl2BelowPl1,
     SeparateUnsupported,
     XtuUnsupported,
+    XtuUnavailable,
 }
 
 /// <summary>
@@ -94,6 +95,9 @@ public static class CpuPowerLimitProfile
         CpuPowerLimitProfileIntent intent,
         CpuPowerLimitReport report)
     {
+        if (intent.Xtu.HasValue && report.Xtu is null)
+            return CpuPowerLimitIntentValidation.XtuUnavailable;
+
         if (report.Availability != CpuPowerLimitAvailability.Available)
         {
             return CpuPowerLimitIntentValidation.Unavailable;
@@ -116,8 +120,7 @@ public static class CpuPowerLimitProfile
             !double.IsFinite(intent.Pl2Watts) ||
             intent.Pl1Watts < report.MinimumWatts ||
             intent.Pl2Watts < (report.Xtu is { } shortWall ? (double)shortWall.MinPl2 : report.MinimumWatts) ||
-            intent.Pl1Watts > (report.Xtu is { } longWall ? (double)longWall.MaxPl1 : report.MaximumWatts) ||
-            intent.Pl2Watts > report.MaximumWatts)
+            intent.Pl1Watts > report.ManualPl1Maximum() || intent.Pl2Watts > report.ManualPl2Maximum())
         {
             return CpuPowerLimitIntentValidation.OutOfRange;
         }

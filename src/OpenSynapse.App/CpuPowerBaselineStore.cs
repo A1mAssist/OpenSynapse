@@ -19,6 +19,8 @@ internal sealed class CpuPowerBaselineStore
     private static readonly ConcurrentDictionary<(BladePerformanceMode Mode, ushort Pid), CpuPowerBaselineStore> XtuStores = new();
     private readonly string _filePath;
     private readonly string? _fallbackPath;
+    private readonly CpuPowerBaselineStore? _firmware;
+    private CpuPowerLimitBaseline? _saved;
     private readonly object _gate = new();
 
     internal static CpuPowerBaselineStore Instance => Default;
@@ -30,16 +32,25 @@ internal sealed class CpuPowerBaselineStore
 
     internal static CpuPowerBaselineStore ForReport(BladePerformanceMode mode, CpuPowerLimitReport report) =>
         report.Xtu is null ? ForMode(mode) : XtuStores.GetOrAdd((mode, report.BladeProductId),
-            key => new(AppDataPaths.Combine($"cpu-power-xtu-{key.Pid:X4}-{Slug(key.Mode)}.txt")));
+            key => new(AppDataPaths.Combine($"cpu-power-xtu-{key.Pid:X4}-{Slug(key.Mode)}.txt"),
+                firmware: ForMode(key.Mode)));
 
-    public CpuPowerLimitBaseline? Current { get; private set; }
+    public CpuPowerLimitBaseline? Current => _saved is { } saved ? WithFirmwareWalls(saved) : null;
 
-    internal CpuPowerBaselineStore(string filePath, string? fallbackPath = null)
+    internal CpuPowerBaselineStore(string filePath, string? fallbackPath = null, CpuPowerBaselineStore? firmware = null)
     {
         _filePath = filePath;
         _fallbackPath = fallbackPath;
-        Current = Read();
+        _firmware = firmware;
+        _saved = Read();
     }
+
+    // XTU may have captured a transient limit. Keep its tuning controls, not its watts,
+    // once the same mode has a firmware baseline (possibly captured later this session).
+    private CpuPowerLimitBaseline WithFirmwareWalls(CpuPowerLimitBaseline saved) =>
+        saved.Xtu.HasValue && _firmware?._saved is
+            { Xtu: null, StapmWatts: null, SlowWatts: null, FastWatts: null } walls
+            ? saved with { Pl1Watts = walls.Pl1Watts, Pl2Watts = walls.Pl2Watts } : saved;
 
     /// <summary>Records the first trusted wall for this mode and never overwrites it (INV-07).</summary>
     public void Capture(CpuPowerLimitReport report, bool allowCapture = true)
@@ -47,7 +58,7 @@ internal sealed class CpuPowerBaselineStore
         lock (_gate)
         {
             if (!allowCapture ||
-                Current is not null ||
+                _saved is not null ||
                 report.Availability != CpuPowerLimitAvailability.Available ||
                 (report.Xtu is not null && report.IsLocked) ||
                 !IsPlausible(report))
@@ -55,8 +66,8 @@ internal sealed class CpuPowerBaselineStore
                 return;
             }
 
-            var baseline = CpuPowerLimitBaseline.FromReport(report);
-            Current = baseline;
+            var baseline = WithFirmwareWalls(CpuPowerLimitBaseline.FromReport(report));
+            _saved = baseline;
 
             try
             {

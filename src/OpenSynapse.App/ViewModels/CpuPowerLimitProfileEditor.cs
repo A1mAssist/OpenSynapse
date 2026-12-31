@@ -47,7 +47,8 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
 
     public double Pl1Watts
     {
-        get => _pl1Watts;
+        get => IsAuto && _report is { Availability: CpuPowerLimitAvailability.Available } report
+            ? report.Pl1Watts : _pl1Watts;
         set
         {
             if (!SetField(ref _pl1Watts, value))
@@ -64,7 +65,8 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
 
     public double Pl2Watts
     {
-        get => _pl2Watts;
+        get => IsAuto && _report is { Availability: CpuPowerLimitAvailability.Available } report
+            ? report.Pl2Watts : _pl2Watts;
         set => SetField(ref _pl2Watts, value);
     }
 
@@ -74,6 +76,15 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         set
         {
             if (!SetField(ref _isAuto, value)) return;
+            OnPropertyChanged(nameof(MaximumPl1Watts));
+            OnPropertyChanged(nameof(MaximumWatts));
+            if (!IsAuto)
+            {
+                Pl1Watts = Math.Min(Pl1Watts, MaximumPl1Watts);
+                Pl2Watts = Math.Min(Pl2Watts, MaximumWatts);
+            }
+            OnPropertyChanged(nameof(Pl1Watts));
+            OnPropertyChanged(nameof(Pl2Watts));
             OnPropertyChanged(nameof(CanEditNumbers));
             OnPropertyChanged(nameof(CanEditPl2));
         }
@@ -92,10 +103,10 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     public double MinimumWatts =>
         _report?.MinimumWatts ?? CpuPowerLimit.MinimumWatts;
 
-    public double MaximumWatts =>
-        Xtu.MissingBackend ? IntelXtuState.MaxShortWatts : _report?.MaximumWatts ?? CpuPowerLimit.MaximumWatts;
-
-    public double MaximumPl1Watts => _report?.Xtu is { } x ? (double)x.MaxPl1 : MaximumWatts;
+    public double MaximumWatts => IsAuto ? CpuPowerLimit.MaximumRestoreWatts :
+        _report?.ManualPl2Maximum() ?? CpuPowerLimit.MaximumWatts;
+    public double MaximumPl1Watts => IsAuto ? CpuPowerLimit.MaximumRestoreWatts :
+        _report?.ManualPl1Maximum() ?? CpuPowerLimit.MaximumWatts;
     public double MinimumPl2Watts => _report?.Xtu is { } x ? (double)x.MinPl2 : MinimumWatts;
     public IntelXtuEditor Xtu { get; private set; } = new();
     public Visibility XtuInstallVisibility => _device?.XtuInstallVisibility ?? Visibility.Collapsed;
@@ -130,7 +141,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     {
         get
         {
-            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnsupported") + " " + _report?.Detail;
+            if (Xtu.MissingBackend) return AppStrings.Text("CpuXtuUnavailable") + " " + _report?.Detail;
             if (_report is { Availability: CpuPowerLimitAvailability.PawnIoMissing, CanInstallXtu: true })
                 return string.Empty;
             if (_report is not { Availability: CpuPowerLimitAvailability.Available } report)
@@ -239,9 +250,8 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         try
         {
             var requested = Xtu.Intent(IsAuto, Pl1Watts, Pl2Watts);
-            if (!requested.IsAuto && _report?.Xtu is not null &&
-                CpuPowerLimitProfile.Validate(requested, _report) != CpuPowerLimitIntentValidation.Valid)
-                throw new InvalidOperationException(AppStrings.Text("CpuXtuUnsupported"));
+            if (!requested.IsAuto && _report?.Xtu is not null)
+                CpuPowerLimitApplication.Validate(_report, requested);
             if (_isCurrent() && !_hasHigherOverride())
             {
                 var mode = _getPerformanceMode();

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Diagnostics;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -10,18 +11,24 @@ internal static partial class RazerIntelXtu
 {
     // CpuPowerLimitApplication serializes these probes with writes and rollbacks.
     private static readonly ReadBackoff Backoff = new();
+    private static readonly HashSet<ushort> ServiceReaders = [];
+
+    internal sealed class AccessRepeatedlyDeniedException(string detail)
+        : TimeoutException($"XTU service repeatedly denied access. {detail}");
 
     internal sealed class ReadBackoff
     {
-        private readonly Dictionary<ushort, (long RetryAt, int Seconds, string Reason)> _timeouts = new();
+        private readonly Dictionary<ushort, (long RetryAt, int Seconds, string Reason, bool NeedsService)> _timeouts = new();
 
         internal string? Reason(ushort pid, long now) =>
             _timeouts.TryGetValue(pid, out var last) && now < last.RetryAt ? last.Reason : null;
 
-        internal int TimedOut(ushort pid, long now, string reason)
+        internal bool NeedsService(ushort pid) => _timeouts.GetValueOrDefault(pid).NeedsService;
+
+        internal int TimedOut(ushort pid, long now, string reason, bool needsService = false)
         {
             var seconds = _timeouts.TryGetValue(pid, out var last) ? Math.Min(300, last.Seconds * 2) : 60;
-            _timeouts[pid] = (now + seconds * 1000, seconds, reason);
+            _timeouts[pid] = (now + seconds * 1000, seconds, reason, needsService);
             return seconds;
         }
 
@@ -42,21 +49,27 @@ internal static partial class RazerIntelXtu
             install = await Task.Run(() => Components(platform), token).ConfigureAwait(false) != (true, true);
             if (install)
             {
+                ServiceReaders.Remove(productId);
                 Backoff.Recovered(productId);
                 reason = null;
             }
             else if (!skipped)
             {
-                var report = await RunAsync(new IntelXtuRequest { ProductId = productId }, token).ConfigureAwait(false);
+                var report = await ProbeAsync(productId, token, ServiceReaders.Contains(productId),
+                    RunAsync, OpenSynapseServiceClient.SendIntelXtuAsync).ConfigureAwait(false);
+                if (report.XtuViaService && ServiceReaders.Add(productId))
+                    LocalDiagnosticLog.Default.TryWrite("cpu-power", $"pid={productId:X4} XTU WCF access denied; using OpenSynapseService.");
                 if (Backoff.Recovered(productId))
                     LocalDiagnosticLog.Default.TryWrite("cpu-power", $"pid={productId:X4} Intel XTU read recovered.");
                 return report;
             }
         }
-        catch (TimeoutException error)
+        catch (Exception error) when (error is TimeoutException or OpenSynapseServiceClient.XtuServiceException)
         {
+            ServiceReaders.Remove(productId);
             reason = $"Intel XTU: {error.Message}";
-            retrySeconds = Backoff.TimedOut(productId, Environment.TickCount64, reason);
+            retrySeconds = Backoff.TimedOut(productId, Environment.TickCount64, reason,
+                error is OpenSynapseServiceClient.XtuServiceException { NeedsService: true });
         }
         catch (Exception error) when (IsComponentFailure(error))
         {
@@ -72,21 +85,39 @@ internal static partial class RazerIntelXtu
         {
             BladeProductId = productId,
             CanInstallXtu = install,
+            XtuMachineServiceRequired = (skipped || retrySeconds > 0) && Backoff.NeedsService(productId),
             Detail = reason == null ? fallback.Detail : string.Join(" · ", new[] { reason, fallback.Detail }
                 .Where(s => !string.IsNullOrWhiteSpace(s))),
         };
     }
 
-    internal static async Task<CpuPowerLimitReport> ApplyAsync(ushort productId, CpuPowerLimitBaseline target,
+    internal static async Task<CpuPowerLimitReport> ProbeAsync(ushort productId, CancellationToken token,
+        bool viaService, Func<IntelXtuRequest, CancellationToken, bool, Task<CpuPowerLimitReport>> local,
+        Func<IntelXtuRequest, CancellationToken, Task<CpuPowerLimitReport>> service)
+    {
+        var request = new IntelXtuRequest { ProductId = productId };
+        if (!viaService)
+        {
+            try { return await local(request, token, false).ConfigureAwait(false); }
+            catch (AccessRepeatedlyDeniedException) { }
+        }
+        token.ThrowIfCancellationRequested();
+        return await service(request, token).ConfigureAwait(false);
+    }
+
+    internal static async Task<CpuPowerLimitReport> ApplyAsync(CpuPowerLimitReport previous, CpuPowerLimitBaseline target,
         bool restore, CancellationToken token)
     {
         try
         {
-            return await RunAsync(new IntelXtuRequest
+            var request = new IntelXtuRequest
             {
-                ProductId = productId, Pl1 = (decimal)target.Pl1Watts, Pl2 = (decimal)target.Pl2Watts,
+                ProductId = previous.BladeProductId, Pl1 = (decimal)target.Pl1Watts, Pl2 = (decimal)target.Pl2Watts,
                 Restore = restore, Settings = target.Xtu ?? default,
-            }, token).ConfigureAwait(false);
+            };
+            return previous.XtuViaService
+                ? await OpenSynapseServiceClient.SendIntelXtuAsync(request, token).ConfigureAwait(false)
+                : await RunAsync(request, token, viaService: false).ConfigureAwait(false);
         }
         catch (Exception error) when (IsComponentFailure(error))
         {
@@ -94,9 +125,9 @@ internal static partial class RazerIntelXtu
         }
     }
 
-    private static async Task<CpuPowerLimitReport> RunAsync(IntelXtuRequest request, CancellationToken token)
+    internal static async Task<CpuPowerLimitReport> RunAsync(IntelXtuRequest request, CancellationToken token, bool viaService)
     {
-        using var process = await Task.Run(() => StartHost(request, token), token).ConfigureAwait(false);
+        using var process = await Task.Run(() => StartHost(request, token, viaService), token).ConfigureAwait(false);
         return await RunHostAsync(process, request, TimeSpan.FromSeconds(request.Pl1.HasValue ? 25 : 3), token)
             .ConfigureAwait(false);
     }
@@ -128,7 +159,11 @@ internal static partial class RazerIntelXtu
             process.StandardInput.Close();
             await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
             if (process.ExitCode != 0)
+            {
+                if (!writing && AccessRepeatedlyDenied(stage))
+                    throw new AccessRepeatedlyDeniedException(stage);
                 throw new IOException(error ?? $"XTU host exited ({process.ExitCode}). {stage}");
+            }
             return Report(TryReadState(await output.WaitAsync(deadline.Token).ConfigureAwait(false))
                 ?? throw new InvalidDataException("Invalid or empty XTU response."), request.ProductId);
         }
@@ -141,9 +176,12 @@ internal static partial class RazerIntelXtu
                 TryReadState(output.Result) is { } recovered)
                 return Report(recovered, request.ProductId);
 
-            var detail = $"{Volatile.Read(ref stage)} timeout={timeout.TotalSeconds}s";
+            var lastStage = Volatile.Read(ref stage);
+            var detail = $"{lastStage} timeout={timeout.TotalSeconds}s";
             if (!string.IsNullOrWhiteSpace(error)) detail += $" {error}";
             if (writing) throw new IOException($"XTU write timed out; hardware state unknown. {detail}");
+            if (AccessRepeatedlyDenied(lastStage))
+                throw new AccessRepeatedlyDeniedException(detail);
             throw new TimeoutException($"XTU read timed out. {detail}");
         }
         finally
@@ -153,6 +191,9 @@ internal static partial class RazerIntelXtu
             catch (Win32Exception ex) { LocalDiagnosticLog.Default.TryWrite("cpu-power", $"XTU helper cleanup: {ex.Message}"); }
         }
     }
+
+    private static bool AccessRepeatedlyDenied(string stage) =>
+        stage.EndsWith(" wcf=AddressAccessDeniedException repeated=true", StringComparison.Ordinal);
 
     internal static IntelXtuState? TryReadState(string? json)
     {
