@@ -17,13 +17,12 @@ internal static class DeviceCardImage
         CancellationToken cancellationToken)
     {
         var croppedPath = Path.ChangeExtension(path, ".card-256.png");
-        if (File.Exists(croppedPath))
-        {
-            return croppedPath;
-        }
-
         try
         {
+            var sourceTime = File.GetLastWriteTimeUtc(path);
+            if (new FileInfo(croppedPath) is { Exists: true, Length: > 0 } cached &&
+                cached.LastWriteTimeUtc == sourceTime) return croppedPath;
+
             var file = await StorageFile.GetFileFromPathAsync(path);
             using var input = await file.OpenReadAsync();
             var decoder = await BitmapDecoder.CreateAsync(input);
@@ -84,7 +83,15 @@ internal static class DeviceCardImage
                 reader.ReadBytes(bytes);
             }
 
-            await File.WriteAllBytesAsync(croppedPath, bytes, cancellationToken);
+            var temporary = croppedPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
+                File.SetLastWriteTimeUtc(temporary, sourceTime);
+                if (File.GetLastWriteTimeUtc(path) != sourceTime) return path;
+                File.Move(temporary, croppedPath, overwrite: true);
+            }
+            finally { File.Delete(temporary); }
             return croppedPath;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or

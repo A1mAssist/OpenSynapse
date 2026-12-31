@@ -1,22 +1,14 @@
-using System.Collections.Concurrent;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using OpenSynapse.App.Runtime;
 using OpenSynapse.Core.Devices;
-using OpenSynapse.Core.Lighting;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private const int DeviceCardDecodeWidth = 256;
     private readonly Dictionary<string, string> _deviceSerials = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(ushort, int), ImageSource> _deviceImageCache = new();
-    private readonly ConcurrentDictionary<(ushort, int), bool> _deviceImageRequests = new();
     private IReadOnlyList<ConnectedDeviceRowViewModel>? _connectedDevicesCache;
-    private StudioDeviceVisualLoader? _deviceImages;
+    private DeviceCardImages? _deviceImages;
 
     public IReadOnlyList<ConnectedDeviceRowViewModel> ConnectedDevices =>
         _connectedDevicesCache ??= BuildConnectedDevices();
@@ -200,83 +192,9 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(EmptyStateVisibility));
         Blade.RefreshDeviceOverview();
         OnPropertyChanged(nameof(CanPairNewDevice));
-        // Card art comes from the same product-image cache the lighting studio fills.
-        ApplyDeviceImages();
+        if (_dispatcher is not null && Volatile.Read(ref _disposed) == 0)
+            (_deviceImages ??= new DeviceCardImages(_dispatcher)).Update(ConnectedDevices);
         MemoryTrace.Snapshot("devices-refresh");
-    }
-
-    private void ApplyDeviceImages()
-    {
-        foreach (var row in ConnectedDevices)
-        {
-            var key = row.ImageKey;
-            if (key.ProductId == 0)
-            {
-                continue;
-            }
-
-            if (_deviceImageCache.TryGetValue(key, out var cached))
-            {
-                row.SetProductImage(cached);
-            }
-            else if (_deviceImageRequests.TryAdd(key, true))
-            {
-                _ = LoadDeviceImageAsync(key);
-            }
-        }
-    }
-
-    private async Task LoadDeviceImageAsync((ushort ProductId, int EditionId) key)
-    {
-        _deviceImages ??= new StudioDeviceVisualLoader();
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var image = await _deviceImages
-                .LoadProductImageAsync(key.ProductId, name: null, timeout.Token, key.EditionId)
-                .ConfigureAwait(false);
-            if (image.State != StudioProductImageState.Loaded || image.Path is not { } sourcePath)
-            {
-                return;
-            }
-
-            var path = await DeviceCardImage
-                .EnsureCroppedAsync(sourcePath, timeout.Token)
-                .ConfigureAwait(false);
-
-            // Match both fields again on the UI thread: a receiver may have been re-paired.
-            _dispatcher?.TryEnqueue(() =>
-            {
-                var bitmap = CreateDeviceCardImage(path);
-                // A temporary fallback must not suppress the next attempt to fetch the edition.
-                _deviceImageCache[image.UsesBaseArtwork ? (key.ProductId, 0) : key] = bitmap;
-                MemoryTrace.DeviceImageCacheCount = _deviceImageCache.Count;
-                foreach (var row in ConnectedDevices.Where(row => row.ImageKey == key))
-                {
-                    row.SetProductImage(bitmap);
-                }
-            });
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception exception) when (
-            exception is IOException or HttpRequestException or
-                InvalidOperationException or UriFormatException)
-        {
-        }
-        finally
-        {
-            _deviceImageRequests.TryRemove(key, out _);
-        }
-    }
-
-    // DecodePixelWidth must be set before UriSource or the decoder ignores it.
-    private static ImageSource CreateDeviceCardImage(string path)
-    {
-        var image = new BitmapImage { DecodePixelWidth = DeviceCardDecodeWidth };
-        image.UriSource = new Uri(path);
-        return image;
     }
 
     private void RefreshDeviceLists()

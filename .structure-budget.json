@@ -609,7 +609,7 @@
   "groups": [
     {
       "pattern": "src/OpenSynapse.App/ViewModels/MainViewModel*.cs",
-      "maxLines": 3040,
+      "maxLines": 2949,
       "maxPublicMembers": 59
     },
     {
