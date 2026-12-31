@@ -31,6 +31,17 @@ public sealed partial class SegmentedControl : UserControl
     public object? ItemsSource { get => GetValue(ItemsSourceProperty); set => SetValue(ItemsSourceProperty, value); }
     public int SelectedIndex { get => (int)GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
     public bool UseDropDownWhenNarrow { get; set; }
+    public bool IsCompact
+    {
+        get => Segments.IsCompact;
+        set
+        {
+            if (Segments.IsCompact == value) return;
+            Segments.IsCompact = value;
+            Track.Margin = new Thickness(value ? 3 : 4);
+            if (ItemsSource is not null) Rebuild();
+        }
+    }
 
     // For operations that may reject a request, the owner supplies the accepted index via OneWay binding.
     internal event EventHandler<int>? SelectionRequested;
@@ -123,6 +134,12 @@ public sealed partial class SegmentedControl : UserControl
         if (text is null) Localized.SetUid(label, option.Key);
         else label.Text = text;
         var button = new SegmentButton { Style = (Style)Resources["Segment"] };
+        if (IsCompact)
+        {
+            label.FontSize = 13;
+            button.MinHeight = 26;
+            button.Padding = new Thickness(9, 2, 9, 2);
+        }
         if (option.Glyph is { } glyph)
         {
             var icon = new FontIcon { Glyph = glyph, FontFamily = (FontFamily)Application.Current.Resources["IconFontFamily"], FontSize = 15 };
@@ -276,6 +293,7 @@ internal sealed partial class SegmentButton : RadioButton
 
 public sealed class SegmentPanel : Panel
 {
+    internal bool IsCompact { get; set; }
     internal int Columns { get; private set; }
     private double _height;
     private double _naturalWidth;
@@ -294,7 +312,7 @@ public sealed class SegmentPanel : Panel
     {
         var limit = availableSize.Width > 0 ? availableSize.Width : double.PositiveInfinity;
         double width = 1;
-        _height = 32;
+        _height = 0;
         _naturalWidth = 0;
         foreach (var child in Children)
         {
@@ -305,7 +323,7 @@ public sealed class SegmentPanel : Panel
         }
         var layout = MeasureTrack(Children.Count, width, _height, limit);
         // A single long translation need not force short neighbours onto a second row.
-        if (layout.Columns < Children.Count && _naturalWidth <= limit)
+        if ((IsCompact || layout.Columns < Children.Count) && _naturalWidth <= limit)
         {
             Columns = Children.Count;
             return new Size(_naturalWidth, _height);

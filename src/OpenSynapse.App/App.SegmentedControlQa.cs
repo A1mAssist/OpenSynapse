@@ -34,7 +34,10 @@ public partial class App
         var theme = Mount(settings, "ThemeModePicker");
         Select(theme, (int)AppThemeMode.Dark);
         Check(theme.SelectedIndex == (int)AppThemeMode.Dark, "theme selection");
+        var studioLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        studio.Loaded += (_, _) => studioLoaded.TrySetResult();
         var tools = Mount(studio, "ToolPicker");
+        await studioLoaded.Task.WaitAsync(TimeSpan.FromSeconds(3));
         var canvas = (StudioCanvas)studio.FindName("DeviceCanvas");
         Select(tools, 3);
         Check(canvas.Tool == StudioCanvasTool.Move, "studio move tool");
@@ -57,6 +60,12 @@ public partial class App
         Preview(tabs);
         var themePreview = Preview(theme);
         var toolPreview = Preview(tools);
+        var power = new SegmentedControl { IsCompact = true, UseDropDownWhenNarrow = true,
+            HorizontalAlignment = HorizontalAlignment.Left, SelectedIndex = 0,
+            ItemsSource = AppStrings.Texts("BladeLightingPowerCurrent", "BladeLightingPowerPluggedIn",
+                "BladeLightingPowerLowAdapter", "BladeLightingPowerBattery") };
+        power.SetHeader(AppStrings.Text("BladePerformancePowerProfileLabel"));
+        root.Children.Add(power);
         var gearPreview = Preview(gear);
         gearPreview.Width = 240;
         gearPreview.SetHeader(AppStrings.Text("CoolingPadFixedModeTitle"));
@@ -113,6 +122,18 @@ public partial class App
             await CaptureElementAsync(root, Path.Combine(output, light ? "segments-light.png" : "segments-dark.png"),
                 (int)root.ActualWidth, (int)root.ActualHeight);
         }
+        root.Width = 800;
+        root.UpdateLayout();
+        var track = (Grid)power.FindName("Track");
+        Check(track.Visibility == Visibility.Visible && track.ActualHeight > 0 && track.ActualHeight < 32 &&
+            power.ActualWidth < 4 * Enumerable.Range(0, 4).Max(i => Button(power, i).ActualWidth), "compact power layout");
+        Select(power, 2);
+        power.MaxWidth = 140;
+        root.UpdateLayout();
+        Check(power.FindName("DropDown") is ComboBox { Visibility: Visibility.Visible, SelectedIndex: 2 }, "narrow power profile");
+        power.ClearValue(FrameworkElement.MaxWidthProperty);
+        root.UpdateLayout();
+        Check(track.Visibility == Visibility.Visible && Button(power, 2).IsChecked == true, "restored power profile");
         toolPreview.MaxWidth = 100;
         root.UpdateLayout();
         Check(toolPreview.NavigateTo(global::Windows.System.VirtualKey.Down) && toolPreview.SelectedIndex == 3 &&
