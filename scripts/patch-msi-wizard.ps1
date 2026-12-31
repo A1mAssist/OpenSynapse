@@ -63,7 +63,7 @@ try {
         Invoke-Query "UPDATE ``Registry`` SET ``Value`` = '$uninstall' WHERE ``Registry`` = '$key'"
 
         # Name-based UUID (v5). vpk generates a new ProductCode for each new payload.
-        $revision = 'wizard-1'
+        $revision = 'wizard-2'
         $name = [Text.Encoding]::UTF8.GetBytes("$version|$revision")
         $bytes = [Security.Cryptography.SHA1]::HashData([byte[]](([guid]$code).ToByteArray($true) + $name))
         $bytes[6] = ($bytes[6] -band 15) -bor 80
