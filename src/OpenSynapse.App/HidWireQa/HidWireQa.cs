@@ -42,6 +42,7 @@ internal static partial class HidWireQa
         VerifyMouseExtrasWireData();
         VerifyMiscWireData();
         VerifyViperWireData();
+        await VerifyWirelessWakeAsync();
         VerifyLegacyMouseWireData();
         VerifyKeyboardWireData();
         VerifyP2WireData();

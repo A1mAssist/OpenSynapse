@@ -12,7 +12,8 @@ internal sealed partial class RazerHidTelemetryReader
     private string? _validatedViperDpiStagesPath;
     private string? _validatedViperIdlePath;
     private string? _validatedViperLowBatteryThresholdPath;
-    private bool _wirelessLinkDown;
+    private DeviceDescriptor? _sleepingMouse;
+    private long _retryBatteryAt;
 
     public RazerHidTelemetryReader(RazerDeviceResolver resolver, RazerCapabilityClient client)
     {
@@ -25,8 +26,9 @@ internal sealed partial class RazerHidTelemetryReader
         CancellationToken cancellationToken = default)
     {
         ResetValidation();
-        // 0xBF also reports 0 for an idle mouse that still answers reads, so it must
-        // not gate the reads. Only a failed pass classifies the link as down below.
+        // Idle but responsive mice can report a down link. Always try real reads first.
+        var batteryTimedOut = false;
+        var linkChecked = false;
         int? batteryPercent = null;
         int? pollingRate = null;
         int? dpiX = null;
@@ -43,6 +45,7 @@ internal sealed partial class RazerHidTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
+                batteryTimedOut = exception is RazerDeviceTimeoutException { IsRetryableBusy: false };
                 errors.Add($"Mouse battery: {exception.Message}");
             }
 
@@ -55,6 +58,15 @@ internal sealed partial class RazerHidTelemetryReader
             }
             catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
             {
+                if (batteryTimedOut && exception is RazerDeviceTimeoutException { IsRetryableBusy: false })
+                {
+                    linkChecked = true;
+                    if (await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false))
+                    {
+                        RememberSleepingMouse(viper);
+                        return new(null, null, null, null, null, null, null, [], WirelessLinkDown: true);
+                    }
+                }
                 errors.Add($"Mouse polling rate: {exception.Message}");
             }
 
@@ -110,12 +122,13 @@ internal sealed partial class RazerHidTelemetryReader
                 errors.Add($"Mouse low-battery threshold: {exception.Message}");
             }
 
-        _wirelessLinkDown =
-            batteryPercent is null && pollingRate is null && dpiX is null && idleSeconds is null &&
+        var wirelessLinkDown =
+            !linkChecked && batteryPercent is null && pollingRate is null && dpiX is null && idleSeconds is null &&
             dpiStages is null && lowBatteryThresholdRaw is null && errors.Count > 0 &&
             await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false);
-        if (_wirelessLinkDown)
+        if (wirelessLinkDown)
         {
+            RememberSleepingMouse(viper);
             // Six identical 0x04 rows read like a broken driver. The receiver says the link
             // is down, so this is idle, not a failed query: report it through the flag and
             // keep the failure banner clean.
@@ -131,7 +144,13 @@ internal sealed partial class RazerHidTelemetryReader
             dpiStages,
             lowBatteryThresholdRaw,
             errors,
-            _wirelessLinkDown);
+            wirelessLinkDown);
+    }
+
+    private void RememberSleepingMouse(ResolvedRazerDevice mouse)
+    {
+        _sleepingMouse = mouse.Descriptor;
+        _retryBatteryAt = Environment.TickCount64 + 10_000;
     }
 
     /// <summary>
@@ -378,6 +397,7 @@ internal sealed partial class RazerHidTelemetryReader
     }
     public void ResetValidation()
     {
+        _sleepingMouse = null;
         _validatedViperPollingPath = null;
         _validatedViperDpiPath = null;
         _validatedViperDpiStagesPath = null;

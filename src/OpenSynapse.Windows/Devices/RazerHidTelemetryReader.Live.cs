@@ -15,13 +15,14 @@ internal sealed partial class RazerHidTelemetryReader
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(viper);
-        // While the receiver reports no link, every device command would burn its
-        // full retry budget for nothing. One dongle read is enough to keep saying so.
-        if (_wirelessLinkDown && await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false))
+        // A stale 0xBF must not hide a different receiver or indefinitely mask a wake.
+        var linkChecked = _sleepingMouse == viper.Descriptor && Environment.TickCount64 < _retryBatteryAt;
+        if (linkChecked && await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false))
         {
             return new RazerHidLiveTelemetryReadResult(null, true, []);
         }
 
+        _sleepingMouse = null;
         int? batteryPercent = null;
         var errors = new List<string>();
         try
@@ -36,11 +37,11 @@ internal sealed partial class RazerHidTelemetryReader
         }
 
         var wirelessLinkDown =
-            batteryPercent is null && errors.Count > 0 &&
+            !linkChecked && batteryPercent is null && errors.Count > 0 &&
             await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false);
-        _wirelessLinkDown = wirelessLinkDown;
         if (wirelessLinkDown)
         {
+            RememberSleepingMouse(viper);
             errors.Clear();
         }
 
