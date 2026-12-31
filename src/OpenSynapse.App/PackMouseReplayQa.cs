@@ -14,6 +14,7 @@ internal static class PackMouseReplayQa
     internal static async Task RunAsync()
     {
         var pack = DevicePackImportQa.ReadSixStage();
+        await CheckStartupEditAsync(pack);
         var wire = new FixtureMouse("A");
         var endpoint = FixtureMouse.Endpoint(pack.Name, "A") with { Open = () => wire };
         using var session = new PackMouseSession(pack, endpoint, 1, _ => { });
@@ -96,6 +97,45 @@ internal static class PackMouseReplayQa
         if (wire.Trace.Count != 2 || PackMouseProfileApplier.SupportsReplay(unapproved) ||
             new PackMouseProfileApplier(session, () => true).Accepts(session.Device with { }))
             throw new InvalidOperationException("Excluded, unapproved or stale mouse was eligible");
+    }
+
+    private static async Task CheckStartupEditAsync(DevicePack pack)
+    {
+        var doc = ProfileDocument.CreateDefault();
+        var gate = new DeviceOperationGate();
+        var saves = 0;
+        PackMouseEditor Open(string id) => new(new(pack, FixtureMouse.Endpoint(pack.Name, id), 1, _ => { }),
+            gate, () => doc, _ => doc.ActiveProfileName, () => default, _ => Task.FromResult(++saves == 1));
+        using var first = Open("A");
+        using var second = Open("B");
+        foreach (var mouse in new[] { first, second })
+        {
+            await mouse.RefreshAsync();
+            doc.Profiles[doc.ActiveProfileName].Devices[ProfileResolver.GetDeviceKey(mouse.Device)] =
+                new() { Viper = new() { PollingRateHertz = 250 } };
+        }
+        var replay = new PackMouseProfileReplay(() => [first, second], () => doc, _ => doc.ActiveProfileName, () => default);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task ScanAsync()
+        {
+            await gate.WaitAsync();
+            try
+            {
+                await release.Task;
+                replay.Begin(MouseDpiReplayKind.Startup, null, default, false);
+                var result = await replay.ApplyLoadedAsync(new(0, []), default, null, new(), default);
+                if (!result.Succeeded || result.AppliedCount != 1) throw new InvalidOperationException("Wrong startup owner");
+            }
+            finally { gate.Release(); }
+        }
+        var scan = ScanAsync();
+        var edit = first.ApplyAsync(first.BeginEdit(), null, 125);
+        if (edit.IsCompleted) throw new InvalidOperationException("Edit bypassed the discovery gate");
+        release.SetResult();
+        await scan;
+        if (!await edit || saves != 1 || !first.Session.Fixture!.Trace.SequenceEqual(["read:3:500", "rate:125", "read:3:125"]) ||
+            !second.Session.Fixture!.Trace.SequenceEqual(["read:2:500", "rate:250", "read:2:250"]))
+            throw new InvalidOperationException("Startup overwrote a queued edit or skipped its sibling");
     }
 
     internal static async Task CheckAckReplayAsync(DevicePack pack, ProfileDocument doc)

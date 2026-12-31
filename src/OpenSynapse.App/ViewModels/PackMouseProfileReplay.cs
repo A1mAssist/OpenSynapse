@@ -30,7 +30,8 @@ internal sealed class PackMouseProfileReplay(Func<IReadOnlyList<PackMouseEditor>
     {
         foreach (var mouse in mice())
         {
-            if (!PackMouseProfileApplier.SupportsReplay(mouse.Session)) continue;
+            if (!PackMouseProfileApplier.SupportsReplay(mouse.Session) ||
+                _source == MouseDpiReplayKind.Startup && mouse.HasUserEdit) continue;
             if (ruleTargets?.Contains(mouse.Binding.InstanceId) == true)
             {
                 // Never stage the manual profile before a pending rule. A power change
@@ -42,7 +43,7 @@ internal sealed class PackMouseProfileReplay(Func<IReadOnlyList<PackMouseEditor>
                     (_source != MouseDpiReplayKind.Power || !settled)) continue;
             }
             var applied = await ApplyAsync(mouse, profileName(mouse.Binding), power, _source, token);
-            if (_source != MouseDpiReplayKind.Reconnect) mouse.InvalidateEdit();
+            if (_source is not (MouseDpiReplayKind.Startup or MouseDpiReplayKind.Reconnect)) mouse.InvalidateEdit();
             if (applied.AppliedCount == 0 && applied.Succeeded) continue;
             result = result with
             {
@@ -99,11 +100,12 @@ internal sealed class PackMouseProfileReplay(Func<IReadOnlyList<PackMouseEditor>
         if (!doc.Profiles.TryGetValue(name, out var selected)) return ScopeChanged();
         bool Current() => ReferenceEquals(doc, document()) && ReferenceEquals(selected, doc.Profiles.GetValueOrDefault(name)) &&
             active == doc.ActiveProfileName && owner == profileName(mouse.Binding) && power == currentPower() &&
-            !mouse.Session.Closed && mice().Contains(mouse);
+            (source != MouseDpiReplayKind.Startup || !mouse.HasUserEdit) && !mouse.Session.Closed && mice().Contains(mouse);
         if (!Current() || !PackMouseProfileApplier.SupportsReplay(mouse.Session)) return ScopeChanged();
         var coordinator = new DeviceProfileApplyCoordinator([new PackMouseProfileApplier(mouse.Session, Current, _previousPower)]);
         var summary = await coordinator.ApplyAsync(DeviceProfileSelection.For(doc, name), [mouse.Device], power, token,
             forceLighting: lighting, isAutomatic: source != MouseDpiReplayKind.Explicit, mouseDpiReplay: source);
+        if (source == MouseDpiReplayKind.Startup && mouse.HasUserEdit) return new(0, []);
         if (!Current()) return ScopeChanged();
         var items = summary.Devices.Single().Items;
         return new(items.Count(item => item.Changed && item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified),

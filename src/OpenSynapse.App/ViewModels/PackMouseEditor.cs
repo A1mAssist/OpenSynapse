@@ -44,6 +44,7 @@ internal sealed class PackMouseEditor : IPackMouseEditor, IDisposable
     public PackCapabilities Capabilities => Session.Capabilities;
     public PackMouseState State => Session.State;
     public bool CanRetrySave => _unsaved is not null;
+    internal bool HasUserEdit => _edit is not null || CanRetrySave;
     public bool RestoreDpi => PackMouseProfileApplier.RestoresDpi(Current()?.Profile.Devices.GetValueOrDefault(_key), State.Slot);
     public bool CanWrite => Session.Writable && !Session.Uncertain && Current() is not null;
     public event Action? Changed;
