@@ -2481,7 +2481,7 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安装 PawnIO，可在 CPU 功耗墙卡片打开下载页。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>缺少 RyzenSMU.bin，请重新安装应用。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>写入失败，详情见上方提示。</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>限制 CPU 封装功耗（PL1/PL2）。所有性能模式都可编辑；自动会恢复该模式自己的固件功耗墙。</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>各性能模式可分别设置 CPU 功耗。手动设置时，PL1 和 PL2 的可调范围由当前设备和驱动决定。自动恢复当前模式的固件值。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自动（固件）</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>未安装 PawnIO。点“下载 PawnIO”安装后重启 OpenSynapse。</value></data>
@@ -2499,6 +2499,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>安装 Razer XTU</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>从雷蛇下载并安装此机型缺少的 XTU 服务、驱动及 Intel OverClock 组件。Windows 将请求管理员权限，可能需要重启。</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>当前 Intel XTU 不支持这组参数。请检查组件、功耗范围及固件锁定状态。</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU 暂不可用。已保存的设置不变，请稍后刷新重试。</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>安装 Razer XTU 可使用原厂调节选项。如果只调功耗，也可使用 PawnIO。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>下载 AMD 组件</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>下载 PawnIO</value></data>
@@ -2508,7 +2509,7 @@
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>应用</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>当前 AMD 后端只提供一个 PPT 值，PL2 跟随 PL1。</value></data>
   <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>当前 CPU 后端不支持分别设置 PL1 和 PL2，请改用合并功耗上限。</value></data>
-  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 不能低于 PL1，且两者都必须在 {0:0.###}–{1:0.###} W 之间。</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 不能低于 PL1。可调范围：PL1 {0:0.###}–{1:0.###} W · PL2 {2:0.###}–{3:0.###} W</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>当前性能模式还没有可信的固件基线。请先切换一次性能模式，再试自动。</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>已保存到此配置，激活该配置后生效。</value></data>
   <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>正在编辑当前配置，应用后会立即写入 CPU 功耗墙。</value></data>
@@ -3177,7 +3178,7 @@
   <data name="MacroRenameNameLabel" xml:space="preserve"><value>名称</value></data>
   <data name="MacroRenameNamePlaceholder" xml:space="preserve"><value>宏名称</value></data>
   <data name="MacroRenameSave" xml:space="preserve"><value>保存</value></data>
-  <data name="MacroHint.Text" xml:space="preserve"><value>宏仅在 OpenSynapse 运行时生效。列表开关只控制触发键是否执行，手动播放不受影响。F9 停止录制并保存；播放快捷键可在宏编辑器中设置。按住 HyperShift 再按目标键，可把触发绑定到 HyperShift 层（需要设备上报 HyperShift）。</value></data>
+  <data name="MacroHint.Text" xml:space="preserve"><value>宏仅在 OpenSynapse 运行时生效。列表开关只控制绑定到该宏的触发键。在编辑器里设置的播放快捷键会立即播放当前选中的宏，点击“播放”则倒计时 3 秒。按 F9 停止录制并保存。若设备支持上报 HyperShift，按住它再按目标键即可绑定到 HyperShift 层。</value></data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve"><value>键盘</value></data>
   <data name="MacroKeyPickerMouse.Text" xml:space="preserve"><value>鼠标</value></data>
   <data name="MacroMediaKeysTitle.Text" xml:space="preserve"><value>媒体键</value></data>
@@ -7514,8 +7515,13 @@
   <data name="CapsLockLightHint.Text" xml:space="preserve"><value>仅在灯光工作室、软件灯效或 Chroma 联动逐键控制时生效。关闭大写锁定后，Caps Lock 键恢复原灯效。不会接管板载灯效。</value></data>
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>未能保存指示灯设置，已恢复原设置。</value></data>
   <data name="UiFontTitle.Text" xml:space="preserve"><value>界面字体</value></data>
-  <data name="UiFontDescription.Text" xml:space="preserve"><value>选择 OpenSynapse 界面文字使用的字体。导入的字体会添加到当前 Windows 用户的字体库。支持 TTF、OTF 和 TTC 格式。</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>当前：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>恢复内置</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>搜索字体</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>未找到匹配的字体</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 123</value></data>
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>导入字体…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>将 TTF、OTF 或 TTC 字体安装到当前 Windows 用户的字体库。</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内置）</value></data>
   <data name="UiFontImporting" xml:space="preserve"><value>正在导入字体…</value></data>
   <data name="UiFontImportSuccess" xml:space="preserve"><value>已导入 {0} 个字体文件，并切换到 {1}。</value></data>
@@ -7529,6 +7535,12 @@
   <data name="UiFontPickerError" xml:space="preserve"><value>无法打开字体选择器：{0}</value></data>
   <data name="UiFontApplyError" xml:space="preserve"><value>无法应用界面字体：{0}</value></data>
   <data name="UiFontUnavailable" xml:space="preserve"><value>该字体已不可用，请从列表中选择其他字体。</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>上次使用的配置</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>出厂默认</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 快速触发</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>模拟 WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>竞速</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高灵敏度</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>实机写入尚未验证，目前只能读取。</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>读取失败。请检查连接并重试。</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>未能确认更改。请重新读取设备。</value></data>

@@ -2080,7 +2080,7 @@
   <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>Ryzen SMU パスには PawnIO が必要です。CPU 電力上限カードからダウンロード ページを開いてください。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin が見つかりません。アプリを再インストールしてください。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>書き込みに失敗しました。上のメッセージを参照してください。</value></data>
-  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>CPU パッケージの電力上限（PL1/PL2）を制限します。すべてのパフォーマンス モードで編集でき、自動はそのモードのファームウェア上限に戻します。</value></data>
+  <data name="CpuPowerLimitDescription" xml:space="preserve"><value>パフォーマンス モードごとに CPU 電力を設定します。PL1 と PL2 の手動設定範囲はデバイスとドライバーによって異なります。自動では、現在のモードのファームウェア設定に戻ります。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自動（ファームウェア）</value></data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO がインストールされていません。PawnIO のダウンロードを選択してインストールし、OpenSynapse を再起動してください。</value></data>
@@ -2098,6 +2098,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>Razer XTU をインストール</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>この機種に不足している XTU サービス、ドライバー、Intel OverClock コンポーネントを Razer からダウンロードしてインストールします。Windows の管理者権限が必要です。再起動を求められる場合があります。</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU はこの設定に対応していません。コンポーネント、電力制限、ファームウェアのロックを確認してください。</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU は一時的に利用できません。保存済みの設定は変更されていません。しばらくしてから再読み込みしてください。</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>対応するすべての設定を使うには Razer XTU をインストールしてください。電力制限のみの場合は PawnIO も使えます。</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>AMD コンポーネントをダウンロード</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO をダウンロード</value></data>
@@ -2107,7 +2108,7 @@
   <data name="CpuPowerLimitApply" xml:space="preserve"><value>適用</value></data>
   <data name="CpuPowerLimitSinglePpt" xml:space="preserve"><value>この AMD バックエンドは単一の PPT 値のみを公開します。PL2 は PL1 に追従します。</value></data>
   <data name="CpuPowerLimitSeparateUnsupported" xml:space="preserve"><value>この CPU バックエンドは PL1 と PL2 の個別設定に対応していません。統合電力上限を使用してください。</value></data>
-  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 は PL1 以上で、両方とも {0:0.###}～{1:0.###} W の範囲内である必要があります。</value></data>
+  <data name="CpuPowerLimitInvalid" xml:space="preserve"><value>PL2 は PL1 以上にしてください。設定範囲：PL1 {0:0.###}–{1:0.###} W · PL2 {2:0.###}–{3:0.###} W</value></data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve"><value>このパフォーマンス モードには信頼できるファームウェア基準値がありません。一度モードを切り替えてから、もう一度自動を試してください。</value></data>
   <data name="CpuPowerLimitProfileInactive" xml:space="preserve"><value>このプロファイルに保存済みです。プロファイルを有効にすると適用されます。</value></data>
   <data name="CpuPowerLimitProfileActive" xml:space="preserve"><value>現在のプロファイルを編集中です。適用すると CPU 電力上限がすぐに書き込まれます。</value></data>
@@ -2722,7 +2723,7 @@
   <data name="MacroRenameNameLabel" xml:space="preserve"><value>名前</value></data>
   <data name="MacroRenameNamePlaceholder" xml:space="preserve"><value>マクロ名</value></data>
   <data name="MacroRenameSave" xml:space="preserve"><value>保存</value></data>
-  <data name="MacroHint.Text" xml:space="preserve"><value>マクロは OpenSynapse の実行中に動作します。一覧のスイッチはトリガー キーのみを制御し、手動再生には影響しません。記録を停止して保存するには F9 を押します。再生ショートカットはマクロ エディターで設定します。トリガーを HyperShift レイヤーに割り当てるには、対象キーを押しながら HyperShift を押します（デバイスが HyperShift を報告する必要があります）。</value></data>
+  <data name="MacroHint.Text" xml:space="preserve"><value>マクロは OpenSynapse の実行中のみ動作します。一覧のスイッチは各マクロのトリガーキーだけを制御します。エディターで設定したショートカットは選択中のマクロをすぐに再生します。「再生」をクリックすると 3 秒後に始まります。F9 で記録を停止して保存します。デバイスが HyperShift の状態を通知できる場合は、HyperShift を押しながら対象のキーを押すと、そのレイヤーに割り当てられます。</value></data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve"><value>キーボード</value></data>
   <data name="MacroKeyPickerMouse.Text" xml:space="preserve"><value>マウス</value></data>
   <data name="MacroMediaKeysTitle.Text" xml:space="preserve"><value>メディア キー</value></data>
@@ -6123,6 +6124,21 @@
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>インジケーターの設定を保存できなかったため、元の設定に戻しました。</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>プロファイル一覧</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切り替え</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>前回使用したプロファイル</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>工場出荷時の設定</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS ラピッドトリガー</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>アナログ WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>レース</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高感度</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>UI フォント</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>現在：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>標準に戻す</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>フォントを検索</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>一致するフォントがありません</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 あ 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>フォントを追加…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>現在の Windows ユーザー用に TTF、OTF、TTC フォントをインストールします。</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内蔵）</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>実機への書き込みが未検証のため、現在は読み取り専用です。</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>読み取れませんでした。接続を確認してもう一度お試しください。</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>変更を確認できませんでした。デバイスを再度読み取ってください。</value></data>

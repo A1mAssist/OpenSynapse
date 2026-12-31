@@ -3604,7 +3604,7 @@
     <value>Запись не удалась; см. сообщение выше.</value>
   </data>
   <data name="CpuPowerLimitDescription" xml:space="preserve">
-    <value>Ограничение мощности процессора (PL1/PL2). Доступно во всех режимах производительности; «Автоматически» восстанавливает прошивочный предел текущего режима.</value>
+    <value>Задайте мощность процессора для каждого режима производительности. Диапазоны ручной настройки PL1 и PL2 зависят от устройства и драйвера. В автоматическом режиме восстанавливаются значения прошивки для текущего режима.</value>
   </data>
   <data name="CpuPowerLimitValue" xml:space="preserve">
     <value>PL1 {0:0.###} Ж · PL2 {1:0.###} Ж</value>
@@ -3643,6 +3643,7 @@
   <data name="CpuXtuInstall" xml:space="preserve"><value>Установить Razer XTU</value></data>
   <data name="CpuXtuInstallBody" xml:space="preserve"><value>Загрузить с сайта Razer и установить недостающую службу XTU, драйверы и компоненты Intel OverClock для этой модели. Windows запросит права администратора. Может потребоваться перезагрузка.</value></data>
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU не поддерживает эти параметры. Проверьте компоненты, лимиты мощности и блокировки прошивки.</value></data>
+  <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU временно недоступен. Сохранённые настройки не изменены. Обновите страницу чуть позже.</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>Установите Razer XTU для доступа ко всем поддерживаемым настройкам. Для одних только лимитов мощности можно использовать PawnIO.</value></data>
   <data name="CpuPowerLimitAmdDownload" xml:space="preserve">
     <value>Скачать компонент AMD</value>
@@ -3669,7 +3670,7 @@
     <value>Этот CPU-бэкенд не поддерживает раздельную настройку PL1 и PL2. Используйте общий лимит мощности.</value>
   </data>
   <data name="CpuPowerLimitInvalid" xml:space="preserve">
-    <value>PL2 должен быть не ниже PL1, и оба значения должны находиться в диапазоне {0:0.###}–{1:0.###} Вт.</value>
+    <value>PL2 не должен быть ниже PL1. Допустимые диапазоны: PL1 {0:0.###}–{1:0.###} Вт · PL2 {2:0.###}–{3:0.###} Вт</value>
   </data>
   <data name="CpuPowerLimitAutoBaselineMissing" xml:space="preserve">
     <value>Для этого режима производительности нет надежного базового значения прошивки. Переключите режим один раз и повторите «Автоматически».</value>
@@ -4918,7 +4919,7 @@
     <value>Сохранить</value>
   </data>
   <data name="MacroHint.Text" xml:space="preserve">
-    <value>Макросы работают, пока работает OpenSynapse. Переключатель списка управляет только клавишами триггера; ручное воспроизведение не затрагивается. Нажмите F9, чтобы остановить запись и сохранить; установите ярлыки воспроизведения в редакторе макросов. Удерживайте HyperShift, нажимая целевую клавишу, чтобы привязать триггер к слою HyperShift (устройство должно сообщить о HyperShift).</value>
+    <value>Макросы действуют, пока запущен OpenSynapse. Переключатель в списке управляет только клавишами, привязанными к этому макросу. Горячая клавиша из редактора запускает выбранный макрос сразу, а кнопка воспроизведения — через 3 секунды. F9 останавливает и сохраняет запись. Если устройство передаёт состояние HyperShift, удерживайте HyperShift и нажмите нужную клавишу, чтобы назначить её этому слою.</value>
   </data>
   <data name="MacroKeyPickerKeyboard.Text" xml:space="preserve">
     <value>Клавиатура</value>
@@ -11775,6 +11776,21 @@
   <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройку индикатора. Восстановлена предыдущая настройка.</value></data>
   <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Библиотека</value></data>
   <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Автопереключение</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Последний профиль</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Заводской профиль</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Аналоговый WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Гонки</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Высокая чувствительность</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>Шрифт интерфейса</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Сейчас: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>По умолчанию</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Поиск шрифтов</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Подходящих шрифтов нет</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Яя 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Импорт шрифтов…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Установить шрифты TTF, OTF или TTC для текущей учётной записи Windows.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (встроенный)</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>Доступно только чтение. Запись на этом устройстве ещё не проверена.</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>Не удалось прочитать данные. Проверьте подключение и повторите попытку.</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>Не удалось подтвердить изменение. Считайте данные с устройства ещё раз.</value></data>
