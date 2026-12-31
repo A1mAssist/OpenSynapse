@@ -16,6 +16,12 @@ public sealed partial class RazerHidDeviceCatalog
     internal static bool IsMiddlewareMouseReadOnly(ushort productId) =>
         MiddlewareMice.TryGetValue(productId, out var entry) && !entry.Has("writes");
 
+    internal static IReadOnlySet<RazerHidBackendCapability> ApplyWriteEvidence(
+        ushort productId, IReadOnlySet<RazerHidBackendCapability> capabilities) =>
+        IsMiddlewareMouseReadOnly(productId)
+            ? capabilities.Where(c => c.ToString().EndsWith("Read", StringComparison.Ordinal)).ToFrozenSet()
+            : capabilities;
+
     private static RazerHidDeviceDefinition CreateMiddlewareMouseDefinition(
         RazerHidDeviceDefinition sibling, ushort productId, PackJson entry)
     {

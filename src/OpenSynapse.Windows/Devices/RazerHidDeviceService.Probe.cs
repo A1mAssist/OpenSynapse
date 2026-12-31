@@ -173,7 +173,7 @@ public sealed partial class RazerHidDeviceService
         await ProbeScrollSmartReelAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
         await ProbeDpiStagesAsync(definition, devicePath, result, cancellationToken).ConfigureAwait(false);
 
-        return result.ToFrozenSet();
+        return RazerHidDeviceCatalog.ApplyWriteEvidence(definition.ProductId, result.ToFrozenSet());
     }
 
     private async Task<bool> ProbeMappingAsync(
