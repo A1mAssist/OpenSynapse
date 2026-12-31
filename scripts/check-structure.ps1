@@ -29,7 +29,7 @@ $DefaultGroupPatterns = @(
 )
 
 $files = Get-ChildItem (Join-Path $root 'src') -Recurse -Include *.cs, *.xaml |
-    Where-Object { $_.FullName -notmatch '\\obj\\|\\bin\\|\\artifacts\\' } |
+    Where-Object { $_.FullName -notmatch '[\\/](obj|bin|artifacts|\.work)[\\/]' } |
     ForEach-Object {
         $lines = Get-Content $_.FullName
         [pscustomobject]@{

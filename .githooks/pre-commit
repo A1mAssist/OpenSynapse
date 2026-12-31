@@ -1,9 +1,8 @@
 #!/bin/sh
-# 拒绝把包清单和工具署名带进仓库。
-staged=$(git diff --cached --name-only)
+staged=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR)
 
-if git diff --cached --name-only --diff-filter=ACMR | grep -Eq '^(tests/|razer-webhid/test\.mjs$)'; then
-    echo "pre-commit: private tests must stay local"
+if printf '%s\n' "$staged" | grep -Ei '^(tests/|razer-webhid/|analysis[/_]|docs/(device-packs|evidence)/|device-data(/|$)|tools/DiagnosticsReadoutQa/)|(^|/)\.work/'; then
+    echo "pre-commit: keep private tests, analysis and device data out of the application repository"
     exit 1
 fi
 

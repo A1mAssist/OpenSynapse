@@ -7,9 +7,17 @@ coverage/
 *.coverage
 *.coveragexml
 
-# Private test tree (kept locally, not published)
+# Local investigations, standalone projects and private tests
 /tests/
-/razer-webhid/test.mjs
+/analysis/
+/analysis_*.txt
+**/.work/
+/HANDOFF-*.md
+/support-console-archive-*.zip
+/razer-webhid/
+/docs/device-packs/
+/docs/evidence/
+/device-data/
 
 # Local build and release bundles
 artifacts/
@@ -76,8 +84,6 @@ tools/
 !tools/
 tools/*
 !tools/Collect-RazerProductBundle.ps1
-!tools/Extract-RazerSpecialKeyMap.ps1
-!tools/DiagnosticsReadoutQa/
 *.ghidra
 *.gpr
 *.rep/

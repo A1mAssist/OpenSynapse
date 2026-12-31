@@ -7,7 +7,7 @@ namespace OpenSynapse.Windows.Input;
 /// <summary>
 /// The mapping page uses its own button ids (0x0B DPI up, 0x0E profile switch),
 /// while the private key stream reports the DKM code (32, 80). This map is generated
-/// from each product bundle by <c>tools/Extract-RazerSpecialKeyMap.ps1</c>.
+/// from the product bundles and embedded with the device catalog.
 /// </summary>
 internal static class RazerSpecialKeyMap
 {
