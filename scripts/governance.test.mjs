@@ -26,6 +26,25 @@ function run(command, args, env = {}) {
 }
 const ps = (script, args, env) => run('pwsh', ['-NoProfile', '-File', script, ...args], env);
 
+test('device preparation rejects partial sources and never overwrites local inputs', t => {
+  const root = fixture(t);
+  const name = 'prepare-device-data.ps1';
+  const script = path.join(root, 'scripts', name);
+  write(script, fs.readFileSync(path.join(scripts, name)));
+  const windows = path.join(root, 'device-data/src/OpenSynapse.Windows');
+  const report = path.join(windows, 'Protocols/RazerFeatureReport.cs');
+  write(report, 'local');
+  const partial = ps(script, []);
+  assert.notEqual(partial.code, 0);
+  assert.match(partial.output, /Incomplete device-data/);
+  for (const file of ['Devices/RazerCalibrationCatalogData.cs', 'Lighting/RazerIot/RazerIotProtocol.cs',
+    'Macros/RazerOnboardMacroProtocol.cs']) write(path.join(windows, file), 'local');
+  const existing = ps(script, []);
+  assert.equal(existing.code, 0, existing.output);
+  assert.match(existing.output, /existing local sources/);
+  assert.equal(fs.readFileSync(report, 'utf8'), 'local');
+});
+
 function structure(t, files, budget) {
   const root = fixture(t);
   for (const [name, text] of Object.entries(files)) write(path.join(root, 'src', name), text);

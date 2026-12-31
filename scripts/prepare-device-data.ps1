@@ -4,19 +4,29 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
 $target = Join-Path $root 'device-data'
-if (Test-Path -LiteralPath $target) {
-    if (!(Test-Path -LiteralPath "$target/src/OpenSynapse.Windows/Protocols/RazerFeatureReport.cs")) {
-        throw 'Existing device-data is incomplete. Move it aside or update the trusted source checkout.'
+$sources = @(
+    'src/OpenSynapse.Windows/Devices/RazerCalibrationCatalogData.cs',
+    'src/OpenSynapse.Windows/Lighting/RazerIot/RazerIotProtocol.cs',
+    'src/OpenSynapse.Windows/Macros/RazerOnboardMacroProtocol.cs'
+)
+function Assert-ProtocolSources([string] $directory) {
+    # Resource roots can be overridden. Compiled sources must come from this checkout.
+    foreach ($file in ($sources + 'src/OpenSynapse.Windows/Protocols/RazerFeatureReport.cs')) {
+        if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) {
+            throw "Incomplete device-data: missing $file. Supply a complete trusted checkout."
+        }
     }
+}
+
+if (Test-Path -LiteralPath $target) {
+    Assert-ProtocolSources $target
+    Write-Host 'Device data: existing local sources (not updated).'
     return
 }
 
 $baseline = 'f4be0a6f82635ff819a19af6fffd89f059d534c9'
-$paths = @(
+$paths = $sources + @(
     'LICENSE',
-    'src/OpenSynapse.Windows/Devices/RazerCalibrationCatalogData.cs',
-    'src/OpenSynapse.Windows/Lighting/RazerIot/RazerIotProtocol.cs',
-    'src/OpenSynapse.Windows/Macros/RazerOnboardMacroProtocol.cs',
     'src/OpenSynapse.Core/DevicePacks/TrustedHid',
     'src/OpenSynapse.Windows/Devices/Manifests',
     'src/OpenSynapse.Windows/Devices/RazerHid',
@@ -40,5 +50,7 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot export the public device catalog.' }
     $staging = Join-Path $root ('.work/catalog-' + [guid]::NewGuid().ToString('N'))
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
+    Assert-ProtocolSources $staging
     [IO.Directory]::Move($staging, $target)
+    Write-Host "Device data: public baseline $baseline."
 } finally { Remove-Item -LiteralPath $zip }
