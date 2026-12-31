@@ -4,6 +4,7 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerValkyrieHeadsetService : IRazerOledContentService
 {
+    private readonly SemaphoreSlim _oledUploadGate = new(1, 1);
     private readonly Dictionary<(RazerOledImageKind Kind, int HardwareSlot), CachedOledContent>
         _billieContentCache = new();
 
@@ -42,6 +43,7 @@ public sealed partial class RazerValkyrieHeadsetService : IRazerOledContentServi
             guid,
             request.FrameIntervalMs);
         var key = (request.Kind, hardwareSlot);
+        using var lease = new OledFlashLease(_oledUploadGate, cancellationToken);
         var previousInfo = await ReadOledImageInfoCoreAsync(
             request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
         var hadCachedPrevious = _billieContentCache.TryGetValue(key, out var previousCached) &&

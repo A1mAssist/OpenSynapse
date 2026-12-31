@@ -171,6 +171,12 @@ internal static partial class HidWireQa
 
         Check(OledFlashWire.DataRetry == new OledFlashWire.Retry(4, 20, 20) &&
             OledFlashWire.VerificationReads == 4 && OledFlashWire.RecoveryTimeoutMs == 8000, "OLED transfer limits");
+        using (new OledFlashLease(OledFlashLease.For("qa-oled-a"), default))
+        {
+            using var other = new OledFlashLease(OledFlashLease.For("qa-oled-b"), default);
+            Reject<InvalidOperationException>(() => new OledFlashLease(OledFlashLease.For("QA-OLED-A"), default));
+        }
+        using var reopened = new OledFlashLease(OledFlashLease.For("qa-oled-a"), default);
         foreach (var headset in new[] { false, true })
         {
             var wire = headset ? RazerBillieOledFlashProtocol.Wire : RazerBlackWidowOledFlashProtocol.Wire;

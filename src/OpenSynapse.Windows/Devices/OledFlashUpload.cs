@@ -5,6 +5,22 @@ namespace OpenSynapse.Windows.Devices;
 
 internal sealed record CachedOledContent(byte[] RawBinary, byte[] Guid, uint Checksum, int? FrameIntervalMs);
 
+// The device has one pending flash header across all slots. A per-packet gate is not enough.
+internal sealed class OledFlashLease : IDisposable
+{
+    private readonly SemaphoreSlim _gate;
+
+    internal static SemaphoreSlim For(string path) => HidEndpointGate.For($"OLED flash:{path}");
+
+    internal OledFlashLease(SemaphoreSlim gate, CancellationToken token)
+    {
+        if (!gate.Wait(0, token)) throw new InvalidOperationException("An OLED upload is already in progress on this device.");
+        _gate = gate;
+    }
+
+    public void Dispose() => _gate.Release();
+}
+
 // One upload and, only if the caller owns cached content for this slot, its compensation.
 internal sealed class OledFlashUpload(
     OledFlashWire wire,

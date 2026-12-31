@@ -46,7 +46,7 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
 
         // The feature and flash collections may have distinct interface paths. Keep both
         // admitted until the last readback or compensation and disposal of the owned transport.
-        cancellationToken.ThrowIfCancellationRequested();
+        using var lease = new OledFlashLease(OledFlashLease.For(_oledFlashDevicePath ?? _devicePath), cancellationToken);
         using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
         using var flashMaintenance = string.IsNullOrWhiteSpace(_oledFlashDevicePath) ? null
             : RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_oledFlashDevicePath);
