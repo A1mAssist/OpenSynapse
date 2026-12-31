@@ -164,7 +164,8 @@ public sealed partial class DevicesPage
     private bool HasPanelDraft(FrameworkElement body) =>
         body == DeviceGroupPerformance && (BladePowerModes.HasDraft || GpuRecovery?.HasDraft == true) ||
         body == HidKeyEditor && HidMapping.DataContext is RazerHidMappingViewModel { IsBusy: true } ||
-        body == KeyboardKeyEditor && KeyboardMapping.DataContext is RazerHidMappingViewModel { IsBusy: true };
+        body == KeyboardKeyEditor && KeyboardMapping.DataContext is RazerHidMappingViewModel { IsBusy: true } ||
+        body == KeyboardDeadZone && body.DataContext is KeyboardAnalogViewModel { IsBusy: true };
 
     private void UnloadDeviceCard(FrameworkElement body)
     {

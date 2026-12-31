@@ -123,9 +123,11 @@ public sealed partial class DevicesPage
             {
                 bool Visible() => Current() && ReferenceEquals(ViewModel.Accessories.SelectedKeyboard, keyboard) &&
                     CanRefreshTriggers(KeyboardTriggers, keyboard.Analog);
-                if (!triggersOnly) await keyboard.RefreshLiveStateAsync(timeout.Token, Visible);
-                else if (keyboard.Analog is { SupportsAnalog: true } && Visible())
-                    await keyboard.RefreshAnalogProfileAsync(timeout.Token, Visible);
+                bool DeadZoneVisible() => Current() && ReferenceEquals(ViewModel.Accessories.SelectedKeyboard, keyboard) &&
+                    CanRefreshTriggers(KeyboardDeadZone, keyboard.Analog);
+                if (!triggersOnly) await keyboard.RefreshLiveStateAsync(timeout.Token, Visible, DeadZoneVisible);
+                else if (keyboard.Analog is { SupportsAnalog: true } && (Visible() || DeadZoneVisible()))
+                    await keyboard.RefreshAnalogProfileAsync(timeout.Token, Visible, DeadZoneVisible);
             }
             else if (_deviceRoute == "razer-hid" && SelectedRazerHidDevice is { ReadingBaseline: false } hid)
             {

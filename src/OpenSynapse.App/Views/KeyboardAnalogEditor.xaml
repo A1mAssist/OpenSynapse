@@ -31,13 +31,12 @@
 
     <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="12">
       <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="6">
             <TextBlock local:Localized.Uid="RazerHidAnalogContinuousRapidTrigger" Style="{StaticResource MetricLabelStyle}" />
             <ToggleSwitch IsOn="{Binding ContinuousRapidTrigger, Mode=TwoWay}" OnContent="" OffContent="" IsEnabled="{Binding CanEditContinuous}" />
           </StackPanel>
-          <ComboBox Grid.Column="1" local:Localized.Uid="RazerHidAnalogBottomDeadZone" ItemsSource="{Binding BottomDeadZoneOptions}" SelectedIndex="{Binding BottomDeadZoneIndex, Mode=TwoWay}" IsEnabled="{Binding CanEditDeadZone}" MinWidth="140" />
-          <Button Grid.Column="3" local:Localized.Uid="AnalogKeyApplyGlobal" Click="ApplyGlobalClick" IsEnabled="{Binding CanApplyGlobal}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Bottom" />
+          <Button Grid.Column="1" local:Localized.Uid="AnalogKeyApplyGlobal" Click="ApplyGlobalClick" IsEnabled="{Binding CanEditContinuous}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Bottom" />
         </Grid>
       </StackPanel>
     </Border>

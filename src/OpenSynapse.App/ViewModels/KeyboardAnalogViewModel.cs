@@ -24,7 +24,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     private bool _continuousRapidTrigger;
     private bool? _appliedContinuous;
     private int _bottomDeadZoneIndex = -1;
-    private int _appliedDeadZone = -1;
+    private string _deadZoneStatusText = string.Empty;
     private bool _snapTapEnabled;
     private RazerAnalogSnapTapState? _confirmedSnapTap;
     private double _actuationMillimeters = 2.0;
@@ -82,7 +82,6 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             NotifySelectionAvailability();
             OnPropertyChanged(nameof(CanEditContinuous));
             OnPropertyChanged(nameof(CanEditDeadZone));
-            OnPropertyChanged(nameof(CanApplyGlobal));
             OnPropertyChanged(nameof(CanApplySnapTap));
             OnPropertyChanged(nameof(CanAddSnapTapPair));
         }
@@ -95,8 +94,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     public bool CanEditRapidTrigger => CanEdit && HasRapid && SelectedCount > 0;
     public bool CanApplySelection => CanEditActuation || CanEditRapidTrigger;
     public bool CanEditContinuous => CanEdit && _profileId.HasValue && _appliedContinuous.HasValue;
-    public bool CanEditDeadZone => CanEdit && _profileId.HasValue && _appliedDeadZone >= 0;
-    public bool CanApplyGlobal => CanEditContinuous || CanEditDeadZone;
+    public bool CanEditDeadZone => CanEdit && _profileId.HasValue && BottomDeadZoneIndex >= 0;
     public bool CanApplySnapTap => CanEdit && _profileId.HasValue && _confirmedSnapTap is not null;
     public bool CanAddSnapTapPair => CanApplySnapTap && _snapTapPairs.Count < RazerAnalogKeyProtocol.MaxSnapTapPairs;
     public int SnapTapPairLimit => RazerAnalogKeyProtocol.MaxSnapTapPairs;
@@ -151,7 +149,16 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     public int BottomDeadZoneIndex
     {
         get => _bottomDeadZoneIndex;
-        set => SetField(ref _bottomDeadZoneIndex, Math.Clamp(value, -1, 2));
+        private set
+        {
+            if (SetField(ref _bottomDeadZoneIndex, value)) OnPropertyChanged(nameof(CanEditDeadZone));
+        }
+    }
+
+    public string DeadZoneStatusText
+    {
+        get => _deadZoneStatusText;
+        private set => SetField(ref _deadZoneStatusText, value);
     }
 
     public bool SnapTapEnabled
@@ -238,7 +245,8 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
     public Task RefreshForProfileAsync(byte profileId, CancellationToken cancellationToken = default) =>
         profileId == 0 || profileId == _profileId ? Task.CompletedTask : RunAsync(null, cancellationToken, profileId);
 
-    internal async Task RefreshLiveAsync(Func<bool>? visible, CancellationToken token, Action<string>? log = null)
+    internal async Task RefreshLiveAsync(Func<bool> visible, Func<bool> deadZoneVisible,
+        CancellationToken token, Action<string>? log = null)
     {
         if (IsBusy || UsesFixedProfile) return;
         var revision = ++_liveRevision;
@@ -250,7 +258,19 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             await RefreshForProfileAsync(slot, token);
             return;
         }
-        if (!SupportsAnalog || visible is null || !visible()) return;
+        if (!SupportsAnalog) return;
+        if (_layout.SupportsBottomDeadZone && deadZoneVisible())
+        {
+            var index = await _live.ReadAsync<int?>("bottom dead-zone", async () =>
+                await ReadDeadZoneAsync(service, slot, token), log);
+            if (revision != _liveRevision || token.IsCancellationRequested) return;
+            if (deadZoneVisible() && index is { } actual)
+            {
+                if (BottomDeadZoneIndex < 0) DeadZoneStatusText = string.Empty;
+                BottomDeadZoneIndex = actual;
+            }
+        }
+        if (!visible()) return;
 
         bool Current() => !token.IsCancellationRequested && revision == _liveRevision && visible();
         if (!_appliedContinuous.HasValue || ContinuousRapidTrigger == _appliedContinuous)
@@ -263,7 +283,6 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
                 _appliedContinuous = ContinuousRapidTrigger = state.Enabled;
                 if (StatusText == _lastAppliedSummary) StatusText = string.Empty;
                 OnPropertyChanged(nameof(CanEditContinuous));
-                OnPropertyChanged(nameof(CanApplyGlobal));
             }
         }
 
@@ -303,7 +322,7 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
 
     // Take the busy gate before the first await. Never move a draft onto a newly selected slot.
     private async Task RunAsync(Func<RazerKeyboardService, byte, Task>? apply,
-        CancellationToken token, byte? observedProfile = null)
+        CancellationToken token, byte? observedProfile = null, Action<string>? report = null)
     {
         if (IsBusy) return;
         IsBusy = true;
@@ -320,10 +339,19 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             }
             if (apply is not null) ClearProfile();
             await LoadProfileAsync(service, active, token);
-            if (apply is not null) StatusText = AppStrings.Text("SettingAutoApplyCancelled") + " " + StatusText;
+            if (apply is not null)
+            {
+                var message = AppStrings.Text("SettingAutoApplyCancelled");
+                if (report is null) StatusText = message + " " + StatusText;
+                else report(message);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) when (IsExpected(error)) { StatusText = error.Message; }
+        catch (Exception error) when (IsExpected(error))
+        {
+            if (report is null) StatusText = error.Message;
+            else report(error.Message);
+        }
         finally
         {
             IsBusy = false;
@@ -339,7 +367,8 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
         _bands.Clear();
         _rapid.Clear();
         _appliedContinuous = null;
-        _appliedDeadZone = BottomDeadZoneIndex = -1;
+        BottomDeadZoneIndex = -1;
+        DeadZoneStatusText = string.Empty;
         _confirmedSnapTap = null;
         _snapTapPairs.Clear();
         SnapTapEnabled = ContinuousRapidTrigger = false;
@@ -389,13 +418,10 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
             _appliedContinuous = ContinuousRapidTrigger = state.Enabled;
         });
         if (_layout.SupportsBottomDeadZone)
-            await ReadAsync(AppStrings.Text("RazerHidAnalogBottomDeadZone/Header"), async () =>
-            {
-                var state = await service.GetAnalogKeyBottomDeadZoneAsync(token, profile);
-                var index = _layout.BottomDeadZonePresets.IndexOf(state.Value);
-                if (index < 0) throw new InvalidDataException(AppStrings.Text("RazerHidAnalogDeadZoneUnreadable"));
-                _appliedDeadZone = BottomDeadZoneIndex = index;
-            });
+        {
+            try { BottomDeadZoneIndex = await ReadDeadZoneAsync(service, profile, token); }
+            catch (Exception error) when (IsExpected(error)) { DeadZoneStatusText = error.Message; }
+        }
         token.ThrowIfCancellationRequested();
         _profileId = profile;
         UpdateKeys();
@@ -496,12 +522,8 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
 
     public Task ApplyGlobalAsync(CancellationToken cancellationToken = default)
     {
-        if (!CanApplyGlobal) return Task.CompletedTask;
+        if (!CanEditContinuous || _appliedContinuous == ContinuousRapidTrigger) return Task.CompletedTask;
         var continuous = ContinuousRapidTrigger;
-        var deadZone = BottomDeadZoneIndex;
-        var changeContinuous = CanEditContinuous && _appliedContinuous != continuous;
-        var changeDeadZone = CanEditDeadZone && deadZone >= 0 && _appliedDeadZone != deadZone;
-        if (!changeContinuous && !changeDeadZone) return Task.CompletedTask;
         return RunAsync(async (service, profile) =>
         {
             async Task SetContinuousAsync(bool value, CancellationToken token)
@@ -510,50 +532,63 @@ public sealed class KeyboardAnalogViewModel : INotifyPropertyChanged
                 if ((await service.GetAnalogKeyContinuousRapidTriggerAsync(token, profile)).Enabled != value)
                     throw new InvalidDataException(AppStrings.Text("RazerHidSmartTrackingReadbackMismatch"));
             }
-            async Task SetDeadZoneAsync(int index, CancellationToken token)
-            {
-                var value = _layout.BottomDeadZonePresets[index];
-                await service.SetAnalogKeyBottomDeadZoneAsync(value, token, profile);
-                if ((await service.GetAnalogKeyBottomDeadZoneAsync(token, profile)).Value != value)
-                    throw new InvalidDataException(AppStrings.Text("RazerHidSmartTrackingReadbackMismatch"));
-            }
-
-            var attemptedDeadZone = false;
             try
             {
-                if (changeContinuous) await SetContinuousAsync(continuous, cancellationToken);
-                if (changeDeadZone)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    attemptedDeadZone = true;
-                    await SetDeadZoneAsync(deadZone, cancellationToken);
-                }
+                await SetContinuousAsync(continuous, cancellationToken);
             }
             catch (Exception error) when (IsExpected(error) || error is OperationCanceledException)
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                if (attemptedDeadZone)
-                {
-                    try { await SetDeadZoneAsync(_appliedDeadZone, timeout.Token); }
-                    catch (Exception) { _appliedDeadZone = -1; }
-                }
-                if (changeContinuous && _appliedContinuous is { } previous)
+                if (_appliedContinuous is { } previous)
                 {
                     try { await SetContinuousAsync(previous, timeout.Token); }
                     catch (Exception) { _appliedContinuous = null; }
                 }
                 ContinuousRapidTrigger = _appliedContinuous == true;
-                BottomDeadZoneIndex = _appliedDeadZone;
                 throw;
             }
-            if (changeContinuous) _appliedContinuous = continuous;
-            if (changeDeadZone) _appliedDeadZone = deadZone;
-            StatusText = _lastAppliedSummary = _appliedContinuous.HasValue && _appliedDeadZone >= 0
-                ? AppStrings.FormatText("AnalogKeyGlobalApplied",
-                    AppStrings.Text(continuous ? "DiagnosticProtocolEnabled" : "DiagnosticProtocolDisabled"),
-                    BottomDeadZoneOptions[_appliedDeadZone])
-                : AppStrings.Text("BlackSharkSaved");
+            _appliedContinuous = continuous;
+            StatusText = _lastAppliedSummary = AppStrings.Text("BlackSharkSaved");
         }, cancellationToken);
+    }
+
+    public string DeadZoneLabel => AppStrings.Text("RazerHidAnalogBottomDeadZone/Header");
+
+    private async Task<int> ReadDeadZoneAsync(RazerKeyboardService service, byte profile, CancellationToken token)
+    {
+        var state = await service.GetAnalogKeyBottomDeadZoneAsync(token, profile);
+        var index = _layout.BottomDeadZonePresets.IndexOf(state.Value);
+        return index >= 0 ? index : throw new InvalidDataException(AppStrings.Text("RazerHidAnalogDeadZoneUnreadable"));
+    }
+
+    internal Task ApplyDeadZoneAsync(int index, CancellationToken token = default)
+    {
+        if (!CanEditDeadZone || index < 0 || index >= _layout.BottomDeadZonePresets.Length || index == BottomDeadZoneIndex)
+            return Task.CompletedTask;
+        DeadZoneStatusText = string.Empty;
+        return RunAsync(async (service, profile) =>
+        {
+            async Task WriteAsync(int value, CancellationToken cancellationToken)
+            {
+                await service.SetAnalogKeyBottomDeadZoneAsync(_layout.BottomDeadZonePresets[value], cancellationToken, profile);
+                if (await ReadDeadZoneAsync(service, profile, cancellationToken) != value)
+                    throw new InvalidDataException(AppStrings.Text("RazerHidSmartTrackingReadbackMismatch"));
+            }
+
+            var previous = BottomDeadZoneIndex;
+            try
+            {
+                await WriteAsync(index, token);
+                BottomDeadZoneIndex = index;
+            }
+            catch (Exception error) when (IsExpected(error) || error is OperationCanceledException)
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try { await WriteAsync(previous, cleanup.Token); }
+                catch (Exception) { BottomDeadZoneIndex = -1; }
+                throw;
+            }
+        }, token, report: message => DeadZoneStatusText = message);
     }
 
     public async Task ApplySnapTapAsync(CancellationToken cancellationToken = default)

@@ -202,6 +202,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     public KeyboardAnalogViewModel? Analog => AnalogLayout is { } layout
         ? _analog ??= new KeyboardAnalogViewModel(layout, OpenService) : null;
     public Visibility AnalogVisibility => AnalogLayout is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility DeadZoneVisibility => AnalogLayout?.SupportsBottomDeadZone == true ? Visibility.Visible : Visibility.Collapsed;
     public Visibility KeyEditorVisibility => AnalogLayout is null ? MappingVisibility : Visibility.Visible;
     public Visibility KeyDiagramVisibility => RazerKeyboardService.GetAnalogLayout(_connection.DisplayProductId) is null
         ? MappingVisibility : Visibility.Visible;
@@ -623,13 +624,13 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
     }
 
-    internal async Task RefreshLiveStateAsync(CancellationToken cancellationToken = default, Func<bool>? triggersVisible = null)
+    internal async Task RefreshLiveStateAsync(CancellationToken cancellationToken, Func<bool> triggersVisible, Func<bool> deadZoneVisible)
     {
         await RefreshWirelessStateAsync(force: false, cancellationToken).ConfigureAwait(true);
         if (IsWirelessIdle || cancellationToken.IsCancellationRequested) return;
         await RefreshGameModeAsync(cancellationToken).ConfigureAwait(true);
         if (cancellationToken.IsCancellationRequested) return;
-        await RefreshAnalogProfileAsync(cancellationToken, triggersVisible).ConfigureAwait(true);
+        await RefreshAnalogProfileAsync(cancellationToken, triggersVisible, deadZoneVisible).ConfigureAwait(true);
         if (cancellationToken.IsCancellationRequested) return;
         await RefreshModTapAsync(cancellationToken).ConfigureAwait(true);
     }
@@ -750,12 +751,12 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
     }
 
-    internal async Task RefreshAnalogProfileAsync(CancellationToken cancellationToken, Func<bool>? triggersVisible)
+    internal async Task RefreshAnalogProfileAsync(CancellationToken cancellationToken, Func<bool> triggersVisible, Func<bool> deadZoneVisible)
     {
         if (IsBusy || IsWirelessIdle || _restoringProfile || Analog is not { } analog) return;
         try
         {
-            await analog.RefreshLiveAsync(triggersVisible, cancellationToken, _diagnostic);
+            await analog.RefreshLiveAsync(triggersVisible, deadZoneVisible, cancellationToken, _diagnostic);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
