@@ -67,9 +67,16 @@ public sealed class StudioLedLayout
 
     public IReadOnlyList<StudioInputMap> Inputs { get; }
 
+    private static readonly StudioLayoutCache<StudioLedLayout> Cache = new(ParseConfig);
+
     public static StudioLedLayout Parse(string ledConfigJson, int editionId = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ledConfigJson);
+        return Cache.Get(ledConfigJson, editionId);
+    }
+
+    private static StudioLedLayout ParseConfig(string ledConfigJson, int editionId)
+    {
         using var document = JsonDocument.Parse(ledConfigJson);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
@@ -126,7 +133,8 @@ public sealed class StudioLedLayout
             }
         }
 
-        return new StudioLedLayout(matrixRows, matrixColumns, deviceRows, deviceColumns, maxRegion, leds, inputs);
+        return new StudioLedLayout(matrixRows, matrixColumns, deviceRows, deviceColumns, maxRegion,
+            leds.AsReadOnly(), inputs.AsReadOnly());
     }
 
     /// <summary>Identity layout for a synthesized grid such as an ARGB controller.</summary>

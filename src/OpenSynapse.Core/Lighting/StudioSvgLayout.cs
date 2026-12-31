@@ -55,14 +55,21 @@ public static class StudioSvgLayoutParser
     // Some catalog payloads start with a newline or a byte order mark before the XML declaration.
     private static readonly char[] LeadingNoise = ['\uFEFF', ' ', '\t', '\r', '\n'];
 
+    private static readonly StudioLayoutCache<StudioSvgLayout> Cache = new(static (svg, _) => ParseSvg(svg));
+
     public static StudioSvgLayout Parse(string svg)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(svg);
+        return Cache.Get(svg);
+    }
+
+    private static StudioSvgLayout ParseSvg(string svg)
+    {
         var text = svg.TrimStart(LeadingNoise);
         try
         {
             var head = ReadHead(text);
-            return new StudioSvgLayout(head.Width, head.Height, ReadPaths(text, head.Rules));
+            return new StudioSvgLayout(head.Width, head.Height, ReadPaths(text, head.Rules).AsReadOnly());
         }
         catch (XmlException ex)
         {
