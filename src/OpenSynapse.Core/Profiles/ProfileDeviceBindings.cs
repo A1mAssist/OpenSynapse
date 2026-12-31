@@ -66,8 +66,7 @@ public static class ProfileDeviceBindings
     public static bool IsExcluded(ProfileDefinition profile, DeviceBindingKey device)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        var key = $"{device.VendorId:X4}:{device.ProductId:X4}:" + device.InstanceId.Trim();
-        return IsExcluded(profile, key);
+        return IsExcluded(profile, device.ProfileKey());
     }
 
     /// <summary>Removes the device and remembers that this profile should not re-add it.</summary>

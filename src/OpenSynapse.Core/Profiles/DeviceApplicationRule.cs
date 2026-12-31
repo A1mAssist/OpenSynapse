@@ -2,6 +2,8 @@ namespace OpenSynapse.Core.Profiles;
 
 public readonly record struct DeviceBindingKey(ushort VendorId, ushort ProductId, string InstanceId)
 {
+    internal string ProfileKey() => $"{VendorId:X4}:{ProductId:X4}:{InstanceId.Trim()}";
+
     public bool Equals(DeviceBindingKey other) =>
         VendorId == other.VendorId &&
         ProductId == other.ProductId &&

@@ -17,7 +17,7 @@ public sealed record DeviceApplicationSwitchChange(
 public sealed class DeviceApplicationSwitchCoordinator
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, DeviceApplicationSwitchState> _states = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<DeviceBindingKey, DeviceApplicationSwitchState> _states = new();
 
     public IReadOnlyDictionary<string, DeviceApplicationSwitchState> States
     {
@@ -26,7 +26,7 @@ public sealed class DeviceApplicationSwitchCoordinator
             lock (_gate)
             {
                 return _states.ToDictionary(
-                    pair => pair.Key,
+                    pair => pair.Key.ProfileKey(),
                     pair => Snapshot(pair.Value),
                     StringComparer.OrdinalIgnoreCase);
             }
@@ -38,7 +38,18 @@ public sealed class DeviceApplicationSwitchCoordinator
     {
         lock (_gate)
         {
-            return _states.TryGetValue(Key(device), out var state) ? Snapshot(state) : null;
+            return _states.TryGetValue(device, out var state) ? Snapshot(state) : null;
+        }
+    }
+
+    // Until a foreground rule has been restored, ordinary replay must leave its devices alone.
+    public IReadOnlySet<DeviceBindingKey> GetAppliedRuleBindings(ProfileDocument profiles)
+    {
+        lock (_gate)
+        {
+            return _states.Where(pair => pair.Value.ActiveRuleId is not null &&
+                    pair.Value.AppliedProfileName is { } applied && profiles.Profiles.ContainsKey(applied))
+                .Select(pair => pair.Key).ToHashSet();
         }
     }
 
@@ -67,13 +78,12 @@ public sealed class DeviceApplicationSwitchCoordinator
         bool manualChange,
         bool foregroundChanged)
     {
-        var online = connected.ToDictionary(
-            device => Key(device.Binding), device => device, StringComparer.OrdinalIgnoreCase);
+        var online = connected.Select(device => device.Binding).ToHashSet();
         var changes = new List<DeviceApplicationSwitchChange>();
 
         foreach (var (key, state) in _states)
         {
-            if (!online.ContainsKey(key))
+            if (!online.Contains(key))
             {
                 state.ActiveRuleId = null;
                 state.AppliedProfileName = null;
@@ -96,10 +106,12 @@ public sealed class DeviceApplicationSwitchCoordinator
             return changes;
         }
 
+        if (online.Count == 0) return changes;
+        var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, executablePath);
         foreach (var device in connected)
         {
+            if (!online.Remove(device.Binding)) continue;
             var state = StateLocked(device.Binding);
-            var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, executablePath);
             if (manualChange && state.ActiveRuleId is not null)
             {
                 state.HasManualOverride = true;
@@ -216,23 +228,19 @@ public sealed class DeviceApplicationSwitchCoordinator
         lock (_gate)
         {
             foreach (var device in devices)
-                if (_states.TryGetValue(Key(device), out var state) && state.ActiveRuleId is not null)
+                if (_states.TryGetValue(device, out var state) && state.ActiveRuleId is not null)
                     state.HasManualOverride = true;
         }
     }
 
     private DeviceApplicationSwitchState StateLocked(DeviceBindingKey device)
     {
-        var key = Key(device);
-        if (!_states.TryGetValue(key, out var state))
+        if (!_states.TryGetValue(device, out var state))
         {
-            _states[key] = state = new DeviceApplicationSwitchState();
+            _states[device] = state = new DeviceApplicationSwitchState();
         }
         return state;
     }
-
-    private static string Key(DeviceBindingKey device) =>
-        $"{device.VendorId:X4}:{device.ProductId:X4}:{device.InstanceId.Trim()}";
 
     private static DeviceApplicationSwitchState Snapshot(DeviceApplicationSwitchState state) => new()
     {

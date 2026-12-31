@@ -3,7 +3,6 @@ using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
-using OpenSynapse.Windows.Protocols;
 using OpenSynapse.App.Runtime;
 
 namespace OpenSynapse.App.ViewModels;
@@ -60,7 +59,7 @@ public sealed partial class RefreshWorkspace
     private DeviceApplicationSwitchDevice[] GetApplicationRuleDevices()
     {
         return _razerHid.CurrentConnections
-            .Where(IsRazerHidProfileTarget)
+            .Where(HidProfileReplay.IsTarget)
             .Select(connection => new DeviceApplicationSwitchDevice(
                 new DeviceBindingKey(RazerHidDeviceDefinition.VendorId, connection.Definition.ProductId, connection.InstanceId),
                 connection.ToDescriptor()))
@@ -72,15 +71,9 @@ public sealed partial class RefreshWorkspace
             .Concat(_accessories?.HeadsetRuleDevices ?? [])
             .Concat(_accessories?.KeyboardRuleDevices ?? [])
             .Concat(_packReplay?.RuleDevices ?? [])
-            .DistinctBy(device => $"{device.Binding.VendorId:X4}:{device.Binding.ProductId:X4}:{device.Binding.InstanceId}",
-                StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(device => device.Binding)
             .ToArray();
     }
-
-    private static bool IsRazerHidProfileTarget(RazerHidDeviceConnection connection) =>
-        connection.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard ||
-        connection.Definition.Category == DeviceCategory.Accessory &&
-        connection.Definition.ProductId == LeviathanV2XProtocol.ProductId;
 
     [NotProfileScoped]
     private async Task<bool> ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token,
@@ -286,8 +279,7 @@ public sealed partial class RefreshWorkspace
                     }
                 }
                 _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
-                if (result.Devices.Any(deviceResult =>
-                        RazerHidProfileApplier.ShouldRefreshMappings(deviceResult)))
+                if (result.Devices.Any(RazerHidProfileApplier.ShouldRefreshMappings))
                     _razerHid.InvalidateMappings(change.Device.InstanceId);
             }
             if (nativeChanges.Count > 0)
@@ -445,25 +437,14 @@ public sealed partial class RefreshWorkspace
     {
         var rules = _rulesDocument();
         if (!rules.Enabled) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var executablePath = _activeApplicationProvider.ExecutablePath;
-
-        static string Key(DeviceBindingKey binding) =>
-            $"{binding.VendorId:X4}:{binding.ProductId:X4}:{binding.InstanceId.Trim()}";
-
-        var profileNames = Profile.Profiles;
-        var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, executablePath);
-        var ruleApplies = rule is not null && profileNames.ContainsKey(rule.ProfileName);
-        var activeRuleKeys = _applicationSwitch.States
-            .Where(pair => pair.Value.ActiveRuleId is not null &&
-                pair.Value.AppliedProfileName is { } applied &&
-                profileNames.ContainsKey(applied))
-            .Select(pair => pair.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var rule = DeviceApplicationRuleCatalog.FindForExecutable(rules, _activeApplicationProvider.ExecutablePath);
+        var pendingRestore = rule is not null && Profile.Profiles.ContainsKey(rule.ProfileName)
+            ? null : _applicationSwitch.GetAppliedRuleBindings(Profile);
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!ruleApplies && activeRuleKeys.Count == 0) return targets;
+        if (pendingRestore is { Count: 0 }) return targets;
         foreach (var device in GetApplicationRuleDevices())
         {
-            if (ruleApplies || activeRuleKeys.Contains(Key(device.Binding))) targets.Add(device.Binding.InstanceId);
+            if (pendingRestore is null || pendingRestore.Contains(device.Binding)) targets.Add(device.Binding.InstanceId);
         }
 
         return targets;
@@ -552,34 +533,13 @@ public sealed partial class RefreshWorkspace
             result = await _packReplay.ApplyLoadedAsync(result, powerState, excludedInstanceIds, _applicationSwitch, cancellationToken);
         if (_razerHidProfileApplier is null) return result;
 
-        // USB enumeration omits receiver children and the instance keys used when saving settings.
-        var razerHidDevices = _razerHid.CurrentConnections
-            .Where(IsRazerHidProfileTarget)
-            .Where(connection => excludedInstanceIds?.Contains(connection.InstanceId) != true)
-            .Where(connection =>
-                !Profile.Profiles.TryGetValue(Profile.ActiveProfileName, out var activeProfile) ||
-                !ProfileDeviceBindings.IsExcluded(
-                    activeProfile, ProfileResolver.GetDeviceKey(connection.ToDescriptor())))
-            .Select(connection => connection.ToDescriptor())
-            .ToArray();
+        var razerHidDevices = HidProfileReplay.SelectTargets(Profile, _razerHid.CurrentConnections, excludedInstanceIds);
         if (razerHidDevices.Length == 0) return result;
 
         var razerHid = await _razerHidProfileApplier.ApplyAsync(
             Profile, razerHidDevices, powerState, cancellationToken,
             preserveOnboardSelection: true, isAutomatic: !_profiles.IsApplicationPending, mouseDpiReplay: _mouseDpiReplay);
-        foreach (var device in razerHidDevices.Where(device => razerHid.Devices.Any(result =>
-            result.DeviceId == device.Id && RazerHidProfileApplier.ShouldRefreshMappings(result))))
-            _razerHid.InvalidateMappings(device.InstanceId);
-        var applied = razerHid.Devices.Sum(device => device.Items.Count(item =>
-            item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified));
-        var unapplied = _profiles.SwitchNotificationPending
-            ? razerHid.Devices.Where(device => device.Status == ProfileDeviceApplyStatus.Skipped)
-                .SelectMany(device => device.Items).Select(item => item.Error).OfType<string>()
-            : [];
-        return new ProfileApplyResult(
-            result.AppliedCount + applied,
-            result.Errors.Concat(razerHid.Errors).Concat(unapplied).ToArray(),
-            result.EffectiveBladePerformanceMode);
+        return HidProfileReplay.Merge(result, razerHid, _profiles.SwitchNotificationPending, _razerHid.InvalidateMappings);
     }
 
     [NotProfileScoped]

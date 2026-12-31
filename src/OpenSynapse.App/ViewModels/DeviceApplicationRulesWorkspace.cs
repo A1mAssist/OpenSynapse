@@ -89,8 +89,7 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     {
         get
         {
-            if (_selected is not { } key || !_coordinator().States.TryGetValue(
-                $"{key.VendorId:X4}:{key.ProductId:X4}:{key.InstanceId.Trim()}", out var state) ||
+            if (_selected is not { } key || _coordinator().GetState(key) is not { } state ||
                 state.ActiveRuleId is null || state.AppliedProfileName is null) return string.Empty;
             var rule = _document.Rules.FirstOrDefault(item => item.Id == state.ActiveRuleId);
             return AppStrings.FormatText("ProfileEffectiveContext", state.AppliedProfileName,

@@ -61,7 +61,11 @@ public enum ProfileDeviceApplyStatus
 public sealed record ProfileDeviceApplyResult(
     string DeviceId,
     ProfileDeviceApplyStatus Status,
-    IReadOnlyList<ProfileSettingApplyResult> Items);
+    IReadOnlyList<ProfileSettingApplyResult> Items)
+{
+    // A shared receiver path cannot identify the child whose mappings changed.
+    public string? InstanceId { get; init; }
+}
 
 public sealed record DeviceProfileApplySummary(
     IReadOnlyList<ProfileDeviceApplyResult> Devices,
@@ -134,14 +138,15 @@ public sealed class DeviceProfileApplyCoordinator
                 ProfileDeviceBindings.IsExcluded(activeProfile, ProfileResolver.GetDeviceKey(device)))
             {
                 results[index] = new ProfileDeviceApplyResult(
-                    device.Id, ProfileDeviceApplyStatus.Skipped, []);
+                    device.Id, ProfileDeviceApplyStatus.Skipped, []) { InstanceId = device.InstanceId };
                 return;
             }
             await gate.WaitAsync(cancellationToken);
             try
             {
-                results[index] = await ApplyDeviceAsync(document, device, powerSource,
+                var result = await ApplyDeviceAsync(document, device, powerSource,
                     cancellationToken, preserveOnboardSelection, forceLighting, isAutomatic, mouseDpiReplay);
+                results[index] = result with { DeviceId = device.Id, InstanceId = device.InstanceId };
             }
             finally
             {
@@ -178,7 +183,7 @@ public sealed class DeviceProfileApplyCoordinator
         var profile = ProfileResolver.Resolve(document, device, powerSource);
         try
         {
-            var result = await applier.ApplyAsync(
+            return await applier.ApplyAsync(
                 new DeviceProfileApplyContext(document, device, powerSource, profile)
                 {
                     PreserveOnboardSelection = preserveOnboardSelection,
@@ -187,7 +192,6 @@ public sealed class DeviceProfileApplyCoordinator
                     MouseDpiReplay = mouseDpiReplay,
                 },
                 cancellationToken);
-            return result with { DeviceId = device.Id };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
