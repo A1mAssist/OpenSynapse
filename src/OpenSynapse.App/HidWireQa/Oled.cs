@@ -111,6 +111,10 @@ internal static partial class HidWireQa
         var guid = Enumerable.Range(1, 20).Select(i => (byte)i).ToArray();
         Check(Convert.ToHexString(raw, 0, 13) == "01000000E800000040000000E1" && raw[^1] == 0x20, "OLED raw image");
         Check(Billie.ReadImageIdentity([2, 7, .. guid]).Guid.SequenceEqual(guid), "Billie GUID slice");
+        var stored = new RazerOledStoredImageInfo(RazerOledImageKind.HomeImage, 1, 1, true, guid, 0x101, null);
+        Check(stored.Matches(guid.ToArray(), 0x101) && !stored.Matches(new byte[20], 0x101) &&
+            !stored.Matches(guid, 0x102) && !(stored with { Valid = false }).Matches(guid, 0x101) &&
+            !(stored with { Guid = null }).Matches(guid, 0x101), "OLED recovery needs the current slot's valid GUID and checksum");
         foreach (var animation in new[] { false, true })
         foreach (var headset in new[] { false, true })
         {

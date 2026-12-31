@@ -5,11 +5,6 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerKeyboardService : IRazerOledContentService
 {
-    private sealed record CachedOledContent(
-        byte[] RawBinary,
-        byte[] Guid,
-        int? FrameIntervalMs);
-
     private static readonly ConcurrentDictionary<string, CachedOledContent> s_oledContentCache =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -62,7 +57,8 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
 
         var previousInfo = await ReadOledImageInfoCoreAsync(
             request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
-        var hadCachedPrevious = s_oledContentCache.TryGetValue(cacheKey, out var previousCached);
+        var hadCachedPrevious = s_oledContentCache.TryGetValue(cacheKey, out var previousCached) &&
+            previousInfo.Matches(previousCached.Guid, previousCached.Checksum);
         progress?.Report(0);
         var upload = new OledFlashUpload(RazerBlackWidowOledFlashProtocol.Wire, transport.ExchangeAsync,
             token => ReadOledImageInfoCoreAsync(request.Kind, request.UserSlot, hardwareSlot, token),
@@ -114,7 +110,7 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
         var verified = await ReadOledImageInfoCoreAsync(
             request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
         var fps = verified.FramesPerSecond;
-        s_oledContentCache[cacheKey] = new CachedOledContent(raw, guid, request.FrameIntervalMs);
+        s_oledContentCache[cacheKey] = new(raw, transfer.Guid, transfer.Checksum, request.FrameIntervalMs);
         progress?.Report(100);
         return new RazerOledContentUploadResult(
             request.Kind,

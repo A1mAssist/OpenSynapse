@@ -3,6 +3,8 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+internal sealed record CachedOledContent(byte[] RawBinary, byte[] Guid, uint Checksum, int? FrameIntervalMs);
+
 // One upload and, only if the caller owns cached content for this slot, its compensation.
 internal sealed class OledFlashUpload(
     OledFlashWire wire,
@@ -33,8 +35,7 @@ internal sealed class OledFlashUpload(
         async ValueTask<HidReply> VerifyAsync()
         {
             var actual = await read(token).ConfigureAwait(false);
-            if (actual.Valid && actual.Checksum == transfer.Checksum && actual.Guid is not null &&
-                actual.Guid.AsSpan().SequenceEqual(transfer.Guid))
+            if (actual.Matches(transfer.Guid, transfer.Checksum))
                 return new(actual.Guid);
             if (verification.Read == verification.ReadLimit)
                 throw new InvalidDataException(

@@ -9,7 +9,11 @@ public sealed record RazerOledStoredImageInfo(
     bool Valid,
     byte[]? Guid,
     uint? Checksum,
-    byte? FramesPerSecond);
+    byte? FramesPerSecond)
+{
+    internal bool Matches(byte[] guid, uint checksum) =>
+        Valid && Checksum == checksum && Guid is not null && Guid.AsSpan().SequenceEqual(guid);
+}
 
 public sealed record RazerOledContentUploadRequest(
     RazerOledImageKind Kind,

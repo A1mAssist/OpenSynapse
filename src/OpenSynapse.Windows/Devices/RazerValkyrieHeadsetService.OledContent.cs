@@ -4,12 +4,7 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerValkyrieHeadsetService : IRazerOledContentService
 {
-    private sealed record CachedBillieContent(
-        byte[] RawBinary,
-        byte[] Guid,
-        int? FrameIntervalMs);
-
-    private readonly Dictionary<(RazerOledImageKind Kind, int HardwareSlot), CachedBillieContent>
+    private readonly Dictionary<(RazerOledImageKind Kind, int HardwareSlot), CachedOledContent>
         _billieContentCache = new();
 
     // AudioBillieT1Dongle (0568) is the only identity whose original bundle defines
@@ -47,9 +42,10 @@ public sealed partial class RazerValkyrieHeadsetService : IRazerOledContentServi
             guid,
             request.FrameIntervalMs);
         var key = (request.Kind, hardwareSlot);
-        var hadCachedPrevious = _billieContentCache.TryGetValue(key, out var previousCached);
         var previousInfo = await ReadOledImageInfoCoreAsync(
             request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
+        var hadCachedPrevious = _billieContentCache.TryGetValue(key, out var previousCached) &&
+            previousInfo.Matches(previousCached.Guid, previousCached.Checksum);
         progress?.Report(0);
         var upload = new OledFlashUpload(RazerBillieOledFlashProtocol.Wire, _transport.QueryAsync,
             token => ReadOledImageInfoCoreAsync(request.Kind, request.UserSlot, hardwareSlot, token),
@@ -104,7 +100,7 @@ public sealed partial class RazerValkyrieHeadsetService : IRazerOledContentServi
 
         var verified = await ReadOledImageInfoCoreAsync(
             request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
-        _billieContentCache[key] = new CachedBillieContent(raw, guid, request.FrameIntervalMs);
+        _billieContentCache[key] = new(raw, transfer.Guid, transfer.Checksum, request.FrameIntervalMs);
         progress?.Report(100);
         return new RazerOledContentUploadResult(
             request.Kind,
