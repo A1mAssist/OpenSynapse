@@ -582,14 +582,15 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     {
         if (!Has(connection, RazerHidBackendCapability.OnboardProfileRead)) return null;
         try { return await _service.GetOnboardProfileIdsAsync(connection, cancellationToken); }
-        catch (Exception exception) when (
-            exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
-                RazerReportMismatchException or NotSupportedException or
-                InvalidOperationException or IOException)
+        catch (Exception exception) when (IsOptionalReadFailure(exception))
         {
             return null;
         }
     }
+
+    private static bool IsOptionalReadFailure(Exception error) =>
+        error is RazerDeviceTimeoutException or RazerCommandRejectedException or RazerReportMismatchException
+            or NotSupportedException or InvalidOperationException or IOException;
 
     private async Task ApplyButtonMappingsAsync(
         RazerHidDeviceConnection connection,
@@ -759,14 +760,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     assignments[(group.Key, buttonId)] = assignment;
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception exception) when (
-                exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
-                    RazerReportMismatchException or NotSupportedException or
-                    InvalidOperationException or IOException or InvalidDataException)
+            catch (Exception exception) when (IsOptionalReadFailure(exception) || exception is InvalidDataException)
             {
                 // Multi-key reads are an optimization. A firmware that rejects
                 // them falls back to the per-key path below.
@@ -789,14 +783,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 connection, buttons.Distinct().ToArray(), cancellationToken).ConfigureAwait(false);
             return actuations.ToDictionary(pair => pair.Key, pair => pair.Value);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (
-            exception is RazerDeviceTimeoutException or RazerCommandRejectedException or
-                RazerReportMismatchException or NotSupportedException or
-                InvalidOperationException or IOException or InvalidDataException)
+        catch (Exception exception) when (IsOptionalReadFailure(exception) || exception is InvalidDataException)
         {
             // Without a read-back the safe choice is to write the requested band.
             return [];

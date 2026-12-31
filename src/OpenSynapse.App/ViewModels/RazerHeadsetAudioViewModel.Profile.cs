@@ -433,18 +433,12 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private static double[]? ReadBandLevels(IReadOnlyDictionary<string, int>? source)
     {
-        if (source is not { Count: 5 or 8 or 10 })
-        {
-            return null;
-        }
+        if (source is not { Count: 5 or 8 or 10 }) return null;
 
         var levels = new double[source.Count];
         for (var index = 0; index < levels.Length; index++)
         {
-            if (!source.TryGetValue(index.ToString(CultureInfo.InvariantCulture), out var level))
-            {
-                return null;
-            }
+            if (!source.TryGetValue(index.ToString(CultureInfo.InvariantCulture), out var level)) return null;
             levels[index] = level;
         }
         return levels;
