@@ -51,6 +51,13 @@ public sealed partial class HeadsetAudioProfileApplier
             return;
         }
 
+        // Changing routes or presets can change the enhancement values returned by THX.
+        void AcceptReadback(ThxAudioStatus status)
+        {
+            state = status.State ?? state;
+            EnsureThxApplied(status);
+        }
+
         if (profile.ThxSpatialEnabled is { } spatial && spatial != state.SpatialEnabled)
         {
             await ApplyAsync(
@@ -59,7 +66,7 @@ public sealed partial class HeadsetAudioProfileApplier
                 {
                     var status = await ApplySpatialWithOdessaFirmwareEqAsync(
                         controller, connection, spatial, _diagnostic, token);
-                    EnsureThxApplied(status);
+                    AcceptReadback(status);
                 },
                 results,
                 cancellationToken);
@@ -77,7 +84,7 @@ public sealed partial class HeadsetAudioProfileApplier
                 {
                     var status = await controller.SetEqualizerAsync(
                         ThxAudioEndpoint.Headphones, equalizer, token);
-                    EnsureThxApplied(status);
+                    AcceptReadback(status);
                 },
                 results,
                 cancellationToken);
@@ -105,7 +112,7 @@ public sealed partial class HeadsetAudioProfileApplier
                             ThxAudioEndpoint.Headphones, preset, token)
                         : await controller.SelectPresetAsync(
                             ThxAudioEndpoint.Headphones, preset, bands, token);
-                    EnsureThxApplied(status);
+                    AcceptReadback(status);
                 },
                 results,
                 cancellationToken);
@@ -133,7 +140,7 @@ public sealed partial class HeadsetAudioProfileApplier
                     {
                         var status = await controller.SetGainsAsync(
                             ThxAudioEndpoint.Headphones, desiredBands, token);
-                        EnsureThxApplied(status);
+                        AcceptReadback(status);
                     },
                     results,
                     cancellationToken);
@@ -244,7 +251,7 @@ public sealed partial class HeadsetAudioProfileApplier
 
         if (current is not null &&
             current.Enabled == desiredEnabled.Value &&
-            current.LevelPercent == desiredLevel.Value)
+            (!desiredEnabled.Value || current.LevelPercent == desiredLevel.Value))
         {
             results.Add(Skipped(key));
             return;

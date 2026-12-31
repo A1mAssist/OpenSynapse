@@ -99,13 +99,14 @@ public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDis
         CancellationToken cancellationToken = default) =>
         SendAsync("setCaptureGains", endpoint, cancellationToken, gainsDb: gainsDb.ToArray());
 
-    public Task<ThxAudioStatus> SetEnhancementAsync(
+    public async Task<ThxAudioStatus> SetEnhancementAsync(
         ThxAudioEndpoint endpoint,
         ThxAudioEnhancementKind kind,
         bool enabled,
         int? levelPercent,
-        CancellationToken cancellationToken = default) =>
-        SendAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var status = await SendAsync(
             "setEnhancement",
             endpoint,
             cancellationToken,
@@ -120,9 +121,30 @@ public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDis
                 ThxAudioEnhancementKind.CaptureVocalClarity => "captureVocalClarity",
                 ThxAudioEnhancementKind.CaptureNoiseReduction => "captureNoiseReduction",
                 ThxAudioEnhancementKind.CaptureVoiceGate => "captureVoiceGate",
-                _ => "voiceClarity",
+                _ => throw new ArgumentOutOfRangeException(nameof(kind)),
             },
-            levelPercent: levelPercent);
+            levelPercent: levelPercent).ConfigureAwait(false);
+        return VerifyRenderEnhancement(status, kind, enabled, levelPercent);
+    }
+
+    internal static ThxAudioStatus VerifyRenderEnhancement(
+        ThxAudioStatus status, ThxAudioEnhancementKind kind, bool enabled, int? levelPercent)
+    {
+        if (!status.IsAvailable) return status;
+        ThxAudioEnhancement? actual;
+        switch (kind)
+        {
+            case ThxAudioEnhancementKind.SoundNormalization: actual = status.State?.SoundNormalization; break;
+            case ThxAudioEnhancementKind.VoiceClarity: actual = status.State?.VoiceClarity; break;
+            case ThxAudioEnhancementKind.BassBoost: actual = status.State?.BassBoost; break;
+            default: return status;
+        }
+        // THX retains the previous level when disabling an effect.
+        return status.Availability == ThxAudioAvailability.Available && status.State is { CanEdit: true } &&
+            actual?.Enabled == enabled && (!enabled || levelPercent is null || actual.LevelPercent == levelPercent)
+            ? status
+            : status with { Availability = ThxAudioAvailability.OperationRejected, Error = $"ThxOperationRejected:setEnhancement:{kind}" };
+    }
 
     public bool CanInstallComponents =>
         ThxHeadsetAdmission.GetProfile(_productId)?.InstallerPage > 0;

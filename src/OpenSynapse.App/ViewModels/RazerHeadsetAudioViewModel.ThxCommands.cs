@@ -684,7 +684,9 @@ public sealed partial class RazerHeadsetAudioViewModel
     private void ApplyThxStatus(ThxAudioStatus status)
     {
         _diagnostic?.Invoke(
-            $"thx result availability={status.Availability} error={status.Error ?? "-"}");
+            $"thx result availability={status.Availability} error={status.Error ?? "-"} pid={_connection.ProductId:X4} " +
+            $"spatial={status.State?.SpatialEnabled} preset={status.State?.SelectedPresetId ?? "-"} " +
+            $"normalization={status.State?.SoundNormalization} bass={status.State?.BassBoost} voice={status.State?.VoiceClarity}");
         if (status.State is { } state)
         {
             ApplyThxState(state);
