@@ -63,9 +63,13 @@
     "animation": { "header": 4, "data": 5, "length": 512, "frames": 0, "intervalBE": 2, "guid": 4 },
     "image": { "header": 18, "data": 19, "length": 64, "widthBE": 0, "heightBE": 2, "guid": 4, "checksumBE": 60 },
     "status": { "busy": 1, "success": 2, "failed": 3, "unsupported": 5 },
+    "dataRetry": { "attempts": 4, "timeoutDelayMs": 20, "statusDelayMs": 20 },
+    "verificationReads": 4, "recoveryTimeoutMs": 8000,
     "keyboard": { "reportId": 0, "chunk": 60, "animationChecksumBE": 24,
+      "headerRetry": { "attempts": 4, "timeoutDelayMs": 20, "statusDelayMs": 20 }, "verificationDelayMs": 60,
       "responseCommand": 0, "responseStatus": 1, "requireReportId": false, "allowPadding": false },
     "billie": { "reportId": 10, "chunk": 59, "animationChecksumBE": 508,
+      "headerRetry": { "attempts": 5, "timeoutDelayMs": 300, "statusDelayMs": 200 }, "verificationDelayMs": 100,
       "responseCommand": 1, "responseStatus": 2, "requireReportId": true, "allowPadding": true }
   }
 }

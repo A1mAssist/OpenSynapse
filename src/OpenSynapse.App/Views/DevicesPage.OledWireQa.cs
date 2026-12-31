@@ -1,5 +1,6 @@
 #if DEBUG
 using System.Buffers.Binary;
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 using Billie = OpenSynapse.Windows.Protocols.RazerBillieOledProtocol;
 using Keyboard = OpenSynapse.Windows.Protocols.RazerOledProtocol;
@@ -157,6 +158,48 @@ public sealed partial class DevicesPage
         Check(!RazerBillieOledFlashProtocol.TryParseResponse(ack, 5, out _), "Billie OLED wrong report ID");
         Reject<ArgumentOutOfRangeException>(() => RazerBlackWidowOledFlashProtocol.BuildTransfer(RazerOledImageKind.Animation, 1, raw, guid, 100));
         Reject<ArgumentOutOfRangeException>(() => RazerBillieOledFlashProtocol.BuildTransfer(RazerOledImageKind.Animation, 2, raw, guid, 29));
+
+        Check(OledFlashWire.DataRetry == new OledFlashWire.Retry(4, 20, 20) &&
+            OledFlashWire.VerificationReads == 4 && OledFlashWire.RecoveryTimeoutMs == 8000, "OLED transfer limits");
+        foreach (var headset in new[] { false, true })
+        {
+            var wire = headset ? RazerBillieOledFlashProtocol.Wire : RazerBlackWidowOledFlashProtocol.Wire;
+            Check(wire.HeaderRetry == (headset ? new OledFlashWire.Retry(5, 300, 200) : OledFlashWire.DataRetry) &&
+                wire.VerificationDelayMs == (headset ? 100 : 60), "OLED header and verification timing");
+            var image = wire.BuildTransfer(RazerOledImageKind.HomeImage, 1, raw, guid, null);
+            var transfer = image with { DataPackets = [image.DataPackets[0]] };
+            var replies = new Queue<(byte Command, byte? Status)>([
+                (0x12, 2), (0x13, null), (0x13, 1), (0x13, 3), (0x13, 2), // timeout, busy, failed, accepted
+                (0x12, 5), (0x12, 2), (0x13, 1), // unsupported, then cancel during busy
+            ]);
+            using var stop = new CancellationTokenSource();
+            var reads = 0;
+            OledFlashUpload Create() => new(wire, Exchange, _ => Task.FromResult(new RazerOledStoredImageInfo(
+                RazerOledImageKind.HomeImage, 1, 1, true, ++reads == 1 ? new byte[20] : guid, image.Checksum, null)),
+                "OLED", "OLED");
+            var upload = Create();
+            Check(upload.SendAndVerifyAsync(transfer, null, default).GetAwaiter().GetResult() == 2 &&
+                upload.HeaderAccepted && reads == 2 && replies.Count == 3, "OLED stale GUID polls without rewriting");
+            var unsupported = Create();
+            Reject<NotSupportedException>(() => unsupported.SendAndVerifyAsync(transfer, null, default).GetAwaiter().GetResult());
+            Check(!unsupported.HeaderAccepted && replies.Count == 2, "OLED unsupported header cannot authorize recovery");
+            Reject<OperationCanceledException>(() => Create().SendAndVerifyAsync(transfer, null, stop.Token).GetAwaiter().GetResult());
+            Check(reads == 2 && replies.Count == 0, "OLED cancel stops retries and verification");
+
+            Task<byte[]?> Exchange(byte[] report, Func<byte[], bool> match, CancellationToken token)
+            {
+                var (command, status) = replies.Dequeue();
+                Check(report[1] == command && report[0] == (headset ? 10 : 0), "OLED retry report");
+                if (status is null) return Task.FromResult<byte[]?>(null);
+                var response = new byte[64];
+                if (headset) response[0] = 10;
+                response[headset ? 1 : 0] = command;
+                response[headset ? 2 : 1] = status.Value;
+                Check(match(response), "OLED retry ACK");
+                if (replies.Count == 0) stop.Cancel();
+                return Task.FromResult<byte[]?>(response);
+            }
+        }
 
         static void Reject<T>(Action action) where T : Exception
         {

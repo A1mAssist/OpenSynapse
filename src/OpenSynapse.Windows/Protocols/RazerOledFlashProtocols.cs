@@ -70,8 +70,23 @@ internal static class RazerBillieOledFlashProtocol
 
 internal sealed class OledFlashWire
 {
+    internal readonly record struct Retry(int Attempts, int TimeoutDelayMs, int StatusDelayMs)
+    {
+        internal static Retry Parse(PackJson plan)
+        {
+            plan.Object("attempts", "timeoutDelayMs", "statusDelayMs");
+            return new(plan["attempts"].Integer(1, 5), plan["timeoutDelayMs"].Integer(1, 1000),
+                plan["statusDelayMs"].Integer(1, 1000));
+        }
+    }
+
     private static readonly PackJson Layout = RazerOledWire.Flash.Object("packetLength", "responseLength", "commandOffset",
-        "data", "header", "animation", "image", "status", "keyboard", "billie");
+        "data", "header", "animation", "image", "status", "keyboard", "billie", "dataRetry", "verificationReads", "recoveryTimeoutMs");
+    internal static readonly Retry DataRetry = Retry.Parse(Layout["dataRetry"]);
+    internal static readonly int VerificationReads = Layout["verificationReads"].Integer(1, 4),
+        RecoveryTimeoutMs = Layout["recoveryTimeoutMs"].Integer(1, 8000);
+    internal Retry HeaderRetry { get; }
+    internal int VerificationDelayMs { get; }
     private static readonly PackJson Data = Layout["data"].Object("length", "indexBE", "payload");
     private static readonly PackJson Header = Layout["header"].Object("slot", "frames", "packetsBE", "widthBE", "heightBE");
     private static readonly PackJson Animation = Layout["animation"].Object("header", "data", "length", "frames", "intervalBE", "guid");
@@ -111,7 +126,9 @@ internal sealed class OledFlashWire
     internal OledFlashWire(string name)
     {
         var variant = Layout[name].Object("reportId", "chunk", "animationChecksumBE", "responseCommand",
-            "responseStatus", "requireReportId", "allowPadding");
+            "responseStatus", "requireReportId", "allowPadding", "headerRetry", "verificationDelayMs");
+        HeaderRetry = Retry.Parse(variant["headerRetry"]);
+        VerificationDelayMs = variant["verificationDelayMs"].Integer(1, 1000);
         _reportId = variant["reportId"].Byte();
         _chunk = variant["chunk"].Integer(1, PacketLength - PayloadOffset);
         _animationChecksum = variant["animationChecksumBE"].Integer(0, AnimationLength - 4);

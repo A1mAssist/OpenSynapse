@@ -49,6 +49,12 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
             request.FrameIntervalMs);
         var cacheKey = OledCacheKey(request.Kind, hardwareSlot);
 
+        // The feature and flash collections may have distinct interface paths. Keep both
+        // admitted until the last readback or compensation and disposal of the owned transport.
+        cancellationToken.ThrowIfCancellationRequested();
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_devicePath);
+        using var flashMaintenance = string.IsNullOrWhiteSpace(_oledFlashDevicePath) ? null
+            : RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(_oledFlashDevicePath);
         await using var ownedTransport = CreateOwnedFlashTransport();
         var transport = _oledFlashTransport ?? ownedTransport;
         if (transport is null)
@@ -58,65 +64,31 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
             request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
         var hadCachedPrevious = s_oledContentCache.TryGetValue(cacheKey, out var previousCached);
         progress?.Report(0);
-        var lastSentPackets = 0;
+        var upload = new OledFlashUpload(RazerBlackWidowOledFlashProtocol.Wire, transport.ExchangeAsync,
+            token => ReadOledImageInfoCoreAsync(request.Kind, request.UserSlot, hardwareSlot, token),
+            "02B3 OLED", "OLED");
         int totalPackets;
         try
         {
-            totalPackets = await SendTransferAndVerifyAsync(
-                transport,
-                request.Kind,
-                request.UserSlot,
-                hardwareSlot,
-                raw,
-                info,
-                guid,
-                request.FrameIntervalMs,
-                transfer,
-                progress,
-                count => lastSentPackets = count,
-                cancellationToken).ConfigureAwait(false);
+            totalPackets = await upload.SendAndVerifyAsync(transfer, progress, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        // Cancellation and unsupported commands never authorize more writes.
+        catch (Exception exception) when (exception is not (OperationCanceledException or NotSupportedException))
         {
-            // The original client stops sending on cancel and leaves the slot as it is.
-            // A rollback here would keep writing hardware after the user asked to stop.
-            throw;
-        }
-        catch (NotSupportedException)
-        {
-            // The firmware rejected the flash command itself. Callers gate the
-            // capability on this type, so it must not be masked as a transfer error.
-            throw;
-        }
-        catch (Exception exception)
-        {
-            var restored = false;
+            cancellationToken.ThrowIfCancellationRequested();
             var warning = string.Empty;
-            if (lastSentPackets > 0 && hadCachedPrevious && previousCached is not null)
+            if (upload.HeaderAccepted && hadCachedPrevious && previousCached is not null)
             {
                 try
                 {
-                    using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    using var recovery = new CancellationTokenSource(OledFlashWire.RecoveryTimeoutMs);
                     var previousTransfer = RazerBlackWidowOledFlashProtocol.BuildTransfer(
                         request.Kind,
                         hardwareSlot,
                         previousCached.RawBinary,
                         previousCached.Guid,
                         previousCached.FrameIntervalMs);
-                    await SendTransferAndVerifyAsync(
-                        transport,
-                        request.Kind,
-                        request.UserSlot,
-                        hardwareSlot,
-                        previousCached.RawBinary,
-                        RazerOledImageProtocol.Validate(previousCached.RawBinary, request.Kind),
-                        previousCached.Guid,
-                        previousCached.FrameIntervalMs,
-                        previousTransfer,
-                        progress: null,
-                        packetSent: null,
-                        recovery.Token).ConfigureAwait(false);
-                    restored = true;
+                    await upload.SendAndVerifyAsync(previousTransfer, progress: null, recovery.Token).ConfigureAwait(false);
                     warning = "Upload failed; the previous content uploaded in this session was restored.";
                 }
                 catch (Exception recoveryException)
@@ -126,7 +98,7 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
                         $"Upload failed and restoring cached previous content also failed: {recoveryException.Message}";
                 }
             }
-            else if (lastSentPackets > 0)
+            else if (upload.HeaderAccepted)
             {
                 warning =
                     previousInfo.Valid
@@ -134,8 +106,6 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
                         : "Upload failed. The slot has no restorable previous image; re-upload the slot before use.";
             }
 
-            if (restored)
-                throw new IOException($"{exception.Message} {warning}", exception);
             throw new IOException(
                 string.IsNullOrEmpty(warning) ? exception.Message : $"{exception.Message} {warning}",
                 exception);
@@ -195,113 +165,6 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
         _diagnostic?.Invoke(
             $"keyboard {label}: write-only size={request[6]}, class=0x{request[7]:X2}, command=0x{request[8]:X2}");
         await session.SendAsync(request, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<int> SendTransferAndVerifyAsync(
-        IRazerOledFlashTransport transport,
-        RazerOledImageKind kind,
-        int userSlot,
-        int hardwareSlot,
-        byte[] raw,
-        RazerOledRawImageInfo info,
-        byte[] guid,
-        int? frameIntervalMs,
-        RazerOledFlashTransfer transfer,
-        IProgress<double>? progress,
-        Action<int>? packetSent,
-        CancellationToken cancellationToken)
-    {
-        await SendFlashPacketAsync(
-            transport,
-            transfer.HeaderPacket,
-            maxAttempts: 4,
-            cancellationToken).ConfigureAwait(false);
-        packetSent?.Invoke(1);
-        var total = transfer.DataPackets.Count + 1;
-        for (var index = 0; index < transfer.DataPackets.Count; index++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            await SendFlashPacketAsync(
-                transport,
-                transfer.DataPackets[index],
-                maxAttempts: 4,
-                cancellationToken).ConfigureAwait(false);
-            packetSent?.Invoke(index + 2);
-            progress?.Report(100d * (index + 1) / total);
-        }
-
-        string? verificationError = null;
-        for (var attempt = 0; attempt < 4; attempt++)
-        {
-            var actual = await ReadOledImageInfoCoreAsync(
-                kind, userSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
-            if (actual.Valid &&
-                actual.Checksum == info.Checksum &&
-                actual.Guid is not null &&
-                actual.Guid.AsSpan().SequenceEqual(guid))
-            {
-                // 0x90 (checksum) and 0x91 (FPS) exist in the original bundles but are
-                // never called by the original client, so a missing FPS value is not a
-                // hard failure; GUID/checksum equality is the verified acceptance test.
-                return total;
-            }
-            else
-            {
-                verificationError =
-                    $"OLED readback mismatch: valid={actual.Valid} checksum=0x{actual.Checksum?.ToString("X8") ?? "none"}.";
-            }
-            if (attempt < 3)
-                await Task.Delay(60, cancellationToken).ConfigureAwait(false);
-        }
-        throw new InvalidDataException(
-            verificationError ?? "OLED image verification failed after upload.");
-    }
-
-    private async Task SendFlashPacketAsync(
-        IRazerOledFlashTransport transport,
-        byte[] packet,
-        int maxAttempts,
-        CancellationToken cancellationToken)
-    {
-        var wire = RazerBlackWidowOledFlashProtocol.Wire;
-        var output = wire.WrapReport(packet);
-        var command = OledFlashWire.Command(packet);
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var response = await transport.ExchangeAsync(
-                output,
-                candidate => wire.TryParseResponse(candidate, command, out _),
-                cancellationToken).ConfigureAwait(false);
-            if (response is null)
-            {
-                if (attempt < maxAttempts)
-                {
-                    await Task.Delay(20, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-                throw new IOException(
-                    $"02B3 OLED flash command 0x{command:X2} timed out after {maxAttempts} attempt(s).");
-            }
-
-            var status = RazerBlackWidowOledFlashProtocol.ParseResponse(response, command);
-            switch (status)
-            {
-                case RazerOledFlashStatus.Success:
-                    return;
-                case RazerOledFlashStatus.Busy:
-                case RazerOledFlashStatus.Failed when attempt < maxAttempts:
-                    await Task.Delay(20, cancellationToken).ConfigureAwait(false);
-                    break;
-                case RazerOledFlashStatus.Unsupported:
-                    throw new NotSupportedException(
-                        $"02B3 OLED flash command 0x{command:X2} is not supported by this firmware.");
-                default:
-                    throw new IOException(
-                        $"02B3 OLED flash command 0x{command:X2} failed with status 0x{(byte)status:X2}.");
-            }
-        }
-        throw new IOException($"02B3 OLED flash command 0x{command:X2} did not succeed.");
     }
 
     private async Task<RazerOledStoredImageInfo> ReadOledImageInfoCoreAsync(
