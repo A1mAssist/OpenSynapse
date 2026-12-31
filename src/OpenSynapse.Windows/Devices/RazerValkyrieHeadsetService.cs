@@ -44,7 +44,11 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
     {
         // Separate from the transport's per-command gate: an EQ edit spans several commands.
         _eqGate = RazerFeatureTransport.EndpointGate($"AudioValkyrie EQ:{devicePath}");
-        if (SupportsOledImageContent) _oledUploadGate = OledFlashLease.For(devicePath);
+        if (SupportsOledImageContent)
+        {
+            _oledDevicePath = devicePath;
+            _oledUploadGate = OledFlashLease.For(devicePath);
+        }
     }
 
     internal RazerValkyrieHeadsetService(
