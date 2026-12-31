@@ -16,8 +16,8 @@ public sealed partial class DevicesPage : UserControl
                     () => (DataContext as MainViewModel)?.CapsLockLights, () => Host?.LifetimeToken ?? default);
                 break;
             case nameof(KeyboardGameModeAutoApply):
-                AttachKeyboard(KeyboardGameModeAutoApply, device => device.PrepareGameModeAutoApply(Lifetime));
-                AttachKeyboard(KeyboardGameModeOptionsAutoApply, device => device.PrepareGameModeOptionsAutoApply(Lifetime));
+                AttachKeyboard(KeyboardGameModeAutoApply.MainEditor, device => device.PrepareGameModeAutoApply(Lifetime));
+                AttachKeyboard(KeyboardGameModeAutoApply.OptionsEditor, device => device.PrepareGameModeOptionsAutoApply(Lifetime));
                 break;
             case nameof(KeyboardPolling): AttachKeyboard(KeyboardPollingAutoApply, device => device.PreparePollingAutoApply(Lifetime)); break;
             case nameof(KeyboardLighting):
@@ -25,6 +25,10 @@ public sealed partial class DevicesPage : UserControl
                 InitializePresetLighting("keyboard");
                 break;
             case nameof(KeyboardModTapAutoApply): AttachKeyboard(KeyboardModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime)); break;
+            case nameof(KeyboardPresetProfiles):
+                KeyboardPresetProfiles.GetLifetime = () => Lifetime;
+                ObserveTriggerEditor(KeyboardPresetProfiles);
+                break;
             case nameof(KeyboardDeadZone):
                 AutomationProperties.SetLabeledBy(KeyboardDeadZoneSelector, KeyboardDeadZoneLabel);
                 KeyboardDeadZoneSelector.SelectionRequested += async (sender, index) =>

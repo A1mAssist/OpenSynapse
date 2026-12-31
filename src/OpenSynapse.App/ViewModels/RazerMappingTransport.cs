@@ -365,7 +365,7 @@ public sealed class RazerViperMappingTransport(
 /// This adapter adds the same shared mapping row contract without creating a second
 /// keyboard-specific action model.
 /// </summary>
-public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service) : IRazerMappingTransport
+public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service, Func<byte?>? loadedSlot = null) : IRazerMappingTransport
 {
     internal bool HasDedicatedMacroKeys => service.MacroKeys.Count > 0;
 
@@ -373,9 +373,14 @@ public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service) 
         IReadOnlyList<byte> buttons, CancellationToken cancellationToken = default) =>
         service.GetMappingActuationsAsync(buttons, cancellationToken);
 
-    public Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation actuation,
-        CancellationToken cancellationToken = default) =>
-        service.SetMappingActuationAsync(button, mode, actuation, cancellationToken);
+    public async Task SetActuationAsync(byte button, byte mode, RazerAnalogActuation actuation,
+        CancellationToken cancellationToken = default)
+    {
+        var slot = RequireLoadedSlot();
+        if (slot is not null && await service.ResolveActiveProfileIdAsync(cancellationToken) != slot)
+            throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+        await service.SetMappingActuationAsync(button, mode, actuation, cancellationToken, slot);
+    }
 
     public Task<IReadOnlyList<byte>> GetButtonIdsAsync(CancellationToken cancellationToken = default) =>
         service.GetMappingButtonIdsAsync(cancellationToken);
@@ -400,5 +405,8 @@ public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service) 
         IReadOnlyList<byte> data,
         CancellationToken cancellationToken = default) =>
         service.SetMappingAssignmentAsync(
-            buttonId, mode, functionId, data.ToArray(), cancellationToken);
+            buttonId, mode, functionId, data.ToArray(), cancellationToken, RequireLoadedSlot());
+
+    private byte? RequireLoadedSlot() => loadedSlot is null ? null : loadedSlot() ??
+        throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
 }

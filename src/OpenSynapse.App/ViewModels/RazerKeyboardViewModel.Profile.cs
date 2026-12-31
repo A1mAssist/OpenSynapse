@@ -117,7 +117,7 @@ public sealed partial class RazerKeyboardViewModel
 
         if (keyboard.ButtonMappings is { Count: > 0 } mappings)
         {
-            await ApplyPersistedMappingsAsync(mappings, cancellationToken, errors);
+            await ApplyPersistedMappingsAsync(mappings, keyboard.MappingOnboardProfileId, cancellationToken, errors);
         }
 
         if (keyboard.Oled is not null)
@@ -416,10 +416,20 @@ public sealed partial class RazerKeyboardViewModel
     [NotProfileScoped]
     private async Task ApplyPersistedMappingsAsync(
         IReadOnlyList<ButtonMappingProfile> mappings,
+        int? onboardSlot,
         CancellationToken cancellationToken,
         List<string>? errors = null)
     {
-        var transport = new RazerKeyboardMappingTransport(OpenService());
+        var service = OpenService();
+        byte? slot = null;
+        if (HasPresetProfiles)
+        {
+            if (onboardSlot is not (> 0 and <= byte.MaxValue)) return;
+            slot = (byte)onboardSlot.Value;
+            if (RazerKeyboardService.IsFactoryPreset(_connection.DisplayProductId, slot.Value) ||
+                await service.TryGetActiveOnboardProfileIdAsync(cancellationToken) != slot) return;
+        }
+        var transport = new RazerKeyboardMappingTransport(service, slot.HasValue ? () => slot : null);
         var fallback = await RazerMappingAssetService.Shared.GetFallbackButtonIdsAsync(
             RazerProductAliases.Canonical(_connection.ProductId),
             RazerMappingDeviceKind.Keyboard,

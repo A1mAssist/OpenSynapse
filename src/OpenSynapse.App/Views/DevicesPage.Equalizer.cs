@@ -125,6 +125,8 @@ public sealed partial class DevicesPage
                     CanRefreshTriggers(KeyboardTriggers, keyboard.Analog);
                 bool DeadZoneVisible() => Current() && ReferenceEquals(ViewModel.Accessories.SelectedKeyboard, keyboard) &&
                     CanRefreshTriggers(KeyboardDeadZone, keyboard.Analog);
+                if (Current() && CanRefreshTriggers(KeyboardPresetProfiles, keyboard))
+                    await keyboard.LoadPresetProfilesAsync(timeout.Token);
                 if (!triggersOnly) await keyboard.RefreshLiveStateAsync(timeout.Token, Visible, DeadZoneVisible);
                 else if (keyboard.Analog is { SupportsAnalog: true } && (Visible() || DeadZoneVisible()))
                     await keyboard.RefreshAnalogProfileAsync(timeout.Token, Visible, DeadZoneVisible);

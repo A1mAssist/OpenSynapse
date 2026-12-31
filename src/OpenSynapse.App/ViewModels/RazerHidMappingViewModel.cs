@@ -152,7 +152,15 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
     public double ContentOpacity => IsBusy ? 0.55 : 1;
     public bool CanRead => !IsBusy;
-    private bool CanEditLayer => !IsBusy && _readStarting == 0 && _loaded &&
+    internal Func<bool>? CanEditActiveOnboardProfile { get; set; }
+    internal bool HasPendingMappingIo => IsBusy || _readStarting != 0;
+    internal void RefreshOnboardProfileAccess()
+    {
+        OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanRestoreDefaults));
+    }
+
+    private bool CanEditLayer => !IsBusy && _readStarting == 0 && _loaded && CanEditActiveOnboardProfile?.Invoke() != false &&
         (!UsesHostKeyboard || _softwareMappingAvailabilityError.Length == 0);
     public bool CanRestoreDefaults => CanEditLayer && _canWrite && Rows.Count > 0;
     public bool CanApply => CanEditLayer && EditedRows.Any(row =>

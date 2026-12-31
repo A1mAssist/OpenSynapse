@@ -42,6 +42,7 @@ public sealed partial class RazerKeyboardViewModel
         OnPropertyChanged(nameof(FirmwareUpdateDownloadVisibility));
         OnPropertyChanged(nameof(IsFirmwareMaintained));
         OnPropertyChanged(nameof(CanEdit));
+        RefreshPresetAccess();
     }
 
     private async Task<string?> ReadFirmwareAfterUpdateAsync(CancellationToken token)

@@ -1,0 +1,185 @@
+using Microsoft.UI.Xaml;
+using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Profiles;
+using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
+
+namespace OpenSynapse.App.ViewModels;
+
+public sealed partial class RazerKeyboardViewModel
+{
+    private byte[]? _presetProfileIds;
+    private string _presetProfileStatus = string.Empty;
+    private byte? _mappingPresetSlot;
+
+    private async Task PersistMappingProfileAsync(
+        IReadOnlyList<ButtonMappingProfile> mappings,
+        CancellationToken cancellationToken)
+    {
+        var document = CurrentKeyboardProfile();
+        if (mappings.Count == 0 || document is null || _saveProfile is null ||
+            IsExcludedFrom(document))
+        {
+            return;
+        }
+
+        var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
+        device ??= new DeviceProfileSettings();
+        var previous = device.Keyboard.ButtonMappings;
+        var previousSlot = device.Keyboard.MappingOnboardProfileId;
+        if (HasPresetProfiles)
+        {
+            // The firmware already saved the mapping. Do not replace a software snapshot for a different slot.
+            if (_mappingPresetSlot is not { } slot || previous is { Count: > 0 } && previousSlot != slot) return;
+            device.Keyboard.MappingOnboardProfileId = slot;
+        }
+        device.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
+            previous, mappings, mappings[0].Mode ?? 0, _connection.ProductId);
+        if (created)
+        {
+            document.Devices[ProfileDeviceKey] = device;
+        }
+        var saved = false;
+        try
+        {
+            saved = await _saveProfile(cancellationToken).ConfigureAwait(true);
+            if (saved) return;
+        }
+        finally
+        {
+            if (!saved)
+            {
+                device.Keyboard.ButtonMappings = previous;
+                device.Keyboard.MappingOnboardProfileId = previousSlot;
+                if (created) document.Devices.Remove(ProfileDeviceKey);
+            }
+        }
+        throw new IOException("Keyboard mapping could not be saved to the profile.");
+    }
+
+    public Visibility PresetProfileVisibility => HasPresetProfiles ? Visibility.Visible : Visibility.Collapsed;
+    private bool HasPresetProfiles => _connection.DisplayProductId == 0x02D0;
+    public IReadOnlyList<string> PresetProfileOptions { get; private set; } = [];
+    public int PresetProfileIndex => _presetProfileIds is { } ids && _analog?.ActiveProfileId is { } slot
+        ? Array.IndexOf(ids, slot) : -1;
+    public bool CanSwitchPresetProfile => CanEdit && !_restoringProfile && !IsWirelessIdle &&
+        PresetProfileOptions.Count > 1 && PresetProfileIndex >= 0 && _analog is { IsBusy: false };
+    public string PresetProfileStatus
+    {
+        get => _presetProfileStatus;
+        private set => SetField(ref _presetProfileStatus, value);
+    }
+
+    private KeyboardAnalogViewModel CreateAnalogEditor(AnalogKeyboardLayout layout)
+    {
+        var editor = new KeyboardAnalogViewModel(layout, OpenService, HasPresetProfiles ? () => CanEdit && !IsWirelessIdle : null);
+        if (!HasPresetProfiles) return editor;
+        editor.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(KeyboardAnalogViewModel.IsBusy))
+                OnPropertyChanged(nameof(CanSwitchPresetProfile));
+            if (args.PropertyName != nameof(KeyboardAnalogViewModel.ActiveProfileId)) return;
+            OnPropertyChanged(nameof(PresetProfileIndex));
+            OnPropertyChanged(nameof(CanSwitchPresetProfile));
+            _mapping?.RefreshOnboardProfileAccess();
+        };
+        return editor;
+    }
+
+    internal async Task LoadPresetProfilesAsync(CancellationToken token)
+    {
+        if (!HasPresetProfiles || _presetProfileIds is not null || !CanEdit || IsWirelessIdle) return;
+        var service = OpenService();
+        var ids = await service.TryGetOnboardProfileIdsAsync(token);
+        token.ThrowIfCancellationRequested();
+        var slots = ids?.Where(id => id != 0).ToArray() ?? [];
+        if (slots.Length == 0)
+        {
+            _presetProfileIds = [];
+            PresetProfileStatus = AppStrings.Text("RazerHidOnboardProfileUnsupported");
+            return;
+        }
+        // Firmware names win; slot 6 can be named differently across editions.
+        var names = slots.Select(id => id is >= 1 and <= 6
+            ? AppStrings.Text($"Keyboard02D0Preset{id}")
+            : AppStrings.FormatText("LightingStudioOnboardBindingSlot", id)).ToArray();
+        using var nameBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        nameBudget.CancelAfter(TimeSpan.FromSeconds(2));
+        for (var i = 0; i < names.Length; i++)
+        {
+            try
+            {
+                var name = await service.TryGetOnboardProfileNameAsync(slots[i], nameBudget.Token);
+                if (!string.IsNullOrWhiteSpace(name)) names[i] = name.Trim();
+            }
+            catch (Exception error) when (KeyboardAnalogViewModel.IsExpected(error))
+            {
+                _diagnostic?.Invoke($"keyboard preset name {slots[i]} unavailable: {error.Message}");
+            }
+            catch (OperationCanceledException) when (nameBudget.IsCancellationRequested) { break; }
+        }
+        token.ThrowIfCancellationRequested();
+        _presetProfileIds = slots;
+        PresetProfileOptions = names;
+        OnPropertyChanged(nameof(PresetProfileOptions));
+        OnPropertyChanged(nameof(PresetProfileIndex));
+        OnPropertyChanged(nameof(CanSwitchPresetProfile));
+        PresetProfileStatus = string.Empty;
+    }
+
+    internal async Task SelectPresetProfileAsync(int index, CancellationToken token)
+    {
+        if (!CanSwitchPresetProfile || _presetProfileIds is not { } ids || index < 0 || index >= ids.Length ||
+            index == PresetProfileIndex || _mapping is { HasPendingMappingIo: true } || !BeginOperation()) return;
+        try
+        {
+            await SetActiveOnboardProfileIdAsync(ids[index], token);
+            PresetProfileStatus = string.Empty;
+        }
+        catch (Exception error) when (KeyboardAnalogViewModel.IsExpected(error))
+        {
+            PresetProfileStatus = error.Message;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            try
+            {
+                // Always read the active slot again; a failed switch can also fail to roll back.
+                await Analog!.LoadAsync(token);
+                if (!token.IsCancellationRequested) await RefreshPresetMappingAsync(token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) when (KeyboardAnalogViewModel.IsExpected(error))
+            {
+                if (PresetProfileStatus.Length == 0) PresetProfileStatus = error.Message;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    private async Task RefreshPresetMappingAsync(CancellationToken token)
+    {
+        if (!HasPresetProfiles || _analog?.ActiveProfileId is not { } slot || slot == _mappingPresetSlot ||
+            _mapping is not { IsLoaded: true, HasPendingMappingIo: false } mapping) return;
+        _mappingPresetSlot = null;
+        await mapping.ReadAsync(token, force: true);
+        if (mapping.IsLoaded && !token.IsCancellationRequested && await ReadActiveOnboardProfileIdAsync(token) == slot)
+            _mappingPresetSlot = slot;
+        mapping.RefreshOnboardProfileAccess();
+    }
+
+    private bool CanEditPresetMapping() => !HasPresetProfiles || CanEdit && !IsWirelessIdle && _mappingPresetSlot is { } slot &&
+        _analog?.ActiveProfileId == slot && !RazerKeyboardService.IsFactoryPreset(_connection.DisplayProductId, slot);
+
+    private void RefreshPresetAccess()
+    {
+        if (!HasPresetProfiles) return;
+        OnPropertyChanged(nameof(CanSwitchPresetProfile));
+        _analog?.RefreshProfileAccess();
+        _mapping?.RefreshOnboardProfileAccess();
+    }
+}

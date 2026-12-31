@@ -138,6 +138,7 @@ public partial class App
             try
             {
                 StackPanel? deadZone = null;
+                Views.DevicePanels.KeyboardPresetPanel? presets = null;
                 if (device is RazerKeyboardViewModel manual)
                 {
                     var (devicePanel, sections, cache) = page.OpenPanelQa("keyboard");
@@ -145,6 +146,7 @@ public partial class App
                     sections.SetContext("qa-trigger-only");
                     sections.Select("DeviceGroupKeys");
                     deadZone = (StackPanel?)cache.Loaded("KeyboardDeadZone");
+                    presets = (Views.DevicePanels.KeyboardPresetPanel?)cache.Loaded("KeyboardPresetProfiles");
                     panel = (StackPanel?)cache.Loaded("KeyboardKeyEditor") ??
                         throw new InvalidOperationException("The trigger-only card was not loaded.");
                     view = panel.Children.OfType<RazerMappingView>().Single();
@@ -180,9 +182,20 @@ public partial class App
                         (int)Math.Ceiling(deadZone.ActualWidth), (int)Math.Ceiling(deadZone.ActualHeight));
                     await keyboardDevice.VerifyDeadZoneQaAsync();
                     if (selector.SelectedIndex != 2) throw new InvalidOperationException("Dead-zone readback did not reach the selector.");
+                    if (product == 0x02D0)
+                    {
+                        await keyboardDevice.LoadPresetProfilesAsync(default);
+                        if (presets?.PresetSelector is not
+                            { IsEnabled: true, SelectedIndex: 3 } presetSelector || presets.ActualHeight <= 0)
+                            throw new InvalidOperationException("The onboard preset selector is not usable.");
+                        await CaptureElementAsync(presets, Path.Combine(OpenSynapse.Core.Storage.AppDataPaths.Root, "presets.png"),
+                            (int)Math.Ceiling(presets.ActualWidth), (int)Math.Ceiling(presets.ActualHeight));
+                        await keyboardDevice.VerifyOnboardPresetsQaAsync();
+                        if (presetSelector.SelectedIndex != 5) throw new InvalidOperationException("Hardware slot did not reach the preset selector.");
+                    }
                 }
                 else await CaptureAsync(panel!);
-                result.Text = $"PASS {product:X4} · shared diagram, selection, drafts, no writes";
+                result.Text = $"PASS {product:X4} · shared diagram, drafts, dead-zone / preset guards where supported";
             }
             catch (Exception exception) { result.Text = "FAIL " + exception; }
             if (!string.IsNullOrEmpty(output))
