@@ -9,6 +9,18 @@ public sealed partial class DevicesPage
 {
     private static void VerifyKeyboardWireData()
     {
+        var products = RazerKeyboardService.Products;
+        Check(products.Count == 23 && products.First().Key == 0x02D0 && products.Last().Key == 0x02F4 &&
+            products[0x02B3] == "Razer BlackWidow V4 Pro 75%" && !products.ContainsKey(0x02B4) &&
+            RazerKeyboardService.IsSupported(0x02B4) && !RazerKeyboardService.IsSupported(0xFFFF),
+            "keyboard model order and physical aliases");
+        Check(RazerKeyboardService.SupportsBattery(new("qa", 0x02C2, "", 91, false)) &&
+            !RazerKeyboardService.SupportsBattery(new("qa", 0x02D0, "", 91, true)) &&
+            RazerKeyboardService.UsesLegacyChroma(0x02B4) && !RazerKeyboardService.UsesLegacyChroma(0x028E) &&
+            RazerKeyboardService.UsesMatrixChroma(0x028E) && !RazerKeyboardService.UsesMatrixChroma(0x02B4) &&
+            KeysWire.MultiKeyTableProducts.Contains(0x02E6) && !KeysWire.MultiKeyTableProducts.Contains(0x02F4),
+            "keyboard battery, effect and mapping groups");
+
         const byte tx = 0x1F;
         foreach (var (actual, expected) in new (byte[], string)[]
         {

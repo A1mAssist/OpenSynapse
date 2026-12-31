@@ -1,5 +1,7 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using OpenSynapse.Core.DevicePacks;
+using OpenSynapse.Core.Devices;
 using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.Windows.Protocols;
@@ -14,8 +16,15 @@ public static class RazerKeyboardProtocol
     public const int ReportLength = RazerFeatureReport.Length;
     public const int ArgumentsOffset = RazerFeatureReport.ArgumentsOffset;
 
-    internal static readonly PackJson Data = TrustedHidData.Load("razer-keyboard").Object("dualLink", "polling", "profileRates",
-        "commands", "layout", "gameLed", "keyswitch", "mute");
+    internal static readonly PackJson Data = TrustedHidData.Load("razer-keyboard").Object(
+        "products", "battery", "legacyChroma", "matrixChroma", "multiKeyTable",
+        "dualLink", "polling", "profileRates", "commands", "layout", "gameLed", "keyswitch", "mute");
+    internal static readonly IReadOnlyDictionary<ushort, string> Products = TrustedHidData.Products(Data["products"],
+        row => row.Object("ids", "name")["name"].Text()).AsReadOnly();
+    internal static readonly IReadOnlySet<ushort> BatteryProducts = ModelGroup("battery"),
+        LegacyChromaProducts = ModelGroup("legacyChroma"), MatrixChromaProducts = ModelGroup("matrixChroma"),
+        MultiKeyTableProducts = ModelGroup("multiKeyTable");
+
     private static readonly HidCommandSet Commands = new(Data["commands"], RazerFeatureReport.Frame);
     private static readonly HashSet<ushort> DualLink = Data["dualLink"].Array(1, 256).Select(id => id.HexId()).ToHashSet();
     private static readonly PackJson Layout = Data["layout"].Object("state", "selection", "shortcut", "led", "power");
@@ -38,9 +47,22 @@ public static class RazerKeyboardProtocol
 
     static RazerKeyboardProtocol()
     {
+        if (Products.Keys.Any(id => RazerProductAliases.Canonical(id) != id) || LegacyChromaProducts.Overlaps(MatrixChromaProducts))
+            throw Data.Error("expected canonical keyboard models with distinct lighting groups");
         if (Selection.Length != 3 || Selection[2] != 2 || Shortcut.Length != 3 || Led.Length != 3 || Power.Length != 2 ||
             Compare[0] == Compare[1] || Compare.All(i => Typing[i] == Gaming[i]))
             throw Data.Error("invalid keyboard layout");
+    }
+
+    private static IReadOnlySet<ushort> ModelGroup(string name)
+    {
+        var group = new HashSet<ushort>();
+        foreach (var row in Data[name].Array(0, 256))
+        {
+            var id = row.HexId();
+            if (!Products.ContainsKey(id) || !group.Add(id)) throw row.Error("unknown or duplicate keyboard model");
+        }
+        return new ReadOnlySet<ushort>(group);
     }
 
     internal static bool HasMuteOverlay(ushort productId) => MuteProducts.Contains(productId);

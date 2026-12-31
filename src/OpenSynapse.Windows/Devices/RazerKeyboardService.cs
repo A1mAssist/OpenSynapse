@@ -41,8 +41,7 @@ public enum RazerKeyboardMappingProtocol
 }
 
 /// <summary>
-/// Settings the middleware exposes for the Huntsman V3 and Pro Type keyboards, which the
-/// RazerHid catalogue does not cover: game mode, polling period, battery and identity.
+/// Settings for keyboards outside the main catalogue: game mode, polling period, battery and identity.
 /// Each value is probed, so a model that does not answer a command simply hides that row.
 /// </summary>
 public sealed partial class RazerKeyboardService
@@ -50,74 +49,20 @@ public sealed partial class RazerKeyboardService
     public static IReadOnlyList<int> GetSupportedPollingRates(ushort productId) =>
         RazerKeyboardPollingCapabilities.ForProduct(productId).Rates;
 
-    public static readonly IReadOnlyDictionary<ushort, string> Products =
-        new Dictionary<ushort, string>
-        {
-            [0x02D0] = "Razer Huntsman V3 Pro Tenkeyless 8KHz",
-            [0x02D1] = "Razer Huntsman V3 Pro Mini 8KHz",
-            [0x02D8] = "Razer Huntsman Signature Edition",
-            [0x02E4] = "Razer Huntsman V3 HE Magnetic Mini 65% 8KHz",
-            [0x02E5] = "Razer Huntsman V3 Tenkeyless 8KHz",
-            [0x02EA] = "Razer Huntsman V3 HE Magnetic Tenkeyless 8KHz",
-            [0x0249] = "Razer Pro Type",
-            [0x0251] = "Razer Pikachu Limited Edition Backlit Keyboard",
-            [0x0277] = "Razer Pro Type Ultra",
-            [0x028E] = "Razer Cynosapro",
-            [0x02F0] = "Razer BlackWidow V4 75% Xbox 25th Anniversary Edition",
-            [0x023E] = "Razer Turret Keyboard Xbox One Edition",
-            [0x024F] = "Razer BlackWidow X Tenkeyless",
-            [0x0250] = "Razer Huntsman Essential",
-            [0x02B1] = "Razer Huntsman V3 X Tenkeyless",
-            [0x02B3] = "Razer BlackWidow V4 Pro 75%",
-            [0x02C4] = "Razer Pro Type Ergo",
-            [0x02CC] = "Razer BlackWidow V4 Low-profile HyperSpeed",
-            [0x02D4] = "Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed",
-            [0x02E3] = "Razer Reclusa X Mini 65%",
-            [0x02E6] = "Razer Huntsman V3 Pro Low-Profile Tenkeyless 8KHz",
-            [0x02EB] = "Razer Tartarus V2 Pro",
-            [0x02F4] = "Razer Reclusa Mini 65%",
-        };
+    public static readonly IReadOnlyDictionary<ushort, string> Products = RazerKeyboardProtocol.Products;
 
-    // Mains-powered keyboards still enumerate this page and answer the shared
-    // feature channel, so the battery command is not evidence they have a battery.
-    private static readonly IReadOnlySet<ushort> BatteryProductIds = new HashSet<ushort>
-    {
-        0x023E, // Turret Keyboard Xbox One Edition
-        0x0249, // Pro Type
-        0x0277, // Pro Type Ultra
-        0x02B3, // BlackWidow V4 Pro 75%
-        0x02C4, // Pro Type Ergo
-        0x02CC, // BlackWidow V4 Low-profile HyperSpeed
-        0x02D4, // BlackWidow V4 Low-profile Tenkeyless HyperSpeed
-        0x02F4, // Reclusa Mini 65%
-    };
-
+    // Mains-powered models may also answer the battery command.
     public static bool SupportsBattery(RazerKeyboardConnection connection) =>
-        BatteryProductIds.Contains(RazerProductAliases.Canonical(connection.ProductId));
+        RazerKeyboardProtocol.BatteryProducts.Contains(RazerProductAliases.Canonical(connection.ProductId));
 
-    /// <summary>
-    /// Keyboards whose lighting runs on the older class 0x0F effect commands, which carry
-    /// no brightness command. The rest of the catalogue uses class 0x10.
-    /// </summary>
-    public static readonly IReadOnlySet<ushort> LegacyChromaProducts = new HashSet<ushort>
-    {
-        0x023E, 0x024F, 0x0250, 0x02B1, 0x02B3, 0x02CC, 0x02D0, 0x02D1,
-        0x02D4, 0x02D8, 0x02E3, 0x02E4, 0x02E5, 0x02EA, 0x02EB, 0x02F4,
-    };
+    /// <summary>Older effects without a separate brightness command.</summary>
+    public static readonly IReadOnlySet<ushort> LegacyChromaProducts = RazerKeyboardProtocol.LegacyChromaProducts;
 
     public static bool UsesLegacyChroma(ushort productId) =>
         LegacyChromaProducts.Contains(RazerProductAliases.Canonical(productId));
 
-    /// <summary>
-    /// The product page decides the device class with useFeature("rzDeviceType"). Only
-    /// 028E declares rzDevice25LegacyHardwareEffect, whose setChromaEffectCommon override
-    /// switches the whole-device effect to class 0x03 command 0x0A. Every other keyboard
-    /// page declares plain rzDevice25 and keeps the class 0x0F effect command.
-    /// </summary>
-    public static readonly IReadOnlySet<ushort> MatrixChromaProducts = new HashSet<ushort>
-    {
-        0x028E,
-    };
+    /// <summary>Whole-device effects that use the matrix command instead of the standard effect command.</summary>
+    public static readonly IReadOnlySet<ushort> MatrixChromaProducts = RazerKeyboardProtocol.MatrixChromaProducts;
 
     public static bool UsesMatrixChroma(ushort productId) =>
         MatrixChromaProducts.Contains(RazerProductAliases.Canonical(productId));
@@ -777,8 +722,7 @@ public sealed partial class RazerKeyboardService
     }
 
     // These analogV3 bundles read 02:9E but keep analogKeyboard=false for 02:0D writes.
-    private bool UsesMultiKeyTable => _productId is 0x02D0 or 0x02D1 or 0x02D8 or
-        0x02E4 or 0x02E5 or 0x02EA or 0x02E6;
+    private bool UsesMultiKeyTable => RazerKeyboardProtocol.MultiKeyTableProducts.Contains(_productId);
 
     /// <summary>
     /// Mapping tables follow the profile the keyboard is on; profile 1 is only the fallback.
