@@ -94,6 +94,19 @@ public sealed partial class DevicesPage
         Reject<ArgumentException>(() => output.QueryAsync(path, request[..7], ControlWire.Transport, default).GetAwaiter().GetResult());
         Reject<OperationCanceledException>(() => output.SendFeatureAsync(path, request, new(true)).GetAwaiter().GetResult());
         Check(modes.Count == 13, "invalid and pre-cancelled requests do not open handles");
+
+        // The filter writer must use the same gate and must never fall through to a regular HID write.
+        var pending = new TaskCompletionSource();
+        HidEndpointGate.TrackPendingCall(path, pending.Task, RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(path));
+        try
+        {
+            Reject<IOException>(() => RazerFilterControlTransport.SetFeatureAsync(path, new byte[320], default).AsTask().GetAwaiter().GetResult());
+            Reject<IOException>(() => RazerFilterControlTransport.Transfer(path, request, 8, 0));
+            Reject<ArgumentException>(() => RazerHidP2Transport.ReadAsync(path, [5, 1, 0, 0, 0, 0, 0], default).AsTask().GetAwaiter().GetResult());
+        }
+        finally { pending.SetResult(); }
+        Reject<OperationCanceledException>(() => RazerFilterControlTransport.SetFeatureAsync(path, new byte[320], new(true)).AsTask().GetAwaiter().GetResult());
+        Check(!HidEndpointGate.IsNativeCallPending(path) && HidEndpointGate.For(path).CurrentCount == 1, "control gate released");
     }
 }
 #endif

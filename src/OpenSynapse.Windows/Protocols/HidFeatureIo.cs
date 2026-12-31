@@ -80,11 +80,22 @@ internal sealed class HidFeatureChannel(string path, int length, byte reportId,
     public void Dispose() => _handle.Dispose();
 }
 
+// The control code and zero-access open are supplied by the host, never by report data.
+internal sealed class HidControlWriter(string path, uint controlCode) : IHidOutputChannel
+{
+    private readonly SafeFileHandle _handle = HidFeatureIo.OpenControl(path);
+    public void Write(byte[] report) => HidFeatureIo.Control(_handle, controlCode, report, null);
+    public int Read(byte[] buffer) => throw new NotSupportedException("The control writer is send-only.");
+    public void Dispose() => _handle.Dispose();
+}
+
 // The session owns the handle, endpoint gate and timeout. Capture errors on the calling I/O thread.
 internal static class HidFeatureIo
 {
     internal static SafeFileHandle OpenReadWrite(string path, string failure) => Open(path, 0xC0000000, failure);
     internal static SafeFileHandle OpenWrite(string path, string failure) => Open(path, 0x40000000, failure);
+
+    internal static SafeFileHandle OpenControl(string path) => Open(path, 0, "Could not open the HID control endpoint.");
 
     private static SafeFileHandle Open(string path, uint access, string failure)
     {
@@ -122,9 +133,31 @@ internal static class HidFeatureIo
         response[0] = reportId;
         // hidclass.h: HID_OUT_CTL_CODE(100). Unlike HidD_GetFeature, this reports the actual length.
         const uint ioctlHidGetFeature = 0x000B0192;
-        if (!DeviceIoControl(handle, ioctlHidGetFeature, response, response.Length,
-                response, response.Length, out var length, IntPtr.Zero))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "feature.read");
+        return Control(handle, ioctlHidGetFeature, response, response, cancellationToken, "feature.read");
+    }
+
+    // Only the driver owner knows which access the endpoint requires. Do not try a different access on failure.
+    internal static byte[] ExchangeControl(string path, uint code, byte[] request, int capacity, bool readWrite,
+        CancellationToken token = default)
+    {
+        var gate = HidEndpointGate.For(path);
+        gate.Wait(token);
+        try
+        {
+            HidEndpointGate.ThrowIfNativeCallPending(path);
+            using var handle = readWrite ? OpenReadWrite(path, "Could not open the HID control endpoint.") : OpenControl(path);
+            token.ThrowIfCancellationRequested();
+            return Control(handle, code, request, new byte[capacity], token);
+        }
+        finally { gate.Release(); }
+    }
+
+    internal static byte[] Control(SafeFileHandle handle, uint code, byte[] request, byte[]? response,
+        CancellationToken cancellationToken = default, string? failure = null)
+    {
+        if (!DeviceIoControl(handle, code, request, request.Length, response, response?.Length ?? 0, out var length, IntPtr.Zero))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), failure ?? $"HID control 0x{code:X8} failed.");
+        if (response is null) return [];
         cancellationToken.ThrowIfCancellationRequested();
         if (length < 0 || length > response.Length) throw new InvalidDataException("feature.length");
         return length == response.Length ? response : response[..length];
@@ -146,5 +179,5 @@ internal static class HidFeatureIo
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, int inputLength,
-        [In, Out] byte[] output, int outputLength, out int length, IntPtr overlapped);
+        [In, Out] byte[]? output, int outputLength, out int length, IntPtr overlapped);
 }

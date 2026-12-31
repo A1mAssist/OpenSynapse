@@ -1,6 +1,3 @@
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
@@ -105,19 +102,7 @@ internal sealed class RazerLegacyMouseHardwareControl
 
     private static byte[] Transfer(string path, byte[] input, int outputLength, uint controlCode)
     {
-        using var handle = CreateFile(path, 0xC0000000u, 3, 0, 3, 0, 0);
-        if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open the legacy mouse hardware endpoint.");
-        var output = new byte[outputLength];
-        if (!DeviceIoControl(handle, controlCode, input, input.Length, outputLength == 0 ? null : output, outputLength, out var returned, 0))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Legacy mouse IOCTL 0x{controlCode:X8} failed.");
-        if (returned > outputLength) throw new InvalidDataException("The hardware reply exceeded its buffer.");
-        if (returned < outputLength) Array.Resize(ref output, (int)returned);
-        return output;
+        using var maintenance = RazerPeripheralFirmwareMaintenance.EnterEndpointOperation(path);
+        return HidFeatureIo.ExchangeControl(path, controlCode, input, outputLength, readWrite: true);
     }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(string path, uint access, uint share, nint security, uint creation, uint flags, nint template);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputLength, byte[]? output, int outputLength, out uint returned, nint overlapped);
 }
