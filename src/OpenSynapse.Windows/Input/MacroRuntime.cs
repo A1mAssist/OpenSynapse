@@ -195,6 +195,38 @@ internal sealed partial class MacroRuntime : IDisposable
         }
     }
 
+    public void SetHyperShiftHeld(bool held)
+    {
+        if (held && Volatile.Read(ref _deviceIoPaused) != 0)
+        {
+            return;
+        }
+        var stopPlayback = false;
+        lock (_gate)
+        {
+            if (_hyperShiftHeld == held)
+            {
+                return;
+            }
+
+            _hyperShiftHeld = held;
+            if (_isPlaying &&
+                !_activePlaybackUsesDeviceLayer &&
+                _activePlaybackMacroId is { } activeId &&
+                _macroMap.TryGetValue(activeId, out var active) &&
+                active.AllTriggers.Any() &&
+                !active.AllTriggers.Any(trigger => trigger.HyperShiftLayer == held))
+            {
+                stopPlayback = true;
+            }
+        }
+
+        if (stopPlayback)
+        {
+            StopPlayback("layer-changed");
+        }
+    }
+
     public void SetOwnWindowForegroundPredicate(Func<bool>? predicate)
     {
         lock (_gate)
