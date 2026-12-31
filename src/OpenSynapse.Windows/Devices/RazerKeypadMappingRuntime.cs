@@ -346,19 +346,18 @@ public sealed partial class RazerKeypadMappingRuntime : IAsyncDisposable
             {
                 var output = _outputs[key].Input;
                 if (output.Kind == MacroInputKind.Keyboard && !output.IsModifierKey)
-                {
                     await SendAsync(output, true, cancellationToken).ConfigureAwait(false);
-                }
             }
             return;
         }
 
         var layer = IsHyperShiftHeld;
         var assignment = GetAssignment(buttonId, layer ? (byte)1 : (byte)0);
-        var press = new Press(
-            _options.Trigger(buttonId),
-            layer,
-            assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
+        var trigger = _options.Trigger(buttonId);
+        // Keep matching the saved wheel direction, but pair a physical tilt with its own release.
+        if (!isPulse && trigger is { Kind: MacroInputKind.MouseWheel, WheelHorizontal: true })
+            trigger.MouseButton = buttonId;
+        var press = new Press(trigger, layer, assignment.FunctionId == RazerHidMappingFunctions.ModeButtonkey);
         _pressed.Add(buttonId, press);
         if (RazerKeypadInputCatalog.IsKeymapSwitchFunction(assignment.FunctionId))
         {

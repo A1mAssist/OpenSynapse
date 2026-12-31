@@ -15,7 +15,7 @@ internal static class RazerFilterInputProtocol
     internal const int InputHookLength = 0x124;
     internal const int ConsumerInputLength = 0x20;
 
-    // Synapse 00B4/6120 RepeatScrollLeft/Right use mouse id 0. RzCommon
+    // Synapse 0086/2520 and 00B4/6120 use mouse id 0 for RepeatScrollLeft/Right. RzCommon
     // matches the down/up pair in ButtonData when ButtonFlags is zero.
     internal const uint MouseTiltLeftHook = 0x00030000;
     internal const uint MouseTiltRightHook = 0x000C0000;

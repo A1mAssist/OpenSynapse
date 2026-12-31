@@ -43,13 +43,11 @@ public sealed partial class RazerHidWorkspace
               (string.IsNullOrWhiteSpace(input.InstanceId) ||
                StringComparer.OrdinalIgnoreCase.Equals(input.InstanceId, connection.InstanceId)));
 
-    // A HyperShift binding on a plain mouse button carries no device id in its
-    // input, so the binding records the owning mouse instead. The host session is
-    // the only source of the layer state for mice without a private shift key.
-    private static bool RequiresMouseHostMapping(
+    // Wheel and ordinary button triggers carry their owner in the binding, not the input.
+    internal static bool RequiresMouseHostMapping(
         MacroDefinition macro, MacroTrigger trigger, RazerHidDeviceConnection connection) =>
         RequiresMouseHostMapping(trigger.Input, connection) ||
-        trigger.HyperShiftLayer &&
+        (trigger.HyperShiftLayer || RazerMouseHostMappingSession.RequiresTiltHost(connection.Definition.ProductId, trigger.Input)) &&
         (trigger.SoftwareBinding ??
          (ReferenceEquals(trigger, macro.Trigger) ? macro.SoftwareBinding : null)) is { } binding &&
         binding.ProductId == connection.Definition.ProductId &&
@@ -70,7 +68,7 @@ public sealed partial class RazerHidWorkspace
             throw new InvalidOperationException(AppStrings.Text("RazerMappingSoftwareInstanceUnavailable"));
         if (!RazerMouseHostMappingSession.IsEnabled(productId))
             throw new NotSupportedException(AppStrings.Text("RazerMappingSoftwareConnectionUnavailable"));
-        if (_deviceService is null || MouseHostInputHandler is null)
+        if (_deviceService is null || MouseHostInputHandler is null || _privateKeyRuntime.IsNormalModeRestoreRequested(productId))
             throw new InvalidOperationException(AppStrings.Text("RazerMappingSoftwareRuntimeUnavailable"));
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "OpenSynapse.RecoveryHost.exe")))
             throw new IOException(AppStrings.Text("RazerMappingSoftwareRecoveryUnavailable"));

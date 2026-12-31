@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.ViewModels;
@@ -17,7 +18,9 @@ public sealed partial class RazerHidMappingViewModel
 
     // Reading the other keys (including disabled M keys) must not turn them into pending writes.
     private bool HasDedicatedMacroKeys => _transport is RazerKeyboardMappingTransport { HasDedicatedMacroKeys: true };
-    private IEnumerable<RazerHidMappingRowViewModel> EditedRows => IsJoroFn || HasDedicatedMacroKeys
+    // The Basilisk's factory DPI clutch value does not round-trip through the editor's DPI step.
+    private bool TracksEditedRows => IsJoroFn || HasDedicatedMacroKeys || RazerMouseHostMappingSession.IsBasiliskUltimate(_productId);
+    private IEnumerable<RazerHidMappingRowViewModel> EditedRows => TracksEditedRows
         ? Rows.Where(row => _editedKeys.Contains(row.ButtonId)) : Rows;
 
     private async Task VerifyFnSlotAsync(CancellationToken token)

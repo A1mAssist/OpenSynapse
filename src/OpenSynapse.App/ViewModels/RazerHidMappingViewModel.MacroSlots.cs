@@ -354,7 +354,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
             KeyboardAssignmentChanged?.Invoke();
         }
 
-        if ((IsJoroFn || HasDedicatedMacroKeys) && !IsBusy && sender is RazerHidMappingRowViewModel edited &&
+        if (TracksEditedRows && !IsBusy && sender is RazerHidMappingRowViewModel edited &&
             args.PropertyName is (nameof(RazerHidMappingRowViewModel.SelectedActionText) or
                 nameof(RazerHidMappingRowViewModel.SoftwareTriggerModeIndex) or
                 nameof(RazerHidMappingRowViewModel.ExecutionModeIndex) or
