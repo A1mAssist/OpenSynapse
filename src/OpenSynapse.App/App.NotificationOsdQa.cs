@@ -65,7 +65,7 @@ public partial class App
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Performance);
             Check(_notificationOsd.CurrentNotifications.Count(item => item.Tag == "performance-mode") == 1, "Rapid mode switches replace the previous mode");
-            Check(_notificationOsd.CurrentNotifications[0].Body == AppStrings.FormatText("PerformanceModeNotification", AppStrings.Text("Text_C1DB7AE1")), "The latest performance mode is displayed");
+            Check(_notificationOsd.CurrentNotifications[0].Body == AppStrings.Text("Text_C1DB7AE1"), "The latest performance mode is displayed");
             Check(QaOsdGetForegroundWindow() == foreground, "Showing the OSD preserves the foreground window");
             var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
             var scale = QaOsdGetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_notificationOsd)) / 96d;
@@ -173,7 +173,7 @@ public partial class App
                     var timer = _notificationQaWindow.DispatcherQueue.CreateTimer();
                     timer.Interval = TimeSpan.FromMilliseconds(5);
                     timer.IsRepeating = true;
-                    timer.Tick += (_, _) =>
+                    timer.Tick += async (_, _) =>
                     {
                         try
                         {
@@ -216,36 +216,45 @@ public partial class App
                                 $"render={osd.DebugRenderCount} hide={osd.DebugHideCount} " +
                                 $"move={osd.DebugMoveResizeCount} topmost={osd.DebugTopmostCount} " +
                                 $"size={osd.AppWindow.Size.Width}x{osd.AppWindow.Size.Height}");
-                            var exit = _notificationQaWindow.DispatcherQueue.CreateTimer();
-                            exit.Interval = TimeSpan.FromMilliseconds(3500);
-                            exit.IsRepeating = false;
-                            exit.Tick += (_, _) =>
+                            await Task.Delay(3500);
+                            osd = _notificationOsd!;
+                            Check(!QaOsdIsWindowVisible(WinRT.Interop.WindowNative.GetWindowHandle(osd)) &&
+                                osd.DebugHideCount == 1,
+                                "The stress run hides once after the final deadline");
+                            var summary = $"FLOOD SETTLED render={osd.DebugRenderCount} hide={osd.DebugHideCount} " +
+                                $"move={osd.DebugMoveResizeCount} topmost={osd.DebugTopmostCount} visible=False";
+                            osd.ShowNotification("Retry", "", "retry");
+                            if (new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+                                Check(!osd.DebugEntranceSettled && QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var initial, out _) && initial is > 0 and < 255,
+                                    "A fresh OSD starts translucent after the previous one expired");
+                            osd.Dismiss("retry");
+                            Check(osd.DebugEntranceSettled && !osd.IsExpiryTimerRunning && !QaOsdIsWindowVisible(osdHandle),
+                                "Dismissing mid-entrance stops both timers and clears the offset");
+                            OnBladePerformanceModeChangedByUser(BladePerformanceMode.Balanced);
+                            await Task.Delay(250);
+                            await CaptureElementAsync((FrameworkElement)osd.Content, Path.ChangeExtension(output, ".png"),
+                                osd.AppWindow.Size.Width, osd.AppWindow.Size.Height).WaitAsync(TimeSpan.FromSeconds(5));
+                            osd.Dismiss("performance-mode");
+                            if (new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
                             {
-                                try
-                                {
-                                    osd = _notificationOsd!;
-                                    Check(!QaOsdIsWindowVisible(WinRT.Interop.WindowNative.GetWindowHandle(osd)) &&
-                                        osd.DebugHideCount == 1,
-                                        "The stress run hides once after the final deadline");
-                                    var summary = $"FLOOD SETTLED render={osd.DebugRenderCount} hide={osd.DebugHideCount} " +
-                                        $"move={osd.DebugMoveResizeCount} topmost={osd.DebugTopmostCount} visible=False";
-                                    osd.ShowNotification("Retry", "", "retry");
-                                    if (new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-                                        Check(!osd.DebugEntranceSettled && QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var initial, out _) && initial is > 0 and < 255,
-                                            "A fresh OSD starts translucent after the previous one expired");
-                                    osd.Dismiss("retry");
-                                    Check(osd.DebugEntranceSettled && !osd.IsExpiryTimerRunning && !QaOsdIsWindowVisible(osdHandle),
-                                        "Dismissing mid-entrance stops both timers and clears the offset");
-                                    Report(summary);
-                                }
-                                catch (Exception settledError)
-                                {
-                                    Report("FLOOD FAILED · " + settledError);
-                                    Environment.Exit(1);
-                                }
-                                Environment.Exit(0);
-                            };
-                            exit.Start();
+                                await Task.Delay(65);
+                                Check(QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var fading, out _) && fading is > 0 and < 255 &&
+                                    osd.DebugExitingWithContent && osd.CurrentNotifications.Count == 0,
+                                    "The last row stays painted while the empty OSD slides down and fades");
+                                OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
+                                Check(QaOsdGetLayeredWindowAttributes(osdHandle, out _, out var resumed, out _) && resumed == fading,
+                                    "A notification during fade-out resumes from the current opacity");
+                                await Task.Delay(250);
+                                Check(osd.DebugHideCount == 2 && osd.DebugEntranceSettled && QaOsdIsWindowVisible(osdHandle) &&
+                                    osd.CurrentNotifications.Single().Body == PerformanceModeName(BladePerformanceMode.Silent),
+                                    "The replaced exit never hides the new mode");
+                                osd.Dismiss("performance-mode");
+                                await Task.Delay(220);
+                            }
+                            Check(osd.DebugHideCount == 3 && osd.DebugEntranceSettled && !osd.IsExpiryTimerRunning && !QaOsdIsWindowVisible(osdHandle),
+                                "The last dismissal hides once and leaves both timers stopped");
+                            Report(summary);
+                            Environment.Exit(0);
                         }
                         catch (Exception floodError)
                         {
@@ -279,6 +288,7 @@ public partial class App
             DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(),
             DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfileSwitchQaNoIo>(),
             DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(), liteMode: true);
+        model.Macros.Dispose();
         var rows = _notificationOsd!.CurrentNotifications;
         check(BladeWorkspace.NextRefreshRate(60, [60, 120], new HashSet<int> { 240 }) == 120 &&
             BladeWorkspace.NextRefreshRate(60, [], null) is null, "A changed panel cannot break the shortcut cycle");
@@ -298,34 +308,39 @@ public partial class App
         check(model.HasDeviceError && rows[0].Body == AppStrings.Text("ShortcutApplyFailed"),
             "A caught device error replaces pending feedback with failure");
 
-        var old = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var old = RequestPerformanceShortcut(model.Blade, default);
         var release = new TaskCompletionSource();
         var executing = old.RunAsync(async () =>
         {
             await release.Task;
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Silent);
         });
-        var latest = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Balanced, default);
+        var latest = RequestPerformanceShortcut(model.Blade, default);
         release.SetResult();
         await executing;
-        check(!old.Failed && rows[0].Body == SwitchingTo(PerformanceModeName(BladePerformanceMode.Balanced)),
-            "An older confirmation cannot replace a queued global hotkey");
+        check(!old.Failed && rows.All(row => row.Tag != "performance-mode"),
+            "Neither a queued hotkey nor an older confirmation announces a mode");
         await latest.RunAsync(async () =>
         {
             await Task.Delay(900);
-            check(rows[0].Title == AppStrings.Text("Text_98C30F5D"), "A slow operation stays pending until confirmed");
+            check(rows.All(row => row.Tag != "performance-mode"), "A slow mode switch stays silent until confirmed");
             OnBladePerformanceModeChangedByUser(BladePerformanceMode.Balanced);
         });
-        check(rows[0].Title == AppStrings.Text("Text_B5DCD004"), "Only the executed hotkey confirms the mode");
+        var confirmed = rows.Single(row => row.Tag == "performance-mode");
+        check(confirmed.Title == AppStrings.Text("Text_98C30F5D") && confirmed.Body == PerformanceModeName(BladePerformanceMode.Balanced),
+            "Only the confirmed mode name is announced");
 
-        var replaced = RequestPerformanceShortcut(model.Blade, BladePerformanceMode.Silent, default);
+        var replaced = RequestPerformanceShortcut(model.Blade, default);
         var pending = new TaskCompletionSource();
         var waiting = replaced.RunAsync(() => pending.Task);
         await model.Blade.ApplyActivePerformanceModeAsync(BladePerformanceMode.Balanced, default);
         pending.SetResult();
         await waiting;
-        check(!replaced.Failed && rows.All(row => row.Tag != "performance-mode"),
-            "A newer workspace edit supersedes a shortcut without reporting failure");
+        check(!replaced.Failed && rows.Contains(confirmed), "A superseded shortcut leaves the last confirmed mode alone");
+        var failed = RequestPerformanceShortcut(model.Blade, default);
+        await failed.RunAsync(() => Task.CompletedTask);
+        check(failed.Failed && rows.Single(row => row.Tag == "performance-mode").Body == AppStrings.Text("ShortcutApplyFailed"),
+            "A failed mode switch still reports the error");
 
         using var stop = new CancellationTokenSource();
         var cancelled = _gamingFeedback.Begin(this, Toggling(true), stop.Token);
@@ -350,6 +365,7 @@ public partial class App
         await using var model = new MainViewModel(
             DispatchProxy.Create<IDeviceDiscovery, ProfileSwitchQaNoIo>(), reader,
             DispatchProxy.Create<IPerformanceMonitor, ProfileSwitchQaNoIo>(), liteMode: true);
+        model.Macros.Dispose();
         var blade = model.Blade;
         var on = new RazerDeviceTelemetry(null, null, null, null, 80, null, null, null, null, null,
             [], DateTimeOffset.Now, BladeOneTimeFullChargeEnabled: true);

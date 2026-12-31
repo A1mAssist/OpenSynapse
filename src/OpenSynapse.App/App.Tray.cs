@@ -20,8 +20,7 @@ namespace OpenSynapse.App;
 public partial class App
 {
     private void OnBladePerformanceModeChangedByUser(BladePerformanceMode mode) =>
-        _performanceFeedback.Confirm(this, AppStrings.Text("Text_B5DCD004"),
-            AppStrings.FormatText("PerformanceModeNotification", PerformanceModeName(mode)));
+        _performanceFeedback.Confirm(this, AppStrings.Text("Text_98C30F5D"), PerformanceModeName(mode));
 
     private void OnBladeGamingModeChangedByUser(bool enabled) => _gamingFeedback.Confirm(this,
         AppStrings.Text("Text_F5627AEF"),

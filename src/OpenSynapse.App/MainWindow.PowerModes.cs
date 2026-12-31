@@ -74,7 +74,7 @@ public sealed partial class MainWindow
             _powerModeHotkeys.Pressed += key =>
             {
                 var mode = ((BladeModeHotkey)key).Mode;
-                var feedback = ((App)Application.Current).RequestPerformanceShortcut(_viewModel.Blade, mode, _lifetime.Token);
+                var feedback = ((App)Application.Current).RequestPerformanceShortcut(_viewModel.Blade, _lifetime.Token);
                 _pendingPowerModeHotkey = (mode, feedback);
                 QueuePowerModeSync();
             };

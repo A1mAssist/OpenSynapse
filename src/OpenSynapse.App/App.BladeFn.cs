@@ -83,7 +83,7 @@ public partial class App
                 CommandKind: BladeMappingOutputKind.BladePerformance,
                 Command: BladeMappingCommand.NextPerformanceMode,
             }:
-                await RequestPerformanceShortcut(blade, null, cancellationToken)
+                await RequestPerformanceShortcut(blade, cancellationToken)
                     .RunAsync(() => blade.CyclePerformanceModeAsync(cancellationToken));
                 break;
             case BladeCommandMappingAction
