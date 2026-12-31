@@ -97,10 +97,11 @@ public sealed partial class RazerHidWorkspace
     }
 
     internal Task<bool> CaptureMappingProfileAsync(RazerHidDeviceConnection connection,
-        string profileName, CancellationToken token, PowerSourceKind? power = null) =>
+        string profileName, CancellationToken token, PowerSourceKind power, Action<RazerHidDeviceConnection> onUnconfirmed) =>
         _deviceService is null ? Task.FromResult(false) : RazerHidMappingProfileSnapshot.CaptureAsync(
-            _getProfile(), profileName, connection, power ?? _currentPowerSource(),
+            _getProfile(), profileName, connection, power,
             new RazerHidMappingTransport(_deviceService, connection), _saveProfileAsync, token,
+            onUnconfirmed: onUnconfirmed,
             multipleKeyboards: connection.Definition.Category == DeviceCategory.Keyboard &&
                 CurrentConnections.Any(other => other.IsReady && !other.IsSameEndpoint(connection) &&
                     RazerHidDeviceService.SupportsKeyboardMappingSlots(other)));
@@ -122,6 +123,7 @@ public sealed partial class RazerHidWorkspace
             device.Definition.ProductId, device.InstanceId)).ToArray();
         List<IDisposable> maintenanceOperations = [];
         var sourceSlots = new Dictionary<RazerHidDeviceConnection, int?>();
+        List<RazerHidDeviceConnection> unconfirmed = [];
         try
         {
             var power = _currentPowerSource();
@@ -130,7 +132,7 @@ public sealed partial class RazerHidWorkspace
                 maintenanceOperations.Add(RazerPeripheralFirmwareMaintenance.EnterOperation(
                     device.Definition.ProductId, device.InstanceId));
                 var name = sourceProfileName(device);
-                if (await CaptureMappingProfileAsync(device, name, token, power))
+                if (await CaptureMappingProfileAsync(device, name, token, power, unconfirmed.Add))
                     previous.Profiles[name] = _getProfile().Clone().Profiles[name];
                 if (device.IsReady && RazerHidDeviceService.SupportsKeyboardMappingSlots(device))
                     sourceSlots[device] = ProfileResolver.Resolve(previous, device.ToDescriptor(), power, name)
@@ -141,7 +143,11 @@ public sealed partial class RazerHidWorkspace
             if (connections.Any(device => device.IsReady && _privateKeyRuntime.IsDriverMode(device.Definition.ProductId)))
                 throw new IOException("Could not release the previous mouse mapping mode.");
             await changeProfile();
-            await mappings.ApplyAsync(previous.Profiles[previous.ActiveProfileName], _getProfile(),
+            var target = _getProfile();
+            var outgoing = previous.Profiles[previous.ActiveProfileName];
+            foreach (var device in unconfirmed)
+                RazerHidMappingProfileSnapshot.ValidateUnconfirmedSlot(target, target.ActiveProfileName, device, power, outgoing);
+            await mappings.ApplyAsync(outgoing, target,
                 connections, power, token, sourceSlots);
             await SyncPrivateKeyDriverModeCoreAsync(token);
             foreach (var device in connections.Where(device => device.IsReady && device.Definition.Category == DeviceCategory.Mouse))

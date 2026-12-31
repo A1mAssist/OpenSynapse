@@ -7663,4 +7663,5 @@
   <data name="SetupSkip" xml:space="preserve"><value>跳过此步</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>跳过设置</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>设备仍在检测中。请稍后重试，或跳过此步后在“设置”中更改。</value></data>
+  <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>无法确认键盘当前的板载配置。请在“板载配置”中选择要用的配置，点击“切换”，再重试切换软件配置。</value></data>
 </root>

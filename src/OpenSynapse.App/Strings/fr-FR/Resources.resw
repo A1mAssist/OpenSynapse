@@ -6243,4 +6243,5 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SetupSkip" xml:space="preserve"><value>Ignorer cette étape</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>Ignorer la configuration</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>La détection est en cours. Réessayez dans un instant ou modifiez cette option plus tard dans les paramètres.</value></data>
+  <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Impossible de confirmer le profil actif du clavier. Dans « Profils embarqués », sélectionnez un profil et cliquez sur « Activer », puis réessayez de changer de profil logiciel.</value></data>
 </root>

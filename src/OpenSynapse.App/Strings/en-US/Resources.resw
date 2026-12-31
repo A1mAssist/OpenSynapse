@@ -7222,4 +7222,5 @@
   <data name="SetupSkip" xml:space="preserve"><value>Skip this step</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>Skip setup</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>Device detection is still running. Retry shortly, or skip this step and use Settings later.</value></data>
+  <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Could not confirm the active keyboard preset. Under Onboard profiles, select a preset and click Activate, then try switching software profiles again.</value></data>
 </root>

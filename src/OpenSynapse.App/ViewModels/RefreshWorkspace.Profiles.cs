@@ -246,7 +246,7 @@ public sealed partial class RefreshWorkspace
                     hadFailure = true;
                     continue;
                 }
-                try { await CaptureDeviceMappingProfileAsync(change.Device, token, isAutomatic: true); }
+                try { await CaptureDeviceMappingProfileAsync(change.Device, change.ProfileName, token, isAutomatic: true); }
                 catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
                 {
                     switchErrors.Add(RuntimeErrors.Format(exception));
@@ -484,7 +484,7 @@ public sealed partial class RefreshWorkspace
             if (connection.IsDisconnected || !ReferenceEquals(connection, row.Connection)) return false;
             var descriptor = connection.ToDescriptor();
             var binding = new DeviceBindingKey(descriptor.VendorId, descriptor.ProductId, connection.InstanceId);
-            await CaptureDeviceMappingProfileAsync(binding, token);
+            await CaptureDeviceMappingProfileAsync(binding, profileName, token);
             if (connection.IsDisconnected) return false;
             var selected = DeviceProfileSelection.For(Profile, profileName);
             var result = await _razerHidProfileApplier.ApplyAsync(selected, [descriptor], _currentPowerSource(), token);
@@ -499,13 +499,15 @@ public sealed partial class RefreshWorkspace
 
     [NotProfileScoped]
     private async Task CaptureDeviceMappingProfileAsync(
-        DeviceBindingKey device, CancellationToken token, bool isAutomatic = false)
+        DeviceBindingKey device, string destination, CancellationToken token, bool isAutomatic = false)
     {
         var connection = _razerHid.CurrentConnections.FirstOrDefault(item =>
             StringComparer.OrdinalIgnoreCase.Equals(item.InstanceId, device.InstanceId));
-        if (connection is not null && !(isAutomatic && connection.Definition.Category == DeviceCategory.Keyboard &&
-            _razerHid.KeyboardMappingPolicy.IsStartupOnly(connection.InstanceId)))
-            await _razerHid.CaptureMappingProfileAsync(connection, GetMappingProfileName(connection), token);
+        if (connection is null || isAutomatic && connection.Definition.Category == DeviceCategory.Keyboard &&
+            _razerHid.KeyboardMappingPolicy.IsStartupOnly(connection.InstanceId)) return;
+        var power = _currentPowerSource();
+        await _razerHid.CaptureMappingProfileAsync(connection, GetMappingProfileName(connection), token, power,
+            device => RazerHidMappingProfileSnapshot.ValidateUnconfirmedSlot(Profile, destination, device, power));
     }
 
     [NotProfileScoped]

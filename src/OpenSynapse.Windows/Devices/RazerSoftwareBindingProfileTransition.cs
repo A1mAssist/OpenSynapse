@@ -272,6 +272,9 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
         return matches.SingleOrDefault();
     }
 
+    internal static bool ChangesBindings(ProfileDefinition previous, ProfileDefinition target, RazerHidDeviceConnection device) =>
+        Bindings(previous, [device], enabledOnly: false).Count != 0 || Bindings(target, [device], enabledOnly: true).Count != 0;
+
     private static IReadOnlyCollection<Binding> Bindings(ProfileDefinition profile,
         IReadOnlyList<RazerHidDeviceConnection> connections, bool enabledOnly)
     {

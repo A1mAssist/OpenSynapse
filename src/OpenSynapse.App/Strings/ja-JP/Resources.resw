@@ -6264,4 +6264,5 @@
   <data name="SetupSkip" xml:space="preserve"><value>スキップ</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>設定をスキップ</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>デバイスの検出中です。しばらくしてから再試行するか、後から「設定」で変更してください。</value></data>
+  <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>キーボードの現在のプロファイルを確認できません。「オンボード プロファイル」でプロファイルを選び、「有効化」をクリックしてから、ソフトウェア プロファイルの切り替えを再試行してください。</value></data>
 </root>

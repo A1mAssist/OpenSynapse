@@ -15,6 +15,7 @@ public partial class App
 {
     private static async Task<string> VerifyPresetRecoveryAsync()
     {
+        await CheckProfileMappingSwitchQaAsync(applicationRule: false, unknownPreset: true);
         const ushort pid = 0x02A7;
         var transport = new MappingReviewQaTransport([31]) { Slot = 0 };
         IRazerMappingActionCatalog catalog = new RazerKeyboardMappingActionCatalog(pid);
@@ -55,7 +56,7 @@ public partial class App
         transport.BeforeWrite = (_, _) => { wrongSlot |= transport.Slot != 2; return Task.CompletedTask; };
         await mapping.ApplyAsync();
         if (!mapping.HasError || transport.Slot != 3 || wrongSlot) throw new InvalidOperationException("Rollback crossed presets.");
-        return "PASS 02A7 unknown preset, explicit selection, stale editor and rollback isolation";
+        return "PASS 02A7 mouse profile switching, unsafe switch rejection, explicit selection, stale editor and rollback isolation";
     }
 
     private bool LaunchAnalogHostQa(string output)

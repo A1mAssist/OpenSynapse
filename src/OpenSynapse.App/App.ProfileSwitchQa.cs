@@ -215,6 +215,7 @@ public partial class App
         internal Dictionary<byte, (byte Function, byte[] Data)> Mappings { get; } = new()
         { [0] = (RazerHidMappingFunctions.ButtonCode, [2]), [1] = (RazerHidMappingFunctions.KeyCode, [0, 4]) };
         internal bool FailMappingRead;
+        internal int PresetFallbacks;
         private byte _rate = 0x08;
         private int _idle = 60;
         private byte _threshold = 13;
@@ -237,7 +238,18 @@ public partial class App
                 IdleWriteStarted.TrySetResult();
                 await ReleaseIdleWrite.Task.WaitAsync(cancellationToken);
             }
-            switch (response[7], response[8])
+            if (devicePath == "qa-preset")
+            {
+                // A valid working-copy GUID, but no match in the five stored presets.
+                switch (response[7], response[8])
+                {
+                    case (5, 0x81): new byte[] { 6, 1, 2, 3, 4, 5, 6 }.CopyTo(response, 9); break;
+                    case (5, 0x88): response[14] = response[9]; break;
+                    case (5, 0x84): response[9] = 1; PresetFallbacks++; break;
+                    default: throw new InvalidOperationException("Unexpected key access on an unconfirmed preset.");
+                }
+            }
+            else switch (response[7], response[8])
             {
                 case (0x02, 0x84): response[9] = 1; response[10] = 2; break;
                 case (0x02, 0x0C):

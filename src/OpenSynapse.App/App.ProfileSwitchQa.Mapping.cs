@@ -11,7 +11,7 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
-    private static async Task CheckProfileMappingSwitchQaAsync(bool applicationRule)
+    private static async Task CheckProfileMappingSwitchQaAsync(bool applicationRule, bool unknownPreset = false)
     {
         var transport = new ProfileSwitchQaTransport();
         var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
@@ -29,7 +29,15 @@ public partial class App
             { RazerHidBackendCapability.MappingRead, RazerHidBackendCapability.MappingWrite },
             new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
         Set(main, "_profile", document);
-        Set(main.RazerHid, "_connectionSnapshot", new[] { connection });
+        var connections = new List<RazerHidDeviceConnection> { connection };
+        if (unknownPreset)
+            connections.Add(new(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x02A7)!, "qa-preset", "qa-preset",
+                RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability>
+                {
+                    RazerHidBackendCapability.MappingRead, RazerHidBackendCapability.MappingWrite,
+                    RazerHidBackendCapability.OnboardProfileRead, RazerHidBackendCapability.OnboardProfileWrite,
+                }, new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null));
+        Set(main.RazerHid, "_connectionSnapshot", connections.ToArray());
         var mouse = (RazerHidDeviceViewModel)typeof(RazerHidWorkspace)
             .GetMethod("CreateDeviceViewModel", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(main.RazerHid, [connection])!;
@@ -45,6 +53,7 @@ public partial class App
 
         // Start with an unconfigured A and edit Turbo only in B through the real mapping saver.
         await main.Profiles.SelectProfileAsync("B");
+        Require(main.Profiles.ActiveProfileName == "B", main.Profiles.ProfileStatusText);
         Require(document.Profiles["A"].Devices[key].Viper.ButtonMappings is { Count: 2 }, "A was not snapshotted before leaving it.");
         await mouse.LoadMappingAsync();
         var row = mouse.Mapping.Rows.Single();
@@ -92,6 +101,17 @@ public partial class App
         Require(persisted.Profiles["A"].Devices[key].Viper.ButtonMappings!.Single(mapping => mapping.Mode == 0).FunctionId ==
             RazerHidMappingFunctions.ButtonCode && persisted.Profiles["B"].Devices[key].Viper.ButtonMappings!.Single(mapping => mapping.Mode == 0).FunctionId ==
             RazerHidMappingFunctions.TurboModeButton, "Durable profile mappings were mixed.");
+        if (unknownPreset)
+        {
+            var keyboardKey = ProfileResolver.GetDeviceKey(connections[1].ToDescriptor());
+            Require(transport.PresetFallbacks > 0 && persisted.Profiles.Values.All(p => !p.Devices.ContainsKey(keyboardKey)),
+                "An unknown working copy was saved as a keyboard preset.");
+            document.Profiles["B"].Global.Keyboard.MappingOnboardProfileId = 2;
+            await main.Profiles.SelectProfileAsync("B");
+            Require(main.Profiles.ActiveProfileName == "A" && (await new ProfileStore().LoadAsync()).ActiveProfileName == "A" &&
+                main.Profiles.ProfileStatusText.Contains(AppStrings.Text("ProfileSwitchKeyboardUnconfirmed")),
+                "Unsafe keyboard profile switch: " + main.Profiles.ProfileStatusText);
+        }
 
         static void Set(object target, string field, object value) =>
             target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);

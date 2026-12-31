@@ -6264,4 +6264,5 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="SetupSkip" xml:space="preserve"><value>Überspringen</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>Einrichtung überspringen</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>Die Geräteerkennung läuft noch. Versuche es gleich noch einmal oder ändere dies später in den Einstellungen.</value></data>
+  <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Das aktive Tastaturprofil konnte nicht bestätigt werden. Wähle unter „Onboard-Profile“ ein Profil und klicke auf „Aktivieren“. Wechsle dann erneut das Softwareprofil.</value></data>
 </root>

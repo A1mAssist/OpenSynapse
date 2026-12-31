@@ -75,11 +75,24 @@ internal static class RazerHidMappingProfileSnapshot
         }
     }
 
+    // A working copy without an identifiable preset is safe to leave untouched, never to overwrite.
+    internal static void ValidateUnconfirmedSlot(ProfileDocument document, string destination,
+        RazerHidDeviceConnection device, PowerSourceKind power, ProfileDefinition? outgoing = null)
+    {
+        var target = document.Profiles[destination];
+        var descriptor = device.ToDescriptor();
+        if (ProfileDeviceBindings.IsExcluded(target, ProfileResolver.GetDeviceKey(descriptor))) return;
+        var keyboard = ProfileResolver.Resolve(document, descriptor, power, destination).Keyboard;
+        if (keyboard.ButtonMappings is { Count: > 0 } || keyboard.MappingOnboardProfileId.HasValue ||
+            outgoing is not null && RazerSoftwareBindingProfileTransition.ChangesBindings(outgoing, target, device))
+            throw new InvalidDataException(AppStrings.Text("ProfileSwitchKeyboardUnconfirmed"));
+    }
+
     internal static async Task<bool> CaptureAsync(
         ProfileDocument document, string profileName, RazerHidDeviceConnection connection,
         PowerSourceKind power, IRazerMappingTransport transport,
         Func<CancellationToken, Task<bool>> saveProfile, CancellationToken token,
-        bool multipleKeyboards = false)
+        bool multipleKeyboards = false, Action<RazerHidDeviceConnection>? onUnconfirmed = null)
     {
         var productId = connection.Definition.ProductId;
         if (!connection.IsReady ||
@@ -109,8 +122,13 @@ internal static class RazerHidMappingProfileSnapshot
         if (keyboard && transport.SupportsMappingProfileSlots)
         {
             activeKeyboardSlot = await transport.GetActiveMappingProfileIdAsync(token).ConfigureAwait(true);
+            token.ThrowIfCancellationRequested();
             if (activeKeyboardSlot is not { } confirmed || confirmed == 0)
-                throw new InvalidDataException("The active keyboard profile could not be confirmed before saving mappings.");
+            {
+                if (onUnconfirmed is null) throw new InvalidDataException(AppStrings.Text("ProfileSwitchKeyboardUnconfirmed"));
+                onUnconfirmed(connection);
+                return false;
+            }
             if (missing.Length > 0 && savedKeyboardSlot is { } assignedSlot && assignedSlot != confirmed)
                 throw new InvalidOperationException(
                     $"The keyboard is on onboard profile {confirmed}, but this profile is assigned to {assignedSlot}.");

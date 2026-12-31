@@ -6694,4 +6694,5 @@
   <data name="SetupSkip" xml:space="preserve"><value>略過此步</value></data>
   <data name="SetupSkipAll" xml:space="preserve"><value>略過設定</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>仍在偵測裝置。請稍後再試，或略過此步後在「設定」中變更。</value></data>
+  <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>無法確認鍵盤目前的內建設定檔。請在「內建設定檔」中選擇要使用的設定檔，按「切換」，再重試切換軟體設定檔。</value></data>
 </root>
