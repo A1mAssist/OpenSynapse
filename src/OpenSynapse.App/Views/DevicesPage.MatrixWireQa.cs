@@ -94,7 +94,7 @@ public sealed partial class DevicesPage
         Verify(BladeLightingLedMatrixBladeProtocol.CreateReactiveRequest(4, 2, pixels[0]), 4, "05030A0202010203");
         var starlight = BladeLightingProtocol.CreateStarlightSingleRequest(2, pixels[0]);
         Verify(starlight, 0xFF, "09030A190102010203000000");
-        RazerFeatureReport.ValidatePreparedStarlightRequest(starlight);
+        BladeLightingProtocol.ValidatePreparedStarlightRequest(starlight);
         var route = BladeWire.Matrix.Describe(starlight);
         Check(route is { Transaction: 255, Prepared: true, ReplayOnMismatch: true } &&
             route.Arguments.Span.SequenceEqual(starlight.AsSpan(9, 9)) &&

@@ -70,44 +70,6 @@ public static class RazerFeatureReport
         return windowsReport;
     }
 
-    private static class Starlight
-    {
-        private static readonly PackJson[] Layout = TrustedHidData.Load("razer-matrix")["effects"]["standard"]
-            ["payloads"]["blade-starlight"].Array(1, 80);
-        internal static readonly int Mode = Offset("mode"), Speed = Offset("speed");
-        private static readonly int R1 = Offset("r1"), G1 = Offset("g1"), B1 = Offset("b1"),
-            R2 = Offset("r2"), G2 = Offset("g2"), B2 = Offset("b2");
-
-        private static int Offset(string field)
-        {
-            var offset = Array.FindIndex(Layout, slot => slot.Element.ValueKind == System.Text.Json.JsonValueKind.String && slot.Text() == field);
-            return offset >= 0 ? offset : throw Layout[0].Error($"missing-starlight-{field}");
-        }
-
-        internal static RazerRgb First(ReadOnlySpan<byte> data) => new(data[R1], data[G1], data[B1]);
-        internal static RazerRgb Second(ReadOnlySpan<byte> data) => new(data[R2], data[G2], data[B2]);
-    }
-
-    internal static void ValidatePreparedStarlightRequest(ReadOnlySpan<byte> report)
-    {
-        ValidatePreparedRequest(report);
-        // Rebuild with the production matrix template. Report ID belongs to the caller;
-        // the full remaining frame (including unused colors and padding) must match.
-        var data = report[ArgumentsOffset..];
-        var speed = data[Starlight.Speed];
-        if (speed is < 1 or > 3)
-            throw new ArgumentException("The prebuilt Starlight report is invalid.", nameof(report));
-        var expected = data[Starlight.Mode] switch
-        {
-            1 => BladeLightingProtocol.CreateStarlightSingleRequest(speed, Starlight.First(data)),
-            2 => BladeLightingProtocol.CreateStarlightDualRequest(speed, Starlight.First(data), Starlight.Second(data)),
-            3 => BladeLightingProtocol.CreateStarlightRandomRequest(speed),
-            _ => throw new ArgumentException("The prebuilt Starlight report has an invalid color mode.", nameof(report)),
-        };
-        if (!report[1..].SequenceEqual(expected.AsSpan(1)))
-            throw new ArgumentException("The prebuilt Starlight report is invalid.", nameof(report));
-    }
-
     internal static void ValidatePreparedRequest(ReadOnlySpan<byte> report)
     {
         // Byte 0 is the HID report id and belongs to the prepared request: protocol 25

@@ -274,7 +274,7 @@ public sealed partial class RazerFeatureTransport : IRazerFeatureTransport
         bool allowRemainingPacketsMismatch = false)
     {
         var report = Pipeline.Snapshot(request);
-        RazerFeatureReport.ValidatePreparedStarlightRequest(report);
+        BladeLightingProtocol.ValidatePreparedStarlightRequest(report);
         return ExecuteAsync(
             devicePath,
             report,

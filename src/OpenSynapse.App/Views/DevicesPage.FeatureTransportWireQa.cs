@@ -106,10 +106,10 @@ public sealed partial class DevicesPage
         }
 
         foreach (var hex in new[] { "09030A190101010203", "09030A190202010203040506", "09030A190303" })
-            RazerFeatureReport.ValidatePreparedStarlightRequest(GoldenFeature(0xFF, hex));
+            BladeLightingProtocol.ValidatePreparedStarlightRequest(GoldenFeature(0xFF, hex));
         foreach (var hex in new[] { "09030A190001", "09030A190104", "09030A19010101020304", "09030A19030101", "09030A19030100000000000001" })
         {
-            try { RazerFeatureReport.ValidatePreparedStarlightRequest(GoldenFeature(0xFF, hex)); }
+            try { BladeLightingProtocol.ValidatePreparedStarlightRequest(GoldenFeature(0xFF, hex)); }
             catch (ArgumentException) { continue; }
             throw new InvalidOperationException($"Invalid prepared Starlight frame accepted: {hex}");
         }
