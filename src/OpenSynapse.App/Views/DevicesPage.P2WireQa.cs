@@ -1,4 +1,5 @@
 #if DEBUG
+using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.App.Views;
@@ -52,6 +53,21 @@ public sealed partial class DevicesPage
         Check(RazerHidP2Protocol.ParseProfileData(RazerLegacyMouseHardwareProtocol.ParseP2Response(readReply, read)).SequenceEqual(data), "Orochi P2 profile readback");
         readReply[2] = 0;
         Reject<InvalidDataException>(() => RazerLegacyMouseHardwareProtocol.ParseP2Response(readReply, read), "Orochi must see success at status byte 2");
+
+        // Another owner changed the first action after the snapshot. Neither apply nor recovery may overwrite it.
+        var changed = data.ToArray();
+        changed[21] ^= 1;
+        var reads = 0;
+        var hardware = new RazerLegacyMouseHardwareControl(new(1, 0x13), (_, request, capacity, code) =>
+        {
+            Check(code == 0x8888303C && capacity == 91 && request.SequenceEqual(read), "Orochi must only reread slot 3");
+            reads++;
+            return Envelope("000102010648000000" + Convert.ToHexString(changed));
+        });
+        var plan = hardware.Prepare(new(0x13, 3, data), [RazerLegacyMouseMappingProtocol.ForProduct(0x13).Armed(1)]);
+        Reject<IOException>(() => hardware.Apply(plan), "Orochi must reject a stale action before writing");
+        hardware.Restore(plan.Before, plan.After, plan.Sources);
+        Check(reads == 2, "Orochi rechecks ownership independently for apply and recovery");
 
         static byte[] Envelope(string prefix)
         {
