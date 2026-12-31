@@ -11768,29 +11768,6 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Установите или восстановите драйвер в разделе «Драйверы Razer» на странице устройств. Подключите клавиатуру заново и обновите список.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Клавиша зарезервирована</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Компонент восстановления клавиатуры отсутствует. Восстановите установку OpenSynapse и повторите попытку.</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Индикатор Caps Lock</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>Сохранить эффект подсветки</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>Гасить при включении</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>Постоянный цвет при включении</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Только для поклавишной подсветки в Студии, программных эффектах и Chroma. При отключении Caps Lock подсветка клавиши восстанавливается. Встроенные эффекты не меняются.</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройку индикатора. Восстановлена предыдущая настройка.</value></data>
-  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Библиотека</value></data>
-  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Автопереключение</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Последний профиль</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Заводской профиль</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Аналоговый WASD</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Гонки</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Высокая чувствительность</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>Шрифт интерфейса</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>Сейчас: {0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>По умолчанию</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Поиск шрифтов</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Подходящих шрифтов нет</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Яя 123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Импорт шрифтов…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Установить шрифты TTF, OTF или TTC для текущей учётной записи Windows.</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (встроенный)</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>Доступно только чтение. Запись на этом устройстве ещё не проверена.</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>Не удалось прочитать данные. Проверьте подключение и повторите попытку.</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>Не удалось подтвердить изменение. Считайте данные с устройства ещё раз.</value></data>
@@ -11873,4 +11850,27 @@
   <data name="PackAuthorSimulated" xml:space="preserve"><value>Имитация (только чтение)</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>Экспортировано: {0}.</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Подсветкой управляет Studio. Остановите вывод, чтобы изменить статичный цвет.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Индикатор Caps Lock</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>Сохранить эффект подсветки</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>Гасить при включении</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>Постоянный цвет при включении</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Только для поклавишной подсветки в Студии, программных эффектах и Chroma. При отключении Caps Lock подсветка клавиши восстанавливается. Встроенные эффекты не меняются.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройку индикатора. Восстановлена предыдущая настройка.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Библиотека</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Автопереключение</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Последний профиль</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Заводской профиль</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Аналоговый WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Гонки</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Высокая чувствительность</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>Шрифт интерфейса</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Сейчас: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>По умолчанию</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Поиск шрифтов</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Подходящих шрифтов нет</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Яя 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Импорт шрифтов…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Установить шрифты TTF, OTF или TTC для текущей учётной записи Windows.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (встроенный)</value></data>
 </root>

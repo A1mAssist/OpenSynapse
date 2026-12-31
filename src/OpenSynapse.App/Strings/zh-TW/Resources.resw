@@ -6546,29 +6546,6 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>請在裝置頁的「Razer 驅動程式」中安裝或修復驅動程式，然後重新插拔鍵盤並重新整理。</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>鍵盤保留鍵</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>缺少按鍵復原元件。請修復 OpenSynapse 安裝後再試一次。</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>大寫鎖定指示燈</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>跟隨原有燈效</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>大寫時熄滅</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>大寫時恆亮</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>僅在燈光工作室、軟體燈效或 Chroma 連動逐鍵控制時生效。關閉大寫鎖定後，Caps Lock 鍵會恢復原燈效。不會接管板載燈效。</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>無法儲存指示燈設定，已還原原設定。</value></data>
-  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>設定檔庫</value></data>
-  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切換</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>上次使用的設定檔</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>出廠預設</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 快速觸發</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>類比 WASD</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>競速</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高靈敏度</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>介面字型</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>目前：{0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>還原內建字型</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>搜尋字型</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>找不到符合的字型</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>匯入字型…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>將 TTF、OTF 或 TTC 字型安裝到目前 Windows 使用者的字型庫。</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（內建）</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>尚未驗證實機寫入，目前僅能讀取。</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>讀取失敗。請檢查連線後重試。</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>無法確認變更。請重新讀取裝置。</value></data>
@@ -6651,4 +6628,27 @@
   <data name="PackAuthorSimulated" xml:space="preserve"><value>模擬值（唯讀）</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>已匯出 {0}。</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Studio 正在控制燈光。停止輸出後可調整靜態顏色。</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>大寫鎖定指示燈</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>跟隨原有燈效</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>大寫時熄滅</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>大寫時恆亮</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>僅在燈光工作室、軟體燈效或 Chroma 連動逐鍵控制時生效。關閉大寫鎖定後，Caps Lock 鍵會恢復原燈效。不會接管板載燈效。</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>無法儲存指示燈設定，已還原原設定。</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>設定檔庫</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切換</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>上次使用的設定檔</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>出廠預設</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 快速觸發</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>類比 WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>競速</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高靈敏度</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>介面字型</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>目前：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>還原內建字型</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>搜尋字型</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>找不到符合的字型</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>匯入字型…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>將 TTF、OTF 或 TTC 字型安裝到目前 Windows 使用者的字型庫。</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（內建）</value></data>
 </root>

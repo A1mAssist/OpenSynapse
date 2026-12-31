@@ -6095,29 +6095,6 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Installez ou réparez le pilote dans la section Pilotes Razer de la page Appareils. Rebranchez le clavier, puis actualisez la page.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Touche réservée par le clavier</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Le composant de récupération du clavier est absent. Réparez l’installation d’OpenSynapse et réessayez.</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Voyant de verrouillage des majuscules</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>Suivre l’effet lumineux</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>Éteint si verrouillé</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>Couleur fixe si verrouillé</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Uniquement pour l’éclairage par touche de Studio, des effets logiciels ou de Chroma. Déverrouiller les majuscules rétablit l’effet de la touche. Les effets intégrés restent inchangés.</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Impossible d’enregistrer le réglage du voyant. Le réglage précédent a été rétabli.</value></data>
-  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Bibliothèque</value></data>
-  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Basculement automatique</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Dernier profil utilisé</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Réglage d’usine</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>WASD analogique</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Course</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Sensibilité élevée</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>Police de l’interface</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>Police active : {0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Par défaut</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Rechercher une police</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Aucune police trouvée</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Éç 123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Importer des polices…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Installer des polices TTF, OTF ou TTC pour le compte Windows actuel.</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (intégrée)</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>Lecture seule. L’écriture sur cet appareil n’a pas encore été vérifiée.</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>Lecture impossible. Vérifiez la connexion et réessayez.</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>Modification non confirmée. Relisez les données de l’appareil.</value></data>
@@ -6200,4 +6177,27 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="PackAuthorSimulated" xml:space="preserve"><value>Simulation (lecture seule)</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>{0} exporté.</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Studio contrôle l’éclairage. Arrêtez la diffusion pour modifier la couleur fixe.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Voyant de verrouillage des majuscules</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>Suivre l’effet lumineux</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>Éteint si verrouillé</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>Couleur fixe si verrouillé</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Uniquement pour l’éclairage par touche de Studio, des effets logiciels ou de Chroma. Déverrouiller les majuscules rétablit l’effet de la touche. Les effets intégrés restent inchangés.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Impossible d’enregistrer le réglage du voyant. Le réglage précédent a été rétabli.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Bibliothèque</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Basculement automatique</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Dernier profil utilisé</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Réglage d’usine</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>WASD analogique</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Course</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Sensibilité élevée</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>Police de l’interface</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Police active : {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Par défaut</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Rechercher une police</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Aucune police trouvée</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Éç 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Importer des polices…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Installer des polices TTF, OTF ou TTC pour le compte Windows actuel.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (intégrée)</value></data>
 </root>

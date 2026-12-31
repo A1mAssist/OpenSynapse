@@ -7508,39 +7508,6 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>请在设备页的“Razer 驱动”中安装或修复驱动，然后重新插拔键盘并刷新。</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>键盘保留键</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>按键恢复组件缺失。请修复 OpenSynapse 安装后重试。</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>大写锁定指示灯</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>跟随原有灯效</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>大写时熄灭</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>大写时常亮</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>仅在灯光工作室、软件灯效或 Chroma 联动逐键控制时生效。关闭大写锁定后，Caps Lock 键恢复原灯效。不会接管板载灯效。</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>未能保存指示灯设置，已恢复原设置。</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>界面字体</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>当前：{0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>恢复内置</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>搜索字体</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>未找到匹配的字体</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>导入字体…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>将 TTF、OTF 或 TTC 字体安装到当前 Windows 用户的字体库。</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内置）</value></data>
-  <data name="UiFontImporting" xml:space="preserve"><value>正在导入字体…</value></data>
-  <data name="UiFontImportSuccess" xml:space="preserve"><value>已导入 {0} 个字体文件，并切换到 {1}。</value></data>
-  <data name="UiFontImportPartial" xml:space="preserve"><value>{1} 个文件中已导入 {0} 个。{2}</value></data>
-  <data name="UiFontImportAlreadyAvailable" xml:space="preserve"><value>该字体已经可用，请在列表中选择。</value></data>
-  <data name="UiFontImportUnsupported" xml:space="preserve"><value>{0}：不支持的字体格式。</value></data>
-  <data name="UiFontImportTooLarge" xml:space="preserve"><value>{0}：文件超过 64 MB 的大小限制。</value></data>
-  <data name="UiFontImportInvalid" xml:space="preserve"><value>{0}：不是有效的字体文件。</value></data>
-  <data name="UiFontImportFailed" xml:space="preserve"><value>无法导入 {0}，请确认文件可读取且 Windows 允许为当前用户安装字体。</value></data>
-  <data name="UiFontImportError" xml:space="preserve"><value>导入所选字体失败：{0}</value></data>
-  <data name="UiFontPickerError" xml:space="preserve"><value>无法打开字体选择器：{0}</value></data>
-  <data name="UiFontApplyError" xml:space="preserve"><value>无法应用界面字体：{0}</value></data>
-  <data name="UiFontUnavailable" xml:space="preserve"><value>该字体已不可用，请从列表中选择其他字体。</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>上次使用的配置</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>出厂默认</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 快速触发</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>模拟 WASD</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>竞速</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高灵敏度</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>实机写入尚未验证，目前只能读取。</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>读取失败。请检查连接并重试。</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>未能确认更改。请重新读取设备。</value></data>
@@ -7620,4 +7587,37 @@
   <data name="PackAuthorSimulated" xml:space="preserve"><value>模拟值（只读）</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>已导出 {0}。</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Studio 正在控制灯光。停止输出后可调整静态颜色。</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>大写锁定指示灯</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>跟随原有灯效</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>大写时熄灭</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>大写时常亮</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>仅在灯光工作室、软件灯效或 Chroma 联动逐键控制时生效。关闭大写锁定后，Caps Lock 键恢复原灯效。不会接管板载灯效。</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>未能保存指示灯设置，已恢复原设置。</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>界面字体</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>当前：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>恢复内置</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>搜索字体</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>未找到匹配的字体</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>导入字体…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>将 TTF、OTF 或 TTC 字体安装到当前 Windows 用户的字体库。</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内置）</value></data>
+  <data name="UiFontImporting" xml:space="preserve"><value>正在导入字体…</value></data>
+  <data name="UiFontImportSuccess" xml:space="preserve"><value>已导入 {0} 个字体文件，并切换到 {1}。</value></data>
+  <data name="UiFontImportPartial" xml:space="preserve"><value>{1} 个文件中已导入 {0} 个。{2}</value></data>
+  <data name="UiFontImportAlreadyAvailable" xml:space="preserve"><value>该字体已经可用，请在列表中选择。</value></data>
+  <data name="UiFontImportUnsupported" xml:space="preserve"><value>{0}：不支持的字体格式。</value></data>
+  <data name="UiFontImportTooLarge" xml:space="preserve"><value>{0}：文件超过 64 MB 的大小限制。</value></data>
+  <data name="UiFontImportInvalid" xml:space="preserve"><value>{0}：不是有效的字体文件。</value></data>
+  <data name="UiFontImportFailed" xml:space="preserve"><value>无法导入 {0}，请确认文件可读取且 Windows 允许为当前用户安装字体。</value></data>
+  <data name="UiFontImportError" xml:space="preserve"><value>导入所选字体失败：{0}</value></data>
+  <data name="UiFontPickerError" xml:space="preserve"><value>无法打开字体选择器：{0}</value></data>
+  <data name="UiFontApplyError" xml:space="preserve"><value>无法应用界面字体：{0}</value></data>
+  <data name="UiFontUnavailable" xml:space="preserve"><value>该字体已不可用，请从列表中选择其他字体。</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>上次使用的配置</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>出厂默认</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 快速触发</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>模拟 WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>竞速</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高灵敏度</value></data>
 </root>

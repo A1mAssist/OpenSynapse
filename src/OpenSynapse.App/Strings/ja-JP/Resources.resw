@@ -6116,29 +6116,6 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>デバイスページの「Razer ドライバー」でドライバーをインストールまたは修復し、キーボードを接続し直してから更新してください。</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>キーボードの予約キー</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>キーの復元コンポーネントがありません。OpenSynapse のインストールを修復して再試行してください。</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock インジケーター</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>元のライティングに従う</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>ロック中は消灯</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>ロック中は点灯</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>スタジオ、ソフトウェア効果、Chroma でキーごとに制御している場合のみ有効です。Caps Lock を解除すると元の効果に戻ります。オンボード効果は変更されません。</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>インジケーターの設定を保存できなかったため、元の設定に戻しました。</value></data>
-  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>プロファイル一覧</value></data>
-  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切り替え</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>前回使用したプロファイル</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>工場出荷時の設定</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS ラピッドトリガー</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>アナログ WASD</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>レース</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高感度</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>UI フォント</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>現在：{0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>標準に戻す</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>フォントを検索</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>一致するフォントがありません</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 あ 123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>フォントを追加…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>現在の Windows ユーザー用に TTF、OTF、TTC フォントをインストールします。</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内蔵）</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>実機への書き込みが未検証のため、現在は読み取り専用です。</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>読み取れませんでした。接続を確認してもう一度お試しください。</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>変更を確認できませんでした。デバイスを再度読み取ってください。</value></data>
@@ -6221,4 +6198,27 @@
   <data name="PackAuthorSimulated" xml:space="preserve"><value>シミュレーション（読み取り専用）</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>{0} を書き出しました。</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Studio が照明を制御中です。出力を停止すると固定色を変更できます。</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock インジケーター</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>元のライティングに従う</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>ロック中は消灯</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>ロック中は点灯</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>スタジオ、ソフトウェア効果、Chroma でキーごとに制御している場合のみ有効です。Caps Lock を解除すると元の効果に戻ります。オンボード効果は変更されません。</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>インジケーターの設定を保存できなかったため、元の設定に戻しました。</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>プロファイル一覧</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>自動切り替え</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>前回使用したプロファイル</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>工場出荷時の設定</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS ラピッドトリガー</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>アナログ WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>レース</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高感度</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>UI フォント</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>現在：{0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>標準に戻す</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>フォントを検索</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>一致するフォントがありません</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 永 あ 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>フォントを追加…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>現在の Windows ユーザー用に TTF、OTF、TTC フォントをインストールします。</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内蔵）</value></data>
 </root>

@@ -6095,29 +6095,6 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>장치 페이지의 Razer 드라이버에서 드라이버를 설치하거나 복구하세요. 키보드를 다시 연결한 후 새로 고치세요.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>키보드 예약 키</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>키 복구 구성 요소가 없습니다. OpenSynapse 설치를 복구한 후 다시 시도하세요.</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock 표시등</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>기존 조명 효과 유지</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>잠금 시 끄기</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>잠금 시 단색 유지</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>스튜디오, 소프트웨어 효과 또는 Chroma에서 키별 조명을 제어할 때만 적용됩니다. Caps Lock을 해제하면 원래 효과로 돌아갑니다. 온보드 효과는 변경되지 않습니다.</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>표시등 설정을 저장하지 못해 이전 설정으로 복원했습니다.</value></data>
-  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>프로필 라이브러리</value></data>
-  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>자동 전환</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>마지막으로 사용한 프로필</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>공장 기본값</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 래피드 트리거</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>아날로그 WASD</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>레이싱</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>고감도</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>인터페이스 글꼴</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>현재: {0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>기본값 복원</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>글꼴 검색</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>일치하는 글꼴이 없습니다</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 한글 123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>글꼴 가져오기…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>현재 Windows 계정에 TTF, OTF 또는 TTC 글꼴을 설치합니다.</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web(기본 제공)</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>실제 기기에서 쓰기가 검증되지 않아 읽기만 가능합니다.</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>읽지 못했습니다. 연결을 확인한 후 다시 시도하세요.</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>변경 사항을 확인하지 못했습니다. 기기 정보를 다시 읽으세요.</value></data>
@@ -6200,4 +6177,27 @@
   <data name="PackAuthorSimulated" xml:space="preserve"><value>시뮬레이션(읽기 전용)</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>{0} 내보내기 완료.</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Studio에서 조명을 제어 중입니다. 고정 색상을 변경하려면 출력을 중지하세요.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock 표시등</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>기존 조명 효과 유지</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>잠금 시 끄기</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>잠금 시 단색 유지</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>스튜디오, 소프트웨어 효과 또는 Chroma에서 키별 조명을 제어할 때만 적용됩니다. Caps Lock을 해제하면 원래 효과로 돌아갑니다. 온보드 효과는 변경되지 않습니다.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>표시등 설정을 저장하지 못해 이전 설정으로 복원했습니다.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>프로필 라이브러리</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>자동 전환</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>마지막으로 사용한 프로필</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>공장 기본값</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS 래피드 트리거</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>아날로그 WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>레이싱</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>고감도</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>인터페이스 글꼴</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>현재: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>기본값 복원</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>글꼴 검색</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>일치하는 글꼴이 없습니다</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 한글 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>글꼴 가져오기…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>현재 Windows 계정에 TTF, OTF 또는 TTC 글꼴을 설치합니다.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web(기본 제공)</value></data>
 </root>

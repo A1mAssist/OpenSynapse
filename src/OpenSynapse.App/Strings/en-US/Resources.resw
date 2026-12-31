@@ -7067,39 +7067,6 @@
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Install or repair the driver under Razer drivers on the Devices page. Reconnect the keyboard, then refresh.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Reserved by the keyboard</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Keyboard recovery is missing. Repair the OpenSynapse installation and try again.</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock indicator</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>Follow lighting effect</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>Turn off when locked</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>Solid color when locked</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Applies only to per-key lighting from Studio, software effects or Chroma. Turning Caps Lock off restores the key’s effect. Onboard effects stay in control otherwise.</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Couldn’t save the indicator setting. The previous setting was restored.</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>UI font</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>Current: {0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Use default</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Search fonts</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>No matching fonts</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 0123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Import fonts…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Install TTF, OTF, or TTC fonts for your Windows account.</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (bundled)</value></data>
-  <data name="UiFontImporting" xml:space="preserve"><value>Importing fonts…</value></data>
-  <data name="UiFontImportSuccess" xml:space="preserve"><value>Imported {0} font file(s). Switched to {1}.</value></data>
-  <data name="UiFontImportPartial" xml:space="preserve"><value>{0} of {1} files were imported. {2}</value></data>
-  <data name="UiFontImportAlreadyAvailable" xml:space="preserve"><value>That font is already available. Choose it from the list.</value></data>
-  <data name="UiFontImportUnsupported" xml:space="preserve"><value>{0}: unsupported font format.</value></data>
-  <data name="UiFontImportTooLarge" xml:space="preserve"><value>{0}: the file is larger than 64 MB.</value></data>
-  <data name="UiFontImportInvalid" xml:space="preserve"><value>{0}: not a valid font file.</value></data>
-  <data name="UiFontImportFailed" xml:space="preserve"><value>Couldn't import {0}. Check that the file is readable and that Windows can install fonts for your user.</value></data>
-  <data name="UiFontImportError" xml:space="preserve"><value>Couldn't import the selected fonts: {0}</value></data>
-  <data name="UiFontPickerError" xml:space="preserve"><value>Couldn't open the font picker: {0}</value></data>
-  <data name="UiFontApplyError" xml:space="preserve"><value>Couldn't apply the UI font: {0}</value></data>
-  <data name="UiFontUnavailable" xml:space="preserve"><value>That font is no longer available. Choose another font from the list.</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Last-used profile</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Factory default</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analog WASD</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Racing</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>High sensitivity</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>Read only. Writes have not been verified on this device.</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>Couldn’t read the device. Check the connection and try again.</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>Couldn’t confirm the change. Read the device again.</value></data>
@@ -7179,4 +7146,37 @@
   <data name="PackAuthorSimulated" xml:space="preserve"><value>Simulated values (read-only)</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>Exported {0}.</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Studio controls lighting. Stop output to edit the static color.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Caps Lock indicator</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>Follow lighting effect</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>Turn off when locked</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>Solid color when locked</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Applies only to per-key lighting from Studio, software effects or Chroma. Turning Caps Lock off restores the key’s effect. Onboard effects stay in control otherwise.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Couldn’t save the indicator setting. The previous setting was restored.</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>UI font</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Current: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Use default</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Search fonts</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>No matching fonts</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa 0123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Import fonts…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Install TTF, OTF, or TTC fonts for your Windows account.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (bundled)</value></data>
+  <data name="UiFontImporting" xml:space="preserve"><value>Importing fonts…</value></data>
+  <data name="UiFontImportSuccess" xml:space="preserve"><value>Imported {0} font file(s). Switched to {1}.</value></data>
+  <data name="UiFontImportPartial" xml:space="preserve"><value>{0} of {1} files were imported. {2}</value></data>
+  <data name="UiFontImportAlreadyAvailable" xml:space="preserve"><value>That font is already available. Choose it from the list.</value></data>
+  <data name="UiFontImportUnsupported" xml:space="preserve"><value>{0}: unsupported font format.</value></data>
+  <data name="UiFontImportTooLarge" xml:space="preserve"><value>{0}: the file is larger than 64 MB.</value></data>
+  <data name="UiFontImportInvalid" xml:space="preserve"><value>{0}: not a valid font file.</value></data>
+  <data name="UiFontImportFailed" xml:space="preserve"><value>Couldn't import {0}. Check that the file is readable and that Windows can install fonts for your user.</value></data>
+  <data name="UiFontImportError" xml:space="preserve"><value>Couldn't import the selected fonts: {0}</value></data>
+  <data name="UiFontPickerError" xml:space="preserve"><value>Couldn't open the font picker: {0}</value></data>
+  <data name="UiFontApplyError" xml:space="preserve"><value>Couldn't apply the UI font: {0}</value></data>
+  <data name="UiFontUnavailable" xml:space="preserve"><value>That font is no longer available. Choose another font from the list.</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Last-used profile</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Factory default</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analog WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Racing</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>High sensitivity</value></data>
 </root>

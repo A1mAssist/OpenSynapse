@@ -6116,29 +6116,6 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="KeyboardSoftwareDriverMissing" xml:space="preserve"><value>Installieren oder reparieren Sie den Treiber auf der Geräteseite unter „Razer-Treiber“. Schließen Sie die Tastatur erneut an und aktualisieren Sie die Ansicht.</value></data>
   <data name="KeyboardSoftwareReserved" xml:space="preserve"><value>Von der Tastatur reserviert</value></data>
   <data name="KeyboardSoftwareRecoveryMissing" xml:space="preserve"><value>Die Tastaturwiederherstellung fehlt. Reparieren Sie die OpenSynapse-Installation und versuchen Sie es erneut.</value></data>
-  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Feststelltastenanzeige</value></data>
-  <data name="CapsLockLightFollow" xml:space="preserve"><value>Lichteffekt beibehalten</value></data>
-  <data name="CapsLockLightDark" xml:space="preserve"><value>Bei Feststellung aus</value></data>
-  <data name="CapsLockLightSolid" xml:space="preserve"><value>Bei Feststellung einfarbig</value></data>
-  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Nur bei Einzeltastenbeleuchtung über Studio, Softwareeffekte oder Chroma. Beim Deaktivieren der Feststelltaste kehrt der ursprüngliche Effekt zurück. Onboard-Effekte bleiben unverändert.</value></data>
-  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Die Einstellung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.</value></data>
-  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Profilbibliothek</value></data>
-  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Automatischer Wechsel</value></data>
-  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Zuletzt verwendet</value></data>
-  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Werkseinstellung</value></data>
-  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
-  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analoges WASD</value></data>
-  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Rennen</value></data>
-  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Hohe Empfindlichkeit</value></data>
-  <data name="UiFontTitle.Text" xml:space="preserve"><value>Schriftart der Oberfläche</value></data>
-  <data name="UiFontCurrent" xml:space="preserve"><value>Aktuell: {0}</value></data>
-  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Standard</value></data>
-  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Schriftart suchen</value></data>
-  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Keine passende Schriftart gefunden</value></data>
-  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Öß 123</value></data>
-  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Schriften importieren…</value></data>
-  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>TTF-, OTF- oder TTC-Schriften für das aktuelle Windows-Konto installieren.</value></data>
-  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (integriert)</value></data>
   <data name="PackReadOnly" xml:space="preserve"><value>Nur Lesezugriff. Das Schreiben wurde auf diesem Gerät noch nicht geprüft.</value></data>
   <data name="PackReadFailed" xml:space="preserve"><value>Das Gerät konnte nicht ausgelesen werden. Prüfen Sie die Verbindung und versuchen Sie es erneut.</value></data>
   <data name="PackWriteFailed" xml:space="preserve"><value>Die Änderung konnte nicht bestätigt werden. Lesen Sie das Gerät erneut aus.</value></data>
@@ -6221,4 +6198,27 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="PackAuthorSimulated" xml:space="preserve"><value>Simulation (schreibgeschützt)</value></data>
   <data name="PackAuthorSaved" xml:space="preserve"><value>{0} exportiert.</value></data>
   <data name="PackStudioOwned" xml:space="preserve"><value>Studio steuert die Beleuchtung. Ausgabe stoppen, um die statische Farbe zu ändern.</value></data>
+  <data name="CapsLockLightTitle.Text" xml:space="preserve"><value>Feststelltastenanzeige</value></data>
+  <data name="CapsLockLightFollow" xml:space="preserve"><value>Lichteffekt beibehalten</value></data>
+  <data name="CapsLockLightDark" xml:space="preserve"><value>Bei Feststellung aus</value></data>
+  <data name="CapsLockLightSolid" xml:space="preserve"><value>Bei Feststellung einfarbig</value></data>
+  <data name="CapsLockLightHint.Text" xml:space="preserve"><value>Nur bei Einzeltastenbeleuchtung über Studio, Softwareeffekte oder Chroma. Beim Deaktivieren der Feststelltaste kehrt der ursprüngliche Effekt zurück. Onboard-Effekte bleiben unverändert.</value></data>
+  <data name="CapsLockLightSaveFailed" xml:space="preserve"><value>Die Einstellung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.</value></data>
+  <data name="ProfileLibraryTab.Content" xml:space="preserve"><value>Profilbibliothek</value></data>
+  <data name="ProfileRulesTab.Content" xml:space="preserve"><value>Automatischer Wechsel</value></data>
+  <data name="Keyboard02D0Preset1" xml:space="preserve"><value>Zuletzt verwendet</value></data>
+  <data name="Keyboard02D0Preset2" xml:space="preserve"><value>Werkseinstellung</value></data>
+  <data name="Keyboard02D0Preset3" xml:space="preserve"><value>FPS Rapid Trigger</value></data>
+  <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analoges WASD</value></data>
+  <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Rennen</value></data>
+  <data name="Keyboard02D0Preset6" xml:space="preserve"><value>Hohe Empfindlichkeit</value></data>
+  <data name="UiFontTitle.Text" xml:space="preserve"><value>Schriftart der Oberfläche</value></data>
+  <data name="UiFontCurrent" xml:space="preserve"><value>Aktuell: {0}</value></data>
+  <data name="UiFontResetButton.Content" xml:space="preserve"><value>Standard</value></data>
+  <data name="UiFontSearch.PlaceholderText" xml:space="preserve"><value>Schriftart suchen</value></data>
+  <data name="UiFontNoResults.Text" xml:space="preserve"><value>Keine passende Schriftart gefunden</value></data>
+  <data name="UiFontSample.Text" xml:space="preserve"><value>Aa Öß 123</value></data>
+  <data name="UiFontImportButton.Content" xml:space="preserve"><value>Schriften importieren…</value></data>
+  <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>TTF-, OTF- oder TTC-Schriften für das aktuelle Windows-Konto installieren.</value></data>
+  <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (integriert)</value></data>
 </root>
