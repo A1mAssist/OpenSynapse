@@ -20,27 +20,10 @@ internal sealed class HidFeatureExchange(string path, HidFeaturePlan plan, Func<
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         request = request.ToArray();
         plan.Validate(request, query);
-        var gate = HidEndpointGate.For(path);
         var timeout = plan.Polling.Timeout;
-        if (!await gate.WaitAsync(timeout, token).ConfigureAwait(false))
-            throw new TimeoutException(plan.Errors.Occupied);
-        try
-        {
-            HidEndpointGate.ThrowIfNativeCallPending(path);
-            var lease = enterOperation(path);
-            Task? pending = null;
-            try
-            {
-                return await CancellableNativeCall.RunAsync(worker => Exchange(request, query, worker),
-                    timeout, token, task => pending = task).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (pending is null) lease.Dispose();
-                else HidEndpointGate.TrackPendingCall(path, pending, lease);
-            }
-        }
-        finally { gate.Release(); }
+        return await HidEndpointGate.ExchangeAsync(path, timeout, plan.Errors.Occupied, token,
+            enterOperation, reserveWhileQueued: false, onPending => CancellableNativeCall.RunAsync(
+                worker => Exchange(request, query, worker), timeout, token, onPending)).ConfigureAwait(false);
     }
 
     private byte[] Exchange(byte[] request, bool query, CancellationToken token)

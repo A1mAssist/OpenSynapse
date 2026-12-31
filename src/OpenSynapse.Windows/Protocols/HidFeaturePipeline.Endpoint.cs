@@ -119,11 +119,8 @@ internal sealed partial class HidFeaturePipeline
             finally
             {
                 if (acquired && (!persistent || invalidate || pending is not null)) pending = CloseHandle(pending);
-                // An admitted operation must outlive a worker that ignored cancellation.
-                // Do not try to acquire a new lease after a maintenance drain has begun.
-                if (pending is not null) HidEndpointGate.TrackPendingCall(path, pending, lease);
+                if (acquired) HidEndpointGate.Release(path, _gate, lease, pending);
                 else lease.Dispose();
-                if (acquired) _gate.Release();
             }
         }
 

@@ -9,6 +9,47 @@ internal static class HidEndpointGate
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     internal static SemaphoreSlim For(string devicePath) => Gates.GetOrAdd(devicePath, static _ => new(1, 1));
 
+    // Output reserves maintenance while queued; short features reserve it only after admission.
+    internal static async Task<byte[]> ExchangeAsync(string path, TimeSpan wait, string occupied,
+        CancellationToken token, Func<string, IDisposable> enterOperation, bool reserveWhileQueued,
+        Func<Action<Task>, Task<byte[]>> exchange)
+    {
+        var gate = For(path);
+        var lease = reserveWhileQueued ? enterOperation(path) : null;
+        Task? pending = null;
+        var acquired = false;
+        try
+        {
+            acquired = await gate.WaitAsync(wait, token).ConfigureAwait(false);
+            if (!acquired) throw new TimeoutException(occupied);
+            ThrowIfNativeCallPending(path);
+            lease ??= enterOperation(path);
+            return await exchange(worker => pending = worker).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!acquired) lease?.Dispose();
+            else if (reserveWhileQueued && pending is null)
+            {
+                gate.Release();
+                lease!.Dispose();
+            }
+            else Release(path, gate, lease, pending);
+        }
+    }
+
+    // Transfer the original lease under the gate. A maintenance drain may already be waiting.
+    internal static void Release(string? path, SemaphoreSlim gate, IDisposable? lease, Task? pending)
+    {
+        try
+        {
+            if (path is not null && lease is not null && pending is { IsCompleted: false })
+                TrackPendingCall(path, pending, lease);
+            else lease?.Dispose();
+        }
+        finally { gate.Release(); }
+    }
+
     private static readonly ConcurrentDictionary<string, (Task Worker, long Since)> Pending =
         new(StringComparer.OrdinalIgnoreCase);
 

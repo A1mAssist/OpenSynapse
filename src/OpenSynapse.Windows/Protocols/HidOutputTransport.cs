@@ -30,20 +30,13 @@ internal sealed class HidOutputTransport(Func<string, IDisposable> enterOperatio
         plan.Validate(report.Length, query);
         var deadline = plan.Timeout ?? timeout ?? throw new ArgumentException("The channel requires an endpoint timeout.");
         var frame = plan.Frame(report);
-        var gate = HidEndpointGate.For(path);
-        var lease = enterOperation(path);
-        Task? pending = null;
-        try
-        {
-            if (!await gate.WaitAsync(plan.GateTimeout, token).ConfigureAwait(false))
-                throw new TimeoutException("The HID endpoint is still busy.");
-            try
+        return await HidEndpointGate.ExchangeAsync(path, plan.GateTimeout, "The HID endpoint is still busy.",
+            token, enterOperation, reserveWhileQueued: true, async onPending =>
             {
-                HidEndpointGate.ThrowIfNativeCallPending(path);
                 async ValueTask<HidReply> Attempt()
                 {
                     var result = await CancellableNativeCall.RunAsync(
-                        worker => Transfer(path, frame, plan, query, worker), deadline, token, task => pending = task)
+                        worker => Transfer(path, frame, plan, query, worker), deadline, token, onPending)
                         .ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
                     return result is null ? HidReply.SendAgain : new(result);
@@ -51,17 +44,7 @@ internal sealed class HidOutputTransport(Func<string, IDisposable> enterOperatio
                 var response = await new HidReportEngine(query ? plan.Sends : 1, 1)
                     .ExchangeAsync(null, Attempt, token).ConfigureAwait(false);
                 return response ?? throw new InvalidDataException("No matching HID input report.");
-            }
-            finally
-            {
-                if (pending is not null) HidEndpointGate.TrackPendingCall(path, pending, lease);
-                gate.Release();
-            }
-        }
-        finally
-        {
-            if (pending is null) lease.Dispose();
-        }
+            }).ConfigureAwait(false);
     }
 
     private byte[]? Transfer(string path, byte[] frame, HidOutputPlan plan, bool query, CancellationToken token)

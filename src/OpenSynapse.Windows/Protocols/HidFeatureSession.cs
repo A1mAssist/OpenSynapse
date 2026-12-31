@@ -112,22 +112,17 @@ internal sealed class HidFeatureSession : IHidReportTransport
     private async Task<byte[]?> WithChannelAsync(Func<Task<byte[]?>> execute, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        IDisposable? lease = null;
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_pending is not null || _interrupted is not null)
                 throw new IOException("Reopen the HID session after an interrupted native call.", _interrupted);
             if (_path is not null) HidEndpointGate.ThrowIfNativeCallPending(_path);
-            var lease = _enterOperation?.Invoke();
-            try { return await execute().ConfigureAwait(false); }
-            finally
-            {
-                // Transfer this already-admitted operation, even if a maintenance drain began during I/O.
-                if (_path is not null && _pending is { } worker) HidEndpointGate.TrackPendingCall(_path, worker, lease!);
-                else lease?.Dispose();
-            }
+            lease = _enterOperation?.Invoke();
+            return await execute().ConfigureAwait(false);
         }
-        finally { _gate.Release(); }
+        finally { HidEndpointGate.Release(_path, _gate, lease, _pending); }
     }
 
     private Task<bool> SendRequestAsync(byte[] request, CancellationToken token) => RunNativeAsync(worker =>

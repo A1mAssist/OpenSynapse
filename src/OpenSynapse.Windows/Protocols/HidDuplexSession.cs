@@ -76,11 +76,8 @@ internal sealed class HidDuplexSession : IAsyncDisposable
         }
         finally
         {
-            // A driver may still own the write buffer or status read when the caller stops waiting.
-            if (lease is not null && (_pendingControl ?? _channel.WriteCompletion) is { IsCompleted: false } worker)
-                HidEndpointGate.TrackPendingCall(_path, worker, lease);
-            else lease?.Dispose();
-            _gate.Release();
+            var pending = lease is null ? null : _pendingControl ?? _channel.WriteCompletion;
+            HidEndpointGate.Release(_path, _gate, lease, pending);
         }
     }
 
