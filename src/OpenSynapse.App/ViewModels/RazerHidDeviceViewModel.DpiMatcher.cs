@@ -36,8 +36,7 @@ public sealed partial class RazerHidDeviceViewModel
         RazerHidDeviceService.SupportsDpiMatcher(Connection.Definition.ProductId) &&
         HasAny(RazerHidBackendCapability.DpiWrite, RazerHidBackendCapability.DpiStagesWrite));
     public string DpiMatcherTargetText => Connection.DisplayName;
-    private bool UsesDpiStagesForMatcher =>
-        Has(RazerHidBackendCapability.DpiStagesRead) && Has(RazerHidBackendCapability.DpiStagesWrite);
+    private bool UsesDpiStagesForMatcher => !RequiresRescan && DpiAccess.CanEditTable;
     private bool CanWriteDpiMatcherTarget =>
         UsesDpiStagesForMatcher
             ? CanSwitchDpiStage

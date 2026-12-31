@@ -52,13 +52,14 @@ public sealed partial class RazerHidDeviceViewModel : IMouseDpiStageEditor
     private bool SameDpiLink(long generation) => _disposed == 0 && !Connection.IsDisconnected &&
         !_service.IsCalibrationLinkDown(Connection) && _service.GetCalibrationConnectionGeneration(Connection) == generation;
     private (int X, int Y)? AcknowledgedDpi => Connection.GetAcknowledgedDpi(ActiveOnboardProfileId == 0 ? (byte)1 : ActiveOnboardProfileId);
-    public bool CanWriteDpi => CanUse(RazerHidBackendCapability.DpiWrite) && DpiIdle;
+    private HidDpiAccess DpiAccess => new(Connection.EffectiveCapabilities, _unsupported);
+    public bool CanWriteDpi => CanWrite && DpiAccess.CanSetCurrent && DpiIdle;
     public bool CanWriteDpiY => CanWriteDpi && Connection.Definition.SupportsIndependentDpi;
     private bool CanEditDpi => CanWriteDpi && DpiX >= 100 && DpiY >= 100 && DpiX <= MaximumDpi && DpiY <= MaximumDpi;
     internal bool CanSwitchDpiStage => CanWriteDpiStages && CanWriteDpi && CanEditDpiStages;
     public bool CanToggleDpiStages => CanSwitchDpiStage && _currentDpi is not null;
     public Visibility DpiSwitchUnavailableVisibility => VisibleWhen(!RequiresRescan && _confirmedMouseDpiStages is not null &&
-        (!Has(RazerHidBackendCapability.DpiStagesWrite) || !Has(RazerHidBackendCapability.DpiWrite)));
+        DpiAccess.Missing(table: true, live: true) is not null);
 
     private void SetCurrentDpi(CurrentDpi? dpi)
     {

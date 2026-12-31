@@ -457,8 +457,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         }
     }
     public Visibility DpiStagesVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead));
-    public Visibility DpiStagesWriteVisibility => VisibleWhen(Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesRead) &&
-        Connection.Capabilities.Contains(RazerHidBackendCapability.DpiStagesWrite));
+    public Visibility DpiStagesWriteVisibility => VisibleWhen(new HidDpiAccess(Connection.Capabilities).CanEditTable);
     public ObservableCollection<RazerHidDpiStageRowViewModel> DpiStages { get; } = new();
     public byte ActiveDpiStage
     {
@@ -493,10 +492,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             NotifyDpiStageModeChanged();
         }
     }
-    public bool CanWriteDpiStages => CanUse(RazerHidBackendCapability.DpiStagesRead) &&
-        CanUse(RazerHidBackendCapability.DpiStagesWrite) && DpiIdle && _confirmedMouseDpiStages is not null;
-    private bool CanEditDpiStages => CanUse(RazerHidBackendCapability.DpiStagesRead) &&
-        CanUse(RazerHidBackendCapability.DpiStagesWrite) &&
+    public bool CanWriteDpiStages => CanWrite && DpiAccess.CanEditTable && DpiIdle && _confirmedMouseDpiStages is not null;
+    private bool CanEditDpiStages => CanWrite && DpiAccess.CanEditTable &&
         DpiStages.Count is >= 1 and <= 5 &&
         ActiveDpiStage >= 1 && ActiveDpiStage <= DpiStages.Count &&
         DpiStages.All(stage => stage.X is >= 100 && stage.Y is >= 100 && stage.X <= MaximumDpi && stage.Y <= MaximumDpi);

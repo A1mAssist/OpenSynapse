@@ -21,9 +21,7 @@ public sealed partial class RazerHidProfileApplier
 
         var key = table is null ? "mouse.dpi" : "mouse.dpi-stages";
         var capabilities = connection.EffectiveCapabilities;
-        var required = table is not null && !capabilities.Contains(Cap.DpiStagesRead) ? Cap.DpiStagesRead :
-            table is not null && !capabilities.Contains(Cap.DpiStagesWrite) ? Cap.DpiStagesWrite :
-            target is not null && !capabilities.Contains(Cap.DpiWrite) ? Cap.DpiWrite : (Cap?)null;
+        var required = new HidDpiAccess(capabilities).Missing(table is not null, target is not null);
         if (required is { } missing)
         {
             results.Add(Unsupported(missing == Cap.DpiWrite ? "mouse.dpi" : key, missing));
