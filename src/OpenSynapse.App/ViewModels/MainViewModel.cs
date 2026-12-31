@@ -400,7 +400,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             Refresh.GetDeviceProfileName, () => CurrentPowerSource, SaveProfileAsync),
             RefreshDeviceLists, message => _diagnosticLog.TryWrite("device-packs", message));
         Refresh.AttachPackMice(PackMice.Editors);
-        Refresh.HasPackDevicesOrScan = () => PackMice.IsScanning || PackMice.Rows.Count != 0;
+        Refresh.PackMice = PackMice;
         PackMice.ScanChanged += NotifyScanChanged;
         Tray = new TrayWorkspace(
             () => Devices, RazerHid, Accessories,

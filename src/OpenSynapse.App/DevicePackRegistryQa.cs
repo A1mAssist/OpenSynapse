@@ -1,4 +1,5 @@
 #if DEBUG
+using OpenSynapse.App.Runtime;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.DevicePacks;
 using OpenSynapse.Core.Profiles;
@@ -69,8 +70,11 @@ internal static class DevicePackRegistryQa
         model.StartupScanPending = true;
         await registry.SetEnabledAsync(pack.Id, true);
         model.StartupScanPending = false;
+        var start = DateTimeOffset.UnixEpoch;
+        var recovery = new StartupDeviceRecovery(start);
+        bool Retry(int seconds) => recovery.TryRetry(start.AddSeconds(seconds), model.Refresh.DiscoveryEmpty, mice.IsScanning);
         if (model.CanRefresh || model.EmptyStateText != AppStrings.Text("LaunchScanningDevices") ||
-            model.Refresh.HasPackDevicesOrScan?.Invoke() != true || scans != 1)
+            Retry(2) || recovery.Attempts != 0 || scans != 1)
             throw new InvalidOperationException("Slow USB discovery reported no devices or started twice");
         mice.SetLocked(true);
         release.SetResult();
@@ -79,9 +83,26 @@ internal static class DevicePackRegistryQa
         mice.SetLocked(false);
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(2));
         if (scans != 2 || !model.CanRefresh || model.ConnectedDevices.Count != 1 || model.EmptyStateText.Length != 0 ||
-            model.Refresh.HasPackDevicesOrScan?.Invoke() != true)
+            model.Refresh.DiscoveryEmpty || Retry(4) || recovery.GetDelay(start.AddSeconds(4)) is not null)
             throw new InvalidOperationException("USB recovery did not publish exactly one live session");
         mice.ScanChanged -= Changed;
+
+        // A delayed empty USB result must leave all three cold-start attempts available.
+        mice.SetLocked(true);
+        recovery = new StartupDeviceRecovery(start);
+        var empty = new TaskCompletionSource<IReadOnlyList<PackEndpoint>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void EmptyScan() { if (!mice.IsScanning) settled.TrySetResult(); }
+        mice.ScanChanged += EmptyScan;
+        mice.OfflineUsb = (_, _) => empty.Task;
+        mice.SetLocked(false);
+        if (Retry(2) || recovery.GetDelay(start.AddSeconds(2)) != TimeSpan.FromSeconds(2))
+            throw new InvalidOperationException("Pending USB scan consumed or cancelled the startup retry");
+        empty.SetResult([]);
+        await settled.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        if (!model.CanRefresh || !Retry(4) || recovery.Attempts != 1 || Retry(4))
+            throw new InvalidOperationException("Empty USB scan did not schedule exactly one recovery");
+        mice.ScanChanged -= EmptyScan;
         mice.OfflineUsb = discover;
         await registry.UninstallAsync(pack.Id);
     }
