@@ -12,7 +12,7 @@ namespace OpenSynapse.Windows.Devices;
 /// </summary>
 public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
 {
-    internal enum Replay { Refresh, ProfileChange, CurveExit, HyperBoostExit, PhysicalButton }
+    internal enum Replay { Refresh, ProfileChange, CurveExit, HyperBoostExit, PreserveFan }
 
     private static readonly DeviceCategory[] SupportedCategories = [DeviceCategory.CoolingPad];
     private readonly Func<DeviceDescriptor, CancellationToken, Task<RazerCoolingPadService?>> _connect;
@@ -61,7 +61,7 @@ public sealed class CoolingPadProfileApplier : IDeviceProfileApplier
         }
 
         var results = new List<ProfileSettingApplyResult>();
-        var targetRpm = replay == Replay.PhysicalButton ? null :
+        var targetRpm = replay == Replay.PreserveFan ? null :
             await ApplyFanAsync(context.Profile.CoolingPad, service, results, cancellationToken, replay);
         if (replay != Replay.HyperBoostExit && suppressLighting?.Invoke() != true)
             await ApplyLightingAsync(context.Profile.CoolingPad, service, results, cancellationToken);

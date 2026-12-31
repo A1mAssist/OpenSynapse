@@ -40,7 +40,7 @@ public sealed partial class RazerCoolingPadViewModel
     private async Task HandleNativeButtonCycleAsync()
     {
         if (_disposed || !IsConnected || IsBusy || FanLocked ||
-            _fanAutoApplyCts is not null || _service is not { } service || !HandlesButtons(service) ||
+            _pendingFanEdit is not null || _service is not { } service || !HandlesButtons(service) ||
             !_hasFirmwareMode || _performanceMonitor is null) return;
         var now = Environment.TickCount64;
         if (_lastFanPress != 0 && now - _lastFanPress < 200) return;
@@ -134,7 +134,7 @@ public sealed partial class RazerCoolingPadViewModel
     // Fan1 change, a host ramp or a duplicated preset speed as a button press.
     private async Task PollPhysicalButtonAsync(CancellationToken token)
     {
-        if (!_hasFixedMode || _service is not { } service || _fanAutoApplyCts is not null || FanLocked ||
+        if (!_hasFixedMode || _service is not { } service || _pendingFanEdit is not null || FanLocked ||
             !_curveActive && SelectedFanControlIndex == 1 && SelectedCurveModeIndex == 4) return;
         var context = EditContext;
         int rpm;
@@ -149,7 +149,7 @@ public sealed partial class RazerCoolingPadViewModel
         }
 
         token.ThrowIfCancellationRequested();
-        if (_disposed || IsBusy || FanLocked || _fanAutoApplyCts is not null || !Equals(context, EditContext)) return;
+        if (_disposed || IsBusy || FanLocked || _pendingFanEdit is not null || !Equals(context, EditContext)) return;
         if (!_curveActive) UpdateDeviceTarget(rpm, clearFixedModeStatus: _confirmedRpm != rpm);
         if (_awaitingFixedTargetRpm is { } expected)
         {

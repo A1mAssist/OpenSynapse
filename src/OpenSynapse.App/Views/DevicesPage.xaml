@@ -547,7 +547,7 @@
                             <TextBlock local:Localized.Uid="CoolingPadCurveCustomTemperature" Style="{StaticResource MetricLabelStyle}" />
                             <TextBlock Grid.Column="1" local:Localized.Uid="CoolingPadCurveCustomRpm" Style="{StaticResource MetricLabelStyle}" />
                           </Grid>
-                          <ItemsControl ItemsSource="{Binding CustomCurvePoints}" IsEnabled="{Binding CanApplyCurve}">
+                          <ItemsControl ItemsSource="{Binding CustomCurvePoints}" IsEnabled="{Binding CanEditCurvePoints}">
                             <ItemsControl.ItemTemplate>
                               <DataTemplate>
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,0,0,6">
