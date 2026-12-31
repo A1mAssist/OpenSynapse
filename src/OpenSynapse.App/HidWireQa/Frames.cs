@@ -268,6 +268,13 @@ internal static partial class HidWireQa
         Check(key.Data.SequenceEqual(new byte[] { 3, 10 }), "size-one keyboard action uses its full width");
         var disabled = RazerHidMappingProtocol.ParseAssignment(Reply("07028C020401" + $"{RazerHidMappingFunctions.Off:X2}020000"));
         Check(disabled.Data.Count == 0, "zero-padded Off is canonical");
+        Check(RazerHidMappingProtocol.ParseAssignment(Reply("07028C0204010A0100E2")).Data is [0, 0xE2] &&
+            RazerHidMappingProtocol.ParseAssignment(Reply("07028D0204010A0100E2")).Data is [0],
+            "only the button table extends a one-byte media usage");
+        Check(RazerHidMappingProtocol.ParseAssignment(Reply("06028C0204010C0100")).Data is [1] &&
+            RazerHidMappingProtocol.ParseAssignment(Reply("06028D0204010C0100")).Data is [0] &&
+            RazerHidMappingProtocol.PrepareAssignmentData(false, RazerHidMappingFunctions.MediaKeys, [0]) is [0],
+            "button echo repair and mouse snapshot guards leave keyboard data intact");
         var analog = RazerHidMappingProtocol.ParseAnalogAssignment(Reply("0802920204011112070103"));
         Check(analog.ThresholdL == 17 && analog.ThresholdH == 18 && analog.Data.SequenceEqual(new byte[] { 3 }), "analog threshold roundtrip");
         try { RazerHidMappingProtocol.ParseAnalogAssignment(Reply("0802920204011112070203")); }

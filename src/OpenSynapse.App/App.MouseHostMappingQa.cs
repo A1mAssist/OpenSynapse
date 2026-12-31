@@ -25,7 +25,7 @@ public partial class App
             try
             {
                 await VerifyMouseHostMappingInputsAsync();
-                await File.WriteAllTextAsync(output, "PASS Basilisk Ultimate 0086/0088 tilt macros; fixed/multi-slot reads; Viper firmware DPI/power; stage selection frames; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
+                await File.WriteAllTextAsync(output, "PASS Basilisk V3 X 00B9 media/HyperShift readback and replay; Basilisk Ultimate 0086/0088 tilt macros; fixed/multi-slot reads; Viper firmware DPI/power; stage selection frames; shared button fallback; Basilisk/Viper/Naga private-key identities; missing/denied/wrong-device input; concurrent reader reuse; request cancellation; report dispatch; disconnect/reconnect; stopped channel rejects takeover");
             }
             catch (Exception exception) { await File.WriteAllTextAsync(output, "FAIL " + exception); }
             finally { Exit(); }
@@ -57,6 +57,7 @@ public partial class App
             RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!, $"qa-{pid:X4}", $"mouse-{pid:X4}",
             RazerHidEndpointState.Resolved, new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.OnboardProfileRead },
             new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        await VerifyBasiliskButtonRepliesAsync();
         foreach (ushort pid in new ushort[] { 0x0086, 0x0088 }) await VerifyBasiliskTiltAsync(Mouse(pid));
         foreach (var pid in new ushort[] { 0x00B4, 0x00C8, 0x00E5, 0x00E6 })
         {
@@ -217,6 +218,79 @@ public partial class App
             throw new InvalidOperationException("Takeover accepted a stopped private input channel.");
         }
         catch (IOException exception) when (exception.Message == "The mouse private-key input reader has stopped.") { }
+    }
+
+    private static async Task VerifyBasiliskButtonRepliesAsync()
+    {
+        const ushort pid = 0x00B9;
+        var mouse = new RazerHidDeviceConnection(RazerHidDeviceCatalog.BuiltIn.Find(0x1532, pid)!,
+            "qa-basilisk", "mouse-00B9", RazerHidEndpointState.Resolved,
+            new HashSet<RazerHidBackendCapability> { RazerHidBackendCapability.MappingRead, RazerHidBackendCapability.MappingWrite },
+            new Dictionary<RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
+        var transport = new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport(reply =>
+        {
+            // Both HyperShift replies echo layer zero. The private macro owns 39 on the base layer.
+            if (reply[7] != 2) throw new InvalidOperationException("Unexpected Basilisk command class.");
+            if (reply[8] == 0x8C)
+            {
+                var payload = (reply[10], reply[11]) switch
+                {
+                    (0x39, 0) => "01390000000000000000",
+                    (0x39, 1) => "0139000C010000000000",
+                    (0x60, 1) => "0160000A0100E2000000",
+                    _ => throw new InvalidOperationException("Unexpected Basilisk assignment read."),
+                };
+                Convert.FromHexString(payload).CopyTo(reply, RazerFeatureReport.ArgumentsOffset);
+            }
+            else if (reply[8] != 0x0C || !reply.AsSpan(9, 6).SequenceEqual(new byte[] { 1, 0x39, 1, 0x0C, 1, 1 }))
+                throw new InvalidOperationException("Unexpected Basilisk assignment write.");
+            reply[1] = 2;
+            reply[89] = RazerFeatureReport.CalculateCrc(reply);
+            return reply;
+        });
+        var service = new RazerHidDeviceService(RazerHidDeviceCatalog.BuiltIn, transport);
+        var rows = new List<ButtonMappingProfile>();
+        foreach (var (button, mode) in new (byte, byte)[] { (0x39, 0), (0x39, 1), (0x60, 1) })
+        {
+            var row = await service.GetButtonAssignmentAsync(mouse, button, mode);
+            rows.Add(RazerHidMappingActions.ToProfileMapping(row.ButtonId, row.Mode, row.FunctionId, row.Data, null));
+        }
+        var assignments = RazerMouseHostMappingSession.PrepareAssignments(pid, rows);
+        if (assignments[(0x39, 0)] is not { FunctionId: RazerHidMappingFunctions.Off, Data: [] } ||
+            assignments[(0x39, 1)] is not { FunctionId: RazerHidMappingFunctions.ModeButtonkey, Data: [1] } ||
+            assignments[(0x60, 1)] is not { FunctionId: RazerHidMappingFunctions.MediaKeys, Data: [0, 0xE2] })
+            throw new InvalidOperationException("Basilisk macro, HyperShift or mute assignment changed.");
+
+        var edges = new List<(int Key, bool Down, bool Shift)>();
+        await using var host = RazerKeypadMappingRuntime.CreateForMouse(mouse.InstanceId, pid, assignments,
+            new KeypadQaSink(), (input, down, shift) => edges.Add((input.RazerKeyCode, down, shift)));
+        await host.ProcessButtonAsync(0x39, true);
+        if (host.IsHyperShiftHeld) throw new InvalidOperationException("The base-layer macro activated HyperShift.");
+        await host.ProcessButtonAsync(0x39, false);
+        if (edges is not [(89, true, false), (89, false, false)])
+            throw new InvalidOperationException("Basilisk macro did not receive a paired base-layer press and release.");
+
+        rows[1].FunctionData = [0];
+        rows[2].FunctionData = [0];
+        var document = ProfileDocument.CreateDefault();
+        document.Profiles[document.ActiveProfileName].Global.Viper.ButtonMappings = rows;
+        var coordinator = new DeviceProfileApplyCoordinator([new RazerHidProfileApplier(service, _ => mouse)]);
+        var replay = await coordinator.ApplyAsync(document, [mouse.ToDescriptor()], Core.Sensors.PowerSourceKind.FullPowerAdapter);
+        if (!replay.Succeeded || !replay.Devices.Single().Items.Any(item => item.Key == "mapping.1.96" &&
+            item.Status == ProfileSettingApplyStatus.Skipped) || transport.Requests.Any(request => request[8] != 0x8C))
+            throw new InvalidOperationException("Legacy snapshot overwrote a live Basilisk action: " + string.Join("; ", replay.Errors));
+        await service.SetButtonAssignmentAsync(mouse, 0x39, 1, RazerHidMappingFunctions.ModeButtonkey, [0]);
+        if (transport.Requests.TakeLast(2).Select(request => request[8]).ToArray() is not [0x0C, 0x8C])
+            throw new InvalidOperationException("HyperShift write was not verified.");
+        var truncated = RazerFeatureReport.CreateRequest(0x1F, 6, 2, 0x8C, [1, 0x60, 0, 0x0A, 1, 0]);
+        truncated[1] = 2;
+        truncated[89] = RazerFeatureReport.CalculateCrc(truncated);
+        try
+        {
+            RazerHidMappingProtocol.ParseAssignment(truncated);
+            throw new InvalidOperationException("A truncated media key was accepted.");
+        }
+        catch (InvalidDataException) { }
     }
 
     private static async Task VerifyBasiliskTiltAsync(RazerHidDeviceConnection mouse)

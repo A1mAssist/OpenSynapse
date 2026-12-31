@@ -32,6 +32,9 @@ internal static class RazerHidMappingProtocol
     private static readonly byte TransactionId = Definition["transaction"].Byte();
     internal static readonly HidAssignmentLayout Assignment = new(Definition["assignment"]);
     private static readonly HidAssignmentLayout Analog = new(Definition["analog"], analog: true);
+    private static readonly PackJson ButtonReadback = Definition["buttonReadback"].Object("mediaBytes", "hyperShiftValue");
+    private static readonly int MediaBytes = ButtonReadback["mediaBytes"].Integer(2, Assignment.MaxData);
+    private static readonly byte HyperShiftValue = (byte)ButtonReadback["hyperShiftValue"].Integer(1, byte.MaxValue);
     internal static readonly int MaxBatch = Definition["maxBatch"].Integer(1, 79 / Assignment.Stride);
     private static readonly HidFeatureCommand ButtonList = Command("getButtonList"),
         KeyList = Command("getKeyAssignmentList"), GetButton = Command("getAssignment"), SetButton = Command("setAssignment"),
@@ -199,6 +202,7 @@ internal static class RazerHidMappingProtocol
     internal static RazerHidButtonAssignment ParseAssignment(ReadOnlySpan<byte> response)
     {
         var slot = RazerHidStandardProtocol.Arguments(response, (byte)(1 + Assignment.Data))[1..];
+        var buttonTable = response[RazerFeatureReport.CommandIdOffset] == GetButton.Id;
         var size = (int)slot[Assignment.Size];
         var action = slot[Assignment.Action];
         if (size == 1 && slot.Length > Assignment.Data)
@@ -207,6 +211,7 @@ internal static class RazerHidMappingProtocol
             size = action switch
             {
                 RazerHidMappingFunctions.KeyCode => 2,
+                RazerHidMappingFunctions.MediaKeys when buttonTable => MediaBytes,
                 RazerHidMappingFunctions.TurboModeKey => 4,
                 RazerHidMappingFunctions.TurboModeButton => 3,
                 RazerHidMappingFunctions.Dpi when slot[Assignment.Data] == 5 => 5,
@@ -219,7 +224,20 @@ internal static class RazerHidMappingProtocol
         // without accepting nonzero bytes as a valid disabled assignment.
         if (action == RazerHidMappingFunctions.Off && data.All(static value => value == 0))
             data = [];
-        return new RazerHidButtonAssignment(slot[Assignment.Id], slot[Assignment.Mode], action, data);
+        return new RazerHidButtonAssignment(slot[Assignment.Id], slot[Assignment.Mode], action,
+            buttonTable ? NormalizeButtonData(action, data) : data);
+    }
+
+    // Firmware can echo zero for HyperShift. Never turn an Off assignment into a modifier.
+    internal static byte[] NormalizeButtonData(byte functionId, byte[] data) =>
+        functionId == RazerHidMappingFunctions.ModeButtonkey && data is [0] ? [HyperShiftValue] : data;
+
+    internal static byte[]? PrepareAssignmentData(bool mouse, byte functionId, byte[] data)
+    {
+        if (!mouse) return data;
+        // A legacy snapshot with only the high byte cannot identify a media usage.
+        if (functionId == RazerHidMappingFunctions.MediaKeys && data.Length == 1) return null;
+        return NormalizeButtonData(functionId, data);
     }
 
     /// <summary>The reply is [classId, keyId, mode, functionId, dataSize, data[5]] per key.</summary>

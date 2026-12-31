@@ -622,12 +622,11 @@ public sealed partial class RazerHidDeviceService
             return;
         }
 
-        // Persistent driver mode belongs to the prepared mouse host session.
-        // Devices needing it only for an OBM transaction use the scope below.
-        // A bare modifier is [bit, 0] on NKRO products and [0, usage] elsewhere; the device
-        // also decides what the read-back comparison must expect.
-        data = RazerHidMappingActions.NormalizeKeyData(
-            functionId, data, connection.Definition.ProductId);
+        // Write and verify the same canonical bytes, including modifiers and mouse HyperShift.
+        var payload = RazerHidMappingProtocol.PrepareAssignmentData(
+            connection.Definition.Category == DeviceCategory.Mouse, functionId,
+            RazerHidMappingActions.NormalizeKeyData(functionId, data, connection.Definition.ProductId))
+            ?? throw new InvalidDataException("The mouse media key is missing its second usage byte.");
 
         var slotPin = await PinMappingSlotAsync(connection, cancellationToken)
             .ConfigureAwait(false);
@@ -637,50 +636,36 @@ public sealed partial class RazerHidDeviceService
         {
             await WithMappingModeAsync(connection, async () =>
             {
-            var profileId = await ResolveMappingProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
-            if (RazerKeyboardExtraKeyCatalog.TryGetDialProtocolId(
-                    connection.Definition.ProductId, buttonId, out var dialButtonId))
-            {
-                await ExecuteWithoutResultAsync(connection,
-                    RazerHidMappingProtocol.SetAssignment(
-                        profileId, dialButtonId, mode, functionId, data.ToArray()),
-                    cancellationToken).ConfigureAwait(false);
-                var dialApplied = await GetButtonAssignmentCoreAsync(
-                    connection, buttonId, mode, cancellationToken).ConfigureAwait(false);
-                if (dialApplied.FunctionId != functionId || !dialApplied.Data.SequenceEqual(data))
+                var profileId = await ResolveMappingProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
+                var dial = RazerKeyboardExtraKeyCatalog.TryGetDialProtocolId(
+                    connection.Definition.ProductId, buttonId, out var dialButtonId);
+                RazerHidRequest request;
+                if (dial)
                 {
-                    throw new InvalidOperationException(
-                        "The device kept a different dial assignment.");
+                    request = RazerHidMappingProtocol.SetAssignment(profileId, dialButtonId, mode, functionId, payload);
                 }
-
-                return;
-            }
-
-            RazerHidRequest request;
-            if (UsesAnalogKeyAssignments(connection))
-            {
-                // Preserve the key's actuation band; changing it would alter how the key feels.
-                var current = await GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken)
+                else if (UsesAnalogKeyAssignments(connection))
+                {
+                    // Preserve the key's actuation band; changing it would alter how the key feels.
+                    var current = await GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken)
+                        .ConfigureAwait(false);
+                    request = RazerHidMappingProtocol.SetAnalogKeyAssignment(profileId, buttonId, mode,
+                        current.ThresholdL, current.ThresholdH, functionId, payload);
+                }
+                else
+                {
+                    // Keyboards that read batches via 0x9E still write single assignments via 0x0D.
+                    request = UsesKeyAssignments(connection)
+                        ? RazerHidMappingProtocol.SetKeyAssignment(profileId, buttonId, mode, functionId, payload)
+                        : RazerHidMappingProtocol.SetAssignment(profileId, buttonId, mode, functionId, payload);
+                }
+                await ExecuteWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
+                var applied = await GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken)
                     .ConfigureAwait(false);
-                request = RazerHidMappingProtocol.SetAnalogKeyAssignment(profileId, buttonId, mode,
-                    current.ThresholdL, current.ThresholdH, functionId, data.ToArray());
-            }
-            else
-            {
-                // Keyboards that read batches via 0x9E still write single assignments via 0x0D.
-                request = UsesKeyAssignments(connection)
-                    ? RazerHidMappingProtocol.SetKeyAssignment(profileId, buttonId, mode, functionId, data.ToArray())
-                    : RazerHidMappingProtocol.SetAssignment(profileId, buttonId, mode, functionId, data.ToArray());
-            }
-            await ExecuteWithoutResultAsync(connection, request, cancellationToken).ConfigureAwait(false);
-            var applied = await GetButtonAssignmentCoreAsync(connection, buttonId, mode, cancellationToken)
-                .ConfigureAwait(false);
-            if (applied.FunctionId != functionId || !applied.Data.SequenceEqual(data))
-            {
-                throw new InvalidOperationException(
-                    "The device kept a different button assignment. Reconnect it over its 2.4 GHz " +
-                    "receiver or USB cable, then retry; Bluetooth links cannot write onboard mappings.");
-            }
+                if (applied.FunctionId != functionId || !applied.Data.SequenceEqual(payload))
+                    throw new InvalidOperationException(dial ? "The device kept a different dial assignment." :
+                        "The device kept a different button assignment. Reconnect it over its 2.4 GHz " +
+                        "receiver or USB cable, then retry; Bluetooth links cannot write onboard mappings.");
             }, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception)
