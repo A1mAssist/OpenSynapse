@@ -327,7 +327,7 @@ public sealed partial class MainWindow
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(1), _lifetime.Token);
-            if (revision != _diagnosticsRevision || !_viewModel.Refresh.DiagnosticsRebuildEnabled) return;
+            if (revision != _diagnosticsRevision || !_viewModel.Refresh.DiagnosticsRebuildEnabled || _viewModel.StartupScanPending) return;
             var cold = _viewModel.Diagnostics.Rows.Any(row =>
                 row.ProtocolDetails.Count > 0 &&
                 row.ProtocolDetails.All(detail => !detail.IsAvailable));
@@ -434,6 +434,11 @@ public sealed partial class MainWindow
 #if DEBUG
         width = QaWindowDimension("OPENSSYNAPSE_QA_WINDOW_WIDTH", width, scale, minimumWidth, maxWidth);
         height = QaWindowDimension("OPENSSYNAPSE_QA_WINDOW_HEIGHT", height, scale, minimumHeight, maxHeight);
+        if (App.StartupQaMode == "visible")
+        {
+            AppWindow.MoveAndResize(new(-20000, -20000, width, height));
+            return;
+        }
 #endif
         var bounds = new RectInt32(
             workArea.X + Math.Max(0, (workArea.Width - width) / 2),

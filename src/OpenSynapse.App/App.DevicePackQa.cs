@@ -69,14 +69,19 @@ public partial class App
             DispatchProxy.Create<IDeviceDiscovery, ProfilesPage.ProfileUiNoIo>(),
             DispatchProxy.Create<IRazerDeviceTelemetryReader, ProfilesPage.ProfileUiNoIo>(),
             DispatchProxy.Create<IPerformanceMonitor, ProfilesPage.ProfileUiNoIo>(), profileStore: store, liteMode: true);
-        await model.Profiles.LoadAsync(default);
+        model.Macros.Dispose();
         var registry = model.DevicePacks;
         var mice = model.PackMice;
-        mice.OfflineUsb = UsbPackMouseQa.OfflineEndpoints;
-        await registry.LoadAsync();
+        mice.OfflineUsb = (pack, _) => Task.FromResult(UsbPackMouseQa.OfflineEndpoints(pack));
+        await model.InitializeProfileAsync();
+        Check(mice.Rows.Count == 0 && !mice.IsScanning, "Catalog load started a second discovery");
         if (restart)
             Check(registry.Installed is [{ Enabled: true } item] && FixtureMouse.Supports(item.Pack), "Expected only the isolated sixstage pack");
-        else Check(registry.Installed.Count == 0, "Unexpected startup packs");
+        else
+        {
+            Check(registry.Installed.Count == 0, "Unexpected startup packs");
+            await DevicePackRegistryQa.CheckSlowDiscoveryAsync(model);
+        }
         mice.Refresh();
         AppLanguageSettings.Save(AppLanguageSettings.Chinese);
         AppStrings.Reset();

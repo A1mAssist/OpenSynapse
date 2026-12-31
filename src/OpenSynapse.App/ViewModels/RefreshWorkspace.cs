@@ -95,6 +95,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private int _displayBrightnessRestorePending;
     private long _lastReadoutLogTimestamp;
     private bool _startupDeviceDiscoveryPending = true;
+    internal Func<bool>? HasPackDevicesOrScan { get; set; }
     private const long DeviceIdleSuspendMilliseconds =
         OpenSynapse.Windows.Input.DeviceIoIdlePolicy.SuspendMilliseconds;
     private int _deviceIoPausedForIdle;
@@ -828,7 +829,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             _notifyPropertyChanged(nameof(MainViewModel.EmptyStateVisibility));
             _startupDeviceDiscoveryPending =
                 !string.IsNullOrWhiteSpace(snapshot.ErrorMessage) ||
-                snapshot.Devices.Count == 0 && _razerHid.CurrentConnections.Count == 0 ||
+                snapshot.Devices.Count == 0 && _razerHid.CurrentConnections.Count == 0 && HasPackDevicesOrScan?.Invoke() != true ||
                 _razerHid.CurrentConnections.Any(connection => connection.EndpointState is
                     RazerHidEndpointState.RecognizedButUnresolved or RazerHidEndpointState.BusyOrUnavailable);
         }

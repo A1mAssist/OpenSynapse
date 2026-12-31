@@ -30,8 +30,10 @@ internal sealed class PackMouseRuntime : IDisposable
     }
 
     internal IReadOnlyList<PackMouseViewModel> Rows => _rows;
+    internal bool IsScanning => _scan is { IsCancellationRequested: false };
+    internal event Action? ScanChanged;
 #if DEBUG
-    internal Func<DevicePack, IReadOnlyList<PackEndpoint>>? OfflineUsb { get; set; }
+    internal Func<DevicePack, CancellationToken, Task<IReadOnlyList<PackEndpoint>>>? OfflineUsb { get; set; }
 #endif
     private readonly List<PackMouseViewModel> _rows = [];
     internal IReadOnlyList<PackMouseEditor> Editors() => _live.Count == 0 ? [] : _live.Values.ToArray();
@@ -91,7 +93,7 @@ internal sealed class PackMouseRuntime : IDisposable
     {
         if (_disposed || _locked || _displayOff || _registry.Updating) return;
         // A retired handle can finish draining while another endpoint is still being probed.
-        if (_scan is { IsCancellationRequested: false }) { _refreshPending = true; return; }
+        if (IsScanning) { _refreshPending = true; return; }
         _refreshPending = false;
         var packs = _registry.Installed.Where(item => item.Enabled &&
             _registry.Availability(item.Pack) is not (PackAvailability.Offline or PackAvailability.Conflict))
@@ -105,7 +107,9 @@ internal sealed class PackMouseRuntime : IDisposable
         using var scan = _scan = new CancellationTokenSource();
         try
         {
-            await Task.WhenAll(packs.Select(p => DiscoverAsync(p, scan.Token)));
+            var discovery = Task.WhenAll(packs.Select(p => DiscoverAsync(p, scan.Token)));
+            if (!discovery.IsCompleted) ScanChanged?.Invoke();
+            await discovery;
         }
         finally
         {
@@ -113,6 +117,7 @@ internal sealed class PackMouseRuntime : IDisposable
             {
                 _scan = null;
                 if (_refreshPending && !scan.IsCancellationRequested) Refresh();
+                if (!_disposed && _scan is null) ScanChanged?.Invoke();
             }
         }
     }
@@ -125,7 +130,7 @@ internal sealed class PackMouseRuntime : IDisposable
 #if DEBUG
             if (FixtureMouse.Supports(pack))
                 endpoints = FixtureMouse.Endpoints(pack);
-            else if (OfflineUsb is not null) endpoints = OfflineUsb(pack);
+            else if (OfflineUsb is not null) endpoints = await OfflineUsb(pack, token);
             else
 #endif
                 endpoints = await UsbPackMouse.DiscoverAsync(pack, pack.Matches[0], token).WaitAsync(TimeSpan.FromSeconds(3), token);

@@ -400,6 +400,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             Refresh.GetDeviceProfileName, () => CurrentPowerSource, SaveProfileAsync),
             RefreshDeviceLists, message => _diagnosticLog.TryWrite("device-packs", message));
         Refresh.AttachPackMice(PackMice.Editors);
+        Refresh.HasPackDevicesOrScan = () => PackMice.IsScanning || PackMice.Rows.Count != 0;
+        PackMice.ScanChanged += NotifyScanChanged;
         Tray = new TrayWorkspace(
             () => Devices, RazerHid, Accessories,
             () => BlackSharkDevices, () => BleDevices, () => AwBleHeadsetDevices,
@@ -465,13 +467,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public string ErrorText
     {
         get => _errorText;
-        private set
-        {
-            if (SetField(ref _errorText, value))
-            {
-                OnPropertyChanged(nameof(HasError));
-            }
-        }
+        private set { if (SetField(ref _errorText, value)) OnPropertyChanged(nameof(HasError)); }
     }
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
@@ -479,13 +475,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public bool IsBusy
     {
         get => _isBusy;
-        private set
-        {
-            if (SetField(ref _isBusy, value)) CpuPower?.NotifyBusyChanged();
-        }
+        private set { if (SetField(ref _isBusy, value)) CpuPower?.NotifyBusyChanged(); }
     }
 
-    public bool CanRefresh => true;
+    public bool CanRefresh => !StartupScanPending;
 
     internal IReadOnlyList<DeviceDescriptor> CurrentDeviceDescriptors => _deviceDescriptors;
 
@@ -676,13 +669,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
     }
 
-    public string EmptyStateText => ConnectedDevices.Count == 0
-        ? AppStrings.Text("Text_76BEF6E0")
-        : string.Empty;
+    internal bool StartupScanPending
+    {
+        get => field || PackMice.IsScanning;
+        set { field = value; NotifyScanChanged(); }
+    }
 
-    public Visibility EmptyStateVisibility => ConnectedDevices.Count == 0
-        ? Visibility.Visible
-        : Visibility.Collapsed;
+    private void NotifyScanChanged()
+    {
+        OnPropertyChanged(nameof(EmptyStateText));
+        OnPropertyChanged(nameof(CanRefresh));
+    }
+
+    public string EmptyStateText => ConnectedDevices.Count != 0 ? string.Empty
+        : AppStrings.Text(StartupScanPending ? "LaunchScanningDevices" : "Text_76BEF6E0");
+
+    public Visibility EmptyStateVisibility => ConnectedDevices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public string ActivePowerSourceText => AppStrings.FormatText(
         "ActivePowerSource",
@@ -717,18 +719,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         PowerSourceResolver.ResolveEvidence(
             _powerSourceProvider.IsPluggedIn,
             Refresh?.LastTelemetry?.BladeAdapterPower);
-
-    internal async Task InitializeProfileAsync(CancellationToken cancellationToken = default)
-    {
-        var packs = DevicePacks.LoadAsync();
-        await Profiles.LoadAsync(cancellationToken);
-        await InitializeDeviceHomeAsync(cancellationToken);
-        _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken);
-        CapsLockLights.Initialize();
-        Macros.InitializeMacroRuntime();
-        await packs;
-        if (!IsLiteMode) Firmware.RefreshVersions();
-    }
 
     /// <summary>
     /// The profile changed, so everything that follows the active profile is refreshed here:

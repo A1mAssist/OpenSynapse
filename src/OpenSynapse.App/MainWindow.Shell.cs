@@ -17,11 +17,11 @@ namespace OpenSynapse.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const double LaunchFlightDuration = 1350;
-    private const double LaunchCaptionDuration = 210;
-    private const double LaunchSpinDuration = 1140;
-    private const double LaunchTitleDuration = 1050;
-    private const double LaunchTitleDelay = 60;
+    private const double LaunchFlightDuration = 360;
+    private const double LaunchCaptionDuration = 120;
+    private const double LaunchSpinDuration = 300;
+    private const double LaunchTitleDuration = 270;
+    private const double LaunchTitleDelay = 30;
     private const float WordmarkGap = 8f;
     private const int LaunchStageCount = 3;
 

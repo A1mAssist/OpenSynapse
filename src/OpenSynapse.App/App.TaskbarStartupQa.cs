@@ -16,11 +16,15 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
+    internal static string? StartupQaMode { get; private set; }
+
     private bool TryLaunchTaskbarStartupQa()
     {
-        if (Environment.GetEnvironmentVariable("OPENSSYNAPSE_TASKBAR_STARTUP_QA") != "1") return false;
+        var mode = Environment.GetEnvironmentVariable("OPENSSYNAPSE_TASKBAR_STARTUP_QA");
+        if (mode is not ("1" or "visible" or "silent")) return false;
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENSSYNAPSE_UI_TEST_INSTANCE")))
             throw new InvalidOperationException("Taskbar startup QA requires isolated storage.");
+        StartupQaMode = mode;
         _ = VerifyTaskbarStartupAsync();
         return true;
     }
@@ -34,13 +38,34 @@ public partial class App
             DispatchProxy.Create<IPerformanceMonitor, ProfilesPage.ProfileUiNoIo>(),
             diagnosticLog: log, liteMode: true);
         model.Macros.Dispose();
+        model.Refresh.IsMediaPlaybackActive = static () => true; // Keep the simulated receiver awake during the retry.
         typeof(RefreshWorkspace).GetField("_refreshAccessoriesAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(model.Refresh, (Func<CancellationToken, Task>)(_ => Task.CompletedTask));
         var settings = new AppBehaviorSettings { TaskbarStatusEnabled = true };
-        var window = new MainWindow(model, settings, silentLaunch: true);
+        var window = new MainWindow(model, settings, silentLaunch: StartupQaMode != "visible");
+        if (StartupQaMode == "visible")
+        {
+            try
+            {
+                var elapsed = await window.VerifySlowStartupQaAsync();
+                if (discovery.Scans != 1 || discovery.FirstScanCancelled.Task.IsCompleted)
+                    throw new InvalidOperationException("Expected one outstanding scan during navigation.");
+                window.Close();
+                await discovery.FirstScanCancelled.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                if (discovery.RetryStarted.Task.IsCompleted) throw new InvalidOperationException("Scan restarted after close.");
+                log.TryWrite("taskbar-startup-qa", $"PASS: launch overlay dismissed in {elapsed}ms; navigated during blocked discovery; close cancelled it.");
+                Environment.Exit(0);
+            }
+            catch (Exception error)
+            {
+                log.TryWrite("taskbar-startup-qa", $"FAIL: scans={discovery.Scans}, error={model.ErrorText}; {error}");
+                Environment.Exit(1);
+            }
+            return;
+        }
         var activated = false;
         window.Activated += (_, _) => activated = true;
-        using var presenter = new TaskbarStatusPresenter(model, settings, log,
+        using var presenter = StartupQaMode == "silent" ? null : new TaskbarStatusPresenter(model, settings, log,
             () => throw new InvalidOperationException("QA must not activate the main window."));
         var exitCode = 1;
         try
@@ -49,7 +74,29 @@ public partial class App
             window.StartHiddenLaunch();
             await discovery.FirstScanCancelled.Task.WaitAsync(TimeSpan.FromSeconds(15));
             await discovery.RetryStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            if (!model.CanRefresh || discovery.Scans != 2)
+                throw new InvalidOperationException("Expected a single retry and an unlocked refresh button.");
+            if (presenter is not null) await VerifyRecoveredBatteryAsync(presenter);
+            if (activated || window.AppWindow.IsVisible)
+                throw new InvalidOperationException("The silent main window became visible.");
+            log.TryWrite("taskbar-startup-qa", presenter is null
+                ? "PASS: cancelled startup scan retried without activating the window (no native taskbar)."
+                : "PASS: cancelled startup scan retried; native battery strip visible with main window never activated; recovery stops when ready or disabled, expires only before any reading, and backs off after a lost reading");
+            exitCode = 0;
+        }
+        catch (Exception error)
+        {
+            log.TryWrite("taskbar-startup-qa", $"FAIL: scans={discovery.Scans}, activated={activated}, error={model.ErrorText}; {error}");
+        }
+        finally
+        {
+            presenter?.Dispose();
+            window.Close();
+        }
+        Environment.Exit(exitCode);
 
+        async Task VerifyRecoveredBatteryAsync(TaskbarStatusPresenter strip)
+        {
             var definition = RazerHidDeviceCatalog.BuiltIn.Find(0x1532, 0x00C5)!;
             var row = new RazerHidDeviceRowViewModel(new(definition, "qa-taskbar", "qa-taskbar",
                 RazerHidEndpointState.Resolved,
@@ -61,25 +108,11 @@ public partial class App
                 await Task.Delay(100);
             if (!HasVisibleQaTaskbarStrip())
                 throw new InvalidOperationException("The native battery strip did not become visible.");
-            if (activated || window.AppWindow.IsVisible)
-                throw new InvalidOperationException("The silent main window became visible.");
             if (!log.SnapshotRecentLines().Any(line => line.Contains("strip shows", StringComparison.Ordinal) &&
                     line.Contains("72%", StringComparison.Ordinal)))
                 throw new InvalidOperationException("The taskbar did not receive the recovered battery.");
-            VerifyTaskbarStartupRetryGuards(presenter, model);
-            log.TryWrite("taskbar-startup-qa", "PASS: cancelled startup scan retried; native battery strip visible with main window never activated; recovery stops when ready or disabled, expires only before any reading, and backs off after a lost reading");
-            exitCode = 0;
+            VerifyTaskbarStartupRetryGuards(strip, model);
         }
-        catch (Exception error)
-        {
-            log.TryWrite("taskbar-startup-qa", $"FAIL: scans={discovery.Scans}, activated={activated}, error={model.ErrorText}; {error}");
-        }
-        finally
-        {
-            presenter.Dispose();
-            window.Close();
-        }
-        Environment.Exit(exitCode);
     }
 
     private static void VerifyTaskbarAlpha()
@@ -171,6 +204,33 @@ public partial class App
                 if (Scans == 1) FirstScanCancelled.TrySetResult();
             }
         }
+    }
+}
+
+public sealed partial class MainWindow
+{
+    internal async Task<long> VerifySlowStartupQaAsync()
+    {
+        Activated -= OnActivated;
+        Directory.CreateDirectory(AppDataPaths.Root);
+        File.WriteAllText(IntroductionMarkerPath, "1");
+        AppWindow.IsShownInSwitchers = false;
+        AppWindow.Move(new(-20000, -20000));
+        AppWindow.Show(false);
+        await WaitForNextRenderAsync();
+        var start = Environment.TickCount64;
+        OnActivated(this, null!);
+        while (LaunchContent.Visibility != Microsoft.UI.Xaml.Visibility.Collapsed)
+        {
+            if (Environment.TickCount64 - start >= 4000) throw new TimeoutException("Shell waited for device discovery.");
+            await Task.Delay(16);
+        }
+        var elapsed = Environment.TickCount64 - start;
+        if (_viewModel.CanRefresh || _viewModel.EmptyStateText != AppStrings.Text("LaunchScanningDevices"))
+            throw new InvalidOperationException("Reported an empty device list before discovery completed.");
+        await NavigateAsync("help").WaitAsync(TimeSpan.FromSeconds(2));
+        if (!IsPageCurrent("help")) throw new InvalidOperationException("Navigation blocked on startup.");
+        return elapsed;
     }
 }
 #endif

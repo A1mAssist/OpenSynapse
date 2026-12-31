@@ -48,6 +48,44 @@ internal static class DevicePackRegistryQa
         finally { await registry.UninstallAsync(pack.Id); }
     }
 
+    internal static async Task CheckSlowDiscoveryAsync(MainViewModel model)
+    {
+        var registry = model.DevicePacks;
+        var mice = model.PackMice;
+        var discover = mice.OfflineUsb!;
+        var pack = DevicePackArchive.Read(DevicePackImportQa.Sample("glorious-model-d"));
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scans = 0;
+        void Changed() { if (!mice.IsScanning && mice.Rows.Count == 1) finished.TrySetResult(); }
+        mice.ScanChanged += Changed;
+        mice.OfflineUsb = async (p, token) =>
+        {
+            scans++;
+            await release.Task;
+            return await discover(p, default); // Late native completion after lock.
+        };
+        await registry.InstallAsync(pack);
+        model.StartupScanPending = true;
+        await registry.SetEnabledAsync(pack.Id, true);
+        model.StartupScanPending = false;
+        if (model.CanRefresh || model.EmptyStateText != AppStrings.Text("LaunchScanningDevices") ||
+            model.Refresh.HasPackDevicesOrScan?.Invoke() != true || scans != 1)
+            throw new InvalidOperationException("Slow USB discovery reported no devices or started twice");
+        mice.SetLocked(true);
+        release.SetResult();
+        await Task.Yield();
+        if (mice.Rows.Count != 0 || mice.IsScanning) throw new InvalidOperationException("Late USB result escaped lock");
+        mice.SetLocked(false);
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        if (scans != 2 || !model.CanRefresh || model.ConnectedDevices.Count != 1 || model.EmptyStateText.Length != 0 ||
+            model.Refresh.HasPackDevicesOrScan?.Invoke() != true)
+            throw new InvalidOperationException("USB recovery did not publish exactly one live session");
+        mice.ScanChanged -= Changed;
+        mice.OfflineUsb = discover;
+        await registry.UninstallAsync(pack.Id);
+    }
+
     private static void CheckRefreshDuringDiscovery(DevicePackWorkspace registry)
     {
         var doc = ProfileDocument.CreateDefault();

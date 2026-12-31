@@ -72,9 +72,22 @@ public sealed partial class MainViewModel
         OnPropertyChanged(string.Empty);
     }
 
+    internal async Task InitializeProfileAsync(CancellationToken cancellationToken = default)
+    {
+        await LoadProfileAndPacksAsync(cancellationToken);
+        await InitializeDeviceHomeAsync(cancellationToken);
+        _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken);
+        CapsLockLights.Initialize();
+        Macros.InitializeMacroRuntime();
+        if (!IsLiteMode) Firmware.RefreshVersions();
+    }
+
+    private Task LoadProfileAndPacksAsync(CancellationToken token) =>
+        Task.WhenAll(Profiles.LoadAsync(token), DevicePacks.LoadAsync());
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await Profiles.LoadAsync(cancellationToken);
+        await LoadProfileAndPacksAsync(cancellationToken);
         if (!IsLiteMode) await Telemetry.RefreshBatteryHealthAsync(cancellationToken);
         await Refresh.RefreshDevicesAsync(cancellationToken);
         if (!IsLiteMode)
