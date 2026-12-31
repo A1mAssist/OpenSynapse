@@ -16,9 +16,12 @@ public sealed partial class RefreshWorkspace
 
     internal bool CanReadTelemetry => IsDisplayAvailable && !IsDeviceIoPaused && Volatile.Read(ref _sessionLocked) == 0;
 
+    private static bool IsReadoutFailure(Exception exception) =>
+        IsExpectedRuntimeException(exception) || exception is TimeoutException or InvalidDataException;
+
     // Callers hold the operation gate through publication.
     private async Task<RazerDeviceTelemetry?> ReadTelemetryAsync(
-        CancellationToken token, bool requireFull, bool allowCached = true)
+        CancellationToken token, bool requireFull, bool allowCached = true, DeviceReadoutSchedule.Poll poll = default)
     {
         var devices = PeripheralDescriptors.ToArray();
         var readLighting = IsDisplayAvailable;
@@ -27,12 +30,21 @@ public sealed partial class RefreshWorkspace
         var started = 0L;
         RazerDeviceTelemetry? snapshot = null;
         RazerDeviceLiveTelemetry? live = null;
+        bool AcceptRead()
+        {
+            if (!requireFull && !_readout.AcceptPoll(poll, kind, Volatile.Read(ref _deviceIoWakeEpoch), CanReadTelemetry))
+                return false;
+            if (kind == DeviceReadoutKind.Full) _deviceQueryStatus.FullReadStarted(started);
+            return true;
+        }
         try
         {
             await Task.Run(async () =>
             {
                 started = Environment.TickCount64;
-                kind = _readout.BeginRead(devices, started, readLighting && CanReadTelemetry, requireFull, retry, token);
+                var available = requireFull ? CanReadTelemetry :
+                    _readout.IsCurrent(poll, Volatile.Read(ref _deviceIoWakeEpoch), CanReadTelemetry);
+                kind = _readout.BeginRead(devices, started, readLighting && available, requireFull, retry, token);
                 if (kind == DeviceReadoutKind.Full)
                     snapshot = await _deviceTelemetryReader.ReadAsync(devices, token, readLighting);
                 else if (kind == DeviceReadoutKind.Live)
@@ -40,16 +52,16 @@ public sealed partial class RefreshWorkspace
                         devices, token, readLighting, readBladeSettings: _readout.TakeBladeSettings(started));
             }, token);
         }
-        catch (Exception exception) when (!requireFull && kind != DeviceReadoutKind.Skip && IsExpectedRuntimeException(exception))
+        catch (Exception exception) when (kind != DeviceReadoutKind.Skip)
         {
+            var accepted = AcceptRead();
+            if (requireFull || !IsReadoutFailure(exception)) throw;
+            if (!accepted) return null;
             _deviceQueryStatus.TelemetryReadCompleted([RuntimeErrors.Format(exception)], kind == DeviceReadoutKind.Full);
             UpdateDeviceQueryError();
             throw;
         }
-        finally
-        {
-            if (kind == DeviceReadoutKind.Full) _deviceQueryStatus.FullReadStarted(started);
-        }
+        if (kind == DeviceReadoutKind.Skip || !AcceptRead()) return null;
 
         if (snapshot is not null)
         {
@@ -73,7 +85,7 @@ public sealed partial class RefreshWorkspace
             }
             if (live.BladeSettings?.AdapterPower is { } adapter) UpdateAdapterPower(adapter);
         }
-        if (!requireFull && kind != DeviceReadoutKind.Skip) UpdateDeviceQueryError();
+        if (!requireFull) UpdateDeviceQueryError();
         return snapshot;
     }
 

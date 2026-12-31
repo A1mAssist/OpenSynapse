@@ -215,7 +215,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RefreshWorkspace.cs",
-      "maxLines": 1083
+      "maxLines": 1021
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RefreshWorkspace.Profiles.cs",
@@ -614,7 +614,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RefreshWorkspace*.cs",
-      "maxLines": 2190,
+      "maxLines": 2186,
       "maxPublicMembers": 6
     },
     {

@@ -257,14 +257,10 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (Interlocked.Exchange(ref _deviceWatchActive, active ? 1 : 0) == 0 && active) RequestDeviceReadout();
     }
 
-    internal void SetDeviceReadoutSamplingEnabled(bool enabled, bool bladeVisible = false)
+    internal void SetDeviceReadoutSamplingEnabled(bool enabled, bool bladeVisible, bool diagnosticsVisible)
     {
-        if (enabled == _readout.SamplingEnabled && bladeVisible == _readout.BladeVisible) return;
-        _readout.BladeVisible = bladeVisible;
-        _readout.SamplingEnabled = enabled;
-        if (enabled) RequestDeviceReadout();
+        if (_readout.SetDemand(enabled, bladeVisible, diagnosticsVisible) && enabled) RequestDeviceReadout();
     }
-    internal void SetDiagnosticsRebuildEnabled(bool enabled) => _readout.DiagnosticsVisible = enabled;
     internal bool DiagnosticsRebuildEnabled => _readout.DiagnosticsVisible;
     internal bool IsDeviceIoPaused => _razerHid.IsDeviceIoPaused;
 
@@ -556,19 +552,21 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
 
         try
         {
+            var poll = _readout.CapturePoll(Volatile.Read(ref _deviceIoWakeEpoch));
             if (_razerHid.SelectedDevice is { } razerHidDevice)
             {
                 await razerHidDevice.RefreshActiveOnboardProfileAsync(cancellationToken);
             }
+            if (!_readout.IsCurrent(poll, Volatile.Read(ref _deviceIoWakeEpoch), CanReadTelemetry)) return;
             await _razerHid.RestoreCalibrationsAsync(_razerHid.CurrentConnections, cancellationToken);
             if (ActiveDescriptors.Count > 0)
-                await ReadTelemetryAsync(cancellationToken, requireFull: false);
+                await ReadTelemetryAsync(cancellationToken, requireFull: false, poll: poll);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception exception) when (IsExpectedRuntimeException(exception))
+        catch (Exception exception) when (IsReadoutFailure(exception))
         {
             LogReadoutFailure(exception);
         }

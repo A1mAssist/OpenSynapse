@@ -11,9 +11,31 @@ internal sealed class DeviceReadoutSchedule
     private long? _lastPoll;
     private long? _lastSnapshotStart;
     private long? _lastSettingsStart;
-    internal volatile bool SamplingEnabled = true;
-    internal volatile bool DiagnosticsVisible;
-    internal volatile bool BladeVisible;
+    internal sealed record Demand(bool Enabled, bool Blade, bool Diagnostics);
+    private volatile Demand _demand = new(true, false, false);
+    internal bool DiagnosticsVisible => _demand.Diagnostics;
+
+    // A subscription can disappear and return with identical settings during a single read.
+    internal bool SetDemand(bool enabled, bool blade, bool diagnostics)
+    {
+        var current = _demand;
+        if (current.Enabled == enabled && current.Blade == blade && current.Diagnostics == diagnostics) return false;
+        _demand = new(enabled, blade, diagnostics);
+        return true;
+    }
+
+    internal readonly record struct Poll(Demand Subscription, int WakeEpoch);
+    internal Poll CapturePoll(int wakeEpoch) => new(_demand, wakeEpoch);
+    internal bool IsCurrent(Poll poll, int wakeEpoch, bool available) =>
+        available && poll.WakeEpoch == wakeEpoch && ReferenceEquals(poll.Subscription, _demand) && poll.Subscription.Enabled;
+
+    internal bool AcceptPoll(Poll poll, DeviceReadoutKind kind, int wakeEpoch, bool available)
+    {
+        if (IsCurrent(poll, wakeEpoch, available)) return true;
+        if (kind == DeviceReadoutKind.Full) RequestSnapshot();
+        _lastSettingsStart = null;
+        return false;
+    }
 
     // Foreground events evaluate rules immediately, but must neither start another
     // hardware poll nor restart the wait for the next scheduled one.
@@ -28,7 +50,8 @@ internal sealed class DeviceReadoutSchedule
     // batch for each wake, or for an overlay that only needs fan readings.
     internal bool TakeBladeSettings(long now)
     {
-        if (!(DiagnosticsVisible || BladeVisible) || _lastSettingsStart is long last && now - last < 1_000)
+        var demand = _demand;
+        if (!(demand.Diagnostics || demand.Blade) || _lastSettingsStart is long last && now - last < 1_000)
             return false;
         _lastSettingsStart = now;
         return true;
@@ -37,7 +60,7 @@ internal sealed class DeviceReadoutSchedule
     internal void RequestSnapshot() => Interlocked.Exchange(ref _snapshotRequested, 1);
 
     internal bool TryEnterPoll(DeviceOperationGate gate, bool ioAvailable, CancellationToken token) =>
-        SamplingEnabled && ioAvailable && !token.IsCancellationRequested && gate.Wait(0);
+        _demand.Enabled && ioAvailable && !token.IsCancellationRequested && gate.Wait(0);
 
     // Called under the operation gate, immediately before entering the reader. Never
     // acknowledge on completion: the UI may have requested another snapshot meanwhile.
@@ -46,7 +69,8 @@ internal sealed class DeviceReadoutSchedule
         bool requireFull, bool retryFull, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!ioAvailable || !requireFull && !SamplingEnabled) return DeviceReadoutKind.Skip;
+        var demand = _demand;
+        if (!ioAvailable || !requireFull && !demand.Enabled) return DeviceReadoutKind.Skip;
 
         // Discovery still resets reader validation when all base devices disappear.
         // An empty scan or HID-only pass cannot satisfy a pending telemetry request.
@@ -56,7 +80,7 @@ internal sealed class DeviceReadoutSchedule
             return requireFull ? DeviceReadoutKind.Full : DeviceReadoutKind.Skip;
 
         var full = requireFull || retryFull;
-        if (SamplingEnabled && DiagnosticsVisible)
+        if (demand.Enabled && demand.Diagnostics)
         {
             full |= Interlocked.Exchange(ref _snapshotRequested, 0) != 0 ||
                 _lastSnapshotStart is not long last || now - last >= 30_000;

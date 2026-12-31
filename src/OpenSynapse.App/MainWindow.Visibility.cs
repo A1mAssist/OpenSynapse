@@ -23,19 +23,16 @@ public sealed partial class MainWindow
         _viewModel.Telemetry.SetPerformanceSamplingEnabled(
             (overlayOpen && overlay.NeedsSystemTelemetry) || curveWindowOpen ||
             bladeVisible || (visible && IsPageCurrent("overview") && _viewModel.Home.IsCardVisible("telemetry")));
-        _viewModel.Refresh.SetDeviceReadoutSamplingEnabled(
-            curveWindowOpen || overlayReadouts ||
-            (visible && (IsPageCurrent("devices") || IsPageCurrent("diagnostics"))), bladeVisible);
         var diagnostics = visible && IsPageCurrent("diagnostics");
-        if (diagnostics != _viewModel.Refresh.DiagnosticsRebuildEnabled)
+        var enteringDiagnostics = diagnostics && !_viewModel.Refresh.DiagnosticsRebuildEnabled;
+        _viewModel.Refresh.SetDeviceReadoutSamplingEnabled(
+            curveWindowOpen || overlayReadouts || diagnostics || (visible && IsPageCurrent("devices")),
+            bladeVisible, diagnostics);
+        if (enteringDiagnostics)
         {
-            _viewModel.Refresh.SetDiagnosticsRebuildEnabled(diagnostics);
-            if (diagnostics)
-            {
-                _viewModel.Diagnostics.EnsureRazerHidRows();
-                _viewModel.Refresh.RequestDiagnosticsSnapshot();
-                _ = RetryColdDiagnosticsAsync(++_diagnosticsRevision);
-            }
+            _viewModel.Diagnostics.EnsureRazerHidRows();
+            _viewModel.Refresh.RequestDiagnosticsSnapshot();
+            _ = RetryColdDiagnosticsAsync(++_diagnosticsRevision);
         }
         _viewModel.Refresh.SetDeviceWatchActive(visible || curveWindowOpen || overlayReadouts);
     }
