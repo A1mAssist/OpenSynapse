@@ -18,7 +18,8 @@ public sealed partial class LightingStudioViewModel
     internal bool HasSuspendedOutput => _suspendedOutputScope is not null || _manualOutputScope is not null;
     internal bool HasProfileEffect => _profileEffect is not null && (IsApplied || _suspendedOutputScope is not null);
     internal bool HasManualOutput => _profileLighting is null && (IsApplied || _waitingForDevices);
-    internal bool IsManualReplayPending => HasManualOutput && !IsApplied;
+    internal bool StartupReplaySuperseded { get; private set; }
+    internal bool IsManualReplayPending => !StartupReplaySuperseded && HasManualOutput && !IsApplied;
     internal Func<bool>? IsRuleLightingActive { get; set; }
     internal Func<bool>? IsExternalLightingActive { get; set; }
     private bool RuleOwnsLighting => IsRuleLightingActive?.Invoke() == true && _profileEffect is null;
@@ -28,11 +29,12 @@ public sealed partial class LightingStudioViewModel
     {
         // Hand-back can re-enter the playback gate, so let a manual apply win first.
         if (userInitiated && !EditorReady) return;
+        if (userInitiated) StartupReplaySuperseded = true;
         if (userInitiated && BeforeApply is { } before) await before();
         await _outputLifecycleGate.WaitAsync();
         try
         {
-            if (_disposed != 0 || _onboardSlotWritePending) return;
+            if (_disposed != 0 || _onboardSlotWritePending || !userInitiated && StartupReplaySuperseded) return;
             if (userInitiated)
             {
                 _profileLighting = null;
@@ -259,6 +261,7 @@ public sealed partial class LightingStudioViewModel
 
     public async Task StopAsync()
     {
+        StartupReplaySuperseded = true;
         await _outputLifecycleGate.WaitAsync();
         try
         {

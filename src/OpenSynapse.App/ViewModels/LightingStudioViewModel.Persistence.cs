@@ -43,7 +43,8 @@ public sealed partial class LightingStudioViewModel
         }
         try
         {
-            if (await _documents.LoadAsync(playback) is not { } loaded || _onboardSlotWritePending) return false;
+            if (await _documents.LoadAsync(playback) is not { } loaded || _onboardSlotWritePending ||
+                _disposed != 0 || playback && StartupReplaySuperseded) return false;
             var (project, source) = loaded;
             ReconcileKeyboards(project);
             if (playback)

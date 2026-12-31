@@ -383,6 +383,25 @@ public partial class App
                 Check(rgb is [0, > 0, 0], $"First keyboard frame is slot 1 green, not black or slot 2 red: {string.Join(',', rgb)}");
                 await empty.StopAsync();
             }
+            files.Save(StudioProjectCodec.SerializePlayback(saved, unconnected, null), true);
+            devices.Add(new("Blade", null, "qa-blade", 0x029D, 6, 16, IsBlade: true, BladeFrameMode: StudioBladeFrameMode.Direct));
+            using (var manual = Create())
+            {
+                await manual.LoadAsync();
+                var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                manual.BeforeApply = () => resume.Task;
+                var applying = manual.ApplySelectedAsync(["qa-blade"]);
+                Check(!applying.IsCompleted && !await manual.LoadDocumentAsync(playback: true) && !manual.HasStartupReplay,
+                    "Startup playback yields even while manual Apply is waiting for hand-back");
+                resume.SetResult();
+                await applying;
+                await manual.ApplyAsync();
+                Check(manual.IsApplied && manual.AppliedOutputIncludes("qa-blade") && !manual.AppliedOutputIncludes("qa-keys"),
+                    "A delayed startup apply preserves the manual target");
+                await manual.StopAsync();
+                await manual.ApplyAsync();
+                Check(!manual.IsApplied && !files.HasPlayback, "Stop wins over queued startup playback");
+            }
             await CheckStudioPeripheralsAsync(output, Check);
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { status = "passed", checks }));
         }

@@ -129,7 +129,7 @@ public sealed partial class MainWindow
             _diagnosticLog.TryWrite("lighting-studio", $"Startup playback failed: {error.Message}");
         }
 
-        if (created && !IsPageCurrent("studio"))
+        if (created && !IsPageCurrent("studio") && _lightingStudioPage?.ViewModel?.StartupReplaySuperseded != true)
         {
             ReleasePage("studio");
         }
