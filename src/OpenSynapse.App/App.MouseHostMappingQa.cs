@@ -65,18 +65,39 @@ public partial class App
         Require(await service.GetActiveOnboardProfileIdAsync(Mouse(0xB00A)) == 3 &&
             await service.GetActiveOnboardProfileIdAsync(Mouse(0x00BF)) == 1 && transport.Requests.Count == 2,
             "Multi-slot or alternate profile dialect stopped reading hardware.");
-        var runtime = new RazerMousePrivateKeyRuntime(transport: transport,
+        RazerMouseStageSelectionQa.Verify();
+        ushort[] firmwareMice = [0x00E5, 0x00E6];
+        var journal = new MouseModeQaJournal(firmwareMice);
+        var runtime = new RazerMousePrivateKeyRuntime(transport: transport, modeStore: journal,
             findInterfaces: _ => throw new InvalidOperationException("Firmware DPI must not open a host channel."));
-        foreach (var pid in new ushort[] { 0x00E5, 0x00E6 })
+        await runtime.SyncAsync(firmwareMice, CancellationToken.None,
+            prepareHost: (_, _) => throw new InvalidOperationException("Firmware DPI must not prepare host input."));
+        foreach (var pid in firmwareMice)
             Require(!RazerMouseHostMappingSession.IsEnabled(pid) &&
                 !RazerHidDeviceService.GetCapabilities(Mouse(pid).Definition).Contains(RazerHidBackendCapability.DeviceModeWrite) &&
-                !await runtime.HandleAsync(pid, 82, CancellationToken.None),
+                !runtime.IsDriverMode(pid) && !await runtime.HandleAsync(pid, 82, default) &&
+                !await runtime.HandleDpiActionAsync(pid, 1, default) && !await runtime.RestoreNormalModeAsync(pid, default),
                 $"Viper {pid:X4} DPI/power button was taken away from firmware.");
+        Require(!RazerMousePrivateKeyRuntime.NeedsRetry(firmwareMice, new Dictionary<ushort, bool>()) &&
+            !runtime.HasPendingModeRestore && journal.Load().Count == 0 &&
+            await runtime.SuspendConnectedMiceAsync(firmwareMice, default) &&
+            await runtime.ResumePausedMiceAsync(default) && transport.Requests.Count == 2,
+            "Viper firmware DPI/power modes must be left alone during normal operation and system pause.");
+        await runtime.ResetAsync();
 
-        foreach (var pid in new ushort[] { 0x00A6, 0x00E5, 0x00E6 })
+        var modes = new StageKeyQaTransport(mode: 3);
+        var ordinaryMouse = new WindowsHidDiscovery.HidInterfaceDescriptor("qa-mouse-mode", "mouse-mode",
+            0x1532, 0x00CC, 0, 0, RazerFeatureReport.Length, 1, 2, DeviceAccessState.Available, "Mouse QA");
+        var ordinaryRuntime = new RazerMousePrivateKeyRuntime(transport: modes, findInterfaces: _ =>
+            Task.FromResult<IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor>>([ordinaryMouse]));
+        Require(await ordinaryRuntime.SuspendConnectedMiceAsync([0x00CC], default) && modes.Mode == 0 &&
+            await ordinaryRuntime.ResumePausedMiceAsync(default) && modes.Mode == 3,
+            "Ordinary mice must still release driver mode on pause and restore it on resume.");
+        await ordinaryRuntime.ResetAsync();
+
         {
-            // Exercise both dialects with a synthetic owner only. Firmware-owned keys stay disabled above.
-            var fake = new StageKeyQaTransport(pid != 0x00A6);
+            const ushort pid = 0x00A6;
+            var fake = new StageKeyQaTransport();
             var mouse = new WindowsHidDiscovery.HidInterfaceDescriptor($"qa-keys-{pid}", $"qa-mouse-{pid}",
                 0x1532, pid, 0, 0, 91, 1, 2, DeviceAccessState.Available, "QA");
             var keys = new RazerMousePrivateKeyRuntime(transport: fake,
@@ -195,9 +216,17 @@ public partial class App
         catch (IOException exception) when (exception.Message == "The mouse private-key input reader has stopped.") { }
     }
 
-    private sealed class StageKeyQaTransport(bool compact) : IRazerFeatureTransport
+    private sealed class MouseModeQaJournal(ushort[] products) : IDriverModeOwnershipStore
     {
-        internal byte Mode { get; private set; }
+        private readonly Dictionary<ushort, byte> _modes = products.ToDictionary(pid => pid, _ => (byte)0);
+        public IReadOnlyDictionary<ushort, byte> Load() => _modes;
+        public void Remove(ushort productId) => _modes.Remove(productId);
+        public void Save(ushort productId, byte originalMode) => throw new InvalidOperationException("Unexpected mode ownership.");
+    }
+
+    private sealed class StageKeyQaTransport(byte mode = 0) : IRazerFeatureTransport
+    {
+        internal byte Mode { get; private set; } = mode;
         internal int Writes { get; private set; }
 
         public Task<byte[]> QueryAsync(string devicePath, byte transactionId, byte dataSize, byte commandClass,
@@ -207,15 +236,14 @@ public partial class App
             var frame = RazerFeatureReport.CreateRequest(transactionId, dataSize, commandClass, commandId, arguments.Span);
             var request = Convert.ToHexString(frame, 6, 3 + arguments.Length);
             if (deviceWait.TotalMilliseconds != 300) throw new Exception("Unexpected private-key wait.");
-            if ((commandClass, commandId) == (0, 0x84)) frame[9] = Mode;
-            else if ((commandClass, commandId) == (0, 4)) Mode = frame[9];
-            else if (transactionId == 31 && request == (compact ? "500B8401" : "50048601"))
+            if ((commandClass, commandId) is (0, 0x84) or (1, 0x82)) frame[9] = Mode;
+            else if ((commandClass, commandId) is (0, 4) or (1, 2)) Mode = frame[9];
+            else if (transactionId == 31 && request == "50048601")
             {
-                frame[6] = compact ? (byte)0 : (byte)17;
-                Convert.FromHexString((compact ? "" : "01") + "090203019001C2ABCD09032003E81234").CopyTo(frame, 9);
+                frame[6] = 17;
+                Convert.FromHexString("01090203019001C2ABCD09032003E81234").CopyTo(frame, 9);
             }
-            else if (transactionId == 31 && request == (compact
-                ? "100B04030202019001C2ABCD08032003E81234" : "11040601030203019001C2ABCD09032003E81234")) Writes++;
+            else if (transactionId == 31 && request == "11040601030203019001C2ABCD09032003E81234") Writes++;
             else throw new Exception($"Unexpected private-key frame: {request}");
             frame[1] = 2;
             frame[89] = RazerFeatureReport.CalculateCrc(frame);
