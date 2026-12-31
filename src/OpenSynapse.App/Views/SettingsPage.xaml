@@ -61,7 +61,7 @@
                                   AutomationProperties.AutomationId="KeyboardGamepadToggle" />
                   </Grid>
                 </Border>
-                <Border Style="{StaticResource CardStyle}" Padding="16">
+                <Border x:Name="LanguageAndFontCard" Style="{StaticResource CardStyle}" Padding="16">
                   <StackPanel Spacing="14">
                     <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                       <StackPanel Spacing="4">
@@ -81,44 +81,66 @@
                       </ComboBox>
                     </Grid>
                     <Border Height="1" Background="{StaticResource LineBrush}" />
-                    <StackPanel Spacing="10">
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel Spacing="4">
-                          <TextBlock x:Name="UiFontTitleText" local:Localized.Uid="UiFontTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
-                          <TextBlock local:Localized.Uid="UiFontDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                    <StackPanel Spacing="12">
+                      <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="0.8*" MaxWidth="236" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                          <TextBlock x:Name="UiFontTitleText" local:Localized.Uid="UiFontTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left" ColumnSpacing="8">
+                            <TextBlock x:Name="UiFontCurrent" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                            <HyperlinkButton x:Name="UiFontResetButton" Grid.Column="1" local:Localized.Uid="UiFontResetButton" Visibility="Collapsed"
+                                             Padding="4,0" MinHeight="0" FontSize="13" Click="UiFontResetClick" AutomationProperties.AutomationId="UiFontResetButton" />
+                          </Grid>
                         </StackPanel>
-                        <Button x:Name="UiFontImportButton" local:Localized.Uid="UiFontImportButton" Grid.Column="1"
+                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                          <TextBox x:Name="UiFontSearch" local:Localized.Uid="UiFontSearch" Padding="34,5,8,5" MinHeight="34" TextChanged="UiFontSearchChanged"
+                                   AutomationProperties.AutomationId="UiFontSearch" AutomationProperties.Name="{Binding PlaceholderText, RelativeSource={RelativeSource Self}}" />
+                          <FontIcon Glyph="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" Foreground="{StaticResource MutedBrush}"
+                                    IsHitTestVisible="False" HorizontalAlignment="Left" Margin="11,0,0,0" />
+                        </Grid>
+                        <Button x:Name="UiFontImportButton" local:Localized.Uid="UiFontImportButton" Grid.Column="2"
                                 Click="UiFontImportClick" Style="{StaticResource SecondaryButtonStyle}"
                                 VerticalAlignment="Center" AutomationProperties.AutomationId="UiFontImportButton" />
                       </Grid>
-                      <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="4,2">
-                        <GridView x:Name="UiFontOptions" MaxHeight="188" SelectionMode="Single" SingleSelectionFollowsFocus="False"
+                      <Grid Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
+                        <ListView x:Name="UiFontOptions" Height="200" SelectionMode="Single" SingleSelectionFollowsFocus="False"
                                   SelectionChanged="UiFontSelectionChanged" ContainerContentChanging="UiFontContainerChanging"
                                   Loaded="UiFontOptionsLoaded" SizeChanged="UiFontOptionsSizeChanged" AutomationProperties.AutomationId="UiFontOptions"
                                   AutomationProperties.LabeledBy="{Binding ElementName=UiFontTitleText}"
                                   ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   ScrollViewer.VerticalScrollMode="Enabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
-                          <GridView.ItemsPanel>
+                          <ListView.ItemsPanel>
                             <ItemsPanelTemplate>
-                              <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" ItemHeight="36" />
+                              <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" ItemHeight="40" />
                             </ItemsPanelTemplate>
-                          </GridView.ItemsPanel>
-                          <GridView.ItemContainerStyle>
-                            <Style TargetType="GridViewItem">
-                              <Setter Property="Margin" Value="0" />
-                              <Setter Property="Padding" Value="12,0" />
+                          </ListView.ItemsPanel>
+                          <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                              <Setter Property="Margin" Value="2,1" />
+                              <Setter Property="MinHeight" Value="0" />
+                              <Setter Property="Padding" Value="14,0" />
                               <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                               <Setter Property="VerticalContentAlignment" Value="Center" />
                             </Style>
-                          </GridView.ItemContainerStyle>
-                          <GridView.ItemTemplate>
+                          </ListView.ItemContainerStyle>
+                          <ListView.ItemTemplate>
                             <DataTemplate x:DataType="views:UiFontOption">
-                              <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis"
-                                         ToolTipService.ToolTip="{x:Bind Label}" DataContextChanged="UiFontPreviewChanged" />
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" ToolTipService.ToolTip="{x:Bind Label}">
+                                <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" local:Localized.Uid="UiFontSample" FontSize="17" VerticalAlignment="Center"
+                                           Foreground="{StaticResource MutedBrush}" DataContextChanged="UiFontPreviewChanged" AutomationProperties.AccessibilityView="Raw" />
+                              </Grid>
                             </DataTemplate>
-                          </GridView.ItemTemplate>
-                        </GridView>
-                      </Border>
+                          </ListView.ItemTemplate>
+                        </ListView>
+                        <TextBlock x:Name="UiFontNoResults" local:Localized.Uid="UiFontNoResults" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                      </Grid>
                       <TextBlock x:Name="UiFontStatusText" Foreground="{StaticResource MutedBrush}" FontSize="12"
                                  TextWrapping="Wrap" Visibility="Collapsed"
                                  AutomationProperties.AutomationId="UiFontStatusText" AutomationProperties.LiveSetting="Polite" />

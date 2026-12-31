@@ -21,15 +21,31 @@ public sealed partial class SettingsPage
         RefreshUiFontOptions();
     }
 
-    private void RefreshUiFontOptions()
+    private void UiFontSearchChanged(object sender, TextChangedEventArgs e) => RefreshUiFontOptions();
+
+    private void RefreshUiFontOptions(bool clearSearch = false)
     {
         if (UiFontOptions is null) return;
-        var options = new List<UiFontOption>
+        if (clearSearch && UiFontSearch.Text.Length > 0)
         {
-            new(AppUiFontSettings.BuiltInFamily, AppStrings.Text("UiFontBuiltInOption")),
-        };
-        options.AddRange(_uiFontFamilies.Select(family => new UiFontOption(family, family)));
+            UiFontSearch.Text = string.Empty;
+            return; // TextChanged refreshes the list with the new selection.
+        }
+        var query = UiFontSearch.Text.Trim();
+        bool Matches(string label) => label.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        var builtIn = AppStrings.Text("UiFontBuiltInOption");
+        var options = new List<UiFontOption>();
+        if (Matches(builtIn)) options.Add(new(AppUiFontSettings.BuiltInFamily, builtIn));
+        options.AddRange(_uiFontFamilies.Where(Matches).Select(family => new UiFontOption(family, family)));
+        UiFontNoResults.Visibility = options.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RestoreUiFontSelection(options);
+    }
+
+    private void UpdateUiFontCaption()
+    {
+        var family = AppFontService.SelectedFamily;
+        UiFontCurrent.Text = AppStrings.FormatText("UiFontCurrent", family.Length == 0 ? AppStrings.Text("UiFontBuiltInOption") : family);
+        UiFontResetButton.Visibility = family.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void RestoreUiFontSelection(IReadOnlyList<UiFontOption>? options = null)
@@ -38,10 +54,11 @@ public sealed partial class SettingsPage
         try
         {
             if (options is not null) UiFontOptions.ItemsSource = options;
-            var selected = UiFontOptions.Items.OfType<UiFontOption>().FirstOrDefault(option =>
+            var selected = (options ?? UiFontOptions.Items.OfType<UiFontOption>()).FirstOrDefault(option =>
                 StringComparer.OrdinalIgnoreCase.Equals(option.Family, AppFontService.SelectedFamily));
             UiFontOptions.SelectedItem = selected;
             if (selected is not null) UiFontOptions.ScrollIntoView(selected);
+            UpdateUiFontCaption();
         }
         finally
         {
@@ -57,18 +74,30 @@ public sealed partial class SettingsPage
             if (e.RemovedItems.Count > 0) RestoreUiFontSelection();
             return;
         }
-        if (StringComparer.OrdinalIgnoreCase.Equals(option.Family, AppFontService.SelectedFamily)) return;
+        ApplyUiFont(option.Family);
+    }
 
-        if (!AppFontService.TrySelect(option.Family, out var error))
+    private void UiFontResetClick(object sender, RoutedEventArgs e)
+    {
+        if (!_uiFontImportBusy && Host is not null && ApplyUiFont(AppUiFontSettings.BuiltInFamily))
+            RefreshUiFontOptions(clearSearch: true);
+    }
+
+    private bool ApplyUiFont(string family)
+    {
+        if (StringComparer.OrdinalIgnoreCase.Equals(family, AppFontService.SelectedFamily)) return true;
+        if (!AppFontService.TrySelect(family, out var error))
         {
             RestoreUiFontSelection();
             ShowUiFontStatus(error is null ? AppStrings.Text("UiFontUnavailable") :
                 AppStrings.FormatText("UiFontApplyError", error.Message), isError: true);
-            return;
+            return false;
         }
 
         UiFontStatusText.Visibility = Visibility.Collapsed;
+        UpdateUiFontCaption();
         ((App)Application.Current).RefreshUiFontAfterChange();
+        return true;
     }
 
     private void UiFontContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -88,18 +117,18 @@ public sealed partial class SettingsPage
 
     private void UiFontOptionsLoaded(object sender, RoutedEventArgs e)
     {
-        var list = (GridView)sender;
+        var list = (ListView)sender;
         SizeUiFontItems(list, list.ActualWidth);
         if (list.SelectedItem is { } selected) list.ScrollIntoView(selected);
     }
 
     private void UiFontOptionsSizeChanged(object sender, SizeChangedEventArgs e) =>
-        SizeUiFontItems((GridView)sender, e.NewSize.Width);
+        SizeUiFontItems((ListView)sender, e.NewSize.Width);
 
-    private static void SizeUiFontItems(GridView list, double width)
+    private static void SizeUiFontItems(ListView list, double width)
     {
         if (list.ItemsPanelRoot is ItemsWrapGrid panel && width > 16)
-            panel.ItemWidth = Math.Floor((width - 16) / 2);
+            panel.ItemWidth = Math.Floor((width - 16) / (width >= 620 ? 2 : 1));
     }
 
     private void UiFontPreviewChanged(FrameworkElement sender, DataContextChangedEventArgs e)
@@ -149,6 +178,8 @@ public sealed partial class SettingsPage
     {
         _uiFontImportBusy = true;
         UiFontImportButton.IsEnabled = false;
+        UiFontResetButton.IsEnabled = false;
+        UiFontSearch.IsEnabled = false;
         UiFontOptions.IsEnabled = false;
         ShowUiFontStatus(AppStrings.Text("UiFontImporting"), isError: false);
         try
@@ -188,7 +219,7 @@ public sealed partial class SettingsPage
                 if (selected) ((App)Application.Current).RefreshUiFontAfterChange();
             }
 
-            RefreshUiFontOptions();
+            RefreshUiFontOptions(clearSearch: selected);
             if (accepted == 0)
             {
                 ShowUiFontStatus(DescribeUiFontImportFailure(failed[0].Name, failed[0].Status), isError: true);
@@ -228,6 +259,8 @@ public sealed partial class SettingsPage
         {
             _uiFontImportBusy = false;
             if (UiFontImportButton is not null) UiFontImportButton.IsEnabled = true;
+            if (UiFontResetButton is not null) UiFontResetButton.IsEnabled = true;
+            if (UiFontSearch is not null) UiFontSearch.IsEnabled = true;
             if (UiFontOptions is not null) UiFontOptions.IsEnabled = true;
         }
     }
