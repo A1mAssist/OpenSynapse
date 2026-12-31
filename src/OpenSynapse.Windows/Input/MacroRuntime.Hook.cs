@@ -218,7 +218,8 @@ internal sealed partial class MacroRuntime
 
         var demand = _isPlaying ? MacroLowLevelHooks.Keyboard : MacroLowLevelHooks.None;
         demand |= HooksForInput(_playbackStartShortcut);
-        if (_isPlaying || _playbackStopHotkeyHeld) demand |= HooksForInput(_playbackStopShortcut);
+        if (_isPlaying || _playbackCountdown is not null || _playbackStopHotkeyHeld)
+            demand |= HooksForInput(_playbackStopShortcut);
         demand |= HooksForInput(_recordingStopInput) | HooksForInput(_suppressedCapture);
         foreach (var key in _suppressedInputs.Keys)
             demand |= HooksForInputKind(key.Kind, key.Code);
@@ -253,6 +254,7 @@ internal sealed partial class MacroRuntime
         _triggerCapture is null &&
         _stepCapture is null &&
         !_isPlaying &&
+        _playbackCountdown is null &&
         _playbackStartShortcut is null &&
         !_playbackStartHotkeyHeld && !_playbackStopHotkeyHeld &&
         _recordingStopInput is null && _suppressedCapture is null &&

@@ -33,7 +33,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     private CancellationTokenSource? _macroStepCaptureCancellation;
     private CancellationTokenSource? _macroCountdownCancellation;
     private CancellationTokenSource? _macroPlaybackCountdownCancellation;
-    private bool _isMacroPlaybackCountdown;
+    private int _playbackRevision;
     private MacroStepRowViewModel? _selectedMacroStep;
     private double _newMacroDelayMilliseconds = 1000;
     private MacroDelayMode _macroRecordingDelayMode = MacroDelayMode.Recorded;
@@ -443,20 +443,16 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         }
     }
 
-    public bool IsMacroPlaybackCountdown
-    {
-        get => _isMacroPlaybackCountdown;
-        private set
-        {
-            if (!SetField(ref _isMacroPlaybackCountdown, value))
-            {
-                return;
-            }
+    public bool IsMacroPlaybackCountdown => _macroPlaybackCountdownCancellation is not null;
 
-            OnPropertyChanged(nameof(CanPlayMacro));
-            OnPropertyChanged(nameof(CanStopMacro));
-            OnPropertyChanged(nameof(CanStartMacroRecording));
-        }
+    private void SetPlaybackCountdown(CancellationTokenSource? countdown)
+    {
+        _macroPlaybackCountdownCancellation = countdown;
+        _macroRuntime.SetPlaybackCountdown(countdown);
+        OnPropertyChanged(nameof(IsMacroPlaybackCountdown));
+        OnPropertyChanged(nameof(CanPlayMacro));
+        OnPropertyChanged(nameof(CanStopMacro));
+        OnPropertyChanged(nameof(CanStartMacroRecording));
     }
 
     public bool IsMacroPlaying
@@ -538,6 +534,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
 
     internal void Dispose()
     {
+        CancelMacroPlaybackCountdown();
         if (_elevatedInputSink is not null)
             _elevatedInputSink.AvailabilityChanged -= OnElevatedInputAvailabilityChanged;
         _macroRuntime.DeviceMacroResolver = null;
@@ -605,7 +602,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         _profileTransitionActive = active;
         if (active)
         {
-            _macroRuntime.StopPlayback();
+            StopMacroPlaybackForProfileSwitch();
             _macroRuntime.SetPlaybackShortcuts(null, null);
             _macroRuntime.UpdateMacros([]);
         }

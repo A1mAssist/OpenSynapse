@@ -15,19 +15,17 @@ public sealed partial class MacroWorkspace
 
     private void OnMacroPlaybackStartRequested()
     {
-        if (_macroDispatcherQueue is not { } dispatcher)
-        {
-            return;
-        }
+        if (_macroDispatcherQueue is not { } dispatcher) return;
+        var revision = Volatile.Read(ref _playbackRevision);
+        if (dispatcher.HasThreadAccess) Start();
+        else dispatcher.TryEnqueue(Start);
 
-        if (dispatcher.HasThreadAccess)
+        void Start()
         {
-            _ = PlaySelectedMacroAsync(useCountdown: true, CancellationToken.None);
-            return;
+            // The selection, profile or playback may have changed while the hook waited for the UI.
+            if (revision != _playbackRevision || _profileTransitionActive || _macroRuntime.IsPlaying) return;
+            _ = PlaySelectedMacroAsync(useCountdown: false, CancellationToken.None);
         }
-
-        dispatcher.TryEnqueue(() =>
-            _ = PlaySelectedMacroAsync(useCountdown: true, CancellationToken.None));
     }
 
     private void OnMacroPlaybackStarted(
@@ -67,9 +65,10 @@ public sealed partial class MacroWorkspace
 
     internal void CancelMacroPlaybackCountdown()
     {
-        var countdown = _macroPlaybackCountdownCancellation;
-        IsMacroPlaybackCountdown = false;
-        countdown?.Cancel();
+        Interlocked.Increment(ref _playbackRevision);
+        if (_macroPlaybackCountdownCancellation is not { } countdown) return;
+        SetPlaybackCountdown(null);
+        countdown.Cancel();
     }
 
     public Task PlaySelectedMacroAsync(CancellationToken cancellationToken = default) =>
@@ -82,11 +81,19 @@ public sealed partial class MacroWorkspace
         if (IsMacroPlaybackCountdown)
         {
             CancelMacroPlaybackCountdown();
-            StatusText = AppStrings.Text("MacroPlaybackCountdownCanceled");
-            return;
+            if (useCountdown)
+            {
+                StatusText = AppStrings.Text("MacroPlaybackCountdownCanceled");
+                return;
+            }
         }
 
-        if (!CanManageMacros || IsMacroRecording || IsMacroCountdown)
+        if (_profileTransitionActive || !CanManageMacros)
+        {
+            StatusText = AppStrings.Text("MacroLibraryBusy");
+            return;
+        }
+        if (IsMacroRecording || IsMacroCountdown)
         {
             StatusText = AppStrings.Text("MacroRecording");
             return;
@@ -98,7 +105,7 @@ public sealed partial class MacroWorkspace
             return;
         }
 
-        if (IsMacroPlaying)
+        if (IsMacroPlaying || _macroRuntime.IsPlaying)
         {
             StatusText = AppStrings.Text("MacroAlreadyPlaying");
             return;
@@ -112,44 +119,35 @@ public sealed partial class MacroWorkspace
 
         CancelMacroStepCapture();
         CancelMacroPlaybackShortcutCapture();
-        if (!useCountdown)
-        {
-            await PlaySelectedMacroCoreAsync(selected, cancellationToken);
-            return;
-        }
+        if (useCountdown && !await WaitForEditorCountdownAsync(cancellationToken)) return;
+        await PlaySelectedMacroCoreAsync(selected, cancellationToken);
+    }
 
+    // Only the editor button needs time to switch to the target window.
+    private async Task<bool> WaitForEditorCountdownAsync(CancellationToken cancellationToken)
+    {
         using var countdown = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _macroPlaybackCountdownCancellation = countdown;
-        IsMacroPlaybackCountdown = true;
+        SetPlaybackCountdown(countdown);
         try
         {
-            // Give the user time to focus the target window. Sending input
-            // immediately would put keystrokes into the macro editor itself.
             for (var remaining = 3; remaining > 0; remaining--)
             {
-                StatusText = AppStrings.FormatText(
-                    "MacroPlaybackCountdown",
-                    remaining);
+                StatusText = AppStrings.FormatText("MacroPlaybackCountdown", remaining);
                 await Task.Delay(TimeSpan.FromSeconds(1), countdown.Token);
             }
-
-            IsMacroPlaybackCountdown = false;
-            await PlaySelectedMacroCoreAsync(selected, cancellationToken);
-        }
-        catch (OperationCanceledException) when (!IsMacroRecording && !IsMacroCountdown)
-        {
-            StatusText = AppStrings.Text("MacroPlaybackCountdownCanceled");
+            countdown.Token.ThrowIfCancellationRequested();
+            return true;
         }
         catch (OperationCanceledException)
         {
+            if (ReferenceEquals(_macroPlaybackCountdownCancellation, countdown))
+                StatusText = AppStrings.Text("MacroPlaybackCountdownCanceled");
+            return false;
         }
         finally
         {
             if (ReferenceEquals(_macroPlaybackCountdownCancellation, countdown))
-            {
-                _macroPlaybackCountdownCancellation = null;
-            }
-            IsMacroPlaybackCountdown = false;
+                SetPlaybackCountdown(null);
         }
     }
 
@@ -183,13 +181,13 @@ public sealed partial class MacroWorkspace
     {
         var wasCountingDown = IsMacroPlaybackCountdown;
         CancelMacroPlaybackCountdown();
-        if (wasCountingDown)
+        var wasPlaying = IsMacroPlaying || _macroRuntime.IsPlaying;
+        if (wasCountingDown && !wasPlaying)
         {
             StatusText = AppStrings.Text("MacroPlaybackCountdownCanceled");
             return;
         }
 
-        var wasPlaying = IsMacroPlaying || _macroRuntime.IsPlaying;
         _macroRuntime.StopPlayback();
         if (wasPlaying)
         {

@@ -11,7 +11,6 @@ public sealed partial class MacroWorkspace
         CancelMacroStepCapture();
         CancelMacroPlaybackShortcutCapture();
         CancelMacroCountdown();
-        CancelMacroPlaybackCountdown();
         if (IsMacroRecording)
         {
             FinishRecordingTake();
