@@ -50,12 +50,17 @@ internal sealed class HidFeatureSession : IHidReportTransport
     public Task<byte[]?> QueryAsync(byte[] report, byte[] expectedHeader, CancellationToken cancellationToken) =>
         ExchangeAsync(report, expectedHeader ?? throw new ArgumentNullException(nameof(expectedHeader)), cancellationToken);
 
-    private Task<byte[]?> ExchangeAsync(byte[] report, byte[]? selectors, CancellationToken cancellationToken) =>
-        WithChannelAsync(async () =>
+    private Task<byte[]?> ExchangeAsync(byte[] report, byte[]? selectors, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        // Snapshot caller memory now, but allocate a transaction only after admission under the gate.
+        var request = report.ToArray();
+        var expected = selectors?.ToArray();
+        return WithChannelAsync(async () =>
         {
-            var request = _route.Prepare(report, ref _counter);
+            _route.Prepare(request, ref _counter);
             await ConnectAsync(cancellationToken).ConfigureAwait(false);
-            var writeOnly = selectors is null && _route.CanSkipReply(request);
+            var writeOnly = expected is null && _route.CanSkipReply(request);
             // A setter is sent once even when queries have a whole-exchange retry budget.
             if (writeOnly || _route.Deadline != HidDeadline.Exchange)
             {
@@ -63,8 +68,9 @@ internal sealed class HidFeatureSession : IHidReportTransport
                 cancellationToken.ThrowIfCancellationRequested();
                 if (writeOnly) return null;
             }
-            return await ReadReplyAsync(request, selectors ?? [], cancellationToken).ConfigureAwait(false);
+            return await ReadReplyAsync(request, expected ?? [], cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
+    }
 
     internal Task SendOutputAsync(byte[] report, CancellationToken token)
     {

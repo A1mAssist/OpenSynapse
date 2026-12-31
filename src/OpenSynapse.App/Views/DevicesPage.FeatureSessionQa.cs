@@ -61,7 +61,22 @@ public sealed partial class DevicesPage
                 await Reject<RazerPeripheralFirmwareMaintenanceException>(other.SendAsync(frame, default));
             }
             await other.SendAsync(frame, default);
-            Check(peer.Request[2] == 0x61 && peer.Reads == 0, "drained endpoint reopens without consuming rejected transactions");
+            Check(peer.Request[2] == 0x61 && peer.Reads == 0 && frame[2] == 1,
+                "drained endpoint reopens without consuming rejected transactions or changing its template");
+
+            var read = RazerMakoXProtocol.GetBrightness();
+            peer.Payload = [0, 0, 127];
+            var gate = HidEndpointGate.For(path);
+            await gate.WaitAsync();
+            Task<byte[]?> queued;
+            try
+            {
+                queued = other.QueryAsync(read.Report, read.Header, default);
+                read.Report[0] ^= 1;
+                read.Header[0] ^= 1;
+            }
+            finally { gate.Release(); }
+            Check(await queued is [127] && peer.Request[2] == 0x62, "a queued query owns the frame and selectors");
         }
         finally { io.Release.TrySetResult(); }
     }

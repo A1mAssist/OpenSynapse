@@ -112,15 +112,13 @@ internal sealed class HidSizedFrame
 
     internal bool IsGetter(byte command) => (command & _getterMask) != 0;
     internal bool AcceptsBank(byte bank) => (bank & _counterMask) == 0;
-    internal byte[] NextRequest(byte[] report, byte? bank, ref byte counter)
+    internal void ApplyTransaction(Span<byte> report, byte? bank, ref byte counter)
     {
         if (report.Length != Length || report[0] != ReportId || Size(report) > Capacity ||
             report[_checksumOffset] != _checksum.Calculate(report))
             throw new ArgumentException("Invalid Feature report header, size or checksum.", nameof(report));
-        byte[] request = [.. report];
         counter = (byte)(counter % _counterMask + 1);
-        request[_transaction] = (byte)(((bank ?? request[_transaction]) & ~_counterMask) | counter);
-        return request;
+        report[_transaction] = (byte)(((bank ?? report[_transaction]) & ~_counterMask) | counter);
     }
 
     internal int Size(ReadOnlySpan<byte> report) => _wide

@@ -113,13 +113,14 @@ public sealed partial class DevicesPage
         Reject<ArgumentOutOfRangeException>(() => route.Profile.Create(15, 1, new byte[54]));
         byte tx = 31;
         var source = Mxic.CreateGetEqPresetValkyrie();
-        var request = route.Prepare(source, ref tx);
+        var request = source.ToArray();
+        route.Prepare(request, ref tx);
         Golden(request, "0700610000000218800001", 3);
         var ack = request.ToArray();
         ack[1] = 4;
         ack[6] = 4;
-        Check(route.Extract(request, ack, []) is null && tx == 1 && source[2] == 1,
-            "T3 retry status, immutable template and transaction wrap");
+        Check(route.Extract(request, ack, []) is null && tx == 1,
+            "T3 retry status and transaction wrap");
         ack[1] = 5;
         Check(route.Extract(source, ack, []) is null, "stale T3 failure is not a command failure");
         Reject<InvalidOperationException>(() => route.Extract(request, ack, []));
@@ -129,9 +130,11 @@ public sealed partial class DevicesPage
             "T3 getter strips selectors, requires exact report length and ignores reply CRC");
         ack[6] = 54;
         Reject<InvalidDataException>(() => route.Extract(request, ack, []));
+        var preserved = source.ToArray();
+        RazerMxicWire.For(0x05B3).Feature!.Prepare(preserved, ref tx);
         Check(RazerMxicWire.For(0x0592).Feature is null && RazerMxicWire.For(0x0A61).Feature is null &&
             !RazerProtocol40HeadsetProtocol.UsesFeatureReportChannel(0x05AD) &&
-            RazerMxicWire.For(0x05B3).Feature!.Prepare(source, ref tx)[2] == 2,
+            preserved[2] == 2,
             "interrupt-only, bank-preserving and fixed-bank routes remain distinct");
         Check(!Mxic.SupportsAnc(0x0555) && !Valkyrie.SupportsAnc.Contains(0x0568) &&
             Valkyrie.SupportsAnc.Contains(0x0579) && !RazerMxicHeadsetService.SupportsBattery(0x057C) &&

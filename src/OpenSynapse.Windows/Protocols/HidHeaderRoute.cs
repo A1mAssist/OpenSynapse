@@ -18,7 +18,7 @@ internal abstract class HidSessionRoute
     internal virtual bool UseStream(ReadOnlySpan<byte> report) => false;
     internal virtual bool FallbackOnInvalidParameter => false;
     internal virtual bool CanSkipReply(byte[] request) => true;
-    internal abstract byte[] Prepare(byte[] report, ref byte counter);
+    internal abstract void Prepare(Span<byte> report, ref byte counter);
     internal abstract byte[]? Extract(byte[] request, byte[] reply, byte[] selectors);
 }
 
@@ -151,12 +151,10 @@ internal sealed class HidHeaderRoute : HidSessionRoute
 
     internal override bool UseStream(ReadOnlySpan<byte> report) => _stream?.UseStream(_product, ReadLength, report) == true;
 
-    internal override byte[] Prepare(byte[] report, ref byte counter)
+    internal override void Prepare(Span<byte> report, ref byte counter)
     {
-        ArgumentNullException.ThrowIfNull(report);
         if (report.Length != _writeLength || report[0] != ReportId)
             throw new ArgumentException("Unexpected HID request length or report ID.", nameof(report));
-        return report.ToArray();
     }
 
     internal override byte[]? Extract(byte[] request, byte[] reply, byte[] selectors) =>

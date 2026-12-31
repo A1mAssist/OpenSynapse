@@ -78,7 +78,7 @@ internal sealed class HidFeatureRoute : HidSessionRoute
         }
     }
 
-    internal override byte[] Prepare(byte[] report, ref byte counter) => Profile.Frame.NextRequest(report, _bank, ref counter);
+    internal override void Prepare(Span<byte> report, ref byte counter) => Profile.Frame.ApplyTransaction(report, _bank, ref counter);
     internal override byte[]? Extract(byte[] request, byte[] reply, byte[] selectors) => Profile.Frame.Extract(request, reply, selectors);
     internal override bool CanSkipReply(byte[] request) => !Profile.AcknowledgeWrites ||
         _unacknowledged.Contains((request[Profile.Frame.CommandClassOffset], request[Profile.Frame.CommandIdOffset]));
