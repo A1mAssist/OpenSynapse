@@ -7626,7 +7626,7 @@
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高灵敏度</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>无法确认当前板载配置。请在“板载配置”中选择目标配置，点击“切换”，再重新编辑并保存按键。</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>组件管理</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>只需勾选要用的组件。安装可能需要管理员权限，标有下载链接的组件需手动安装。</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>按需勾选，带下载链接的组件需手动安装。安装可能需要管理员权限。</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>正在检查已连接设备的组件…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>当前设备没有需要单独安装的组件。</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>检查失败。请确认设备已连接，然后刷新。</value></data>

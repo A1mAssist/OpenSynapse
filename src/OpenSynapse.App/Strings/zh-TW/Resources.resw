@@ -6657,7 +6657,7 @@
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（內建）</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>無法確認目前的內建設定檔。請在「內建設定檔」中選擇要使用的設定檔，按「切換」，再重新編輯並儲存按鍵。</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>元件管理</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>只需勾選要使用的元件。安裝可能需要系統管理員權限，有下載連結的元件需手動安裝。</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>按需勾選，有下載連結的元件需手動安裝。安裝可能需要系統管理員權限。</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>正在檢查已連接裝置的元件…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>目前的裝置沒有需要另行安裝的元件。</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>檢查失敗。請確認裝置已連接，再按重新整理。</value></data>

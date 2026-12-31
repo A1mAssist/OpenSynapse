@@ -47,7 +47,8 @@ public sealed partial class ComponentPicker : UserControl
         Install.IsEnabled = Refresh.IsEnabled && selected.Length > 0;
         Install.Visibility = _updateDialog is null && _options.Any(item => item.Install is not null)
             ? Visibility.Visible : Visibility.Collapsed;
-        Install.Content = selected.Length > 0 && selected.All(item => item.Status == ComponentStatus.Failed)
+        Install.Content = selected.Length == 0 ? AppStrings.Text("PackInstall")
+            : selected.All(item => item.Status == ComponentStatus.Failed)
             ? AppStrings.Text("SettingAutoApplyRetry") : AppStrings.FormatText("ComponentsInstall", selected.Length);
         _updateDialog?.Invoke();
     }

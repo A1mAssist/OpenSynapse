@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Windows.Lifecycle;
 using OpenSynapse.Windows.Lighting;
@@ -30,7 +31,20 @@ internal sealed record ComponentOption(ComponentKind Kind, string Device, Compon
     public Visibility SelectionVisibility => Install is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility LinkVisibility => Manual is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility DetailVisibility => string.IsNullOrWhiteSpace(Detail) ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility DeviceVisibility => Device.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    public string DeviceLabel => Device.Length == 0 ? "" : "   ·   " + Device;
+    public string StateGlyph => Install is not null ? "" : Manual is not null ? "\uE896" : Status switch
+    {
+        ComponentStatus.Installed => "\uE73E",
+        ComponentStatus.Restart => "\uE777",
+        _ => "\uE946",
+    };
+    public Brush StateBrush => (Brush)Application.Current.Resources[Status switch
+    {
+        ComponentStatus.Installed => "OnlineBrush",
+        ComponentStatus.Restart or ComponentStatus.Repair => "WarningBrush",
+        ComponentStatus.Failed => "DangerBrush",
+        _ => "MutedBrush",
+    }];
     public bool Selected { get; set; }
 }
 
