@@ -195,7 +195,7 @@ public sealed partial class RazerHeadsetAudioService
     private readonly ushort _outputReportLength;
     private readonly HidFeatureExchange? _protocol25Transport;
     private readonly HidOutputTransport _hidReports = new(RazerPeripheralFirmwareMaintenance.EnterEndpointOperation);
-    private byte _transactionId = 0x1F;
+    private int _transactionSequence = -1;
 
     internal RazerHeadsetAudioService(
         IRazerFeatureTransport transport,
@@ -1027,19 +1027,7 @@ public sealed partial class RazerHeadsetAudioService
         return await QueryFeatureAudioAsync(report, cancellationToken).ConfigureAwait(false);
     }
 
-    private byte NextTransactionId()
-    {
-        if (_transactionId >= 0x1F)
-        {
-            _transactionId = 0;
-        }
-        else
-        {
-            _transactionId++;
-        }
-
-        return _transactionId;
-    }
+    private byte NextTransactionId() => RazerFeatureTransport.NextTransactionId(ref _transactionSequence);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or

@@ -71,7 +71,7 @@ public sealed partial class RazerKeyboardService
     private readonly string _devicePath;
     private readonly TimeSpan _deviceWait;
     private readonly Action<string>? _diagnostic;
-    private byte _transactionId = 0x1F;
+    private int _transactionSequence = -1;
     private byte _profileId;
     private readonly ushort _requestedProductId;
     private readonly ushort _productId;
@@ -930,19 +930,7 @@ public sealed partial class RazerKeyboardService
                 _devicePath, _requestedProductId, report, _deviceWait, cancellationToken).ConfigureAwait(false);
     }
 
-    private byte NextTransactionId()
-    {
-        if (_transactionId >= 0x1F)
-        {
-            _transactionId = 0;
-        }
-        else
-        {
-            _transactionId++;
-        }
-
-        return _transactionId;
-    }
+    private byte NextTransactionId() => RazerFeatureTransport.NextTransactionId(ref _transactionSequence);
 
     private static bool IsExpected(Exception exception) =>
         exception is IOException or InvalidDataException or InvalidOperationException or
