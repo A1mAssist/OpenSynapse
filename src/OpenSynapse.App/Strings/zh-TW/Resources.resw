@@ -6696,6 +6696,9 @@
   <data name="SetupBusy" xml:space="preserve"><value>仍在偵測裝置。請稍後再試，或略過此步後在「設定」中變更。</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>無法確認鍵盤目前的內建設定檔。請在「內建設定檔」中選擇要使用的設定檔，按「切換」，再重試切換軟體設定檔。</value></data>
   <data name="SynapseImport.Text" xml:space="preserve"><value>從雷雲 4 匯入…</value></data>
+  <data name="SynapseImportFile" xml:space="preserve"><value>選擇檔案…</value></data>
+  <data name="SynapseImportEmpty" xml:space="preserve"><value>找不到與已連線裝置相符的本機雷雲 4 設定檔。請連接滑鼠或鍵盤並重新整理，或選擇 .synapse4 檔案。</value></data>
+  <data name="SynapseImportStoreError" xml:space="preserve"><value>無法讀取雷雲 4 本機設定檔資料庫。請結束雷雲後再試。</value></data>
   <data name="SynapseImportHint" xml:space="preserve"><value>只匯入下方列出的設定，不覆寫現有設定檔，也不自動啟用。不含按鍵對應、巨集和工作室圖層。</value></data>
   <data name="SynapseImportSkipped" xml:space="preserve"><value>下列檔案或設定檔無法讀取、驗證失敗或沒有可匯入的設定：</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}：請只連接一台對應型號的裝置（PID {1}），重新整理後再試。</value></data>

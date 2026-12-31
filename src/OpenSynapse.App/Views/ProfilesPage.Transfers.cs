@@ -16,27 +16,40 @@ public sealed partial class ProfilesPage
         });
 
     private async void ImportSynapseClick(object sender, RoutedEventArgs e) =>
-        await RunTransferAsync(async () =>
-        {
-            if (Host is null) return;
-            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-            picker.FileTypeFilter.Add(".synapse4");
-            Host.InitializePicker(picker);
-            var paths = (await picker.PickMultipleFilesAsync()).Select(file => file.Path).ToArray();
-            if (paths.Length == 0 || !IsLoaded) return;
-            var devices = ViewModel.RazerHid.CurrentConnections.ToArray();
-            var keyboards = ViewModel.Accessories.KeyboardDevices.Select(row => row.Connection).ToArray();
-            var token = Lifetime;
-            var migration = await Task.Run(() => SynapseProfileImport.Read(paths, devices, keyboards, token), token);
-            if (IsLoaded && !token.IsCancellationRequested) await ReviewImportAsync(new(), migration.Document, migration);
-        });
+        await RunTransferAsync(() => ImportSynapseAsync(null));
+
+    private async Task ImportSynapseAsync(string[]? paths)
+    {
+        var devices = ViewModel.RazerHid.CurrentConnections.ToArray();
+        var keyboards = ViewModel.Accessories.KeyboardDevices.Select(row => row.Connection).ToArray();
+        var token = Lifetime;
+        var migration = await Task.Run(() => paths is null
+            ? SynapseProfileImport.ReadLocal(devices, keyboards, token)
+            : SynapseProfileImport.Read(paths, devices, keyboards, token), token);
+        if (IsLoaded && !token.IsCancellationRequested) await ReviewImportAsync(new(), migration.Document, migration);
+    }
+
+    private async Task PickSynapseFilesAsync()
+    {
+        if (Host is null || !IsLoaded) return;
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        picker.FileTypeFilter.Add(".synapse4");
+        Host.InitializePicker(picker);
+        var paths = (await picker.PickMultipleFilesAsync()).Select(file => file.Path).ToArray();
+        if (paths.Length > 0 && IsLoaded) await ImportSynapseAsync(paths);
+    }
 
     private async Task ReviewImportAsync(ContentDialog dialog, ProfileDocument imported, SynapseProfileImport? migration = null)
     {
         var fromSynapse = migration != null;
         var content = new StackPanel { Spacing = 12, MinWidth = 340 };
-        content.Children.Add(new TextBlock { Text = AppStrings.Text(fromSynapse ? "SynapseImportHint" : "ProfileImportHint"),
-            TextWrapping = TextWrapping.Wrap });
+        var hint = fromSynapse ? "SynapseImportHint" : "ProfileImportHint";
+        if (migration?.IsLocal == true)
+        {
+            dialog.SecondaryButtonText = AppStrings.Text("SynapseImportFile");
+            if (imported.Profiles.Count == 0) hint = "SynapseImportEmpty";
+        }
+        content.Children.Add(new TextBlock { Text = migration?.StoreError ?? AppStrings.Text(hint), TextWrapping = TextWrapping.Wrap });
         var replace = new CheckBox { Content = AppStrings.Text("ProfileImportReplace") };
         if (!fromSynapse) content.Children.Add(replace);
         var rows = new List<(string Source, CheckBox Selected, TextBox Name)>();
@@ -88,7 +101,9 @@ public sealed partial class ProfilesPage
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             { args.Cancel = true; error.Text = ex.Message; error.Visibility = Visibility.Visible; }
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || names is null) return;
+        var choice = await dialog.ShowAsync();
+        if (choice == ContentDialogResult.Secondary && migration?.IsLocal == true) await PickSynapseFilesAsync();
+        if (choice != ContentDialogResult.Primary || names is null) return;
         if (replace.IsChecked == true)
         {
             var overwritten = names.Values.Where(name => ViewModel.Profiles.ProfileNames.Contains(

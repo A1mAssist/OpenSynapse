@@ -1,5 +1,7 @@
 #if DEBUG
 using System.Reflection;
+using System.Text;
+using LevelDbManaged;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
@@ -134,11 +136,39 @@ public sealed partial class ProfilesPage
                 RazerHidBackendCapability.DpiStagesRead, RazerHidBackendCapability.DpiStagesWrite,
                 RazerHidBackendCapability.DpiWrite, RazerHidBackendCapability.PollingRateWrite,
             }, new Dictionary<OpenSynapse.Windows.Protocols.RazerHidLedZone, RazerHidLightingZoneCapabilities>(), null);
-        var result = await Task.Run(() => SynapseProfileImport.Read(paths, [device],
-            [new("qa", 0x02D0, "Keyboard", 91, false)], default));
-        if (result.Skipped.Count != 2 || result.Document.Profiles.Count != 2 ||
+        RazerKeyboardConnection[] keyboards = [new("qa", 0x02D0, "Keyboard", 91, false)];
+        var files = await Task.Run(() => SynapseProfileImport.Read(paths, [device], keyboards, default));
+        if (files.Skipped.Count != 2 || files.Document.Profiles.Count != 2 ||
             SynapseProfileImport.Read(paths, [device, device], [], default).Document.Profiles.Count != 0)
             throw new InvalidOperationException("Synapse: checksum, device matching or duplicate names");
+        var dbPath = AppDataPaths.Combine(Guid.NewGuid().ToString("N"), "leveldb");
+        if (SynapseProfileImport.ReadLocal([device], keyboards, default, dbPath).Document.Profiles.Count != 0 || Directory.Exists(dbPath))
+            throw new InvalidOperationException("Synapse: missing source must stay absent");
+        // Empty classic-level database. Only populate this isolated QA directory.
+        Directory.CreateDirectory(dbPath);
+        await File.WriteAllTextAsync(System.IO.Path.Combine(dbPath, "CURRENT"), "MANIFEST-000002\n");
+        await File.WriteAllBytesAsync(System.IO.Path.Combine(dbPath, "MANIFEST-000002"),
+            Convert.FromBase64String("Vvm4+BwAAQEabGV2ZWxkYi5CeXRld2lzZUNvbXBhcmF0b3KknIu+CAABAgMJAAMEBAA="));
+        var log = System.IO.Path.Combine(dbPath, "000003.log");
+        await File.WriteAllBytesAsync(log, []);
+        using (var db = LevelDb.Open(dbPath))
+        {
+            var batch = new WriteBatch();
+            var mouseJson = "{\"vendorId\":5426,\"productId\":229,\"category\":\"MOUSE\",\"profiles\":[{\"name\":\"QA\"," + mouse[1..] + "]}";
+            var keyJson = "{\"vendorId\":5426,\"productId\":720,\"category\":\"KEYBOARD\",\"profiles\":[" + keyboard.Replace("<QA>", "QA") + "]}";
+            batch.Put("_https://apps.razer.com\0\u0001synapse_229"u8, [1, .. Encoding.Latin1.GetBytes(mouseJson)]);
+            batch.Put("_https://apps.razer.com\0\u0001synapse_720"u8, [0, .. Encoding.Unicode.GetBytes(keyJson)]);
+            batch.Put("_https://apps.razer.com\0\u0001synapse_230"u8, [1, .. Encoding.Latin1.GetBytes(mouseJson)]);
+            db.Write(batch);
+        }
+        using (File.Open(log, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            if (SynapseProfileImport.ReadLocal([device], keyboards, default, dbPath).StoreError is null)
+                throw new InvalidOperationException("Synapse: unreadable store not reported");
+        }
+        var result = await Task.Run(() => SynapseProfileImport.ReadLocal([device], keyboards, default, dbPath));
+        if (result.Document.Profiles.Count != 2 || result.Skipped.Count != 1 || !result.Details.SequenceEqual(files.Details))
+            throw new InvalidOperationException("Synapse: local data and export differ: " + string.Join(", ", result.Skipped));
         var active = profiles.ActiveProfileName;
         var dialog = new ContentDialog();
         var pending = ReviewImportAsync(dialog, result.Document, result);
@@ -146,7 +176,8 @@ public sealed partial class ProfilesPage
         var root = (DependencyObject)dialog.Content;
         var boxes = DevicesPage.DpiQaDescendants(root).OfType<CheckBox>().ToArray();
         foreach (var box in boxes) box.IsChecked = false;
-        if (boxes.Length != 2 || dialog.IsPrimaryButtonEnabled) throw new InvalidOperationException("Synapse: empty selection");
+        if (boxes.Length != 2 || dialog.IsPrimaryButtonEnabled || string.IsNullOrEmpty(dialog.SecondaryButtonText))
+            throw new InvalidOperationException("Synapse: empty selection or missing file fallback");
         foreach (var box in boxes) box.IsChecked = true;
         while (VisualTreeHelper.GetParent(root) is { } parent && parent is not ContentDialog) root = parent;
         var button = DevicesPage.DpiQaDescendants(root).OfType<Button>().Single(b => b.Name == "PrimaryButton");

@@ -6266,6 +6266,9 @@
   <data name="SetupBusy" xml:space="preserve"><value>デバイスの検出中です。しばらくしてから再試行するか、後から「設定」で変更してください。</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>キーボードの現在のプロファイルを確認できません。「オンボード プロファイル」でプロファイルを選び、「有効化」をクリックしてから、ソフトウェア プロファイルの切り替えを再試行してください。</value></data>
   <data name="SynapseImport.Text" xml:space="preserve"><value>Synapse 4 からインポート…</value></data>
+  <data name="SynapseImportFile" xml:space="preserve"><value>ファイルを選択…</value></data>
+  <data name="SynapseImportEmpty" xml:space="preserve"><value>接続中のデバイスに対応するローカルの Synapse 4 プロファイルがありません。マウスまたはキーボードを接続して更新するか、.synapse4 ファイルを選択してください。</value></data>
+  <data name="SynapseImportStoreError" xml:space="preserve"><value>Synapse 4 のローカルデータベースを読み取れません。Synapse を終了して再試行してください。</value></data>
   <data name="SynapseImportHint" xml:space="preserve"><value>下記の設定のみ追加します。既存のプロファイルと現在の選択は変更しません。キー割り当て、マクロ、Studio のレイヤーは対象外です。</value></data>
   <data name="SynapseImportSkipped" xml:space="preserve"><value>読み取り不可、検証エラー、または対応する設定がないためスキップしました。</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}：該当するデバイス（PID {1}）を 1 台だけ接続し、更新してから再試行してください。</value></data>

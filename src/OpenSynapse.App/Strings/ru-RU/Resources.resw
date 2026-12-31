@@ -11918,6 +11918,9 @@
   <data name="SetupBusy" xml:space="preserve"><value>Поиск устройств ещё идёт. Повторите попытку позже или пропустите этот шаг и измените параметры в настройках.</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Не удалось определить активный профиль клавиатуры. В разделе «Встроенные профили» выберите профиль и нажмите «Активировать». Затем повторите переключение программного профиля.</value></data>
   <data name="SynapseImport.Text" xml:space="preserve"><value>Импорт из Synapse 4…</value></data>
+  <data name="SynapseImportFile" xml:space="preserve"><value>Из файла…</value></data>
+  <data name="SynapseImportEmpty" xml:space="preserve"><value>Для подключённых устройств не найдено локальных профилей Synapse 4. Подключите мышь или клавиатуру и обновите список либо выберите файлы .synapse4.</value></data>
+  <data name="SynapseImportStoreError" xml:space="preserve"><value>Не удалось прочитать локальную базу данных Synapse 4. Закройте Synapse и повторите попытку.</value></data>
   <data name="SynapseImportHint" xml:space="preserve"><value>Будут добавлены только перечисленные настройки. Существующие профили и активный выбор не изменятся. Назначения клавиш, макросы и слои Studio не переносятся.</value></data>
   <data name="SynapseImportSkipped" xml:space="preserve"><value>Пропущено: ошибка чтения, неверная контрольная сумма или нет совместимых настроек.</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: подключите только одно подходящее устройство (PID {1}), обновите список и повторите попытку.</value></data>

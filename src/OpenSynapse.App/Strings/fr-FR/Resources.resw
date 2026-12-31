@@ -6245,6 +6245,9 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SetupBusy" xml:space="preserve"><value>La détection est en cours. Réessayez dans un instant ou modifiez cette option plus tard dans les paramètres.</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>Impossible de confirmer le profil actif du clavier. Dans « Profils embarqués », sélectionnez un profil et cliquez sur « Activer », puis réessayez de changer de profil logiciel.</value></data>
   <data name="SynapseImport.Text" xml:space="preserve"><value>Importer depuis Synapse 4…</value></data>
+  <data name="SynapseImportFile" xml:space="preserve"><value>Parcourir…</value></data>
+  <data name="SynapseImportEmpty" xml:space="preserve"><value>Aucun profil Synapse 4 local ne correspond aux appareils connectés. Connectez une souris ou un clavier et actualisez la liste, ou choisissez des fichiers .synapse4.</value></data>
+  <data name="SynapseImportStoreError" xml:space="preserve"><value>Impossible de lire la base locale de Synapse 4. Quittez Synapse et réessayez.</value></data>
   <data name="SynapseImportHint" xml:space="preserve"><value>Seuls les réglages indiqués sont ajoutés. Les profils existants et la sélection active restent inchangés. Les affectations de touches, macros et calques Studio sont exclus.</value></data>
   <data name="SynapseImportSkipped" xml:space="preserve"><value>Éléments ignorés : lecture ou vérification impossible, ou aucun réglage compatible.</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0} : connectez un seul appareil correspondant (PID {1}), actualisez et réessayez.</value></data>

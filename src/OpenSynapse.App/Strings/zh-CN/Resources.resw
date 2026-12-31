@@ -7665,6 +7665,9 @@
   <data name="SetupBusy" xml:space="preserve"><value>设备仍在检测中。请稍后重试，或跳过此步后在“设置”中更改。</value></data>
   <data name="ProfileSwitchKeyboardUnconfirmed" xml:space="preserve"><value>无法确认键盘当前的板载配置。请在“板载配置”中选择要用的配置，点击“切换”，再重试切换软件配置。</value></data>
   <data name="SynapseImport.Text" xml:space="preserve"><value>从雷云 4 导入…</value></data>
+  <data name="SynapseImportFile" xml:space="preserve"><value>选择文件…</value></data>
+  <data name="SynapseImportEmpty" xml:space="preserve"><value>未找到与已连接设备匹配的本机雷云 4 配置。请连接鼠标或键盘并刷新，或选择 .synapse4 文件。</value></data>
+  <data name="SynapseImportStoreError" xml:space="preserve"><value>无法读取雷云 4 本地配置库。请退出雷云后重试。</value></data>
   <data name="SynapseImportHint" xml:space="preserve"><value>仅导入下方列出的设置。已有配置不会被覆盖，导入后不会自动启用。按键映射、宏和工作室图层不在本次导入范围内。</value></data>
   <data name="SynapseImportSkipped" xml:space="preserve"><value>以下文件或配置无法读取、校验失败或没有可迁移的设置：</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}：请只连接一台对应型号的设备（PID {1}），刷新后重试。</value></data>

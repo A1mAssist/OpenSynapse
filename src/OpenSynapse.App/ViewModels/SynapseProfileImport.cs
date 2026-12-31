@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using LevelDbManaged;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -15,13 +16,67 @@ internal sealed class SynapseProfileImport
     internal ProfileDocument Document { get; } = new();
     internal Dictionary<string, string> Details { get; } = new();
     internal List<string> Skipped { get; } = [];
+    internal bool IsLocal { get; private init; }
+    internal string? StoreError { get; private set; }
+    private int _remaining = 128;
+    private const int MaxBytes = 8 * 1024 * 1024;
+
+    internal static SynapseProfileImport ReadLocal(RazerHidDeviceConnection[] devices,
+        RazerKeyboardConnection[] keyboards, CancellationToken token, string? directory = null)
+    {
+        var result = new SynapseProfileImport { IsLocal = true };
+        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Razer", "RazerAppEngine", "User Data", "Default", "Local Storage", "leveldb");
+        var products = devices.Where(d => !d.IsDisconnected && d.Definition.Category is DeviceCategory.Mouse or DeviceCategory.Keyboard)
+            .Select(d => d.Definition.ProductId).Concat(keyboards.Select(k => k.DisplayProductId))
+            .SelectMany(id => new[] { RazerProductAliases.Canonical(id), id }).Distinct().ToArray();
+        if (products.Length == 0 || !Directory.Exists(directory)) return result;
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            // OpenReadOnly materializes the live database, not just the requested keys.
+            if (Directory.EnumerateFiles(directory).Where(p => Path.GetExtension(p) is ".ldb" or ".log" or ".sst")
+                .Sum(p => new FileInfo(p).Length) > 256L * 1024 * 1024)
+                throw new InvalidDataException();
+            using var db = LevelDb.OpenReadOnly(directory);
+            foreach (var product in products)
+            {
+                token.ThrowIfCancellationRequested();
+                // Chromium DOM storage: exact origin, NUL, Latin-1 key, decimal DeviceInfo.productId.
+                var key = Encoding.ASCII.GetBytes($"_https://apps.razer.com\0\u0001synapse_{product}");
+                if (db.Get(key) is not { } bytes) continue;
+                var label = $"PID {product:X4}";
+                try
+                {
+                    if (bytes.Length is < 2 or > MaxBytes) throw new JsonException();
+                    var encoding = bytes[0] switch
+                    {
+                        0 => new UnicodeEncoding(false, false, true),
+                        1 => Encoding.Latin1,
+                        _ => throw new JsonException(),
+                    };
+                    using var json = JsonDocument.Parse(encoding.GetString(bytes, 1, bytes.Length - 1),
+                        new() { AllowDuplicateProperties = false });
+                    result.AddDevice(json.RootElement, label, devices, keyboards, token, product);
+                }
+                catch (Exception ex) when (ex is JsonException or DecoderFallbackException)
+                {
+                    result.Skipped.Add(label);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LevelDbCorruptionException or InvalidDataException)
+        {
+            result.StoreError = AppStrings.Text("SynapseImportStoreError");
+        }
+        return result;
+    }
 
     internal static SynapseProfileImport Read(string[] paths, RazerHidDeviceConnection[] devices,
         RazerKeyboardConnection[] keyboards, CancellationToken token)
     {
         if (paths.Length > 32) throw new InvalidDataException(AppStrings.Text("SynapseImportLimit"));
         var result = new SynapseProfileImport();
-        var remaining = 128;
         foreach (var path in paths)
         {
             token.ThrowIfCancellationRequested();
@@ -29,40 +84,9 @@ internal sealed class SynapseProfileImport
             try
             {
                 using var stream = File.OpenRead(path);
-                if (stream.Length > 8 * 1024 * 1024) throw new InvalidDataException(AppStrings.Text("SynapseImportLimit"));
+                if (stream.Length > MaxBytes) throw new InvalidDataException(AppStrings.Text("SynapseImportLimit"));
                 using var json = JsonDocument.Parse(stream, new() { AllowDuplicateProperties = false });
-                var root = json.RootElement;
-                var profiles = Field(root, "profiles");
-                if (profiles.ValueKind != JsonValueKind.Array || profiles.GetArrayLength() == 0 ||
-                    Number(root, "productId") is not int product || product is <= 0 or > ushort.MaxValue ||
-                    Text(root, "category") is not ("MOUSE" or "KEYBOARD"))
-                {
-                    result.Skipped.Add(file);
-                    continue;
-                }
-                remaining -= profiles.GetArrayLength();
-                if (remaining < 0) throw new InvalidDataException(AppStrings.Text("SynapseImportLimit"));
-                var pid = RazerProductAliases.Canonical((ushort)product);
-                var category = Text(root, "category") == "MOUSE" ? DeviceCategory.Mouse : DeviceCategory.Keyboard;
-                var matches = devices.Where(d => d.Definition.Category == category && !d.IsDisconnected &&
-                    RazerProductAliases.Canonical(d.Definition.ProductId) == pid).ToArray();
-                var legacy = keyboards.Where(k => category == DeviceCategory.Keyboard &&
-                    RazerProductAliases.Canonical(k.ProductId) == pid).ToArray();
-                if (matches.Length + legacy.Length != 1 || matches is [{ IsReady: false }])
-                {
-                    result.Skipped.Add(AppStrings.FormatText("SynapseImportDevice", file, pid.ToString("X4")));
-                    continue;
-                }
-                foreach (var item in profiles.EnumerateArray())
-                {
-                    token.ThrowIfCancellationRequested();
-                    try
-                    {
-                        if (result.Add(item, matches.SingleOrDefault(), legacy.SingleOrDefault())) continue;
-                    }
-                    catch (Exception error) when (error is FormatException or JsonException or ArgumentException) { }
-                    result.Skipped.Add(file + " · " + (Text(item, "name") is { Length: <= 64 } name ? name : "?"));
-                }
+                result.AddDevice(json.RootElement, file, devices, keyboards, token);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -72,12 +96,67 @@ internal sealed class SynapseProfileImport
         return result;
     }
 
-    private bool Add(JsonElement item, RazerHidDeviceConnection? hid, RazerKeyboardConnection? keyboard)
+    private void AddDevice(JsonElement root, string label, RazerHidDeviceConnection[] devices,
+        RazerKeyboardConnection[] keyboards, CancellationToken token, ushort? localProduct = null)
+    {
+        if (Number(root, "productId") is not int product || product is <= 0 or > ushort.MaxValue ||
+            Text(root, "category") is not ("MOUSE" or "KEYBOARD") ||
+            IsLocal && (product != localProduct || Number(root, "vendorId") != 0x1532))
+        {
+            Skipped.Add(label);
+            return;
+        }
+        var pid = RazerProductAliases.Canonical((ushort)product);
+        var category = Text(root, "category") == "MOUSE" ? DeviceCategory.Mouse : DeviceCategory.Keyboard;
+        var matches = devices.Where(d => d.Definition.Category == category && !d.IsDisconnected &&
+            RazerProductAliases.Canonical(d.Definition.ProductId) == pid).ToArray();
+        var legacy = keyboards.Where(k => category == DeviceCategory.Keyboard &&
+            RazerProductAliases.Canonical(k.ProductId) == pid).ToArray();
+        if (matches.Length + legacy.Length != 1 || matches is [{ IsReady: false }])
+        {
+            Skipped.Add(AppStrings.FormatText("SynapseImportDevice", label, pid.ToString("X4")));
+            return;
+        }
+        var hid = matches.SingleOrDefault();
+        var keyboard = legacy.SingleOrDefault();
+        var profiles = Field(root, "profiles");
+        if (IsLocal && Field(root, "profileData") is { ValueKind: JsonValueKind.Object } bySerial)
+            profiles = hid?.MouseSerial is { Length: > 0 } serial ? Field(Field(bySerial, serial), "profiles") : default;
+        if (profiles.ValueKind != JsonValueKind.Array || profiles.GetArrayLength() == 0)
+        {
+            Skipped.Add(label);
+            return;
+        }
+        if (profiles.GetArrayLength() > _remaining)
+        {
+            if (!IsLocal) throw new InvalidDataException(AppStrings.Text("SynapseImportLimit"));
+            Skipped.Add(label + " · " + AppStrings.Text("SynapseImportLimit"));
+            return;
+        }
+        _remaining -= profiles.GetArrayLength();
+        foreach (var item in profiles.EnumerateArray())
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (IsLocal ? Add(item, null, hid, keyboard) : AddExport(item, hid, keyboard)) continue;
+            }
+            catch (Exception error) when (error is FormatException or JsonException or ArgumentException) { }
+            Skipped.Add(label + " · " + (Text(item, "name") is { Length: <= 64 } name ? name : "?"));
+        }
+    }
+
+    private bool AddExport(JsonElement item, RazerHidDeviceConnection? hid, RazerKeyboardConnection? keyboard)
     {
         if (Text(item, "payload") is not { } encoded || Text(item, "hash") is not { Length: 32 } checksum) return false;
         using var payload = JsonDocument.Parse(Convert.FromBase64String(encoded), new() { AllowDuplicateProperties = false });
         var source = payload.RootElement;
         if (source.ValueKind != JsonValueKind.Object || !MatchesChecksum(source, checksum)) return false;
+        return Add(source, Text(item, "name"), hid, keyboard);
+    }
+
+    private bool Add(JsonElement source, string? title, RazerHidDeviceConnection? hid, RazerKeyboardConnection? keyboard)
+    {
         var profile = new ProfileDefinition();
         var settings = new DeviceProfileSettings();
         var key = hid is null ? $"1532:{RazerProductAliases.Canonical(keyboard!.ProductId):X4}" :
@@ -138,8 +217,7 @@ internal sealed class SynapseProfileImport
         if (ReadLighting(source, hid, settings)) fields.Add(AppStrings.Text("ProfileSummary_Item_Lighting"));
         if (fields.Count == 0) return false;
         profile.Devices[key] = settings;
-        var title = Text(item, "name") ?? Text(source, "name") ?? "Synapse";
-        var name = UniqueName(title, Document.Profiles.Keys);
+        var name = UniqueName(title ?? Text(source, "name") ?? "Synapse", Document.Profiles.Keys);
         Document.Profiles.Add(name, profile);
         Details.Add(name, $"{hid?.DisplayName ?? keyboard!.Name} · {string.Join(" · ", fields)}");
         return true;
