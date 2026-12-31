@@ -814,8 +814,7 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         CancellationToken cancellationToken)
     {
         var report = request(NextTransactionId());
-        if (_productId == 0x02DA && !(report[7] == 0 && report[8] is 0x41 or 0x46)) report[2] |= 0x80;
-        if (_productId == 0x0F19) report[2] = 0x1F;
+        RazerChromaWire.PrepareTransaction(_productId, report);
         _diagnostic?.Invoke(
             $"chroma {label}: size={report[6]}, class=0x{report[7]:X2}, command=0x{report[8]:X2}");
         return await (_productId is { } productId

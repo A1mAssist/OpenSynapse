@@ -1,4 +1,8 @@
 {
+  "requestTransactions": [
+    { "ids": ["02DA"], "nonPairingPrefix": 128 },
+    { "ids": ["0F19"], "fixed": 31 }
+  ],
   "commands": {
     "get-effect": { "size": 2, "class": 16, "id": 131 },
     "get-brightness": { "size": 2, "class": 16, "id": 133 },

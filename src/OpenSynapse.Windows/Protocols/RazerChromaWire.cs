@@ -8,7 +8,11 @@ internal static class RazerChromaWire
     internal static readonly HidLightingRoutes<RazerHidLightingEffect, RazerHidLedZone, RazerHidClassicLedEffect> Lighting =
         new(TrustedHidData.Load("razer-lighting"), RazerHidLightingEffect.Off, RazerHidLightingEffect.Static, RazerHidLightingEffect.Custom);
     private static readonly PackJson Data = TrustedHidData.Load("razer-chroma")
-        .Object("commands", "standardEffect", "layouts", "read", "stripes", "rowLimit", "directions", "regional");
+        .Object("requestTransactions", "commands", "standardEffect", "layouts", "read", "stripes", "rowLimit", "directions", "regional");
+    private static readonly Dictionary<ushort, (byte? Fixed, byte Prefix)> RequestTransactions =
+        TrustedHidData.Products<(byte?, byte)>(Data["requestTransactions"], row => row.Has("fixed")
+            ? (row.Object("ids", "fixed")["fixed"].Byte(), 0)
+            : (null, row.Object("ids", "nonPairingPrefix")["nonPairingPrefix"].Byte()));
     private static readonly PackJson Commands = Data["commands"].Object("get-effect", "get-brightness", "set-brightness",
         "get-legacy-effect", "get-regions", "get-color-table", "set-color-table", "get-rgb-max", "set-rgb-max", "set-sleep-led");
     private static HidFeatureCommand Command(string name) => HidFeatureCommand.Parse(Commands[name]);
@@ -40,6 +44,18 @@ internal static class RazerChromaWire
 
     internal static byte Direction(Devices.RazerWaveDirectionAxis axis, byte direction) =>
         Axes.TryGetValue(axis, out var values) ? values[direction == 1 ? 0 : 1] : Math.Clamp(direction, (byte)1, (byte)2);
+
+    // These overrides target the logical request. The receiver may have a different PID
+    // and applies its own transaction rules later, without advancing its counter here.
+    internal static void PrepareTransaction(ushort? productId, Span<byte> report)
+    {
+        if (productId is not ushort id || !RequestTransactions.TryGetValue(id, out var rule)) return;
+        var frame = RazerFeatureReport.Frame;
+        if (rule.Fixed is byte value) report[frame.TransactionOffset] = value;
+        else if (!RazerFeatureTransport.Routing.Matches(
+            new(0, 0, id, Class: report[frame.ClassOffset], Id: report[frame.IdOffset]), "pairing"))
+            report[frame.TransactionOffset] |= rule.Prefix;
+    }
 
     internal static class Regional
     {
