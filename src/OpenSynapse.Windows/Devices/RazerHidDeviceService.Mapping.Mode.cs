@@ -137,9 +137,9 @@ public sealed partial class RazerHidDeviceService
         Exception? restoreFailure = null;
         try
         {
-            if (forWrite && (connection.Definition.Category == DeviceCategory.Mouse || pinMappingSlot))
+            if (forWrite && connection.Definition.Category == DeviceCategory.Mouse || pinMappingSlot)
             {
-                slotPin = await PinMappingSlotAsync(connection, cancellationToken).ConfigureAwait(false);
+                slotPin = await PinMappingSlotAsync(connection, cancellationToken, forWrite).ConfigureAwait(false);
             }
             if (connection.Definition.Category == DeviceCategory.Mouse
                 ? forWrite

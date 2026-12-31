@@ -36,6 +36,7 @@ internal static class RazerHidMappingProfileSnapshot
         var previous = target.ButtonMappings;
         var previousSlot = target.MappingOnboardProfileId;
         var slot = readSlot ? await service.GetActiveOnboardProfileIdAsync(device, token) : (int?)null;
+        editor.VerifyPresetSnapshot(slot);
         if (slot == 0) throw new IOException("The active keyboard profile could not be confirmed.");
         var editorSlot = owner is not null && RazerHidDeviceService.SupportsKeyboardMappingSlots(device) ? slot : null;
         var analogEdit = owner is not null && updates.Any(row => row.AnalogHost.HasValue);

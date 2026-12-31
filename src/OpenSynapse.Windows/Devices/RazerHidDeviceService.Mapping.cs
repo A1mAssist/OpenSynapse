@@ -135,7 +135,8 @@ public sealed partial class RazerHidDeviceService
             DeviceCategory.Mouse => !SingleOnboardProfileProducts.Contains(connection.Definition.ProductId) &&
                 connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) &&
                 connection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileWrite),
-            DeviceCategory.Keyboard => SupportsKeyboardMappingSlots(connection),
+            DeviceCategory.Keyboard => SupportsKeyboardMappingSlots(connection) ||
+                UsesOnboardProfilePointer(connection.Definition.ProductId),
             _ => false,
         };
 
@@ -174,9 +175,11 @@ public sealed partial class RazerHidDeviceService
 
     private async Task<MappingSlotPin> PinMappingSlotAsync(
         RazerHidDeviceConnection connection,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool forWrite = true)
     {
-        if (!SupportsMappingSlotPin(connection) ||
+        var pointer = UsesOnboardProfilePointer(connection.Definition.ProductId);
+        if (!forWrite && !pointer || !SupportsMappingSlotPin(connection) ||
             connection.Definition.Category == DeviceCategory.Keyboard && _requiredMappingSlots.ContainsKey(connection))
         {
             return default;
@@ -205,7 +208,13 @@ public sealed partial class RazerHidDeviceService
 
             byte slot;
             var driverModeHeld = RazerDeviceModeOwnership.IsDriverModeHeld(connection.Definition.ProductId);
-            if (driverModeHeld && TryGetConfirmedOnboardProfileSlot(connection, out var knownHeldSlot))
+            if (pointer)
+            {
+                // Pin before driver mode can replace a valid raw id with the working copy.
+                slot = await ReadKeyboardMappingSlotAsync(connection, cancellationToken, forWrite).ConfigureAwait(false);
+                if (slot == 0) return default; // Unconfirmed reads can still preview the working copy.
+            }
+            else if (driverModeHeld && TryGetConfirmedOnboardProfileSlot(connection, out var knownHeldSlot))
             {
                 slot = knownHeldSlot;
             }
@@ -364,6 +373,9 @@ public sealed partial class RazerHidDeviceService
             actual = 0;
         }
         if (actual == expected) return;
+        // A pointer change is a different working copy, not a mode reset. Never rewrite it on exit.
+        if (UsesOnboardProfilePointer(connection.Definition.ProductId))
+            throw new RazerMappingProfileUnconfirmedException();
 
         await SetActiveOnboardProfileIdAsync(connection, expected, cancellationToken).ConfigureAwait(false);
         var verified = await ReadActiveOnboardProfileFromDeviceAsync(

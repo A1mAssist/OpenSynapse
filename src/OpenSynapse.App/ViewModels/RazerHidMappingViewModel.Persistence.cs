@@ -84,12 +84,15 @@ public sealed partial class RazerHidMappingViewModel
             using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try
             {
-                await _transport.SetAssignmentAsync(
+                Task RestoreAsync(CancellationToken ct) => _transport.SetAssignmentAsync(
                     backup.Row.ButtonId,
                     Mode,
                     backup.Assignment.FunctionId,
                     backup.Assignment.Data,
-                    restore.Token).ConfigureAwait(true);
+                    ct);
+                if (UsesPresetPointer && _editorSlot is { } slot)
+                    await _transport.RunInMappingProfileAsync(slot, RestoreAsync, restore.Token).ConfigureAwait(true);
+                else await RestoreAsync(restore.Token).ConfigureAwait(true);
             }
             catch (Exception exception) when (IsExpected(exception) ||
                                                exception is OperationCanceledException)

@@ -13,7 +13,8 @@ public sealed partial class RazerHidMappingViewModel
 
     private const byte JoroRightAlt = 62;
     private bool IsJoroFn => _productId == 0x02CD && LayerIndex == 1;
-    private byte? _joroSlot;
+    private bool UsesPresetPointer => RazerHidDeviceService.UsesOnboardProfilePointer(_productId) && _transport.SupportsMappingProfileSlots;
+    private byte? _editorSlot;
     private readonly HashSet<byte> _editedKeys = [];
 
     // Reading the other keys (including disabled M keys) must not turn them into pending writes.
@@ -23,10 +24,18 @@ public sealed partial class RazerHidMappingViewModel
     private IEnumerable<RazerHidMappingRowViewModel> EditedRows => TracksEditedRows
         ? Rows.Where(row => _editedKeys.Contains(row.ButtonId)) : Rows;
 
-    private async Task VerifyFnSlotAsync(CancellationToken token)
+    internal void VerifyPresetSnapshot(int? slot)
     {
-        if (_transport.SupportsMappingProfileSlots && (_joroSlot is not > 0 ||
-            await _transport.GetActiveMappingProfileIdAsync(token) != _joroSlot))
+        if (UsesPresetPointer && (_editorSlot is not >= 2 || _editorSlot != slot))
+            throw new RazerMappingProfileUnconfirmedException();
+    }
+
+    private async Task VerifyEditorSlotAsync(CancellationToken token)
+    {
+        if (!_transport.SupportsMappingProfileSlots || !IsJoroFn && !UsesPresetPointer) return;
+        var active = await _transport.GetActiveMappingProfileIdAsync(token);
+        VerifyPresetSnapshot(active);
+        if (IsJoroFn && (_editorSlot is not > 0 || active != _editorSlot))
             throw new InvalidOperationException(AppStrings.Text("JoroFnProfileChanged"));
     }
 

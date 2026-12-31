@@ -7182,4 +7182,5 @@
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>Analog WASD</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Racing</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>High sensitivity</value></data>
+  <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>The active onboard profile could not be confirmed. Select a profile under Onboard profiles, click Activate, then edit and save your mappings again.</value></data>
 </root>

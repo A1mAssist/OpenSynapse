@@ -19,13 +19,11 @@ public sealed partial class RazerHidDeviceViewModel
     private string _onboardProfileNameSignature = string.Empty;
     private int _selectedOnboardProfileIndex = -1;
     private bool _activeOnboardProfileKnown;
+    private bool _hasPointerPresets;
     private string _onboardProfileStatusText = string.Empty;
     private bool _onboardProfileStatusIsError;
 
-    /// <summary>
-    /// The class 0x03 profile dialect (DeathAdder V4 Pro) has no reset command, so the
-    /// button would always fail with a device rejection.
-    /// </summary>
+    // Class 0x03 devices have no profile reset command.
     public Visibility OnboardProfileResetVisibility =>
         VisibleWhen(Has(RazerHidBackendCapability.OnboardProfileWrite) &&
             RazerHidDeviceService.SupportsOnboardProfileReset(Connection.Definition.ProductId));
@@ -67,10 +65,7 @@ public sealed partial class RazerHidDeviceViewModel
                 nameof(OnboardProfileDeleteBlockedVisibility));
         }
     }
-    /// <summary>
-    /// The device's exact profile ids. Empty until the first read; the fallback range is
-    /// built from count/max when 0x81 is unavailable.
-    /// </summary>
+    // Exact 0x81 ids when available, otherwise the count/max range.
     public IReadOnlyList<string> OnboardProfileOptions =>
         _onboardProfileIds.Select(OnboardProfileLabel).ToArray();
 
@@ -88,17 +83,13 @@ public sealed partial class RazerHidDeviceViewModel
         {
             // -1 is the ComboBox's own reset while ItemsSource is replaced; clamping
             // it to 0 is what made the selector drift back to profile 1.
-            var normalized = value < 0 || _onboardProfileIds.Count == 0
-                ? -1
-                : Math.Min(value, _onboardProfileIds.Count - 1);
-            if (!SetField(ref _selectedOnboardProfileIndex, normalized))
-            {
-                return;
-            }
+            var normalized = Math.Clamp(value, -1, _onboardProfileIds.Count - 1);
+            if (!SetField(ref _selectedOnboardProfileIndex, normalized)) return;
 
             OnPropertyChanged(nameof(SelectedOnboardProfileId));
             OnPropertyChanged(nameof(CanSaveKeyboardMappingToOnboard));
             OnPropertyChanged(nameof(CanApplyOnboardProfile));
+            OnPropertyChanged(nameof(CanResetOnboardProfile));
             OnPropertyChanged(nameof(CanDeleteOnboardProfile));
             OnPropertyChanged(nameof(IsOnboardProfileActiveSelected));
             OnPropertyChanged(nameof(OnboardProfileDeleteBlockedVisibility));
@@ -119,18 +110,16 @@ public sealed partial class RazerHidDeviceViewModel
     public string ActiveOnboardProfileText => _activeOnboardProfileKnown
         ? OnboardProfileLabel(ActiveOnboardProfileId)
         : AppStrings.Text("RazerHidOnboardProfileUnknown");
-    /// <summary>
-    /// Profile ids are one-based; a device that reports one profile only knows id 1.
-    /// </summary>
     public int OnboardProfileMaximumId => Math.Max(1, (int)OnboardMaxProfiles);
     public bool IsOnboardProfileActiveSelected => _activeOnboardProfileKnown &&
         SelectedOnboardProfileId != 0 && SelectedOnboardProfileId == ActiveOnboardProfileId;
-    public bool CanApplyOnboardProfile => CanEditOnboardProfile && _activeOnboardProfileKnown &&
+    private bool HasSwitchTarget => (_activeOnboardProfileKnown || _hasPointerPresets) &&
         SelectedOnboardProfileId != 0 && !IsOnboardProfileActiveSelected;
+    public bool CanApplyOnboardProfile => CanEditOnboardProfile && HasSwitchTarget;
     public bool CanCreateOnboardProfile => CanEditOnboardProfile && FindFreeOnboardProfileId() is not null;
     public bool CanDeleteOnboardProfile => CanEditOnboardProfile && _activeOnboardProfileKnown &&
         _onboardProfileIds.Count > 1 && !IsOnboardProfileActiveSelected;
-    public bool CanResetOnboardProfile => CanEditOnboardProfile &&
+    public bool CanResetOnboardProfile => CanEditOnboardProfile && SelectedOnboardProfileId != 0 &&
         RazerHidDeviceService.SupportsOnboardProfileReset(Connection.Definition.ProductId);
 
     private byte? FindFreeOnboardProfileId()
@@ -151,10 +140,7 @@ public sealed partial class RazerHidDeviceViewModel
     {
         for (var index = 0; index < _onboardProfileIds.Count; index++)
         {
-            if (_onboardProfileIds[index] == profileId)
-            {
-                return index;
-            }
+            if (_onboardProfileIds[index] == profileId) return index;
         }
 
         return -1;
@@ -241,6 +227,7 @@ public sealed partial class RazerHidDeviceViewModel
         }
 
         var pointerSlots = RazerHidDeviceService.UsesOnboardProfilePointer(Connection.Definition.ProductId);
+        _hasPointerPresets = pointerSlots && ids is not null;
         var newIds = ids is null
             ? BuildFallbackProfileIds(OnboardProfileCount, OnboardMaxProfiles, pointerSlots)
             : pointerSlots ? ids.Where(id => id >= 2).ToArray() : ids;
@@ -331,7 +318,8 @@ public sealed partial class RazerHidDeviceViewModel
             (!_activeOnboardProfileKnown || ActiveOnboardProfileId == previousActiveId);
         var targetId = hasDraft || !_activeOnboardProfileKnown ? currentId : ActiveOnboardProfileId;
         var index = IndexOfOnboardProfile(targetId);
-        SelectedOnboardProfileIndex = index >= 0 ? index : (_onboardProfileIds.Count > 0 ? 0 : -1);
+        // Never preselect a destination for an unresolved working copy.
+        SelectedOnboardProfileIndex = index < 0 && !pointerSlots && _onboardProfileIds.Count > 0 ? 0 : index;
         NotifyStateChanged();
         return ids is not null;
     }
@@ -365,13 +353,9 @@ public sealed partial class RazerHidDeviceViewModel
             () => IsOnboardProfileBusy, value => IsOnboardProfileBusy = value,
             async () =>
             {
-                if (!_activeOnboardProfileKnown || SelectedOnboardProfileId == 0)
-                {
-                    return;
-                }
-
+                if (!HasSwitchTarget) return;
                 var requested = SelectedOnboardProfileId;
-                var previous = ActiveOnboardProfileId;
+                var previous = _activeOnboardProfileKnown ? ActiveOnboardProfileId : (byte)0;
                 var previousProfile = ReadProfile(settings => settings.Viper.ActiveOnboardProfileId);
                 await _service.SetActiveOnboardProfileIdAsync(
                     Connection, requested, cancellationToken);
@@ -394,17 +378,19 @@ public sealed partial class RazerHidDeviceViewModel
                     return;
                 }
                 var verified = _activeOnboardProfileKnown;
-                await SaveProfileAsync(
-                    settings => settings.Viper.ActiveOnboardProfileId = requested,
-                    settings => settings.Viper.ActiveOnboardProfileId = previousProfile,
-                    () =>
-                    {
-                        _activeOnboardProfileKnown = true;
-                        SelectedOnboardProfileIndex = IndexOfOnboardProfile(previous);
-                        ActiveOnboardProfileId = previous;
-                    },
-                    token => _service.SetActiveOnboardProfileIdAsync(Connection, previous, token),
-                    cancellationToken);
+                // Recovery has no previous preset to restore. The next mapping save binds the keyboard slot.
+                if (previous != 0)
+                    await SaveProfileAsync(
+                        settings => settings.Viper.ActiveOnboardProfileId = requested,
+                        settings => settings.Viper.ActiveOnboardProfileId = previousProfile,
+                        () =>
+                        {
+                            _activeOnboardProfileKnown = true;
+                            SelectedOnboardProfileIndex = IndexOfOnboardProfile(previous);
+                            ActiveOnboardProfileId = previous;
+                        },
+                        token => _service.SetActiveOnboardProfileIdAsync(Connection, previous, token),
+                        cancellationToken);
                 _service.KeepOnboardSelection(Connection.InstanceId, requested);
                 // The readouts above the card still hold the previous slot's DPI,
                 // lighting and mapping until they are re-read from the device.
@@ -606,6 +592,7 @@ public sealed partial class RazerHidDeviceViewModel
     {
         var key = exception switch
         {
+            RazerMappingProfileUnconfirmedException => "RazerMappingOnboardProfileUnconfirmed",
             RazerCommandRejectedException => "RazerHidOnboardProfileRejected",
             NotSupportedException => "RazerHidOnboardProfileUnsupported",
             RazerDeviceTimeoutException { IsRetryableBusy: true } => "RazerHidOnboardProfileBusy",

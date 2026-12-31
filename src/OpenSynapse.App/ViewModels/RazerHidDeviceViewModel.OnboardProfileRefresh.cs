@@ -37,7 +37,16 @@ public sealed partial class RazerHidDeviceViewModel
             await _service.RunExclusiveAsync(Connection, async token =>
             {
                 var active = await _service.GetActiveOnboardProfileIdAsync(Connection, token);
-                if (active == 0) return;
+                if (active == 0)
+                {
+                    if (_activeOnboardProfileKnown && RazerHidDeviceService.UsesOnboardProfilePointer(Connection.Definition.ProductId))
+                    {
+                        _activeOnboardProfileKnown = false;
+                        ActiveOnboardProfileId = 0;
+                        SelectedOnboardProfileIndex = -1;
+                    }
+                    return;
+                }
                 if (!_profileReadoutsPending && _activeOnboardProfileKnown && active == ActiveOnboardProfileId)
                 {
                     // The profile card can have seen the new slot before the trigger editor did.

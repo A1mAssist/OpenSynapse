@@ -19,6 +19,7 @@ public partial class App
 {
     private async Task<string> VerifyMappingBindingsAsync(ushort productId)
     {
+        if (productId == 0x02A7) return await VerifyPresetRecoveryAsync();
         if (productId == 0x02CD) return await VerifyJoroProfileCycleAsync();
         if (productId == 0x02C4) return await VerifyDedicatedMacroKeysAsync();
         if (productId != 0x0237)

@@ -78,6 +78,6 @@ public sealed partial class RazerHidDeviceService
                         [new(button, band.Release, band.Press)], ct, mirrorActiveSlot),
                     ReadAsync, token).ConfigureAwait(false);
             }
-        }, sessionToken), cancellationToken, forWrite: true);
+        }, sessionToken), cancellationToken, forWrite: true, pinMappingSlot: UsesOnboardProfilePointer(productId));
     }
 }

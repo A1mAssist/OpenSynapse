@@ -6654,4 +6654,5 @@
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>匯入字型…</value></data>
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>將 TTF、OTF 或 TTC 字型安裝到目前 Windows 使用者的字型庫。</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（內建）</value></data>
+  <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>無法確認目前的內建設定檔。請在「內建設定檔」中選擇要使用的設定檔，按「切換」，再重新編輯並儲存按鍵。</value></data>
 </root>

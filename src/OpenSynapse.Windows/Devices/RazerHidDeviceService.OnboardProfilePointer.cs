@@ -5,6 +5,9 @@ using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
+internal sealed class RazerMappingProfileUnconfirmedException(Exception? inner = null)
+    : InvalidOperationException("The active keyboard preset could not be confirmed for mapping.", inner);
+
 public sealed partial class RazerHidDeviceService
 {
     private static readonly IReadOnlySet<ushort> OnboardProfilePointerProducts =
@@ -12,6 +15,8 @@ public sealed partial class RazerHidDeviceService
     private static readonly TimeSpan OnboardProfilePointerMapTtl = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan OnboardProfilePointerReadbackDelay = TimeSpan.FromMilliseconds(200);
     private static readonly Guid AllOnesProfileGuid = new("ffffffff-ffff-ffff-ffff-ffffffffffff");
+    // Factory firmware puts this literal in the GUID field of the working copy.
+    private static readonly Guid LastUseSynapse = new("Last-Use Synapse"u8);
     private const int OnboardProfilePointerReadbackAttempts = 8;
 
     private readonly ConcurrentDictionary<string, OnboardProfilePointerMap> _onboardProfilePointerMaps =
@@ -30,11 +35,34 @@ public sealed partial class RazerHidDeviceService
         OnboardProfilePointerProducts.Contains(RazerProductAliases.Canonical(productId));
 
     private static bool IsUsableProfilePointerGuid(Guid guid) =>
-        guid != Guid.Empty && guid != AllOnesProfileGuid;
+        guid != Guid.Empty && guid != AllOnesProfileGuid && guid != LastUseSynapse;
 
     private void InvalidateOnboardProfilePointerMap(RazerHidDeviceConnection connection)
     {
         _onboardProfilePointerMaps.TryRemove(connection.InstanceId, out _);
+    }
+
+    private async Task<byte> ReadKeyboardMappingSlotAsync(RazerHidDeviceConnection connection, CancellationToken token,
+        bool forWrite = true)
+    {
+        if (!UsesOnboardProfilePointer(connection.Definition.ProductId))
+            return await GetActiveOnboardProfileIdAsync(connection, token).ConfigureAwait(false);
+
+        // A previous selection or a cached GUID map cannot authorize a new mapping write.
+        if (forWrite) InvalidateOnboardProfilePointerMap(connection);
+        byte slot;
+        try
+        {
+            slot = await ReadOnboardProfilePointerActiveIdAsync(connection, token, allowCachedSlot: false).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or TimeoutException or
+            NotSupportedException or InvalidOperationException and not RazerEndpointContentionException)
+        {
+            throw new RazerMappingProfileUnconfirmedException(error);
+        }
+        if (forWrite && slot < 2) throw new RazerMappingProfileUnconfirmedException();
+        ObserveOnboardProfile(connection.InstanceId, slot);
+        return slot;
     }
 
     private async Task<byte> ReadOnboardProfilePointerActiveIdAsync(
@@ -53,6 +81,10 @@ public sealed partial class RazerHidDeviceService
             return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken, allowCachedSlot)
                 .ConfigureAwait(false);
         }
+
+        if (pointer == LastUseSynapse)
+            return await ReadRawOnboardProfileIdForPointerFallbackAsync(connection, cancellationToken, allowCachedSlot: false)
+                .ConfigureAwait(false);
 
         if (!IsUsableProfilePointerGuid(pointer))
         {
@@ -84,12 +116,7 @@ public sealed partial class RazerHidDeviceService
         try
         {
             var raw = await ReadActiveOnboardProfileIdAsync(connection, cancellationToken).ConfigureAwait(false);
-            if (raw < 2)
-            {
-                return 0;
-            }
-
-            var ids = await GetOnboardProfileIdsAsync(connection, cancellationToken).ConfigureAwait(false);
+            var ids = raw < 2 ? null : await GetOnboardProfileIdsAsync(connection, cancellationToken).ConfigureAwait(false);
             var resolved = ids is not null && ids.Contains(raw) ? raw : (byte)0;
             WriteDiagnostic(connection.Definition.ProductId,
                 $"onboard pointer active: slot={resolved} (raw 05:84={raw})");

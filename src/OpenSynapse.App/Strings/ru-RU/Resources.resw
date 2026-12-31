@@ -11876,4 +11876,5 @@
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>Импорт шрифтов…</value></data>
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Установить шрифты TTF, OTF или TTC для текущей учётной записи Windows.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (встроенный)</value></data>
+  <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Не удалось подтвердить активный встроенный профиль. В разделе «Встроенные профили» выберите нужный профиль и нажмите «Активировать». Затем снова измените и сохраните назначения клавиш.</value></data>
 </root>

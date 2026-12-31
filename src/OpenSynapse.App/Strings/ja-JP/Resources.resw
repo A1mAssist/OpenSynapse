@@ -6224,4 +6224,5 @@
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>フォントを追加…</value></data>
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>現在の Windows ユーザー用に TTF、OTF、TTC フォントをインストールします。</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内蔵）</value></data>
+  <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>現在のオンボード プロファイルを確認できません。「オンボード プロファイル」で使用するプロファイルを選んで「有効化」をクリックし、キー割り当てを再編集して保存してください。</value></data>
 </root>

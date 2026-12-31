@@ -6203,4 +6203,5 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>Importer des polices…</value></data>
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Installer des polices TTF, OTF ou TTC pour le compte Windows actuel.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (intégrée)</value></data>
+  <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Impossible de confirmer le profil actif. Dans « Profils embarqués », sélectionnez un profil et cliquez sur « Activer », puis modifiez et enregistrez à nouveau les affectations.</value></data>
 </root>

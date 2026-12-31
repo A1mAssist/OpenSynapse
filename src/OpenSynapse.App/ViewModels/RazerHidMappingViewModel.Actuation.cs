@@ -183,6 +183,7 @@ public sealed partial class RazerHidMappingViewModel
             edit = CaptureAnalogEdit(buttons, mode, editor, allKeys);
             Task WriteAsync(CancellationToken ct) => _transport.RunInMappingModeAsync(async token =>
             {
+                if (UsesPresetPointer) await VerifyEditorSlotAsync(token);
                 var table = await _transport.GetActuationsAsync(buttons, token)
                     .ConfigureAwait(true);
                 foreach (var button in buttons)
@@ -265,7 +266,7 @@ public sealed partial class RazerHidMappingViewModel
                     {
                         Task RestoreAsync(CancellationToken ct) =>
                             _transport.SetActuationAsync(backup.Button, mode, backup.Value, ct);
-                        if (edit?.Target.Slot is { } slot)
+                        if ((UsesPresetPointer ? _editorSlot : edit?.Target.Slot) is { } slot)
                         {
                             if (await _transport.GetActiveMappingProfileIdAsync(restore.Token) != slot)
                             {

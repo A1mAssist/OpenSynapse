@@ -273,6 +273,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
     private static string MappingErrorText(Exception exception) => exception switch
     {
+        RazerMappingProfileUnconfirmedException => AppStrings.Text("RazerMappingOnboardProfileUnconfirmed"),
         RazerEndpointContentionException => AppStrings.Text("RazerHidLightingContention"),
         RazerKeypadMappingUnavailableException { Reason: RazerKeypadMappingUnavailableReason.DriverMissing } =>
             AppStrings.Text("RazerKeypadDriverMissing"),

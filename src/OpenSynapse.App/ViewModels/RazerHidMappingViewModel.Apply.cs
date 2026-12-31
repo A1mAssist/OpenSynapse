@@ -119,7 +119,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
             await _transport.RunInMappingModeAsync(async _ =>
             {
-            if (IsJoroFn) await VerifyFnSlotAsync(cancellationToken);
+            await VerifyEditorSlotAsync(cancellationToken);
             var pending = defaults is not null
                 ? Rows.Where(row => defaults.ContainsKey(row.ButtonId)).ToArray()
                 : edits.Where(row =>
@@ -492,6 +492,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
 
             if (persistMappings)
             {
+                if (UsesPresetPointer) await VerifyEditorSlotAsync(cancellationToken);
                 _keypadMacroTransaction?.PrepareSave();
                 await PersistMappingProfileAsync(cancellationToken, requireComplete: defaults is not null ||
                     RazerNagaSideButtonResolver.SupportsDeviceScopedKeyboardInput(_productId)).ConfigureAwait(true);

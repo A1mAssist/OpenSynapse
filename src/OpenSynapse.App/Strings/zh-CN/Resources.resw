@@ -7623,4 +7623,5 @@
   <data name="Keyboard02D0Preset4" xml:space="preserve"><value>模拟 WASD</value></data>
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>竞速</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高灵敏度</value></data>
+  <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>无法确认当前板载配置。请在“板载配置”中选择目标配置，点击“切换”，再重新编辑并保存按键。</value></data>
 </root>

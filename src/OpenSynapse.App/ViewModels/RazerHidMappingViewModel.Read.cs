@@ -290,7 +290,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     _log?.Invoke($"mapping keymap read failed: {exception.Message}");
                 }
             }
-            _joroSlot = IsJoroFn && _transport.SupportsMappingProfileSlots
+            _editorSlot = UsesPresetPointer || IsJoroFn && _transport.SupportsMappingProfileSlots
                 ? await _transport.GetActiveMappingProfileIdAsync(cancellationToken).ConfigureAwait(true) : null;
             var analogTarget = await ReadAnalogTargetAsync(mode, cancellationToken);
             var ids = await ReadButtonIdsAsync(mode, cancellationToken).ConfigureAwait(true);

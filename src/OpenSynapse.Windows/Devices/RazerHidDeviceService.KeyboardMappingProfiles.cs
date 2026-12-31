@@ -24,7 +24,7 @@ public sealed partial class RazerHidDeviceService
         if (writesMappings && (!connection.Capabilities.Contains(RazerHidBackendCapability.MappingRead) ||
             !connection.Capabilities.Contains(RazerHidBackendCapability.MappingWrite)))
             throw new NotSupportedException("The keyboard cannot back up and write its mappings.");
-        var active = await GetActiveOnboardProfileIdAsync(connection, token).ConfigureAwait(false);
+        var active = await ReadKeyboardMappingSlotAsync(connection, token).ConfigureAwait(false);
         if (active == 0) throw new InvalidDataException("The current keyboard profile could not be confirmed.");
         if (destination is { } requested && requested != active)
         {
@@ -114,7 +114,7 @@ public sealed partial class RazerHidDeviceService
             var ids = await GetOnboardProfileIdsAsync(connection, token).ConfigureAwait(false);
             if (ids is null || !ids.Contains(profileId))
                 throw new InvalidOperationException("The selected onboard profile could not be confirmed.");
-            var previous = await GetActiveOnboardProfileIdAsync(connection, token).ConfigureAwait(false);
+            var previous = await ReadKeyboardMappingSlotAsync(connection, token).ConfigureAwait(false);
             if (previous == 0 || !ids.Contains(previous))
                 throw new InvalidOperationException("The original onboard profile could not be confirmed.");
             await using var transaction = new RazerKeyboardMappingTransaction(this, connection, previous);

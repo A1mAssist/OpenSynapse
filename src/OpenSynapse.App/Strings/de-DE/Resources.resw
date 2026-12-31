@@ -6224,4 +6224,5 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="UiFontImportButton.Content" xml:space="preserve"><value>Schriften importieren…</value></data>
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>TTF-, OTF- oder TTC-Schriften für das aktuelle Windows-Konto installieren.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (integriert)</value></data>
+  <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Das aktive Onboard-Profil konnte nicht bestätigt werden. Wähle unter „Onboard-Profile“ ein Profil und klicke auf „Aktivieren“. Bearbeite und speichere dann die Tastenbelegung erneut.</value></data>
 </root>

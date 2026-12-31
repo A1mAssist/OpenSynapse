@@ -119,6 +119,8 @@ public interface IRazerMappingTransport
 
     async Task RunInMappingProfileAsync(byte slot, Func<CancellationToken, Task> action, CancellationToken token)
     {
+        if (await GetActiveMappingProfileIdAsync(token) != slot)
+            throw new InvalidOperationException("The keyboard profile changed before accessing its mappings.");
         await action(token);
         if (await GetActiveMappingProfileIdAsync(token) != slot)
             throw new InvalidOperationException("The keyboard profile changed while reading its mappings.");
@@ -202,7 +204,8 @@ public sealed class RazerHidMappingTransport(
         !forWrite && service.IsMappingUnavailable(connection)
             ? action(cancellationToken)
             : service.RunMappingModeSessionAsync(
-                connection, action, cancellationToken, forWrite, pinMappingSlot: forWrite);
+                connection, action, cancellationToken, forWrite, pinMappingSlot: forWrite ||
+                    RazerHidDeviceService.UsesOnboardProfilePointer(connection.Definition.ProductId));
 
     public void MarkMappingUnavailable() => service.MarkMappingUnavailable(connection);
 

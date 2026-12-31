@@ -13,6 +13,51 @@ namespace OpenSynapse.App;
 
 public partial class App
 {
+    private static async Task<string> VerifyPresetRecoveryAsync()
+    {
+        const ushort pid = 0x02A7;
+        var transport = new MappingReviewQaTransport([31]) { Slot = 0 };
+        IRazerMappingActionCatalog catalog = new RazerKeyboardMappingActionCatalog(pid);
+        var saved = false;
+        var fail = false;
+        var mapping = new RazerHidMappingViewModel(transport, true, productId: pid,
+            deviceKind: RazerMappingDeviceKind.Keyboard, actionCatalog: catalog,
+            mappingProfileSaver: (_, _) =>
+            {
+                if (fail) { transport.Slot = 3; throw new IOException("Simulated slot change during save."); }
+                saved = true;
+                return Task.CompletedTask;
+            });
+        async Task EditAsync(byte key)
+        {
+            await mapping.ReadAsync(force: true);
+            var row = mapping.Rows.Single(r => r.ButtonId == 31);
+            row.GroupIndex = (int)RazerHidMappingGroup.KeyboardKey;
+            row.OptionIndex = catalog.Decode(RazerHidMappingFunctions.KeyCode, [0, key])!.OptionIndex;
+        }
+        await EditAsync(5);
+        await mapping.ApplyAsync();
+        if (mapping.ErrorText != AppStrings.Text("RazerMappingOnboardProfileUnconfirmed") || transport.Writes != 0)
+            throw new InvalidOperationException("Unknown preset allowed an edit or lacked recovery instructions. " + mapping.ErrorText);
+        transport.Slot = 2;
+        await EditAsync(5);
+        await mapping.ApplyAsync();
+        if (!saved || mapping.HasError || transport.Writes == 0) throw new InvalidOperationException("Preset save: " + mapping.ErrorText);
+        await EditAsync(6);
+        var before = transport.Writes;
+        transport.Slot = 3;
+        await mapping.ApplyAsync();
+        if (!mapping.HasError || transport.Writes != before) throw new InvalidOperationException("Stale preset edit accepted.");
+        transport.Slot = 2;
+        await EditAsync(6);
+        fail = true;
+        var wrongSlot = false;
+        transport.BeforeWrite = (_, _) => { wrongSlot |= transport.Slot != 2; return Task.CompletedTask; };
+        await mapping.ApplyAsync();
+        if (!mapping.HasError || transport.Slot != 3 || wrongSlot) throw new InvalidOperationException("Rollback crossed presets.");
+        return "PASS 02A7 unknown preset, explicit selection, stale editor and rollback isolation";
+    }
+
     private bool LaunchAnalogHostQa(string output)
     {
         const ushort pid = RazerAnalogHostOptions.ProductId;
