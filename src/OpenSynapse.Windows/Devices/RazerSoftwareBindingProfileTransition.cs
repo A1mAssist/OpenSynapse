@@ -103,7 +103,8 @@ internal sealed class RazerSoftwareBindingProfileTransition(RazerHidDeviceServic
                     var mode = mapping.Mode ?? 0;
                     if (!mouse && !keys.Add((mode, buttonId)))
                         throw new InvalidDataException("The saved mappings contain duplicate keyboard keys.");
-                    assignments.Add(new(buttonId, mode, function, mapping.FunctionData ?? []));
+                    var data = RazerHidMappingProtocol.PrepareAssignmentData(mouse, function, mapping.FunctionData?.ToArray() ?? []);
+                    if (data is not null) assignments.Add(new(buttonId, mode, function, data));
                 }
             }
             plans.Add((device, (byte?)requested, keyboard, assignments));

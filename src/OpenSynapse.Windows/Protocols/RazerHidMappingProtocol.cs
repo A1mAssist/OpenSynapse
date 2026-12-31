@@ -287,6 +287,7 @@ internal static class RazerHidMappingProtocol
     internal static RazerHidButtonAssignment ParseAssignment(ReadOnlySpan<byte> response)
     {
         var arguments = RazerHidStandardProtocol.Arguments(response, 5);
+        var buttonTable = response[RazerFeatureReport.CommandIdOffset] == GetAssignmentCommand;
         var size = (int)arguments[4];
         if (size == 1 && arguments.Length > 5)
         {
@@ -294,6 +295,7 @@ internal static class RazerHidMappingProtocol
             size = arguments[3] switch
             {
                 RazerHidMappingFunctions.KeyCode => 2,
+                RazerHidMappingFunctions.MediaKeys when buttonTable => 2,
                 RazerHidMappingFunctions.TurboModeKey => 4,
                 RazerHidMappingFunctions.TurboModeButton => 3,
                 RazerHidMappingFunctions.Dpi when arguments[5] == 5 => 5,
@@ -314,7 +316,19 @@ internal static class RazerHidMappingProtocol
             arguments[1],
             arguments[2],
             arguments[3],
-            data);
+            buttonTable ? NormalizeButtonData(arguments[3], data) : data);
+    }
+
+    // Synapse identifies HyperShift by function 0x0C. Some mice echo 00 for the 01 it writes.
+    internal static byte[] NormalizeButtonData(byte functionId, byte[] data) =>
+        functionId == RazerHidMappingFunctions.ModeButtonkey && data is [0] ? [1] : data;
+
+    internal static byte[]? PrepareAssignmentData(bool mouse, byte functionId, byte[] data)
+    {
+        if (!mouse) return data;
+        // Older snapshots kept just the high byte. Leave the onboard action intact rather than guess.
+        if (functionId == RazerHidMappingFunctions.MediaKeys && data.Length == 1) return null;
+        return NormalizeButtonData(functionId, data);
     }
 
     /// <summary>The reply is [classId, keyId, mode, functionId, dataSize, data[5]] per key.</summary>

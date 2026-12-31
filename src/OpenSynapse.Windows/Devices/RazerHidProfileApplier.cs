@@ -624,14 +624,17 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                     continue;
                 }
 
-                RazerAnalogActuation? actuation = null;
-                if (mapping.AnalogActuationThreshold is { } press &&
-                    mapping.AnalogReleaseThreshold is { } release)
+                var data = RazerHidMappingProtocol.PrepareAssignmentData(
+                    connection.Definition.Category == DeviceCategory.Mouse, functionId, mapping.FunctionData?.ToArray() ?? []);
+                if (data is null)
                 {
-                    actuation = new RazerAnalogActuation(press, release);
+                    results.Add(new(key, ProfileSettingApplyStatus.Skipped,
+                        "The saved media key is incomplete; keeping the onboard assignment."));
+                    continue;
                 }
-                resolved.Add((buttonId, mode, key, functionId,
-                    mapping.FunctionData?.ToArray() ?? [], actuation));
+                RazerAnalogActuation? actuation = mapping.AnalogActuationThreshold is { } press &&
+                    mapping.AnalogReleaseThreshold is { } release ? new(press, release) : null;
+                resolved.Add((buttonId, mode, key, functionId, data, actuation));
             }
 
             // Do not enter driver mode just to discover that no saved entry has

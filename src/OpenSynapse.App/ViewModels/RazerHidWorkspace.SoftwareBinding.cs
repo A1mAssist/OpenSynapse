@@ -143,8 +143,9 @@ public sealed partial class RazerHidWorkspace
                 ? new RazerHidButtonAssignment(button, layer, RazerHidMappingFunctions.Off, [])
                 : new RazerHidButtonAssignment(button, layer, RazerHidMappingFunctions.ButtonCode,
                     [RazerSoftwareMacroAssignmentPolicy.SelfMappingButtonCode(input, button)]);
+        var data = RazerHidMappingActions.NormalizeKeyData(binding.OriginalFunctionId, binding.OriginalData, product);
         var original = new RazerHidButtonAssignment(button, layer, binding.OriginalFunctionId,
-            RazerHidMappingActions.NormalizeKeyData(binding.OriginalFunctionId, binding.OriginalData, product));
+            RazerHidMappingProtocol.NormalizeButtonData(binding.OriginalFunctionId, data));
         static bool Same(RazerHidButtonAssignment a, RazerHidButtonAssignment b) =>
             a.FunctionId == b.FunctionId && a.Data.SequenceEqual(b.Data);
 
