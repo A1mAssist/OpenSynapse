@@ -220,7 +220,8 @@ public sealed partial class UsbAccessoriesWorkspace
         CancellationToken cancellationToken = default)
     {
         if (!connection.HasControlInterface ||
-            !_headsetSessions.TryGetValue(connection.DevicePath, out var session)) return false;
+            _headsetSessions.Find(connection) is not { } session ||
+            !ReferenceEquals(session.ViewModel.Connection, connection)) return false;
         var result = false;
         var completed = await session.RunAsync(async (vm, token) => result = await action(vm, token), cancellationToken);
         return completed && result;

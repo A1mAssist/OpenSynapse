@@ -223,7 +223,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/UsbAccessoriesWorkspace.cs",
-      "maxLines": 1247
+      "maxLines": 1024
     },
     {
       "path": "src/OpenSynapse.App/Views/DevicesPage.Blade.cs",
@@ -644,7 +644,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/UsbAccessoriesWorkspace*.cs",
-      "maxLines": 2000,
+      "maxLines": 1774,
       "maxPublicMembers": 15
     },
     {

@@ -5,4 +5,7 @@ namespace OpenSynapse.App.ViewModels;
 internal sealed record RazerPwmThermalSession(
     RazerChromaDeviceConnection Connection,
     RazerPwmThermalRuntime Runtime,
-    string DeviceKey);
+    string DeviceKey) : IAsyncDisposable
+{
+    public ValueTask DisposeAsync() => Runtime.DisposeAsync();
+}
