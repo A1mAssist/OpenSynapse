@@ -2022,6 +2022,7 @@
   <data name="RazerHidScrollModeSmartReel" xml:space="preserve"><value>智慧捲動</value></data>
   <data name="RazerHidScrollModeApplied" xml:space="preserve"><value>滾輪模式已套用</value></data>
   <data name="RazerHidScrollAccelerationLabel.Text" xml:space="preserve"><value>滾輪加速</value></data>
+  <data name="SmartReelLevelPicker.PlaceholderText" xml:space="preserve"><value>請選擇檔位</value></data>
   <data name="RazerHidSmartReelThresholdLabel.Text" xml:space="preserve"><value>Smart Reel 閾值</value></data>
   <data name="RazerHidKeyswitchExpander.Header" xml:space="preserve"><value>軸體最佳化</value></data>
   <data name="RazerHidFnDescription.Text" xml:space="preserve"><value>選擇功能鍵或媒體鍵作為第一層。</value></data>

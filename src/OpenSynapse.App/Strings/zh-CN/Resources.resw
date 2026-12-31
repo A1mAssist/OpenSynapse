@@ -2037,6 +2037,7 @@
   <data name="RazerHidScrollModeSmartReel" xml:space="preserve"><value>智能滚动</value></data>
   <data name="RazerHidScrollModeApplied" xml:space="preserve"><value>滚轮模式已应用</value></data>
   <data name="RazerHidScrollAccelerationLabel.Text" xml:space="preserve"><value>滚轮加速</value></data>
+  <data name="SmartReelLevelPicker.PlaceholderText" xml:space="preserve"><value>请选择档位</value></data>
   <data name="RazerHidSmartReelThresholdLabel.Text" xml:space="preserve"><value>Smart Reel 阈值</value></data>
   <data name="RazerHidKeyswitchExpander.Header" xml:space="preserve"><value>键轴优化</value></data>
   <data name="RazerHidFnDescription.Text" xml:space="preserve"><value>选择功能键或媒体键作为第一层。</value></data>

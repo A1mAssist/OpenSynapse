@@ -106,6 +106,15 @@ internal static partial class HidWireQa
             Reject<InvalidDataException>(() => Scroll.Set(tx, 3, setting, 255), "invalid profiled scroll value");
         }
         Reject<ArgumentOutOfRangeException>(() => Scroll.Get(tx, 0, Setting.Mode), "profile zero");
+        var threshold = Scroll.Get(tx, 1, Setting.SmartReelLevel);
+        Check(Scroll.Parse(Frame("0202A30100"), threshold, Setting.SmartReelLevel) == 0, "unreported Smart Reel threshold");
+        Reject<InvalidDataException>(() => Scroll.Parse(Frame("0202A30200"), threshold, Setting.SmartReelLevel), "wrong threshold slot");
+        Reject<InvalidDataException>(() => Scroll.Parse(Frame("0202A30104"), threshold, Setting.SmartReelLevel), "invalid threshold");
+        Reject<InvalidDataException>(() => Scroll.Set(tx, 1, Setting.SmartReelLevel, 0), "writing an unreported threshold");
+        Reject<InvalidDataException>(() => Scroll.Parse(Frame("0202230100"), Scroll.Set(tx, 1, Setting.SmartReelLevel, 2),
+            Setting.SmartReelLevel), "zero threshold acknowledgement");
+        Reject<InvalidDataException>(() => Scroll.Parse(Frame("0202A20100"), Scroll.Get(tx, 1, Setting.AccelerationLevel),
+            Setting.AccelerationLevel), "zero acceleration level");
         var free = Request(Wheel.CreateGetScrollFreeNotchedModeRequest(tx), "020294");
         Request(Wheel.CreateSetScrollFreeNotchedModeRequest(tx, RazerScrollFreeNotchedMode.FreeSpinMode), "0202140001");
         var raw = Request(Wheel.CreateGetScrollVirtualAccelerationLevelRequest(tx), "0202A2");

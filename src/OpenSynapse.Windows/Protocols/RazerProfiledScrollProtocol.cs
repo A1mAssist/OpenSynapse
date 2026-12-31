@@ -48,6 +48,13 @@ internal static class RazerProfiledScrollProtocol
         if (arguments[Wire.Pair[0]] != request[RazerFeatureReport.ArgumentsOffset + Wire.Pair[0]])
             throw new InvalidDataException("Scroll setting answered for a different profile.");
         var value = arguments[Wire.Pair[1]];
+        // An unset threshold is a valid GET result, not a fourth selectable or writable level.
+        if (setting == RazerProfiledScrollSetting.SmartReelLevel && value == 0)
+        {
+            var get = Wire.Scroll[Commands[setting].Get];
+            if (request[RazerFeatureReport.CommandClassOffset] == get.Class &&
+                request[RazerFeatureReport.CommandIdOffset] == get.Id) return 0;
+        }
         Validate(setting, value);
         return value;
     }

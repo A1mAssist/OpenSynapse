@@ -2305,6 +2305,7 @@
   <data name="RazerHidScrollAccelerationLabel.Text" xml:space="preserve">
     <value>Ускорение прокрутки</value>
   </data>
+  <data name="SmartReelLevelPicker.PlaceholderText" xml:space="preserve"><value>Выберите уровень</value></data>
   <data name="RazerHidSmartReelThresholdLabel.Text" xml:space="preserve">
     <value>Умный порог катушки</value>
   </data>

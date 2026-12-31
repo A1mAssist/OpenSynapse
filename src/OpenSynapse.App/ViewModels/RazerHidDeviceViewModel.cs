@@ -80,7 +80,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private byte _scrollMode;
     private bool _scrollAccelerationEnabled;
     private bool _smartReelEnabled;
-    private byte _smartReelThreshold = 50;
+    private byte _smartReelThreshold;
     private int _scrollFreeNotchedModeIndex;
     private byte _scrollAccelerationLevel;
     private RazerHidKeyswitchOptimization _keyswitchOptimization;
@@ -149,6 +149,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
+        if (!UsesScrollLevelPresets) _smartReelThreshold = 50;
         Soundbar = service.CreateLeviathanV2XAudio(connection) is { } audio
             ? new(audio, getProfileDocument, saveProfileAsync, connection.ToDescriptor(), powerStateProvider,
                 getMachineSettings, saveMachineSettingsAsync, profileOperationGate) : null;

@@ -223,7 +223,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 
     [ProfileSetting("mouse.smart-reel-threshold", DeviceCategory.Mouse, powerScoped: true)]
     public Task ApplySmartReelThresholdAsync(CancellationToken cancellationToken = default) =>
-        RunWriteAsync(RazerHidBackendCapability.SmartReelThresholdWrite,
+        !CanEditSmartReelThreshold ? Task.CompletedTask : RunWriteAsync(RazerHidBackendCapability.SmartReelThresholdWrite,
             () => IsSmartReelThresholdBusy, value => IsSmartReelThresholdBusy = value,
             () => _service.RunExclusiveAsync(Connection, async _ =>
             {
@@ -231,10 +231,18 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 var previous = _confirmedSmartReelThreshold;
                 var profile = _getActiveProfile?.Invoke();
                 var previousProfile = ReadProfile(settings => settings.Viper.SmartReelThreshold, profile);
-                var update = UsesIndependentSmartReel
-                    ? await _service.ApplyScrollSettingAsync(Connection, RazerHidBackendCapability.SmartReelThresholdWrite, target, cancellationToken)
-                    : null;
-                if (update is null) await _service.SetSmartReelThresholdAsync(Connection, target, cancellationToken);
+                RazerMouseScrollValueUpdate? update = null;
+                try
+                {
+                    if (UsesScrollLevelPresets)
+                        update = await _service.ApplyScrollSettingAsync(Connection, RazerHidBackendCapability.SmartReelThresholdWrite, target, cancellationToken);
+                    else await _service.SetSmartReelThresholdAsync(Connection, target, cancellationToken);
+                }
+                catch
+                {
+                    SmartReelThreshold = previous;
+                    throw;
+                }
                 if (update is null && Has(RazerHidBackendCapability.SmartReelThresholdRead))
                     await TryReadbackAsync(async () => SmartReelThreshold =
                         await _service.GetSmartReelThresholdAsync(Connection, cancellationToken));

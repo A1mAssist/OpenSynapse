@@ -1640,6 +1640,7 @@
   <data name="RazerHidScrollModeSmartReel" xml:space="preserve"><value>Défilement intelligent</value></data>
   <data name="RazerHidScrollModeApplied" xml:space="preserve"><value>Mode de défilement appliqué</value></data>
   <data name="RazerHidScrollAccelerationLabel.Text" xml:space="preserve"><value>Accélération du défilement</value></data>
+  <data name="SmartReelLevelPicker.PlaceholderText" xml:space="preserve"><value>Choisir un niveau</value></data>
   <data name="RazerHidSmartReelThresholdLabel.Text" xml:space="preserve"><value>Seuil Smart Reel</value></data>
   <data name="RazerHidKeyswitchExpander.Header" xml:space="preserve"><value>Optimisation des interrupteurs</value></data>
   <data name="RazerHidFnDescription.Text" xml:space="preserve"><value>Choisissez les touches de fonction ou les touches multimédia comme couche principale.</value></data>

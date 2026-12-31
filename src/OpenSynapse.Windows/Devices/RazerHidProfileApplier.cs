@@ -488,7 +488,19 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 smartReel, (left, right) => left == right, cancellationToken);
         }
 
-        if (profile.SmartReelThreshold is { } smartReelThreshold)
+        if (profile.SmartReelThreshold is { } level && RazerMouseFeatureCatalog.SupportsScrollLevels(connection.Definition.ProductId)
+            && Has(connection, RazerHidBackendCapability.SmartReelThresholdWrite))
+        {
+            // The active slot alone cannot confirm the live slot; the profiled setter checks both.
+            try
+            {
+                await _service.SetSmartReelThresholdAsync(connection, checked((byte)level), cancellationToken);
+                results.Add(Applied("mouse.smart-reel-threshold"));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception) { results.Add(Failed("mouse.smart-reel-threshold", exception)); }
+        }
+        else if (profile.SmartReelThreshold is { } smartReelThreshold)
         {
             await ApplySettingAsync(
                 results, "mouse.smart-reel-threshold", connection,

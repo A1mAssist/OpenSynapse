@@ -1640,6 +1640,7 @@
   <data name="RazerHidScrollModeSmartReel" xml:space="preserve"><value>スマート スクロール</value></data>
   <data name="RazerHidScrollModeApplied" xml:space="preserve"><value>スクロール モードを適用しました</value></data>
   <data name="RazerHidScrollAccelerationLabel.Text" xml:space="preserve"><value>スクロール加速</value></data>
+  <data name="SmartReelLevelPicker.PlaceholderText" xml:space="preserve"><value>レベルを選択</value></data>
   <data name="RazerHidSmartReelThresholdLabel.Text" xml:space="preserve"><value>Smart Reel しきい値</value></data>
   <data name="RazerHidKeyswitchExpander.Header" xml:space="preserve"><value>キースイッチ最適化</value></data>
   <data name="RazerHidFnDescription.Text" xml:space="preserve"><value>ファンクション キーまたはメディア キーをメイン レイヤーとして選択します。</value></data>

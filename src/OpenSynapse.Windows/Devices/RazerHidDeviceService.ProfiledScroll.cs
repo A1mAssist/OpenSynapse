@@ -188,7 +188,7 @@ public sealed partial class RazerHidDeviceService
             var errors = new List<Exception>();
             foreach (var (profile, value) in update.Previous.Reverse())
             {
-                try { await WriteAndVerifyProfiledScrollValueAsync(connection, profile, update.Setting, value, token).ConfigureAwait(false); }
+                try { await RestoreProfiledScrollValueAsync(connection, profile, update.Setting, value, token).ConfigureAwait(false); }
                 catch (Exception error) { errors.Add(error); }
             }
             if (errors.Count > 0) throw new AggregateException("Could not restore scroll setting.", errors);
@@ -219,13 +219,25 @@ public sealed partial class RazerHidDeviceService
             {
                 var errors = new List<Exception> { error };
                 foreach (var profile in changed.AsEnumerable().Reverse())
-                    try { await WriteAndVerifyProfiledScrollValueAsync(connection, profile, setting, previous[profile], CancellationToken.None).ConfigureAwait(false); }
+                    try { await RestoreProfiledScrollValueAsync(connection, profile, setting, previous[profile], CancellationToken.None).ConfigureAwait(false); }
                     catch (Exception rollback) { errors.Add(rollback); }
                 if (errors.Count > 1) throw new AggregateException("Scroll update and restore failed.", errors);
                 throw;
             }
             return new RazerMouseScrollValueUpdate(setting, value, previous);
         }, cancellationToken);
+
+    private async Task RestoreProfiledScrollValueAsync(RazerHidDeviceConnection connection, byte profile,
+        RazerProfiledScrollSetting setting, byte value, CancellationToken token)
+    {
+        if (setting == RazerProfiledScrollSetting.SmartReelLevel && value == 0)
+        {
+            if (await ReadProfiledScrollValueAsync(connection, profile, setting, token).ConfigureAwait(false) != 0)
+                throw new RazerReportMismatchException($"Cannot restore an unreported Smart Reel level on profile {profile}.");
+            return;
+        }
+        await WriteAndVerifyProfiledScrollValueAsync(connection, profile, setting, value, token).ConfigureAwait(false);
+    }
 
     private async Task WriteAndVerifyProfiledScrollValueAsync(RazerHidDeviceConnection connection, byte profile,
         RazerProfiledScrollSetting setting, byte value, CancellationToken token)

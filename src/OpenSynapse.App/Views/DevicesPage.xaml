@@ -1409,7 +1409,8 @@
                       <StackPanel Spacing="8" Visibility="{Binding SmartReelThresholdVisibility}">
                         <TextBlock local:Localized.Uid="RazerHidSmartReelThresholdLabel" Style="{StaticResource MetricLabelStyle}" />
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                          <ComboBox ItemsSource="{Binding ScrollLevelOptions}" SelectedIndex="{Binding SmartReelLevelIndex, Mode=TwoWay}" Visibility="{Binding ScrollLevelPresetVisibility}" IsEnabled="{Binding CanWriteSmartReelThreshold}" MinWidth="160" /><NumberBox Value="{Binding SmartReelThreshold, Mode=TwoWay}" Minimum="{Binding ScrollLevelMinimum}" Maximum="{Binding ScrollLevelMaximum}" SmallChange="1" SpinButtonPlacementMode="Inline" Visibility="{Binding ScrollRawLevelVisibility}" IsEnabled="{Binding CanWriteSmartReelThreshold}" />
+                          <ComboBox local:Localized.Uid="SmartReelLevelPicker" ItemsSource="{Binding ScrollLevelOptions}" SelectedIndex="{Binding SmartReelLevelIndex, Mode=TwoWay}" Visibility="{Binding ScrollLevelPresetVisibility}" IsEnabled="{Binding CanWriteSmartReelThreshold}" MinWidth="160" />
+                          <NumberBox Value="{Binding SmartReelThreshold, Mode=TwoWay}" Minimum="0" Maximum="255" SmallChange="1" SpinButtonPlacementMode="Inline" Visibility="{Binding ScrollRawLevelVisibility}" IsEnabled="{Binding CanWriteSmartReelThreshold}" />
                           <Button local:Localized.Uid="RazerHidSaveButton" Click="RazerHidApplySmartReelThresholdClick" IsEnabled="{Binding CanEditSmartReelThreshold}" Style="{StaticResource RazerHidSaveButtonStyle}" VerticalAlignment="Bottom" Visibility="{Binding SmartReelThresholdWriteVisibility}" />
                         </StackPanel>
                       </StackPanel>

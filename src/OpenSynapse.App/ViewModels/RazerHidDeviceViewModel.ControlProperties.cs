@@ -28,10 +28,11 @@ public sealed partial class RazerHidDeviceViewModel
         RazerHidBackendCapability.ScrollAccelerationRead, RazerHidBackendCapability.ScrollAccelerationWrite));
     public Visibility ScrollAccelerationWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.ScrollAccelerationWrite));
     public Visibility SmartReelVisibility => VisibleWhen(UsesIndependentSmartReel && HasSmartReel);
-    public int ScrollLevelMinimum => RazerMouseFeatureCatalog.SupportsScrollLevels(Connection.Definition.ProductId) ? 1 : 0;
-    public int ScrollLevelMaximum => RazerMouseFeatureCatalog.SupportsScrollLevels(Connection.Definition.ProductId) ? 3 : 255;
-    public Visibility ScrollLevelPresetVisibility => VisibleWhen(ScrollLevelMaximum == 3);
-    public Visibility ScrollRawLevelVisibility => VisibleWhen(ScrollLevelMaximum != 3);
+    private bool UsesScrollLevelPresets => RazerMouseFeatureCatalog.SupportsScrollLevels(Connection.Definition.ProductId);
+    public int ScrollLevelMinimum => UsesScrollLevelPresets ? 1 : 0;
+    public int ScrollLevelMaximum => UsesScrollLevelPresets ? 3 : 255;
+    public Visibility ScrollLevelPresetVisibility => VisibleWhen(UsesScrollLevelPresets);
+    public Visibility ScrollRawLevelVisibility => VisibleWhen(!UsesScrollLevelPresets);
     public IReadOnlyList<string> ScrollLevelOptions =>
         [AppStrings.Text("RazerHidSmartTrackingLow"), AppStrings.Text("RazerHidSmartTrackingMedium"), AppStrings.Text("RazerHidSmartTrackingHigh")];
     public int ScrollAccelerationLevelIndex
@@ -41,8 +42,8 @@ public sealed partial class RazerHidDeviceViewModel
     }
     public int SmartReelLevelIndex
     {
-        get => SmartReelThreshold - 1;
-        set { if (value is >= 0 and <= 2) SmartReelThreshold = (byte)(value + 1); }
+        get => SmartReelThreshold is >= 1 and <= 3 ? SmartReelThreshold - 1 : -1;
+        set { if (UsesScrollLevelPresets && value is >= 0 and <= 2) SmartReelThreshold = (byte)(value + 1); }
     }
     public Visibility SmartReelWriteVisibility => VisibleWhen(Has(RazerHidBackendCapability.SmartReelWrite));
     public Visibility SmartReelThresholdVisibility => VisibleWhen(HasAny(
@@ -57,14 +58,19 @@ public sealed partial class RazerHidDeviceViewModel
         VisibleWhen(Has(RazerHidBackendCapability.ScrollAccelerationLevelWrite));
     public IReadOnlyList<string> ScrollFreeNotchedModeTexts { get; } =
         [AppStrings.Text("RazerHidScrollNotchedMode"), AppStrings.Text("RazerHidScrollFreeSpinMode")];
-    public bool IsScrollLoading { get => _isScrollLoading; private set => SetField(ref _isScrollLoading, value); }
+    public bool IsScrollLoading { get => _isScrollLoading; private set => SetBusy(ref _isScrollLoading, value, nameof(CanEditSmartReelThreshold), canWriteProperty: nameof(CanWriteSmartReelThreshold)); }
     public byte ScrollMode { get => _scrollMode; set => SetField(ref _scrollMode, value); }
     public bool ScrollAccelerationEnabled { get => _scrollAccelerationEnabled; set => SetField(ref _scrollAccelerationEnabled, value); }
     public bool SmartReelEnabled { get => _smartReelEnabled; set => SetField(ref _smartReelEnabled, value); }
     public byte SmartReelThreshold
     {
         get => _smartReelThreshold;
-        set { if (SetField(ref _smartReelThreshold, value)) OnPropertyChanged(nameof(SmartReelLevelIndex)); }
+        set
+        {
+            if (!SetField(ref _smartReelThreshold, value)) return;
+            OnPropertyChanged(nameof(SmartReelLevelIndex));
+            OnPropertyChanged(nameof(CanEditSmartReelThreshold));
+        }
     }
     public int ScrollFreeNotchedModeIndex
     {
@@ -81,19 +87,19 @@ public sealed partial class RazerHidDeviceViewModel
     public bool IsScrollModeBusy { get => _isScrollModeBusy; private set => SetBusy(ref _isScrollModeBusy, value, nameof(CanEditScrollMode), nameof(CanWriteScrollMode)); }
     public bool IsScrollAccelerationBusy { get => _isScrollAccelerationBusy; private set => SetBusy(ref _isScrollAccelerationBusy, value, nameof(CanEditScrollAcceleration), nameof(CanWriteScrollAcceleration)); }
     public bool IsSmartReelBusy { get => _isSmartReelBusy; private set => SetBusy(ref _isSmartReelBusy, value, nameof(CanEditSmartReel), nameof(CanWriteSmartReel)); }
-    public bool IsSmartReelThresholdBusy { get => _isSmartReelThresholdBusy; private set => SetBusy(ref _isSmartReelThresholdBusy, value, nameof(CanEditSmartReelThreshold), nameof(CanWriteSmartReelThreshold)); }
+    public bool IsSmartReelThresholdBusy { get => _isSmartReelThresholdBusy; private set => SetBusy(ref _isSmartReelThresholdBusy, value, nameof(CanEditSmartReelThreshold), canWriteProperty: nameof(CanWriteSmartReelThreshold)); }
     public bool CanWriteScrollFreeNotched => CanUse(RazerHidBackendCapability.ScrollFreeNotchedModeWrite) && !IsScrollFreeNotchedBusy;
     public bool CanWriteScrollAccelerationLevel => CanUse(RazerHidBackendCapability.ScrollAccelerationLevelWrite) && !IsScrollAccelerationLevelBusy;
     public bool CanWriteScrollMode => CanUse(RazerHidBackendCapability.ScrollModeWrite) && !IsScrollModeBusy;
     public bool CanWriteScrollAcceleration => CanUse(RazerHidBackendCapability.ScrollAccelerationWrite) && !IsScrollAccelerationBusy;
     public bool CanWriteSmartReel => CanUse(RazerHidBackendCapability.SmartReelWrite) && !IsSmartReelBusy;
-    public bool CanWriteSmartReelThreshold => CanUse(RazerHidBackendCapability.SmartReelThresholdWrite) && !IsSmartReelThresholdBusy;
+    public bool CanWriteSmartReelThreshold => CanUse(RazerHidBackendCapability.SmartReelThresholdWrite) && !IsSmartReelThresholdBusy && !IsScrollLoading;
     public bool CanEditScrollFreeNotched => CanUse(RazerHidBackendCapability.ScrollFreeNotchedModeWrite);
     public bool CanEditScrollAccelerationLevel => CanUse(RazerHidBackendCapability.ScrollAccelerationLevelWrite);
     public bool CanEditScrollMode => CanUse(RazerHidBackendCapability.ScrollModeWrite);
     public bool CanEditScrollAcceleration => CanUse(RazerHidBackendCapability.ScrollAccelerationWrite);
     public bool CanEditSmartReel => CanUse(RazerHidBackendCapability.SmartReelWrite);
-    public bool CanEditSmartReelThreshold => CanUse(RazerHidBackendCapability.SmartReelThresholdWrite);
+    public bool CanEditSmartReelThreshold => CanWriteSmartReelThreshold && (!UsesScrollLevelPresets || SmartReelLevelIndex >= 0);
 
     public Visibility KeyswitchVisibility => VisibleWhen(HasAny(
         RazerHidBackendCapability.KeyswitchOptimizationRead,
