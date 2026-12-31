@@ -24,7 +24,7 @@ internal sealed partial class MacroRuntime
         CancellationTokenSource? fresh = null;
         lock (_turboGate)
         {
-            if (Volatile.Read(ref _deviceIoPaused) != 0)
+            if (_disposed || Volatile.Read(ref _deviceIoPaused) != 0)
             {
                 return;
             }
@@ -166,15 +166,7 @@ internal sealed partial class MacroRuntime
                 catch (Exception exception)
                 {
                     _log?.Invoke($"turbo release failed: {exception.Message}");
-                    // Retry this owner's release without dropping unrelated held keys.
-                    try
-                    {
-                        await SendOwnedInputAsync(target, false, cancellation, CancellationToken.None).ConfigureAwait(false);
-                    }
-                    catch (Exception fallback)
-                    {
-                        _log?.Invoke($"turbo release retry failed: {fallback.Message}");
-                    }
+                    await _output.FlushPendingOutputReleasesAsync().ConfigureAwait(false);
                 }
             }
 

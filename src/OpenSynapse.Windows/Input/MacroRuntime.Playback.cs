@@ -245,7 +245,7 @@ internal sealed partial class MacroRuntime
                 throw;
             }
             MacroPlaybackEpoch.Advance();
-            await RetryPendingOutputReleasesAsync(playback.Cancellation.Token).ConfigureAwait(false);
+            await _output.RetryPendingOutputReleasesAsync(playback.Cancellation.Token).ConfigureAwait(false);
             // Macros are global; the foreground snapshot is diagnostic, not a window binding.
             var foreground = ReadPlaybackTarget();
             _log?.Invoke(
@@ -328,7 +328,7 @@ internal sealed partial class MacroRuntime
                         playback.Cancellation.Token.ThrowIfCancellationRequested();
                         foreach (var input in repeatable)
                         {
-                            await SendInputAsync(input, isDown: true, playback.Cancellation.Token)
+                            await _output.SendInputAsync(input, isDown: true, playback.Cancellation.Token)
                                 .ConfigureAwait(false);
                         }
                         await Task.Delay(repeatInterval, playback.Cancellation.Token)
@@ -371,7 +371,7 @@ internal sealed partial class MacroRuntime
                 // Stop/cancel must not leave a failed key-up for the next
                 // playback. An ordinary playback failure keeps the existing
                 // retry-before-next-playback behavior.
-                await FlushPendingOutputReleasesAsync().ConfigureAwait(false);
+                await _output.FlushPendingOutputReleasesAsync().ConfigureAwait(false);
             }
 
             MacroInputHook? hookToDispose = null;
@@ -426,7 +426,7 @@ internal sealed partial class MacroRuntime
             _playbackCountdown?.Cancel();
             playback = _playback;
             if (playback is not null) playback.StopReason ??= reason;
-            pendingReleases = _hasPendingOutputReleases;
+            pendingReleases = _output.HasPendingReleases;
             _isPaused = false;
             _resumePlayback?.TrySetResult();
             _resumePlayback = null;
@@ -434,7 +434,7 @@ internal sealed partial class MacroRuntime
         try { playback?.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
         if (pendingReleases)
         {
-            _ = Task.Run(FlushPendingOutputReleasesAsync);
+            _ = Task.Run(() => _output.FlushPendingOutputReleasesAsync());
         }
         PlaybackStateChanged?.Invoke();
     }
@@ -613,7 +613,7 @@ internal sealed partial class MacroRuntime
                         break;
 
                     case MacroPlaybackActionKind.MouseWheel:
-                        await SendInputAsync(action.Input!, isDown: false, cancellationToken)
+                        await _output.SendInputAsync(action.Input!, isDown: false, cancellationToken)
                             .ConfigureAwait(false);
                         break;
 
@@ -683,141 +683,8 @@ internal sealed partial class MacroRuntime
         }
     }
 
-    private Task SendInputAsync(
-        MacroInput input,
-        bool isDown,
-        CancellationToken cancellationToken)
-    {
-        return _sink.SendAsync(new MacroStep
-        {
-            Kind = MacroStepKind.Input,
-            Input = input,
-            IsDown = isDown,
-        }, cancellationToken);
-    }
-
-    internal async Task SendOwnedInputAsync(MacroInput input, bool isDown, object owner,
-        CancellationToken cancellationToken)
-    {
-        await _outputGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var key = KeyOf(input);
-            if (await RetryPendingOutputReleaseAsync(key).ConfigureAwait(false) && !isDown)
-                return;
-            _outputOwners.TryGetValue(key, out var owners);
-            if (isDown)
-            {
-                // Another owner already holds the output; adding a claim needs no OS event.
-                if (owners is null || owners.Contains(owner))
-                    await SendInputAsync(input, true, cancellationToken).ConfigureAwait(false);
-                if (owners is null) _outputOwners[key] = owners = [];
-                owners.Add(owner);
-            }
-            else
-            {
-                if (owners is not null && (!owners.Contains(owner) || owners.Count > 1))
-                {
-                    owners.Remove(owner);
-                    return;
-                }
-                try
-                {
-                    await SendInputAsync(input, false, cancellationToken).ConfigureAwait(false);
-                }
-                catch
-                {
-                    _pendingOutputReleases[key] = input.Clone();
-                    _hasPendingOutputReleases = true;
-                    throw;
-                }
-                _outputOwners.Remove(key);
-            }
-        }
-        finally { _outputGate.Release(); }
-    }
-
-    private async Task RetryPendingOutputReleasesAsync(CancellationToken cancellationToken)
-    {
-        await _outputGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            foreach (var key in _pendingOutputReleases.Keys.ToArray())
-                await RetryPendingOutputReleaseAsync(key).ConfigureAwait(false);
-        }
-        finally { _outputGate.Release(); }
-    }
-
-    private async Task FlushPendingOutputReleasesAsync()
-    {
-        await _outputGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-        try
-        {
-            if (_pendingOutputReleases.Count == 0)
-            {
-                return;
-            }
-
-            foreach (var key in _pendingOutputReleases.Keys.ToArray())
-            {
-                try
-                {
-                    await RetryPendingOutputReleaseAsync(key).ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Keep the entry for the ReleaseAll fallback.
-                }
-            }
-
-            if (_pendingOutputReleases.Count == 0)
-            {
-                return;
-            }
-        }
-        finally
-        {
-            _outputGate.Release();
-        }
-
-        await _outputGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-        try
-        {
-            if (_pendingOutputReleases.Count == 0)
-            {
-                return;
-            }
-
-            _log?.Invoke(
-                $"pending release fallback keys={_pendingOutputReleases.Count}");
-            try
-            {
-                await _sink.ReleaseAllAsync(CancellationToken.None).ConfigureAwait(false);
-                _pendingOutputReleases.Clear();
-                _outputOwners.Clear();
-                _hasPendingOutputReleases = false;
-            }
-            catch (Exception exception)
-            {
-                _log?.Invoke($"release-all fallback failed: {exception.Message}");
-            }
-        }
-        finally
-        {
-            _outputGate.Release();
-        }
-    }
-
-    // The output gate keeps a new owner from claiming the key until recovery succeeds.
-    private async Task<bool> RetryPendingOutputReleaseAsync(InputKey key)
-    {
-        if (!_pendingOutputReleases.TryGetValue(key, out var input)) return false;
-        await SendInputAsync(input, isDown: false, CancellationToken.None).ConfigureAwait(false);
-        _pendingOutputReleases.Remove(key);
-        _outputOwners.Remove(key);
-        _hasPendingOutputReleases = _pendingOutputReleases.Count > 0;
-        return true;
-    }
+    internal Task SendOwnedInputAsync(MacroInput input, bool isDown, object owner, CancellationToken cancellationToken) =>
+        _output.SendOwnedInputAsync(KeyOf(input), input, isDown, owner, cancellationToken);
 
     private async Task<IReadOnlyList<MacroInput>> ReleaseTriggerModifiersAsync(
         MacroModifierKeys modifiers)
@@ -846,7 +713,7 @@ internal sealed partial class MacroRuntime
 
             try
             {
-                await SendInputAsync(input, isDown: false, CancellationToken.None)
+                await _output.SendInputAsync(input, isDown: false, CancellationToken.None)
                     .ConfigureAwait(false);
                 released.Add(input.Clone());
             }
@@ -876,7 +743,7 @@ internal sealed partial class MacroRuntime
 
             try
             {
-                await SendInputAsync(input, isDown: true, CancellationToken.None)
+                await _output.SendInputAsync(input, isDown: true, CancellationToken.None)
                     .ConfigureAwait(false);
             }
             catch

@@ -659,13 +659,6 @@ internal sealed partial class MacroRuntime
             _ => new InputKey(input.Kind, input.VirtualKey, input.Extended),
         };
 
-    private readonly record struct InputKey(
-        MacroInputKind Kind,
-        int Code,
-        bool Extended,
-        int DeviceId = 0,
-        string? InstanceId = null);
-
     private readonly record struct SuppressedInput(
         MacroTriggerMode Mode,
         string? MacroId,

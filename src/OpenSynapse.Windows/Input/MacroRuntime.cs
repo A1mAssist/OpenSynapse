@@ -34,10 +34,7 @@ internal sealed partial class MacroRuntime : IDisposable
     private Func<bool>? _isOwnWindowForeground;
     private PlaybackSession? _playback;
     private Task _playbackCompletion = Task.CompletedTask;
-    private readonly SemaphoreSlim _outputGate = new(1, 1);
-    private readonly Dictionary<InputKey, HashSet<object>> _outputOwners = [];
-    private readonly Dictionary<InputKey, MacroInput> _pendingOutputReleases = [];
-    private volatile bool _hasPendingOutputReleases;
+    private readonly MacroOutputOwnership _output;
     private TaskCompletionSource? _resumePlayback;
     private bool _isPlaying;
     private bool _isPaused;
@@ -61,6 +58,7 @@ internal sealed partial class MacroRuntime : IDisposable
     {
         _isPhysicallyDown = isPhysicallyDown ?? MacroInputHook.IsPhysicallyDown;
         _sink = sink ?? new WindowsMacroInputSink();
+        _output = new MacroOutputOwnership(_sink, log);
         _installInputHooks = installInputHooks;
         _log = log;
         _suspendRazerReaders = suspendRazerReaders;
@@ -527,7 +525,7 @@ internal sealed partial class MacroRuntime : IDisposable
             _isHolding = false;
             heldInputs = _heldInputs?.Count ?? 0;
             _heldInputs = null;
-            pendingReleases = _hasPendingOutputReleases;
+            pendingReleases = _output.HasPendingReleases;
             _resumePlayback?.TrySetResult();
             _resumePlayback = null;
             playback = _playback;
@@ -547,21 +545,7 @@ internal sealed partial class MacroRuntime : IDisposable
             // the sink still holds.
             _log?.Invoke(
                 $"release on dispose keys={heldInputs} pending={pendingReleases}");
-            _ = Task.Run(async () =>
-            {
-                await FlushPendingOutputReleasesAsync().ConfigureAwait(false);
-                if (heldInputs > 0)
-                {
-                    try
-                    {
-                        await _sink.ReleaseAllAsync().ConfigureAwait(false);
-                    }
-                    catch
-                    {
-                        // The process is exiting; nothing else can be done.
-                    }
-                }
-            });
+            _ = Task.Run(() => _output.FlushPendingOutputReleasesAsync(shutdown: true));
         }
     }
 

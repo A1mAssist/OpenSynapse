@@ -529,11 +529,11 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Input/MacroRuntime.Input.cs",
-      "maxLines": 742
+      "maxLines": 681
     },
     {
       "path": "src/OpenSynapse.Windows/Input/MacroRuntime.Playback.cs",
-      "maxLines": 1013
+      "maxLines": 877
     },
     {
       "path": "src/OpenSynapse.Windows/Input/RazerFilterMacroInputSink.cs",
