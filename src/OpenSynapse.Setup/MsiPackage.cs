@@ -38,6 +38,10 @@ internal sealed class MsiPackage
     private static bool SameRelease(Version a, Version b) => a.ToString(3) == b.ToString(3) &&
         Math.Max(0, a.Revision) == Math.Max(0, b.Revision);
 
+    internal static Version NewerDisplayVersion(Version current, string value) =>
+        Version.TryParse(value?.Split('-', '+')[0], out var candidate) && candidate.CompareTo(current) > 0
+            ? candidate : current;
+
     public static MsiPackage Installed()
     {
         MsiPackage installed = null;
@@ -60,8 +64,7 @@ internal sealed class MsiPackage
                 {
                     var path = key.GetValue("InstallLocation") as string;
                     if (!string.IsNullOrWhiteSpace(path)) location ??= path;
-                    if (Version.TryParse((key.GetValue("DisplayVersion") as string)?.Split('-', '+')[0], out var version) &&
-                        version > display) display = version;
+                    display = NewerDisplayVersion(display, key.GetValue("DisplayVersion") as string);
                     continue;
                 }
                 if (!Equals(key.GetValue("WindowsInstaller"), 1)) continue;
