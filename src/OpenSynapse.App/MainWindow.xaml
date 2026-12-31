@@ -103,6 +103,13 @@
         </StackPanel>
       </StackPanel>
     </Grid>
+    <InfoBar x:Name="ComponentNotice" x:Load="False" Grid.Row="1" Canvas.ZIndex="2"
+             Margin="16" HorizontalAlignment="Center" VerticalAlignment="Bottom" MaxWidth="780"
+             Severity="Informational" IsClosable="True">
+      <InfoBar.ActionButton>
+        <Button local:Localized.Uid="SettingsGroupComponents" Click="OpenComponentsClick" />
+      </InfoBar.ActionButton>
+    </InfoBar>
     <Canvas x:Name="IntroductionOverlay" Grid.Row="1" Canvas.ZIndex="150" Visibility="Collapsed">
       <Path x:Name="IntroductionOverlayPath" Fill="#99000000" />
     </Canvas>

@@ -6204,4 +6204,29 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Installer des polices TTF, OTF ou TTC pour le compte Windows actuel.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (intégrée)</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Impossible de confirmer le profil actif. Dans « Profils embarqués », sélectionnez un profil et cliquez sur « Activer », puis modifiez et enregistrez à nouveau les affectations.</value></data>
+  <data name="SettingsGroupComponents" xml:space="preserve"><value>Composants</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>Sélectionnez les composants utiles. Une autorisation administrateur peut être requise. Les liens de téléchargement indiquent une installation manuelle.</value></data>
+  <data name="ComponentsChecking" xml:space="preserve"><value>Vérification des composants des appareils connectés…</value></data>
+  <data name="ComponentsEmpty" xml:space="preserve"><value>Les appareils actuels ne nécessitent aucun composant supplémentaire.</value></data>
+  <data name="ComponentsCheckFailed" xml:space="preserve"><value>Échec de la vérification. Vérifiez la connexion et actualisez la liste.</value></data>
+  <data name="ComponentsInstall" xml:space="preserve"><value>Installer ({0})</value></data>
+  <data name="ComponentsInstalling" xml:space="preserve"><value>Installation de {0} ({1}/{2})…</value></data>
+  <data name="ComponentsChanged" xml:space="preserve"><value>L’état de l’appareil a changé. Reconnectez-le et actualisez la liste.</value></data>
+  <data name="ComponentsNotice" xml:space="preserve"><value>Des composants facultatifs sont disponibles pour {0}.</value></data>
+  <data name="ComponentStateInstalled" xml:space="preserve"><value>Installé</value></data>
+  <data name="ComponentStateMissing" xml:space="preserve"><value>Non installé</value></data>
+  <data name="ComponentStateRepair" xml:space="preserve"><value>À réparer</value></data>
+  <data name="ComponentStateRestart" xml:space="preserve"><value>Redémarrer le PC</value></data>
+  <data name="ComponentStateUnavailable" xml:space="preserve"><value>Indisponible</value></data>
+  <data name="ComponentStateFailed" xml:space="preserve"><value>Échec de l’installation</value></data>
+  <data name="ComponentFn" xml:space="preserve"><value>Pilote Fn du Blade</value></data>
+  <data name="ComponentUseFilters" xml:space="preserve"><value>Prise en charge des affectations de touches et des macros.</value></data>
+  <data name="ComponentUseBladeFilter" xml:space="preserve"><value>Permet à OpenSynapse de gérer les raccourcis Fn.</value></data>
+  <data name="ComponentUseChroma" xml:space="preserve"><value>Permet aux jeux compatibles de contrôler l’éclairage.</value></data>
+  <data name="ComponentUseThx" xml:space="preserve"><value>Service audio et bibliothèque native pour THX Spatial Audio.</value></data>
+  <data name="ComponentUseSeiren" xml:space="preserve"><value>Réglage du volume, du mode muet et de la fréquence d’échantillonnage du micro.</value></data>
+  <data name="ComponentUseXtu" xml:space="preserve"><value>Réglages avancés du processeur Intel pour ce modèle.</value></data>
+  <data name="ComponentUsePawnIo" xml:space="preserve"><value>Lecture des capteurs du processeur et réglages avancés de puissance.</value></data>
+  <data name="ComponentUseAmd" xml:space="preserve"><value>Réglage de la puissance du processeur AMD avec le pilote du fabricant.</value></data>
+  <data name="ComponentUseColor" xml:space="preserve"><value>Active les modes de couleur d’usine de l’écran intégré.</value></data>
 </root>

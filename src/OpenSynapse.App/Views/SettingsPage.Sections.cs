@@ -6,6 +6,19 @@ namespace OpenSynapse.App.Views;
 public sealed partial class SettingsPage
 {
     private bool _appVisible;
+    internal bool ComponentsVisible { get; private set; }
+    internal bool InstallingComponents => Components?.IsInstalling == true;
+
+    internal void RefreshComponentsIfIdle()
+    {
+        if (Components is { IsInstalling: false, InstallLabel: null }) _ = Components.RefreshAsync();
+    }
+
+    internal void ShowComponents()
+    {
+        Sections.Select(nameof(SettingsGroupComponents));
+        PageScrollViewer.ChangeView(null, 0, null);
+    }
 
     private PageSections Sections
     {
@@ -60,6 +73,10 @@ public sealed partial class SettingsPage
         {
             switch (key)
             {
+                case nameof(SettingsGroupComponents) when SettingsGroupComponents is null:
+                    LoadSettingsContent(key);
+                    Components.Initialize(ViewModel, Lifetime);
+                    break;
                 case nameof(SettingsGroupDeviceSupport):
                     LoadDeviceSupport();
                     break;
@@ -84,7 +101,10 @@ public sealed partial class SettingsPage
                     TaskbarStatusClickToggle.IsEnabled = settings.TaskbarStatusEnabled;
                     InitializeBehaviorSettingsUi();
                     break;
-                case nameof(SettingsGroupLighting) when SettingsGroupLighting is null:
+                case nameof(SettingsGroupLighting) when SettingsGroupLighting is not null:
+                    if (ChromaRestCard.Visibility == Visibility.Visible) RefreshChromaOfficialDllUi();
+                    break;
+                case nameof(SettingsGroupLighting):
                     LoadSettingsContent(key);
                     SetLiteMode(_liteMode);
                     LightingHardwareControlToggle.IsOn = settings.LightingHardwareControlDisabled;
@@ -133,13 +153,21 @@ public sealed partial class SettingsPage
 
     private void UpdateSectionActivity()
     {
+        var components = _appVisible && Visibility == Visibility.Visible &&
+            _sections?.Selected == nameof(SettingsGroupComponents) && Components is not null;
+        if (components && !ComponentsVisible && Host is not null)
+        {
+            Host.DismissComponentNotice();
+            RefreshComponentsIfIdle();
+        }
+        ComponentsVisible = components;
         var display = _appVisible && Visibility == Visibility.Visible &&
             _sections?.Selected == nameof(SettingsGroupDisplay);
         if (display && !_taskbarBatterySourcesHooked) InitializeTaskbarBatteryUi();
         else if (!display && _taskbarBatterySourcesHooked) ShutdownTaskbarBatteryUi();
 
         if (ChromaStatusVisible) RefreshChromaRestStatus();
-        if (!ChromaStatusVisible || !Host.BehaviorSettings.ExperimentalChromaRestEnabled)
+        if (!ChromaStatusVisible || Host?.BehaviorSettings.ExperimentalChromaRestEnabled != true)
         {
             _chromaRestStatusTimer?.Stop();
             return;

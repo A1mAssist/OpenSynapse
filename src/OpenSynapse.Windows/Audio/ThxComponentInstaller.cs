@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.Win32;
 using OpenSynapse.Core.Storage;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.Windows.Audio;
 
@@ -38,6 +39,27 @@ internal sealed record ThxInstallProgress(
 internal static class ThxComponentInstaller
 {
     private static readonly TimeSpan InstallBudget = TimeSpan.FromMinutes(15);
+    // Headsets already have their own marker. Blade audio and Seiren must not block HID filters.
+    internal static readonly DeviceRebootMarkerStore AudioRestart = new(AppDataPaths.Combine("audio-reboot-pending.json"));
+
+    internal static async Task CopyNativeAsync(Stream source, Stream target, long length,
+        IProgress<ThxInstallProgress>? progress, CancellationToken token)
+    {
+        var buffer = new byte[81920];
+        var timer = Stopwatch.StartNew();
+        long received = 0, last = 0;
+        progress?.Report(new(0, length, 0));
+        int count;
+        while ((count = await DownloadStream.ReadAsync(source, buffer, token).ConfigureAwait(false)) > 0)
+        {
+            received += count;
+            if (received > length) throw new IOException("Unexpected THX component length.");
+            await target.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+            if (received != length && timer.ElapsedMilliseconds - last < 100) continue;
+            last = timer.ElapsedMilliseconds;
+            progress?.Report(new(received, length, received / Math.Max(.001, timer.Elapsed.TotalSeconds)));
+        }
+    }
 
     internal static async Task<ThxComponentInstallResult> InstallAsync(
         ThxInstallerPackage package,

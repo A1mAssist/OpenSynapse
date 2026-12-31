@@ -14,7 +14,7 @@ namespace OpenSynapse.App.ViewModels;
 /// SendInput when a device has no package, but every catalogued peripheral can
 /// get the same driver path Synapse uses.
 /// </summary>
-public sealed class RazerDriverWorkspace : INotifyPropertyChanged
+public sealed partial class RazerDriverWorkspace : INotifyPropertyChanged
 {
     private readonly LocalDiagnosticLog _diagnosticLog;
     private readonly ObservableCollection<RazerDriverRowViewModel> _missing = [];
@@ -64,20 +64,23 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         }
     }
 
-    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    public Task RefreshAsync(CancellationToken cancellationToken = default) => RefreshRowsAsync(cancellationToken);
+
+    private async Task<bool> RefreshRowsAsync(CancellationToken cancellationToken, IReadOnlySet<ushort>? selected = null)
     {
         if (_isBusy)
         {
-            return;
+            return false;
         }
 
         IsBusy = true;
         StatusText = AppStrings.Text("RazerDriverChecking");
         try
         {
-            var checks = await Task.Run(() => ScanAsync(cancellationToken), cancellationToken);
+            var checks = await Task.Run(() => ScanAsync(cancellationToken, selected: selected), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            _missing.Clear();
+            if (selected is null) _missing.Clear();
+            else foreach (var old in _missing.Where(r => selected.Contains(r.ProductIdValue)).ToArray()) _missing.Remove(old);
             foreach (var check in checks.OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase))
             {
                 var row = new RazerDriverRowViewModel(check.Name, check.ProductId, check.Package, check.Candidates)
@@ -102,6 +105,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
             OnPropertyChanged(nameof(HasMissing));
             OnPropertyChanged(nameof(CanInstall));
             OnPropertyChanged(nameof(HasRestartPending));
+            return true;
         }
         catch (OperationCanceledException)
         {
@@ -119,20 +123,23 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         {
             IsBusy = false;
         }
+        return false;
     }
 
-    private enum FilterStatus { Missing, RestartRequired, EndpointPending, FilterMissing }
+    private enum FilterStatus { Missing, RestartRequired, EndpointPending, FilterMissing, Ready }
     private sealed record DriverCheck(string Name, ushort ProductId, RazerDriverPackage? Package,
         IReadOnlyList<ushort> Candidates, FilterStatus Status);
 
     // IsBusy excludes installs while we inspect the catalog, services and HID registry.
     // Only the caller publishes translated, observable rows on the UI thread.
-    private async Task<List<DriverCheck>> ScanAsync(CancellationToken cancellationToken)
+    private async Task<List<DriverCheck>> ScanAsync(CancellationToken cancellationToken, bool passive = false,
+        IReadOnlySet<ushort>? selected = null)
     {
         // The user asked for a check, so it must reflect the current topology.
         WindowsHidDiscovery.InvalidateInterfaceCache();
         var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(0x1532, cancellationToken).ConfigureAwait(false);
-        TrackPresentInterfaces(interfaces);
+        var (products, instances) = PresentInterfaces(interfaces);
+        if (!passive && interfaces.Count > 0) (_presentProductIds, _presentInstanceIds) = (products, instances);
         var endpoints = await RazerFilterEndpointDiscovery.DiscoverAllAsync(cancellationToken).ConfigureAwait(false);
         var ready = BuildReadySet(endpoints);
 
@@ -141,6 +148,7 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         {
             cancellationToken.ThrowIfCancellationRequested();
             var productId = group.Key;
+            if (selected is not null && !selected.Contains(productId)) continue;
             // Blade models have a separate Fn driver card.
             if (productId == RazerFilterDriverAdmission.ArgbProductId ||
                 !RazerFilterDriverAdmission.NeedsFilterDriver(productId) ||
@@ -149,7 +157,9 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                 continue;
 
             var candidates = RazerDriverPackageCatalog.GetCandidateProductIds(productId, entry);
-            var restartPending = candidates.Any(RazerDriverRestartState.IsPending) ||
+            var name = group.Select(static item => item.ProductName)
+                .FirstOrDefault(static value => !string.IsNullOrWhiteSpace(value)) ?? entry.Name;
+            var restartPending = candidates.Any(id => RazerDriverRestartState.IsPending(id, clearStale: !passive)) ||
                 group.Any(item => item.RequiresRestart);
             var coveredInterfaces = RazerFilterInfBinder.FindCoveredInterfaces(candidates);
             // The endpoint only proves the package reached the device stack. A mouse
@@ -160,34 +170,32 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
             if (!restartPending && hasEndpoint && RazerFilterInfBinder
                     .InspectAttachment(
                         candidates,
-                        presentProductIds: _presentProductIds,
+                        presentProductIds: products,
                         coveredInterfaces: coveredInterfaces,
-                        presentInstanceIds: _presentInstanceIds)
+                        presentInstanceIds: instances)
                     .IsAttached)
             {
+                if (passive) rows.Add(new(name, productId, null, candidates, FilterStatus.Ready));
                 continue;
             }
 
-            var name = group.Select(static item => item.ProductName)
-                .FirstOrDefault(static value => !string.IsNullOrWhiteSpace(value));
-            var package = await RazerDriverPackageCatalog
+            var package = passive ? null : await RazerDriverPackageCatalog
                 .ResolveAsync(productId, cancellationToken)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var status = restartPending ? FilterStatus.RestartRequired : FilterStatus.Missing;
-            if (!restartPending && (hasEndpoint || _installedProductIds.Overlaps(candidates) || IsPackageInstalled(candidates)))
+            if (!restartPending && (hasEndpoint || (!passive && _installedProductIds.Overlaps(candidates)) || IsPackageInstalled(candidates)))
             {
                 // The package is installed but the endpoint is still missing. Start
                 // the per-device service once, then report whether the filter is
                 // actually attached or only staged.
-                await EnsureDriverServicesStartedAsync(candidates, cancellationToken)
-                    .ConfigureAwait(false);
+                if (!passive) await EnsureDriverServicesStartedAsync(candidates, cancellationToken).ConfigureAwait(false);
                 var attachment = RazerFilterInfBinder.InspectAttachment(
                     candidates,
-                    presentProductIds: _presentProductIds,
+                    presentProductIds: products,
                     coveredInterfaces: coveredInterfaces,
-                    presentInstanceIds: _presentInstanceIds);
-                _diagnosticLog.TryWrite(
+                    presentInstanceIds: instances);
+                if (!passive) _diagnosticLog.TryWrite(
                     "razer-driver",
                     $"Razer filter {productId} refresh attached={attachment.IsAttached}; " +
                     $"dkm={RazerFilterInfBinder.IsDkmAttached(productId)}; " +
@@ -197,23 +205,22 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                     RazerFilterInfBinder.IsLowerFilterPendingRestart(candidates)
                         ? FilterStatus.RestartRequired : FilterStatus.FilterMissing;
             }
-            rows.Add(new(name ?? entry.Name, productId, package, candidates, status));
+            rows.Add(new(name, productId, package, candidates, status));
         }
         return rows;
     }
 
-    public async Task InstallAsync(CancellationToken cancellationToken = default)
-    {
-        if (!CanInstall)
-        {
-            return;
-        }
+    public Task InstallAsync(CancellationToken cancellationToken = default) => InstallRowsAsync(null, cancellationToken);
 
+    private async Task InstallRowsAsync(IReadOnlySet<ushort>? selected, CancellationToken cancellationToken)
+    {
+        var installRows = _missing.Where(row => row.Package is not null && !row.RestartPending &&
+            (selected is null || selected.Contains(row.ProductIdValue))).ToArray();
+        if (IsBusy || installRows.Length == 0) return;
         IsBusy = true;
         Download.Reset();
         var installed = 0;
         var commonMayBindLate = false;
-        var installRows = _missing.Where(row => row.Package is not null && !row.RestartPending).ToArray();
         foreach (var row in installRows) row.InstallFailed = false;
         try
         {
@@ -588,21 +595,13 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
                 .Where(static id => id is not null)
                 .Select(static id => id!.Value));
 
-    private void TrackPresentInterfaces(
+    private static (HashSet<ushort>, HashSet<string>) PresentInterfaces(
         IReadOnlyList<WindowsHidDiscovery.HidInterfaceDescriptor> interfaces)
     {
-        // An empty enumeration right after a re-enumeration would otherwise make
-        // every instance look stale and report the filter as missing.
-        if (interfaces.Count == 0)
-        {
-            return;
-        }
-
-        _presentProductIds = interfaces.Select(static item => item.ProductId).ToHashSet();
-        _presentInstanceIds = interfaces
+        return (interfaces.Select(static item => item.ProductId).ToHashSet(), interfaces
             .Select(static item => RazerFilterInfBinder.TryGetHidRegistryInstanceId(item.DevicePath))
             .OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(StringComparer.OrdinalIgnoreCase));
     }
 
     private async Task RefreshPresentInterfacesAsync(CancellationToken cancellationToken)
@@ -610,7 +609,8 @@ public sealed class RazerDriverWorkspace : INotifyPropertyChanged
         var interfaces = await WindowsHidDiscovery.FindVendorInterfacesAsync(
             0x1532,
             cancellationToken).ConfigureAwait(true);
-        TrackPresentInterfaces(interfaces);
+        // Re-enumerating a device can briefly leave the bus empty.
+        if (interfaces.Count > 0) (_presentProductIds, _presentInstanceIds) = PresentInterfaces(interfaces);
     }
 
     private static async Task EnsureDriverServicesStartedAsync(

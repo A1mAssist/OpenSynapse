@@ -33,13 +33,17 @@ public sealed partial class BladeWorkspace
     public Visibility FilterDriverStatusVisibility => string.IsNullOrEmpty(FilterDriverStatusText)
         ? Visibility.Collapsed : Visibility.Visible;
 
-    public async Task InstallFilterDriverAsync(CancellationToken cancellationToken = default)
+    public Task InstallFilterDriverAsync(CancellationToken cancellationToken = default) =>
+        InstallFilterDriverWithResultAsync(cancellationToken);
+
+    internal async Task<RazerDriverInstallResult?> InstallFilterDriverWithResultAsync(CancellationToken cancellationToken)
     {
-        if (!CanInstallFilterDriver) return;
+        if (!CanInstallFilterDriver) return null;
         var productId = _blade._bladeProductId;
+        var deviceId = BladeDescriptor?.Id;
         _filterDriverStatusProductId = productId;
         _filterDriverInstalling = true;
-        FilterDriverProgress.Reset();
+        FilterDriverProgress.Report(0, 0, 0);
         SetFilterDriverStatus(AppStrings.Text("RazerDriverChecking"));
         NotifyFilterDriverState();
         try
@@ -53,6 +57,13 @@ public sealed partial class BladeWorkspace
             });
             SetFilterDriverStatus(AppStrings.FormatText("RazerDriverDownloading", package.Name));
             var path = await RazerDriverInstaller.EnsurePackageAsync(package, progress, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (IsDisposed || productId != _blade._bladeProductId ||
+                !StringComparer.OrdinalIgnoreCase.Equals(deviceId, BladeDescriptor?.Id))
+            {
+                SetFilterDriverStatus(AppStrings.Text("RazerDriverInstallCancelled"));
+                return null;
+            }
             FilterDriverProgress.ShowInstalling();
             SetFilterDriverStatus(AppStrings.FormatText("RazerDriverInstalling", package.Name));
             var result = await OpenSynapseServiceClient.TryInstallRazerDeviceDriverAsync(productId, path, cancellationToken)
@@ -70,6 +81,7 @@ public sealed partial class BladeWorkspace
                 : RazerDriverWorkspace.DescribeFailure(result) + (result.RequiresRestart
                     ? Environment.NewLine + AppStrings.Text("RazerDriverRestartRequired") : string.Empty));
             if (result.Success) RequestDeviceRefresh();
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -90,6 +102,7 @@ public sealed partial class BladeWorkspace
             FilterDriverProgress.Reset();
             NotifyFilterDriverState();
         }
+        return null;
     }
 
     private void SetFilterDriverStatus(string text)

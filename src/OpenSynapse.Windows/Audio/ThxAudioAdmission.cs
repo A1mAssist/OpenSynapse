@@ -142,17 +142,22 @@ internal static class ThxAudioAdmission
         return profile?.Installer is not null;
     }
 
+    internal static Task<ThxAudioStatus> InstallServiceAsync(CancellationToken cancellationToken = default) =>
+        InstallServiceAsync(cancellationToken, null);
+
     internal static async Task<ThxAudioStatus> InstallServiceAsync(
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken, IProgress<ThxInstallProgress>? progress)
     {
         var current = Check();
-        if (current.Status.Error != "ThxServiceMissing")
+        if (current.Status.Error != "ThxServiceMissing" || current.Profile is not { } profile)
         {
             return current.Status;
         }
 
-        var profile = FindHostProfile();
-        if (profile?.Installer is not { } installer)
+        var health = ThxServiceControl.ReadServiceHealth(profile.ServiceName);
+        if (health is ThxServiceHealth.Stopped or ThxServiceHealth.Running)
+            return (await CheckAsync(cancellationToken).ConfigureAwait(false)).Status;
+        if (profile.Installer is not { } installer)
         {
             return new ThxAudioStatus(
                 ThxAudioAvailability.ComponentsUnavailable,
@@ -163,7 +168,8 @@ internal static class ThxAudioAdmission
         var install = await ThxComponentInstaller.InstallAsync(
             installer,
             cancellationToken,
-            startService: profile.ServiceName).ConfigureAwait(false);
+            repair: health == ThxServiceHealth.ImageMissing,
+            startService: profile.ServiceName, progress: progress).ConfigureAwait(false);
         if (install.Error is not null)
         {
             return new ThxAudioStatus(
@@ -184,7 +190,7 @@ internal static class ThxAudioAdmission
         }
         if (!running)
         {
-            return HasService(profile.ServiceName)
+            return ThxServiceControl.ReadServiceHealth(profile.ServiceName) == ThxServiceHealth.Stopped
                 ? new ThxAudioStatus(
                     ThxAudioAvailability.ComponentsUnavailable,
                     "ThxRebootRequired",
@@ -358,7 +364,7 @@ internal static class ThxAudioAdmission
         return key is not null;
     }
 
-    private static bool HasVerifiedNativeClient(ThxAudioProfile profile)
+    internal static bool HasVerifiedNativeClient(ThxAudioProfile profile)
     {
         var path = NativeDllPath(profile);
         try

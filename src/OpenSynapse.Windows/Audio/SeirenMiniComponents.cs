@@ -9,6 +9,7 @@ namespace OpenSynapse.Windows.Audio;
 internal static class SeirenMiniComponents
 {
     // PID 056A manifest: RzNativeDLL1386 1.0.3.0 and NormalDriver_PID056ADrv 5.59.3.0.
+    internal const ushort ProductId = 0x056A;
     internal const string NativeName = "RzNative_056a_v1.0.3.0.dll";
     internal const string NativeUrl = "https://app-assets.razer.com/files/synapse/devices/1386/1.0.3.0/" + NativeName;
     internal const long NativeLength = 652936;
@@ -38,44 +39,63 @@ internal static class SeirenMiniComponents
         catch { stream.Dispose(); throw; }
     }
 
-    internal static string? Check()
+    internal static string? Check() => CheckFile(driver: true) ?? CheckFile(driver: false);
+
+    private static string? CheckFile(bool driver)
     {
-        try { using var driver = OpenVerified(DriverPath(), DriverLength, DriverHash); }
+        try
+        {
+            using var file = driver ? OpenVerified(DriverPath(), DriverLength, DriverHash)
+                : OpenVerified(NativePath, NativeLength, NativeHash);
+            return null;
+        }
+        catch (InvalidDataException) { return "SeirenMiniComponentInvalid"; }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        { return driver ? "SeirenMiniDriverMissing" : "SeirenMiniNativeMissing"; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        { return "SeirenMiniDriverMissing"; }
-        try { using var native = OpenVerified(NativePath, NativeLength, NativeHash); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        { return "SeirenMiniNativeMissing"; }
-        return null;
+        { return "SeirenMiniUnavailable"; }
     }
 
     internal static async Task<string?> InstallAsync(
         IProgress<SeirenMiniInstallProgress>? progress, CancellationToken token)
     {
-        var temporary = NativePath + "." + Guid.NewGuid().ToString("N") + ".download";
-        try
+        token.ThrowIfCancellationRequested();
+        var native = CheckFile(driver: false);
+        var driver = CheckFile(driver: true);
+        if (native == "SeirenMiniUnavailable" || driver == "SeirenMiniUnavailable") return "SeirenMiniUnavailable";
+        if (native is not null)
         {
-            await RazerDriverDownloader.DownloadAsync(NativeUrl, temporary,
-                new NativeProgress(progress), token).ConfigureAwait(false);
-            using (OpenVerified(temporary, NativeLength, NativeHash)) { }
-            File.Move(temporary, NativePath, overwrite: true);
-            if (Check() == "SeirenMiniDriverMissing")
+            var temporary = NativePath + "." + Guid.NewGuid().ToString("N") + ".download";
+            try
             {
-                var package = new ThxInstallerPackage(
-                    "https://app-assets.razer.com/files/synapse/devices/1386/1.0.0.0/PID056ADrv_v5.59.3.0.exe",
-                    1023024, "BD7C754E6CF05D90ED93E407F70C0BCBD2D714FC6A5D81DF57905F4DF3593266", "/S /LAUNCH");
-                var result = await ThxComponentInstaller.InstallAsync(package, token,
-                    progress: new DriverProgress(progress)).ConfigureAwait(false);
-                if (result.Error is not null) return result.Error;
-                if (result.RebootRequired) return "SeirenMiniReconnectRequired";
+                await RazerDriverDownloader.DownloadAsync(NativeUrl, temporary,
+                    new NativeProgress(progress), token).ConfigureAwait(false);
+                using (OpenVerified(temporary, NativeLength, NativeHash)) { }
+                if (driver is null) progress?.Report(new(NativeLength, NativeLength, 0, Installing: true));
+                token.ThrowIfCancellationRequested();
+                File.Move(temporary, NativePath, overwrite: true);
             }
-            return Check();
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            }
         }
-        finally
+        if (driver is not null)
         {
-            try { File.Delete(temporary); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            var package = new ThxInstallerPackage(
+                "https://app-assets.razer.com/files/synapse/devices/1386/1.0.0.0/PID056ADrv_v5.59.3.0.exe",
+                1023024, "BD7C754E6CF05D90ED93E407F70C0BCBD2D714FC6A5D81DF57905F4DF3593266", "/S /LAUNCH");
+            var result = await ThxComponentInstaller.InstallAsync(package, token,
+                progress: new DriverProgress(progress)).ConfigureAwait(false);
+            if (result.Error is not null) return result.Error;
+            if (result.RebootRequired)
+            {
+                ThxComponentInstaller.AudioRestart.MarkPending(ProductId);
+                return "SeirenMiniReconnectRequired";
+            }
         }
+        return Check();
     }
 
     private sealed class NativeProgress(IProgress<SeirenMiniInstallProgress>? target) : IProgress<RazerDriverDownloadProgress>

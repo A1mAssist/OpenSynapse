@@ -6225,4 +6225,29 @@ Nicht gespeicherte Makroänderungen gehen verloren.</value></data>
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>TTF-, OTF- oder TTC-Schriften für das aktuelle Windows-Konto installieren.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (integriert)</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Das aktive Onboard-Profil konnte nicht bestätigt werden. Wähle unter „Onboard-Profile“ ein Profil und klicke auf „Aktivieren“. Bearbeite und speichere dann die Tastenbelegung erneut.</value></data>
+  <data name="SettingsGroupComponents" xml:space="preserve"><value>Komponenten</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>Wähle nur die benötigten Komponenten aus. Die Installation kann Administratorrechte erfordern. Komponenten mit Downloadlink installierst du manuell.</value></data>
+  <data name="ComponentsChecking" xml:space="preserve"><value>Komponenten für verbundene Geräte werden geprüft…</value></data>
+  <data name="ComponentsEmpty" xml:space="preserve"><value>Für die aktuellen Geräte sind keine zusätzlichen Komponenten nötig.</value></data>
+  <data name="ComponentsCheckFailed" xml:space="preserve"><value>Prüfung fehlgeschlagen. Prüfe die Verbindung und aktualisiere die Liste.</value></data>
+  <data name="ComponentsInstall" xml:space="preserve"><value>Installieren ({0})</value></data>
+  <data name="ComponentsInstalling" xml:space="preserve"><value>{0} wird installiert ({1}/{2})…</value></data>
+  <data name="ComponentsChanged" xml:space="preserve"><value>Gerätestatus geändert. Schließe das Gerät erneut an und aktualisiere die Liste.</value></data>
+  <data name="ComponentsNotice" xml:space="preserve"><value>Für {0} sind optionale Komponenten verfügbar.</value></data>
+  <data name="ComponentStateInstalled" xml:space="preserve"><value>Installiert</value></data>
+  <data name="ComponentStateMissing" xml:space="preserve"><value>Nicht installiert</value></data>
+  <data name="ComponentStateRepair" xml:space="preserve"><value>Reparatur nötig</value></data>
+  <data name="ComponentStateRestart" xml:space="preserve"><value>PC neu starten</value></data>
+  <data name="ComponentStateUnavailable" xml:space="preserve"><value>Nicht verfügbar</value></data>
+  <data name="ComponentStateFailed" xml:space="preserve"><value>Fehlgeschlagen</value></data>
+  <data name="ComponentFn" xml:space="preserve"><value>Blade Fn-Treiber</value></data>
+  <data name="ComponentUseFilters" xml:space="preserve"><value>Treiberunterstützung für Tastenbelegung und Makros.</value></data>
+  <data name="ComponentUseBladeFilter" xml:space="preserve"><value>Ermöglicht die Steuerung von Fn-Kürzeln über OpenSynapse.</value></data>
+  <data name="ComponentUseChroma" xml:space="preserve"><value>Erlaubt kompatiblen Spielen, die Beleuchtung zu steuern.</value></data>
+  <data name="ComponentUseThx" xml:space="preserve"><value>Audiodienst und native Bibliothek für THX Spatial Audio.</value></data>
+  <data name="ComponentUseSeiren" xml:space="preserve"><value>Steuert Mikrofonlautstärke, Stummschaltung und Abtastrate.</value></data>
+  <data name="ComponentUseXtu" xml:space="preserve"><value>Erweiterte Intel-CPU-Einstellungen für dieses Modell.</value></data>
+  <data name="ComponentUsePawnIo" xml:space="preserve"><value>Liest CPU-Sensoren aus und unterstützt erweiterte Leistungseinstellungen.</value></data>
+  <data name="ComponentUseAmd" xml:space="preserve"><value>Steuert die AMD-CPU-Leistung über den Herstellertreiber.</value></data>
+  <data name="ComponentUseColor" xml:space="preserve"><value>Aktiviert werkseitige Farbmodi für das interne Display.</value></data>
 </root>

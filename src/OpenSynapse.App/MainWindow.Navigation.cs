@@ -78,7 +78,7 @@ public sealed partial class MainWindow
             RefreshBladePowerModes();
         if (args.PropertyName == nameof(MainViewModel.ConnectedDevices))
         {
-            _dispatcherQueue.TryEnqueue(RefreshDeviceNavigation);
+            _dispatcherQueue.TryEnqueue(() => { RefreshDeviceNavigation(); CheckNewDeviceComponents(); });
             // Includes the final accessory snapshot and readiness changes on
             // existing rows, even when no HID collection event was raised.
             RequestStudioDeviceRefresh();
@@ -238,7 +238,7 @@ public sealed partial class MainWindow
         var page = destination switch
         {
             "overview" when _viewModel.IsLiteMode => "devices",
-            "about" => "settings",
+            "about" or "components" => "settings",
             "rules" => "profiles",
             _ => destination,
         };
@@ -295,6 +295,7 @@ public sealed partial class MainWindow
             }
             UpdatePerformanceSamplingState();
             if (destination == "about") SettingsPage.ShowAbout();
+            if (destination == "components") SettingsPage.ShowComponents();
             if (destination == "rules") ProfilesPage.ShowRules(true);
             if (page == "help")
             {

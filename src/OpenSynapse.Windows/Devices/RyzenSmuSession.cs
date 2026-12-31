@@ -252,7 +252,7 @@ internal sealed class RyzenSmuSession : IDisposable
         NativeLibrary.Free(_library);
     }
 
-    private static string? FindPawnIoLibrary()
+    internal static string? FindPawnIoLibrary()
     {
         foreach (var root in new[]
                  {

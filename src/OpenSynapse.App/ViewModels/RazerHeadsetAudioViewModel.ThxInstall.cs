@@ -79,32 +79,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
             ErrorText = _thxStatus.RebootRequired
                 ? AppStrings.Text("RazerHeadsetThxRebootRequired")
-                : _thxStatus.ErrorCode switch
-                {
-                    "ThxInstallerUnavailable" =>
-                        AppStrings.Text("RazerHeadsetThxManifestUnavailable"),
-                    "ThxInstallerCancelled" =>
-                        AppStrings.Text("RazerHeadsetThxInstallCancelled"),
-                    "ThxInstallerBusy" =>
-                        AppStrings.Text("RazerHeadsetThxInstallBusy"),
-                    "ThxInstallerTimeout" =>
-                        AppStrings.Text("RazerHeadsetThxInstallTimeout"),
-                    "ThxAudioEndpointRefreshFailed" =>
-                        AppStrings.Text("RazerHeadsetThxEndpointRefreshFailed"),
-                    "ThxDownloadFailed" or "ThxDownloadVerificationFailed" =>
-                        AppStrings.Text("RazerHeadsetThxDownloadFailed"),
-                    var code when code?.StartsWith(
-                        "ThxInstallerExit",
-                        StringComparison.Ordinal) == true =>
-                        AppStrings.FormatText(
-                            "RazerHeadsetThxInstallerExited",
-                            code["ThxInstallerExit".Length..]),
-                    var code when code?.StartsWith(
-                        "ThxInstaller",
-                        StringComparison.Ordinal) == true =>
-                        AppStrings.Text("RazerHeadsetThxDownloadFailed"),
-                    _ => string.Empty,
-                };
+                : ThxInstallError(_thxStatus.ErrorCode);
             // A silent installer that exits 0 without starting the service used to look
             // like a no-op: say what is still missing instead of resetting the card.
             if (_thxStatus.Availability != ThxHeadsetAvailability.Available &&
@@ -134,4 +109,18 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
     }
 
+    internal static string ThxInstallError(string? code) => code switch
+    {
+        "ThxInstallerUnavailable" => AppStrings.Text("RazerHeadsetThxManifestUnavailable"),
+        "ThxInstallerCancelled" => AppStrings.Text("RazerHeadsetThxInstallCancelled"),
+        "ThxInstallerBusy" => AppStrings.Text("RazerHeadsetThxInstallBusy"),
+        "ThxInstallerTimeout" => AppStrings.Text("RazerHeadsetThxInstallTimeout"),
+        "ThxAudioEndpointRefreshFailed" => AppStrings.Text("RazerHeadsetThxEndpointRefreshFailed"),
+        "ThxDownloadFailed" or "ThxDownloadVerificationFailed" => AppStrings.Text("RazerHeadsetThxDownloadFailed"),
+        "ThxDownloadWriteFailed" => AppStrings.Text("ThxStatusDownloadWriteFailed"),
+        _ when code?.StartsWith("ThxInstallerExit", StringComparison.Ordinal) == true =>
+            AppStrings.FormatText("RazerHeadsetThxInstallerExited", code["ThxInstallerExit".Length..]),
+        _ when code?.StartsWith("ThxInstaller", StringComparison.Ordinal) == true => AppStrings.Text("RazerHeadsetThxDownloadFailed"),
+        _ => string.Empty,
+    };
 }

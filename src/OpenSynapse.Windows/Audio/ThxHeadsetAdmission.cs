@@ -99,6 +99,8 @@ internal static partial class ThxHeadsetAdmission
     internal static ThxHeadsetStatus Check(ushort productId)
         => Check(productId, RebootMarker);
 
+    internal static ThxHeadsetStatus CheckComponents(ushort productId) => Check(productId, RebootMarker, passive: true);
+
     /// <summary>
     /// VSSrv is demand-start. A registered service that is not running yet is not a
     /// missing install, so wake it before deciding; if it stays down, keep the
@@ -135,7 +137,10 @@ internal static partial class ThxHeadsetAdmission
                 : status;
         }, cancellationToken);
 
-    internal static ThxHeadsetStatus Check(ushort productId, ThxRebootMarkerStore rebootMarker)
+    internal static ThxHeadsetStatus Check(ushort productId, ThxRebootMarkerStore rebootMarker) =>
+        Check(productId, rebootMarker, passive: false);
+
+    private static ThxHeadsetStatus Check(ushort productId, ThxRebootMarkerStore rebootMarker, bool passive)
     {
         var profile = GetProfile(productId);
         if (profile is null)
@@ -143,13 +148,8 @@ internal static partial class ThxHeadsetAdmission
             return new(ThxHeadsetAvailability.UnsupportedDevice, "ThxHeadsetUnsupported");
         }
 
-        if (rebootMarker.IsPending(productId))
-        {
-            return new(
-                ThxHeadsetAvailability.ServiceMissing,
-                "ThxRebootRequired",
-                RebootRequired: true);
-        }
+        if (rebootMarker.IsPending(productId, clearStale: !passive))
+            return new(ThxHeadsetAvailability.ServiceMissing, "ThxRebootRequired", RebootRequired: true);
 
         // V4 does not expose a stable service name in the payload we have. Its
         // native client is the reliable gate; a missing APO shows up when the
@@ -157,7 +157,7 @@ internal static partial class ThxHeadsetAdmission
         var service = profile.NativeVersion == ThxNativeVersion.V3
             ? ThxServiceControl.ReadServiceHealth(ServiceName)
             : ThxServiceHealth.Running;
-        return Evaluate(profile, service, HasVerifiedNativeClient(profile));
+        return Evaluate(profile, service, HasVerifiedNativeClient(profile), passive);
     }
 
     /// <summary>
@@ -251,23 +251,23 @@ internal static partial class ThxHeadsetAdmission
             serviceRunning ? ThxServiceHealth.Running : ThxServiceHealth.Stopped,
             nativePresent);
 
-    internal static ThxHeadsetStatus Evaluate(
-        ThxHeadsetProfile profile,
-        ThxServiceHealth service,
-        bool nativePresent)
+    internal static ThxHeadsetStatus Evaluate(ThxHeadsetProfile profile, ThxServiceHealth service, bool nativePresent) =>
+        Evaluate(profile, service, nativePresent, passive: false);
+
+    internal static ThxHeadsetStatus Evaluate(ThxHeadsetProfile profile, ThxServiceHealth service, bool nativePresent, bool passive)
     {
         if (profile.NativeVersion == ThxNativeVersion.V3)
         {
-            if (service == ThxServiceHealth.Missing)
-            {
-                return new(ThxHeadsetAvailability.ServiceMissing, "ThxServiceMissing");
-            }
             // A leftover registration whose binary is gone cannot be started;
             // report it as missing so the official package repairs it.
             if (service == ThxServiceHealth.ImageMissing)
             {
                 return new(ThxHeadsetAvailability.ServiceMissing, "ThxServiceBroken");
             }
+            // Inventory must not wake a demand-start service just to check its DLL.
+            if (passive && service == ThxServiceHealth.Stopped)
+                return nativePresent ? new(ThxHeadsetAvailability.InstalledButInactive, "ThxServiceStopped")
+                    : new(ThxHeadsetAvailability.NativeMissing, "ThxNativeMissing");
             if (service != ThxServiceHealth.Running)
             {
                 return new(ThxHeadsetAvailability.ServiceMissing, "ThxServiceMissing");
@@ -315,17 +315,14 @@ internal static partial class ThxHeadsetAdmission
             // The native client is a plain file. Stage it first: a running service
             // with only the native client missing does not need the MSI repair,
             // whose pnputil custom action can block indefinitely on a busy device.
-            var initialNativeError = await InstallNativeFileAsync(profile, cancellationToken)
+            var initialNativeError = await InstallNativeFileAsync(profile, cancellationToken, progress)
                 .ConfigureAwait(false);
             var nativeOnly = await CheckAsync(productId, cancellationToken).ConfigureAwait(false);
+            if (nativeOnly.RebootRequired) return nativeOnly;
             if (ShouldSkipMsiAfterNativeInstall(nativeOnly, initialNativeError))
             {
-                var result = initialNativeError is not null &&
-                    nativeOnly.Availability == ThxHeadsetAvailability.NativeMissing
-                        ? new ThxHeadsetStatus(
-                            ThxHeadsetAvailability.NativeMissing,
-                            initialNativeError)
-                        : nativeOnly;
+                var result = initialNativeError is not null && nativeOnly.Availability != ThxHeadsetAvailability.Available
+                    ? new ThxHeadsetStatus(ThxHeadsetAvailability.NativeMissing, initialNativeError) : nativeOnly;
                 diagnostic?.Invoke(
                     $"thx native install availability={result.Availability}; skipping MSI");
                 return TrackInstallResult(productId, result);
@@ -346,9 +343,7 @@ internal static partial class ThxHeadsetAdmission
                 ShouldInstallPreset(ReadInstalledPresetVersion(), preset.Version);
             diagnostic?.Invoke(
                 $"thx preset present={preset is not null} install={installPreset}");
-            // A live VSSrv does not prove this model's APO is bound: another THX
-            // headset can own the service. Always run the pinned per-model package;
-            // a leftover service is repaired instead of treated as complete.
+            // Repair a leftover service registration with the pinned per-model package.
             var install = await ThxComponentInstaller.InstallAsync(
                 installer,
                 cancellationToken,
@@ -365,7 +360,7 @@ internal static partial class ThxHeadsetAdmission
 
             // The native DLL is a plain file. Stage it even when the service still
             // needs a reboot, so one click never leaves a second install step.
-            var nativeError = await InstallNativeFileAsync(profile, cancellationToken)
+            var nativeError = await InstallNativeFileAsync(profile, cancellationToken, progress)
                 .ConfigureAwait(false);
             var running = await ThxAudioAdmission
                 .EnsureServiceRunningAsync(ServiceName, cancellationToken)
@@ -382,7 +377,7 @@ internal static partial class ThxHeadsetAdmission
 
         return TrackInstallResult(
             productId,
-            await InstallNativeComponentAsync(productId, cancellationToken).ConfigureAwait(false));
+            await InstallNativeComponentAsync(productId, cancellationToken, progress).ConfigureAwait(false));
     }
 
     private static ThxHeadsetStatus TrackInstallResult(ushort productId, ThxHeadsetStatus status)
@@ -433,9 +428,11 @@ internal static partial class ThxHeadsetAdmission
             : new(ThxHeadsetAvailability.ServiceMissing, "ThxServiceMissing");
     }
 
-    internal static async Task<ThxHeadsetStatus> InstallNativeComponentAsync(
-        ushort productId,
-        CancellationToken cancellationToken = default)
+    internal static Task<ThxHeadsetStatus> InstallNativeComponentAsync(ushort productId, CancellationToken cancellationToken = default) =>
+        InstallNativeComponentAsync(productId, cancellationToken, null);
+
+    private static async Task<ThxHeadsetStatus> InstallNativeComponentAsync(
+        ushort productId, CancellationToken cancellationToken, IProgress<ThxInstallProgress>? progress)
     {
         var profile = GetProfile(productId);
         if (profile is null)
@@ -443,20 +440,16 @@ internal static partial class ThxHeadsetAdmission
             return new(ThxHeadsetAvailability.UnsupportedDevice, "ThxHeadsetUnsupported");
         }
 
-        var error = await InstallNativeFileAsync(profile, cancellationToken).ConfigureAwait(false);
+        var error = await InstallNativeFileAsync(profile, cancellationToken, progress).ConfigureAwait(false);
         return error is null
             ? Check(productId)
             : new(ThxHeadsetAvailability.NativeMissing, error);
     }
 
     private static async Task<string?> InstallNativeFileAsync(
-        ThxHeadsetProfile profile,
-        CancellationToken cancellationToken)
+        ThxHeadsetProfile profile, CancellationToken cancellationToken, IProgress<ThxInstallProgress>? progress)
     {
-        if (HasVerifiedNativeClient(profile))
-        {
-            return null;
-        }
+        if (HasVerifiedNativeClient(profile)) return null;
 
         var destination = NativeDllPath(profile);
         var directory = Path.GetDirectoryName(destination)
@@ -489,7 +482,8 @@ internal static partial class ThxHeadsetAdmission
                 bufferSize: 81920,
                 FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
-                await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+                await ThxComponentInstaller.CopyNativeAsync(source, target, profile.NativeDllLength, progress, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             if (new FileInfo(temporary).Length != profile.NativeDllLength)
@@ -508,6 +502,7 @@ internal static partial class ThxHeadsetAdmission
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(directory);
             File.Move(temporary, destination, overwrite: true);
             return null;

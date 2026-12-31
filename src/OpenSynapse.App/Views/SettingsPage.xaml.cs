@@ -319,29 +319,15 @@ public sealed partial class SettingsPage : UserControl
         ChromaOfficialDllStatusText.Visibility = Visibility.Collapsed;
         try
         {
-            var viaService = await OpenSynapseServiceClient
-                .TryInstallChromaDllAsync(Lifetime);
-            var outcome = viaService switch
-            {
-                true => ChromaOfficialDllInstallOutcome.Installed,
-                false => ChromaOfficialDllInstallOutcome.WriteFailed,
-                null => await ChromaOfficialDllInstaller.InstallAsync(Lifetime),
-            };
-            if (outcome == ChromaOfficialDllInstallOutcome.Installed)
+            var outcome = await DeviceComponents.InstallChromaAsync(Lifetime);
+            if (outcome.Status == ComponentStatus.Installed)
             {
                 ChromaOfficialDllSection.Visibility = Visibility.Collapsed;
                 return;
             }
 
             Localized.Refresh(ChromaOfficialDllButton);
-            ShowChromaOfficialDllStatus(AppStrings.Text(outcome switch
-            {
-                ChromaOfficialDllInstallOutcome.Cancelled => "ChromaOfficialDllCancelled",
-                ChromaOfficialDllInstallOutcome.DownloadFailed => "ChromaOfficialDllDownloadFailed",
-                ChromaOfficialDllInstallOutcome.VerificationFailed =>
-                    "ChromaOfficialDllVerificationFailed",
-                _ => "ChromaOfficialDllFailed",
-            }));
+            ShowChromaOfficialDllStatus(outcome.Detail!);
         }
         catch (OperationCanceledException)
         {

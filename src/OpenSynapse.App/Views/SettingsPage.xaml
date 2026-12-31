@@ -157,6 +157,13 @@
                 </Button>
               </StackPanel>
             </ContentControl>
+            <ContentControl Tag="SettingsGroupComponents" HorizontalContentAlignment="Stretch">
+              <StackPanel x:Name="SettingsGroupComponents" x:Load="False">
+                <Border Style="{StaticResource CardStyle}" Padding="16">
+                  <controls:ComponentPicker x:Name="Components" />
+                </Border>
+              </StackPanel>
+            </ContentControl>
             <ContentControl x:Name="DeviceSupportHost" Tag="SettingsGroupDeviceSupport" HorizontalContentAlignment="Stretch">
               <StackPanel x:Name="SettingsGroupDeviceSupport" x:Load="False">
                 <views:DevicePackSettings x:Name="DeviceSupport" />

@@ -6655,4 +6655,29 @@
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>將 TTF、OTF 或 TTC 字型安裝到目前 Windows 使用者的字型庫。</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（內建）</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>無法確認目前的內建設定檔。請在「內建設定檔」中選擇要使用的設定檔，按「切換」，再重新編輯並儲存按鍵。</value></data>
+  <data name="SettingsGroupComponents" xml:space="preserve"><value>元件管理</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>只需勾選要使用的元件。安裝可能需要系統管理員權限，有下載連結的元件需手動安裝。</value></data>
+  <data name="ComponentsChecking" xml:space="preserve"><value>正在檢查已連接裝置的元件…</value></data>
+  <data name="ComponentsEmpty" xml:space="preserve"><value>目前的裝置沒有需要另行安裝的元件。</value></data>
+  <data name="ComponentsCheckFailed" xml:space="preserve"><value>檢查失敗。請確認裝置已連接，再按重新整理。</value></data>
+  <data name="ComponentsInstall" xml:space="preserve"><value>安裝所選元件（{0}）</value></data>
+  <data name="ComponentsInstalling" xml:space="preserve"><value>正在安裝 {0}（{1}/{2}）…</value></data>
+  <data name="ComponentsChanged" xml:space="preserve"><value>裝置狀態已變更。請重新連接並重新整理。</value></data>
+  <data name="ComponentsNotice" xml:space="preserve"><value>{0} 有可安裝的元件。</value></data>
+  <data name="ComponentStateInstalled" xml:space="preserve"><value>已安裝</value></data>
+  <data name="ComponentStateMissing" xml:space="preserve"><value>未安裝</value></data>
+  <data name="ComponentStateRepair" xml:space="preserve"><value>待修復</value></data>
+  <data name="ComponentStateRestart" xml:space="preserve"><value>需重新啟動電腦</value></data>
+  <data name="ComponentStateUnavailable" xml:space="preserve"><value>暫時無法使用</value></data>
+  <data name="ComponentStateFailed" xml:space="preserve"><value>安裝失敗</value></data>
+  <data name="ComponentFn" xml:space="preserve"><value>Blade Fn 驅動程式</value></data>
+  <data name="ComponentUseFilters" xml:space="preserve"><value>為按鍵對應與巨集提供驅動程式支援。</value></data>
+  <data name="ComponentUseBladeFilter" xml:space="preserve"><value>讓 OpenSynapse 處理 Fn 快速鍵。</value></data>
+  <data name="ComponentUseChroma" xml:space="preserve"><value>允許相容的遊戲控制裝置燈光。</value></data>
+  <data name="ComponentUseThx" xml:space="preserve"><value>為 THX 空間音訊提供音訊服務與原生程式庫。</value></data>
+  <data name="ComponentUseSeiren" xml:space="preserve"><value>調整麥克風音量、靜音與取樣率。</value></data>
+  <data name="ComponentUseXtu" xml:space="preserve"><value>提供此機型的 Intel CPU 進階調校選項。</value></data>
+  <data name="ComponentUsePawnIo" xml:space="preserve"><value>讀取 CPU 感測器，支援進階功耗調整。</value></data>
+  <data name="ComponentUseAmd" xml:space="preserve"><value>透過原廠元件調整 AMD CPU 功耗。</value></data>
+  <data name="ComponentUseColor" xml:space="preserve"><value>啟用內建螢幕的原廠色彩模式。</value></data>
 </root>

@@ -1,11 +1,15 @@
 using System.Diagnostics;
 using OpenSynapse.Core.Devices;
+using OpenSynapse.Core.Storage;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.Windows.Devices;
 
 internal static class RazerIntelXtuInstaller
 {
     private const string Source = "https://app-assets.razer.com/files/synapse/devices/common/blades/";
+    private static readonly DeviceRebootMarkerStore Restart = new(AppDataPaths.Combine("xtu-reboot-pending.json"));
+    internal static bool RestartPending(ushort productId) => Restart.IsPending(productId, clearStale: false);
 
     internal static RazerDriverPackage[] Packages(ushort productId)
     {
@@ -28,6 +32,7 @@ internal static class RazerIntelXtuInstaller
     {
         if (!RazerIntelXtu.IsIntel || IntelXtuPlatform.For(productId) is not { } platform)
             return new(false, RazerDriverInstallFailure.InvalidPackage);
+        if (RestartPending(productId)) return new(true, RequiresRestart: true);
 
         var installed = RazerIntelXtu.Components(platform);
         var pending = new List<(RazerDriverPackage Package, string Path)>();
@@ -51,8 +56,9 @@ internal static class RazerIntelXtuInstaller
             // These are standalone NSIS installers, not HID lower-filter packages.
             var result = await RazerDriverInstaller.RunInstallerAsync(path, elevated: true, CancellationToken.None)
                 .ConfigureAwait(false);
-            if (!result.Success) return result;
             reboot |= result.RequiresRestart;
+            if (result.RequiresRestart) Restart.MarkPending(productId);
+            if (!result.Success) return result with { RequiresRestart = reboot };
         }
         if (!reboot && RazerIntelXtu.Components(platform) != (true, true))
             return new(false, RazerDriverInstallFailure.StartFailed, Error: $"{platform.ServiceName} / Intel SDK {platform.SdkVersion}");

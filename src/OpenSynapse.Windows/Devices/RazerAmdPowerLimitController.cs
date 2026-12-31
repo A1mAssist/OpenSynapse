@@ -15,7 +15,11 @@ internal sealed class RazerAmdPowerLimitController : ICpuPowerLimitController
     private const int CapabilityBufferSize = 64;
     private const int LimitOffset = 0x10;
     private const uint CapabilityNotSupported = uint.MaxValue;
-    private const string InstallFolder = "RazerAMDOverClock";
+    private static readonly string InstallFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Razer", "RazerAMDOverClock");
+    private static readonly string DevicePath = Path.Combine(InstallFolder, "Device.dll");
+    private static readonly string PlatformPath = Path.Combine(InstallFolder, "Platform.dll");
+    internal static bool IsInstalled => File.Exists(DevicePath) && File.Exists(PlatformPath);
 
     private readonly IntPtr _deviceLibrary;
     private readonly IntPtr _platformLibrary;
@@ -55,13 +59,7 @@ internal sealed class RazerAmdPowerLimitController : ICpuPowerLimitController
         out string? detail)
     {
         controller = null;
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "Razer",
-            InstallFolder);
-        var devicePath = Path.Combine(folder, "Device.dll");
-        var platformPath = Path.Combine(folder, "Platform.dll");
-        if (!File.Exists(devicePath) || !File.Exists(platformPath))
+        if (!IsInstalled)
         {
             detail = "The Razer AMD OverClock component is not installed.";
             return CpuPowerLimitAvailability.AmdDriverMissing;
@@ -72,8 +70,8 @@ internal sealed class RazerAmdPowerLimitController : ICpuPowerLimitController
         var capability = IntPtr.Zero;
         try
         {
-            device = NativeLibrary.Load(devicePath);
-            platform = NativeLibrary.Load(platformPath);
+            device = NativeLibrary.Load(DevicePath);
+            platform = NativeLibrary.Load(PlatformPath);
             var getPlatform = GetDelegate<GetPlatformDelegate>(platform, "GetPlatform");
             var getCpuParameters = GetDelegate<GetCpuParametersDelegate>(
                 platform, "GetRmCpuParameters");

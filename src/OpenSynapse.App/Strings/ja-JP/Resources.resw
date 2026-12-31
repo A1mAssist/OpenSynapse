@@ -6225,4 +6225,29 @@
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>現在の Windows ユーザー用に TTF、OTF、TTC フォントをインストールします。</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内蔵）</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>現在のオンボード プロファイルを確認できません。「オンボード プロファイル」で使用するプロファイルを選んで「有効化」をクリックし、キー割り当てを再編集して保存してください。</value></data>
+  <data name="SettingsGroupComponents" xml:space="preserve"><value>コンポーネント</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>必要なものだけ選んでください。インストールには管理者権限が必要な場合があります。リンクのある項目は手動でインストールしてください。</value></data>
+  <data name="ComponentsChecking" xml:space="preserve"><value>接続中のデバイスのコンポーネントを確認中…</value></data>
+  <data name="ComponentsEmpty" xml:space="preserve"><value>現在のデバイスに追加のコンポーネントは必要ありません。</value></data>
+  <data name="ComponentsCheckFailed" xml:space="preserve"><value>確認できません。デバイスの接続を確認し、更新してください。</value></data>
+  <data name="ComponentsInstall" xml:space="preserve"><value>インストール（{0}）</value></data>
+  <data name="ComponentsInstalling" xml:space="preserve"><value>{0} をインストール中（{1}/{2}）…</value></data>
+  <data name="ComponentsChanged" xml:space="preserve"><value>デバイスの状態が変わりました。再接続して更新してください。</value></data>
+  <data name="ComponentsNotice" xml:space="preserve"><value>{0} に追加できるコンポーネントがあります。</value></data>
+  <data name="ComponentStateInstalled" xml:space="preserve"><value>インストール済み</value></data>
+  <data name="ComponentStateMissing" xml:space="preserve"><value>未インストール</value></data>
+  <data name="ComponentStateRepair" xml:space="preserve"><value>修復が必要</value></data>
+  <data name="ComponentStateRestart" xml:space="preserve"><value>PC の再起動が必要</value></data>
+  <data name="ComponentStateUnavailable" xml:space="preserve"><value>利用不可</value></data>
+  <data name="ComponentStateFailed" xml:space="preserve"><value>インストール失敗</value></data>
+  <data name="ComponentFn" xml:space="preserve"><value>Blade Fn ドライバー</value></data>
+  <data name="ComponentUseFilters" xml:space="preserve"><value>キー割り当てやマクロをドライバーで処理します。</value></data>
+  <data name="ComponentUseBladeFilter" xml:space="preserve"><value>OpenSynapse で Fn ショートカットを処理します。</value></data>
+  <data name="ComponentUseChroma" xml:space="preserve"><value>対応ゲームからライティングを制御できます。</value></data>
+  <data name="ComponentUseThx" xml:space="preserve"><value>THX Spatial Audio のサービスとネイティブ ライブラリです。</value></data>
+  <data name="ComponentUseSeiren" xml:space="preserve"><value>マイクの音量、ミュート、サンプルレートを調整します。</value></data>
+  <data name="ComponentUseXtu" xml:space="preserve"><value>このモデルの Intel CPU の詳細設定を有効にします。</value></data>
+  <data name="ComponentUsePawnIo" xml:space="preserve"><value>CPU センサーの読み取りと電力の詳細設定に対応します。</value></data>
+  <data name="ComponentUseAmd" xml:space="preserve"><value>純正ドライバーで AMD CPU の電力を調整します。</value></data>
+  <data name="ComponentUseColor" xml:space="preserve"><value>内蔵ディスプレイの工場出荷時のカラーモードを有効にします。</value></data>
 </root>

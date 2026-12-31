@@ -24,6 +24,11 @@ public partial class App
     private ChromaLightingSession? _chromaLightingSession;
     internal bool IsChromaRestRunning => _chromaRestHost?.IsRunning == true;
 
+    internal bool CanUseChromaDll(MainViewModel model) =>
+        !model.IsLiteMode && !LightingHardwareControlPolicy.IsDisabled &&
+        _behaviorSettings.ExperimentalChromaRestEnabled && ChromaBrokerLauncher.IsAvailable &&
+        (_chromaDeviceRouter?.SupportedKinds.Count > 0 || HasChromaTargets(model, ChromaDeviceKind.Keyboard));
+
     internal ChromaRestSnapshot GetChromaRestSnapshot() =>
         _chromaRestHost?.Snapshot ?? default;
 

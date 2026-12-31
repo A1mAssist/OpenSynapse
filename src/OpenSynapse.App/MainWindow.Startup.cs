@@ -22,6 +22,7 @@ public sealed partial class MainWindow
             _viewModel.StartupScanPending = false;
         }
         token.ThrowIfCancellationRequested();
+        RememberComponentDevices();
         if (!scanned)
         {
             WindowsHidDiscovery.InvalidateInterfaceCache();

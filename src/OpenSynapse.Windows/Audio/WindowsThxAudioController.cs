@@ -85,31 +85,40 @@ public sealed class WindowsThxAudioController : IThxAudioController, IAsyncDispo
         ThxAudioEndpoint endpoint,
         CancellationToken cancellationToken = default)
     {
-        var service = await ThxAudioAdmission.InstallServiceAsync(cancellationToken)
-            .ConfigureAwait(false);
-        if (service.Error is not (null or "ThxNativeMissing" or "ThxRebootRequired"))
-        {
-            return service;
-        }
+        var installed = await InstallFilesAsync(cancellationToken, null).ConfigureAwait(false);
+        return installed.IsAvailable ? await ReadAsync(endpoint, cancellationToken).ConfigureAwait(false) : installed;
+    }
 
-        var native = await InstallNativeComponentAsync(endpoint, cancellationToken)
+    // The component picker shares installation with the audio page, but never opens an endpoint.
+    internal static async Task<ThxAudioStatus> InstallFilesAsync(
+        CancellationToken cancellationToken, IProgress<ThxInstallProgress>? progress)
+    {
+        var service = await ThxAudioAdmission.InstallServiceAsync(cancellationToken, progress)
             .ConfigureAwait(false);
-        if (native.IsAvailable || native.Error is not null)
-        {
-            return native;
-        }
-        return service.RebootRequired ? service : native;
+        if (service.Error is not ("ThxNativeMissing" or "ThxRebootRequired" or "ThxServiceStopped"))
+            return service;
+
+        var native = await InstallNativeFileAsync(cancellationToken, progress).ConfigureAwait(false);
+        var result = service.RebootRequired && (native.IsAvailable || native.Error is "ThxControllerActive" or "ThxServiceMissing")
+            ? service : native;
+        if (result.RebootRequired && ThxAudioAdmission.ResolveHostProfile() is { } profile)
+            ThxComponentInstaller.AudioRestart.MarkPending(Convert.ToUInt16(profile.UsbProductId, 16));
+        return result;
     }
 
     public async Task<ThxAudioStatus> InstallNativeComponentAsync(
         ThxAudioEndpoint endpoint,
         CancellationToken cancellationToken = default)
     {
+        var installed = await InstallNativeFileAsync(cancellationToken).ConfigureAwait(false);
+        return installed.IsAvailable ? await ReadAsync(endpoint, cancellationToken).ConfigureAwait(false) : installed;
+    }
+
+    private static async Task<ThxAudioStatus> InstallNativeFileAsync(CancellationToken cancellationToken,
+        IProgress<ThxInstallProgress>? progress = null)
+    {
         var admission = ThxAudioAdmission.Check();
-        if (admission.Status.IsAvailable)
-        {
-            return await ReadAsync(endpoint, cancellationToken).ConfigureAwait(false);
-        }
+        if (admission.Status.IsAvailable) return admission.Status;
         var awaitingReboot = admission.Status.Error == "ThxServiceMissing" &&
             ThxAudioAdmission.HasRegisteredHostService();
         if (admission.Status.Error is not (null or "ThxNativeMissing" or "ThxServiceMissing"))
@@ -130,6 +139,8 @@ public sealed class WindowsThxAudioController : IThxAudioController, IAsyncDispo
                 "ThxModelUnsupported",
                 null);
         }
+        var reboot = new ThxAudioStatus(ThxAudioAvailability.ComponentsUnavailable, "ThxRebootRequired", null, RebootRequired: true);
+        if (awaitingReboot && ThxAudioAdmission.HasVerifiedNativeClient(profile)) return reboot;
         var destination = ThxAudioAdmission.NativeDllPath(profile);
         var directory = Path.GetDirectoryName(destination)
             ?? throw new InvalidOperationException("The THX component path has no directory.");
@@ -160,7 +171,8 @@ public sealed class WindowsThxAudioController : IThxAudioController, IAsyncDispo
                 bufferSize: 81920,
                 FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
-                await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+                await ThxComponentInstaller.CopyNativeAsync(source, target, profile.NativeDllLength, progress, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             if (new FileInfo(temporary).Length != profile.NativeDllLength)
@@ -180,15 +192,10 @@ public sealed class WindowsThxAudioController : IThxAudioController, IAsyncDispo
                 }
             }
 
+            progress?.Report(new(profile.NativeDllLength, profile.NativeDllLength, 0, Installing: true));
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, destination, overwrite: true);
-            if (awaitingReboot)
-            {
-                return new ThxAudioStatus(
-                    ThxAudioAvailability.ComponentsUnavailable,
-                    "ThxRebootRequired",
-                    null,
-                    RebootRequired: true);
-            }
+            if (awaitingReboot) return reboot;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -218,7 +225,7 @@ public sealed class WindowsThxAudioController : IThxAudioController, IAsyncDispo
             }
         }
 
-        return await ReadAsync(endpoint, cancellationToken).ConfigureAwait(false);
+        return new ThxAudioStatus(ThxAudioAvailability.Available, null, null);
     }
 
     private static ThxAudioStatus DownloadFailure(string error) =>

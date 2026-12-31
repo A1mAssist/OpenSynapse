@@ -476,7 +476,11 @@ public sealed partial class MainWindow
             _diagnosticLog.TryWrite("launch", $"Startup dialog unavailable: {error}");
             if (!_lifetime.IsCancellationRequested) _viewModel.ReportApplicationError(error.Message);
         }
-        finally { _launchPromptBusy = false; }
+        finally
+        {
+            _launchPromptBusy = false;
+            CheckNewDeviceComponents();
+        }
     }
 
     private void RefreshIntroductionLocalization()

@@ -11877,4 +11877,29 @@
   <data name="UiFontImportButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Установить шрифты TTF, OTF или TTC для текущей учётной записи Windows.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (встроенный)</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Не удалось подтвердить активный встроенный профиль. В разделе «Встроенные профили» выберите нужный профиль и нажмите «Активировать». Затем снова измените и сохраните назначения клавиш.</value></data>
+  <data name="SettingsGroupComponents" xml:space="preserve"><value>Компоненты</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>Выберите нужные компоненты. Могут потребоваться права администратора. Компоненты со ссылкой на загрузку установите вручную.</value></data>
+  <data name="ComponentsChecking" xml:space="preserve"><value>Проверка компонентов подключённых устройств…</value></data>
+  <data name="ComponentsEmpty" xml:space="preserve"><value>Для этих устройств дополнительные компоненты не требуются.</value></data>
+  <data name="ComponentsCheckFailed" xml:space="preserve"><value>Не удалось выполнить проверку. Проверьте подключение и обновите список.</value></data>
+  <data name="ComponentsInstall" xml:space="preserve"><value>Установить ({0})</value></data>
+  <data name="ComponentsInstalling" xml:space="preserve"><value>Установка: {0} ({1}/{2})…</value></data>
+  <data name="ComponentsChanged" xml:space="preserve"><value>Состояние устройства изменилось. Подключите его заново и обновите список.</value></data>
+  <data name="ComponentsNotice" xml:space="preserve"><value>Для {0} доступны дополнительные компоненты.</value></data>
+  <data name="ComponentStateInstalled" xml:space="preserve"><value>Установлено</value></data>
+  <data name="ComponentStateMissing" xml:space="preserve"><value>Не установлено</value></data>
+  <data name="ComponentStateRepair" xml:space="preserve"><value>Нужно восстановить</value></data>
+  <data name="ComponentStateRestart" xml:space="preserve"><value>Перезагрузите ПК</value></data>
+  <data name="ComponentStateUnavailable" xml:space="preserve"><value>Недоступно</value></data>
+  <data name="ComponentStateFailed" xml:space="preserve"><value>Ошибка установки</value></data>
+  <data name="ComponentFn" xml:space="preserve"><value>Драйвер Fn для Blade</value></data>
+  <data name="ComponentUseFilters" xml:space="preserve"><value>Поддержка переназначения клавиш и макросов на уровне драйвера.</value></data>
+  <data name="ComponentUseBladeFilter" xml:space="preserve"><value>Обработка сочетаний с Fn в OpenSynapse.</value></data>
+  <data name="ComponentUseChroma" xml:space="preserve"><value>Управление подсветкой из совместимых игр.</value></data>
+  <data name="ComponentUseThx" xml:space="preserve"><value>Аудиослужба и системная библиотека для THX Spatial Audio.</value></data>
+  <data name="ComponentUseSeiren" xml:space="preserve"><value>Настройка громкости, отключения звука и частоты дискретизации микрофона.</value></data>
+  <data name="ComponentUseXtu" xml:space="preserve"><value>Расширенные настройки процессора Intel для этой модели.</value></data>
+  <data name="ComponentUsePawnIo" xml:space="preserve"><value>Чтение датчиков процессора и расширенное управление питанием.</value></data>
+  <data name="ComponentUseAmd" xml:space="preserve"><value>Управление питанием процессора AMD через драйвер производителя.</value></data>
+  <data name="ComponentUseColor" xml:space="preserve"><value>Заводские цветовые режимы встроенного экрана.</value></data>
 </root>

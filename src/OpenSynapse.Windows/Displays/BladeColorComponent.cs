@@ -24,6 +24,12 @@ internal static class BladeColorComponent
     internal static void VerifyLibrary(string path)
     {
         RazerDriverInstaller.VerifyPackage(path, requireRazerPublisher: false);
+        RequirePublisher(path);
+    }
+
+    // Inventory reads only the embedded certificate. Install and load still require WinVerifyTrust.
+    internal static void RequirePublisher(string path)
+    {
 #pragma warning disable SYSLIB0057
         using var signer = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
 #pragma warning restore SYSLIB0057
@@ -31,14 +37,16 @@ internal static class BladeColorComponent
             throw new InvalidDataException("The Portrait color component has an unexpected publisher.");
     }
 
-    internal static async Task InstallAsync(CancellationToken cancellationToken)
+    internal static Task InstallAsync(CancellationToken cancellationToken) => InstallAsync(cancellationToken, null);
+
+    internal static async Task InstallAsync(CancellationToken cancellationToken, IProgress<RazerDriverDownloadProgress>? progress)
     {
         var temporary = AppDataPaths.Combine("Temp", $"blade-color-{Guid.NewGuid():N}");
         Directory.CreateDirectory(temporary);
         try
         {
             var package = Path.Combine(temporary, "Blade10ToolsSetup.exe");
-            await RazerDriverDownloader.DownloadAsync(DownloadUrl, package, null, cancellationToken).ConfigureAwait(false);
+            await RazerDriverDownloader.DownloadAsync(DownloadUrl, package, progress, cancellationToken).ConfigureAwait(false);
             using var lockedPackage = new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read);
             RazerDriverInstaller.VerifyPackage(package);
             cancellationToken.ThrowIfCancellationRequested();
@@ -50,6 +58,7 @@ internal static class BladeColorComponent
                 throw new IOException("The official package did not yield a Portrait color engine.");
             using var lockedLibrary = new FileStream(library, FileMode.Open, FileAccess.Read, FileShare.Read);
             VerifyLibrary(library);
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(ComponentDirectory);
             var pending = Path.Combine(ComponentDirectory, $"CTR-{Guid.NewGuid():N}.tmp");
             try

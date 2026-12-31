@@ -7624,4 +7624,29 @@
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>竞速</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高灵敏度</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>无法确认当前板载配置。请在“板载配置”中选择目标配置，点击“切换”，再重新编辑并保存按键。</value></data>
+  <data name="SettingsGroupComponents" xml:space="preserve"><value>组件管理</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>只需勾选要用的组件。安装可能需要管理员权限，标有下载链接的组件需手动安装。</value></data>
+  <data name="ComponentsChecking" xml:space="preserve"><value>正在检查已连接设备的组件…</value></data>
+  <data name="ComponentsEmpty" xml:space="preserve"><value>当前设备没有需要单独安装的组件。</value></data>
+  <data name="ComponentsCheckFailed" xml:space="preserve"><value>检查失败。请确认设备已连接，然后刷新。</value></data>
+  <data name="ComponentsInstall" xml:space="preserve"><value>安装所选组件（{0}）</value></data>
+  <data name="ComponentsInstalling" xml:space="preserve"><value>正在安装 {0}（{1}/{2}）…</value></data>
+  <data name="ComponentsChanged" xml:space="preserve"><value>设备状态已变化。请重新连接并刷新。</value></data>
+  <data name="ComponentsNotice" xml:space="preserve"><value>{0} 有可安装的组件。</value></data>
+  <data name="ComponentStateInstalled" xml:space="preserve"><value>已安装</value></data>
+  <data name="ComponentStateMissing" xml:space="preserve"><value>未安装</value></data>
+  <data name="ComponentStateRepair" xml:space="preserve"><value>待修复</value></data>
+  <data name="ComponentStateRestart" xml:space="preserve"><value>需重启电脑</value></data>
+  <data name="ComponentStateUnavailable" xml:space="preserve"><value>暂不可用</value></data>
+  <data name="ComponentStateFailed" xml:space="preserve"><value>安装失败</value></data>
+  <data name="ComponentFn" xml:space="preserve"><value>Blade Fn 驱动</value></data>
+  <data name="ComponentUseFilters" xml:space="preserve"><value>为按键映射和宏提供驱动支持。</value></data>
+  <data name="ComponentUseBladeFilter" xml:space="preserve"><value>让 OpenSynapse 处理 Fn 快捷键。</value></data>
+  <data name="ComponentUseChroma" xml:space="preserve"><value>让兼容的游戏控制设备灯光。</value></data>
+  <data name="ComponentUseThx" xml:space="preserve"><value>为 THX 空间音频提供音频服务和原生库。</value></data>
+  <data name="ComponentUseSeiren" xml:space="preserve"><value>调节麦克风音量、静音和采样率。</value></data>
+  <data name="ComponentUseXtu" xml:space="preserve"><value>提供此机型的 Intel CPU 高级调节选项。</value></data>
+  <data name="ComponentUsePawnIo" xml:space="preserve"><value>读取 CPU 传感器，支持高级功耗调节。</value></data>
+  <data name="ComponentUseAmd" xml:space="preserve"><value>通过原厂组件调节 AMD CPU 功耗。</value></data>
+  <data name="ComponentUseColor" xml:space="preserve"><value>启用内置屏幕的原厂色彩模式。</value></data>
 </root>

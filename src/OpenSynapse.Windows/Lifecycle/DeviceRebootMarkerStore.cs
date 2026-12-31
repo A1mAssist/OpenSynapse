@@ -17,7 +17,9 @@ internal class DeviceRebootMarkerStore
         _readBootId = readBootId ?? ReadBootId;
     }
 
-    internal bool IsPending(ushort productId)
+    internal bool IsPending(ushort productId) => IsPending(productId, clearStale: true);
+
+    internal bool IsPending(ushort productId, bool clearStale)
     {
         if (_readBootId() is not { } bootId || TryRead() is not { } marker)
         {
@@ -26,7 +28,7 @@ internal class DeviceRebootMarkerStore
 
         if (marker.BootId != bootId)
         {
-            Clear();
+            if (clearStale) Clear();
             return false;
         }
 

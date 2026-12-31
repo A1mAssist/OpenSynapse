@@ -7183,4 +7183,29 @@
   <data name="Keyboard02D0Preset5" xml:space="preserve"><value>Racing</value></data>
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>High sensitivity</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>The active onboard profile could not be confirmed. Select a profile under Onboard profiles, click Activate, then edit and save your mappings again.</value></data>
+  <data name="SettingsGroupComponents" xml:space="preserve"><value>Components</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>Select only what you need. Installation may require administrator approval. Use the download links for manual installs.</value></data>
+  <data name="ComponentsChecking" xml:space="preserve"><value>Checking components for connected devices…</value></data>
+  <data name="ComponentsEmpty" xml:space="preserve"><value>No separate components are needed for the current devices.</value></data>
+  <data name="ComponentsCheckFailed" xml:space="preserve"><value>Check failed. Make sure the device is connected and refresh.</value></data>
+  <data name="ComponentsInstall" xml:space="preserve"><value>Install selected ({0})</value></data>
+  <data name="ComponentsInstalling" xml:space="preserve"><value>Installing {0} ({1}/{2})…</value></data>
+  <data name="ComponentsChanged" xml:space="preserve"><value>The device status changed. Reconnect it and refresh.</value></data>
+  <data name="ComponentsNotice" xml:space="preserve"><value>Optional components are available for {0}.</value></data>
+  <data name="ComponentStateInstalled" xml:space="preserve"><value>Installed</value></data>
+  <data name="ComponentStateMissing" xml:space="preserve"><value>Not installed</value></data>
+  <data name="ComponentStateRepair" xml:space="preserve"><value>Repair needed</value></data>
+  <data name="ComponentStateRestart" xml:space="preserve"><value>Restart PC</value></data>
+  <data name="ComponentStateUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="ComponentStateFailed" xml:space="preserve"><value>Install failed</value></data>
+  <data name="ComponentFn" xml:space="preserve"><value>Blade Fn driver</value></data>
+  <data name="ComponentUseFilters" xml:space="preserve"><value>Enables driver support for remapping and macros.</value></data>
+  <data name="ComponentUseBladeFilter" xml:space="preserve"><value>Lets OpenSynapse handle Fn shortcuts.</value></data>
+  <data name="ComponentUseChroma" xml:space="preserve"><value>Lets compatible games control device lighting.</value></data>
+  <data name="ComponentUseThx" xml:space="preserve"><value>Provides the audio service and native library for THX Spatial Audio.</value></data>
+  <data name="ComponentUseSeiren" xml:space="preserve"><value>Controls microphone volume, mute and sample rate.</value></data>
+  <data name="ComponentUseXtu" xml:space="preserve"><value>Enables advanced Intel CPU tuning for this model.</value></data>
+  <data name="ComponentUsePawnIo" xml:space="preserve"><value>Reads CPU sensors and supports advanced power controls.</value></data>
+  <data name="ComponentUseAmd" xml:space="preserve"><value>Controls AMD CPU power using the manufacturer’s driver.</value></data>
+  <data name="ComponentUseColor" xml:space="preserve"><value>Enables factory color modes on the built-in display.</value></data>
 </root>
