@@ -179,7 +179,7 @@ OpenSynapse 通过 Core Audio 的 `IAudioEndpointVolume.GetMute/SetMute` 读写 
 
 ## 统一 HID 回归（2026-12-31）
 
-按[隔离 Debug 验收步骤](device-packs/acceptance.zh-CN.md)运行 DPI QA。该入口也执行音频报文、短 Feature、常驻会话与 [双向通道测试](../src/OpenSynapse.App/Views/DevicesPage.DuplexQa.cs)，无需连接实机。
+按[隔离 Debug 验收步骤](device-packs/acceptance.zh-CN.md)运行 DPI QA。该入口也执行音频报文、短 Feature、常驻会话与 [双向通道测试](../src/OpenSynapse.App/HidWireQa/Duplex.cs)，无需连接实机。
 
 - 耳机查询在发送前清空旧输入。取消排队请求不会补写，释放后的会话不可复用。
 - GIP 桥核对 60 / 61 字节两种格式。若匹配回调执行到超时，只处理当时已排队的那批应答，不延长等待或自动重发。
