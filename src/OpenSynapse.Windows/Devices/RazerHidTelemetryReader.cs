@@ -37,90 +37,90 @@ internal sealed partial class RazerHidTelemetryReader
         ViperDpiStagesTelemetry? dpiStages = null;
         byte? lowBatteryThresholdRaw = null;
         var errors = new List<string>();
-            try
-            {
-                var response = await _client.QueryAsync(viper, CapabilityIds.BatteryGet, cancellationToken);
-                batteryPercent = ViperProduct184Protocol.ParseBatteryPercent(
-                    response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.BatteryGet));
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                batteryTimedOut = exception is RazerDeviceTimeoutException { IsRetryableBusy: false };
-                errors.Add($"Mouse battery: {exception.Message}");
-            }
+        try
+        {
+            var response = await _client.QueryAsync(viper, CapabilityIds.BatteryGet, cancellationToken);
+            batteryPercent = ViperProduct184Protocol.ParseBatteryPercent(
+                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.BatteryGet));
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            batteryTimedOut = exception is RazerDeviceTimeoutException { IsRetryableBusy: false };
+            errors.Add($"Mouse battery: {exception.Message}");
+        }
 
-            try
+        try
+        {
+            var response = await _client.QueryAsync(viper, CapabilityIds.PollingRateGet, cancellationToken);
+            pollingRate = ViperProduct184Protocol.ParsePollingRateHertz(
+                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.PollingRateGet));
+            _validatedViperPollingPath = viper.Descriptor.Id;
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            if (batteryTimedOut && exception is RazerDeviceTimeoutException { IsRetryableBusy: false })
             {
-                var response = await _client.QueryAsync(viper, CapabilityIds.PollingRateGet, cancellationToken);
-                pollingRate = ViperProduct184Protocol.ParsePollingRateHertz(
-                    response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.PollingRateGet));
-                _validatedViperPollingPath = viper.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                if (batteryTimedOut && exception is RazerDeviceTimeoutException { IsRetryableBusy: false })
+                linkChecked = true;
+                if (await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false))
                 {
-                    linkChecked = true;
-                    if (await IsWirelessLinkDownAsync(viper, cancellationToken).ConfigureAwait(false))
-                    {
-                        RememberSleepingMouse(viper);
-                        return new(null, null, null, null, null, null, null, [], WirelessLinkDown: true);
-                    }
+                    RememberSleepingMouse(viper);
+                    return new(null, null, null, null, null, null, null, [], WirelessLinkDown: true);
                 }
-                errors.Add($"Mouse polling rate: {exception.Message}");
             }
+            errors.Add($"Mouse polling rate: {exception.Message}");
+        }
 
-            try
-            {
-                var response = await _client.QueryAsync(viper, CapabilityIds.CurrentDpiGet, cancellationToken);
-                (dpiX, dpiY) = ViperProduct184Protocol.ParseDpi(
-                    response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.CurrentDpiGet));
-                _validatedViperDpiPath = viper.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Mouse DPI: {exception.Message}");
-            }
+        try
+        {
+            var response = await _client.QueryAsync(viper, CapabilityIds.CurrentDpiGet, cancellationToken);
+            (dpiX, dpiY) = ViperProduct184Protocol.ParseDpi(
+                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.CurrentDpiGet));
+            _validatedViperDpiPath = viper.Descriptor.Id;
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            errors.Add($"Mouse DPI: {exception.Message}");
+        }
 
-            try
-            {
-                var response = await _client.QueryAsync(viper, CapabilityIds.IdleTimeoutGet, cancellationToken);
-                idleSeconds = ViperProduct184Protocol.ParseIdleSeconds(
-                    response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.IdleTimeoutGet));
-                _validatedViperIdlePath = viper.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Mouse idle timeout: {exception.Message}");
-            }
+        try
+        {
+            var response = await _client.QueryAsync(viper, CapabilityIds.IdleTimeoutGet, cancellationToken);
+            idleSeconds = ViperProduct184Protocol.ParseIdleSeconds(
+                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.IdleTimeoutGet));
+            _validatedViperIdlePath = viper.Descriptor.Id;
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            errors.Add($"Mouse idle timeout: {exception.Message}");
+        }
 
-            try
-            {
-                var response = await _client.QueryAsync(viper, CapabilityIds.DpiStagesGet, cancellationToken);
-                var parsed = ViperDpiStagesProtocol.Parse(
-                    response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.DpiStagesGet));
-                dpiStages = new ViperDpiStagesTelemetry(
-                    parsed.ActiveStage,
-                    parsed.Stages.Select(stage => new ViperDpiStageTelemetry(stage.Number, stage.X, stage.Y)).ToArray());
-                _validatedViperDpiStagesPath = viper.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Mouse DPI stages: {exception.Message}");
-            }
+        try
+        {
+            var response = await _client.QueryAsync(viper, CapabilityIds.DpiStagesGet, cancellationToken);
+            var parsed = ViperDpiStagesProtocol.Parse(
+                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.DpiStagesGet));
+            dpiStages = new ViperDpiStagesTelemetry(
+                parsed.ActiveStage,
+                parsed.Stages.Select(stage => new ViperDpiStageTelemetry(stage.Number, stage.X, stage.Y)).ToArray());
+            _validatedViperDpiStagesPath = viper.Descriptor.Id;
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            errors.Add($"Mouse DPI stages: {exception.Message}");
+        }
 
-            try
-            {
-                var response = await _client.QueryAsync(
-                    viper, CapabilityIds.LowBatteryThresholdGet, cancellationToken);
-                lowBatteryThresholdRaw = ViperLowBatteryThresholdProtocol.ParseRaw(
-                    response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.LowBatteryThresholdGet));
-                _validatedViperLowBatteryThresholdPath = viper.Descriptor.Id;
-            }
-            catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-            {
-                errors.Add($"Mouse low-battery threshold: {exception.Message}");
-            }
+        try
+        {
+            var response = await _client.QueryAsync(
+                viper, CapabilityIds.LowBatteryThresholdGet, cancellationToken);
+            lowBatteryThresholdRaw = ViperLowBatteryThresholdProtocol.ParseRaw(
+                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.LowBatteryThresholdGet));
+            _validatedViperLowBatteryThresholdPath = viper.Descriptor.Id;
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            errors.Add($"Mouse low-battery threshold: {exception.Message}");
+        }
 
         var wirelessLinkDown =
             !linkChecked && batteryPercent is null && pollingRate is null && dpiX is null && idleSeconds is null &&
@@ -145,36 +145,6 @@ internal sealed partial class RazerHidTelemetryReader
             lowBatteryThresholdRaw,
             errors,
             wirelessLinkDown);
-    }
-
-    private void RememberSleepingMouse(ResolvedRazerDevice mouse)
-    {
-        _sleepingMouse = mouse.Descriptor;
-        _retryBatteryAt = Environment.TickCount64 + 10_000;
-    }
-
-    /// <summary>
-    /// The dongle answers 0xBF itself, so it keeps reporting a device that sleeps or is
-    /// switched off. A missing answer means the receiver itself is unhappy, not the mouse.
-    /// </summary>
-    private async ValueTask<bool> IsWirelessLinkDownAsync(
-        ResolvedRazerDevice viper,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var response = await _client.QueryAsync(viper, CapabilityIds.WirelessLinkStatusGet, cancellationToken)
-                .ConfigureAwait(false);
-            var statuses = RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(
-                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.WirelessLinkStatusGet));
-            return statuses.Any(status =>
-                status.ProductId == viper.Descriptor.ProductId &&
-                status.Status != RazerPairingProtocol.WirelessLinkConnected);
-        }
-        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
-        {
-            return false;
-        }
     }
 
     public async ValueTask<int> SetViperPollingRateAsync(

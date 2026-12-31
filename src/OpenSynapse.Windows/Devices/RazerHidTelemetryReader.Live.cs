@@ -47,4 +47,34 @@ internal sealed partial class RazerHidTelemetryReader
 
         return new RazerHidLiveTelemetryReadResult(batteryPercent, wirelessLinkDown, errors);
     }
+
+    private void RememberSleepingMouse(ResolvedRazerDevice mouse)
+    {
+        _sleepingMouse = mouse.Descriptor;
+        _retryBatteryAt = Environment.TickCount64 + 10_000;
+    }
+
+    /// <summary>
+    /// The dongle answers 0xBF itself, so it keeps reporting a device that sleeps or is
+    /// switched off. A missing answer means the receiver itself is unhappy, not the mouse.
+    /// </summary>
+    private async ValueTask<bool> IsWirelessLinkDownAsync(
+        ResolvedRazerDevice viper,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await _client.QueryAsync(viper, CapabilityIds.WirelessLinkStatusGet, cancellationToken)
+                .ConfigureAwait(false);
+            var statuses = RazerPairingProtocol.ParseMultipleDeviceWirelessConnectionStatusV2(
+                response, RazerCapabilityClient.CreateRequest(viper, CapabilityIds.WirelessLinkStatusGet));
+            return statuses.Any(status =>
+                status.ProductId == viper.Descriptor.ProductId &&
+                status.Status != RazerPairingProtocol.WirelessLinkConnected);
+        }
+        catch (Exception exception) when (RazerCapabilityClient.IsExpectedHardwareException(exception))
+        {
+            return false;
+        }
+    }
 }
