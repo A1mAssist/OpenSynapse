@@ -21,14 +21,16 @@ internal sealed class ChromaAccessorySessions<T>(
     internal T? FindForInput(int productId, string? instanceId)
     {
         T? fallback = null;
+        var matches = 0;
         foreach (var (connection, session) in _sessions.Values)
         {
             if (connection.ProductId != productId) continue;
-            if (string.IsNullOrWhiteSpace(instanceId)) return session;
-            if (StringComparer.OrdinalIgnoreCase.Equals(instanceId, connection.InstanceId)) return session;
-            if (string.IsNullOrWhiteSpace(connection.InstanceId)) fallback = session;
+            if (!string.IsNullOrWhiteSpace(instanceId) &&
+                StringComparer.OrdinalIgnoreCase.Equals(instanceId, connection.InstanceId)) return session;
+            matches++;
+            if (string.IsNullOrWhiteSpace(instanceId) || string.IsNullOrWhiteSpace(connection.InstanceId)) fallback = session;
         }
-        return fallback;
+        return matches == 1 ? fallback : null;
     }
 
     private static bool SameEndpoint(RazerChromaDeviceConnection a, RazerChromaDeviceConnection b) =>
