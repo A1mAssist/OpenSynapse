@@ -521,7 +521,7 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Devices/WindowsHidDiscovery.cs",
-      "maxLines": 879
+      "maxLines": 866
     },
     {
       "path": "src/OpenSynapse.Windows/Input/MacroInputHook.Hook.cs",

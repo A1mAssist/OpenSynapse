@@ -7,17 +7,17 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
 {
-    private readonly RazerDeviceRegistry _registry;
+    private readonly IHidDiscoveryCatalog _registry;
     private readonly Action<string>? _diagnosticLog;
     private readonly HashSet<string> _loggedUnmatchedInterfaces = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _diagnosticSync = new();
 
     public WindowsHidDiscovery()
-        : this(RazerDeviceRegistry.BuiltIn)
+        : this(new RazerHidDiscoveryCatalog(RazerDeviceRegistry.BuiltIn))
     {
     }
 
-    internal WindowsHidDiscovery(RazerDeviceRegistry registry, Action<string>? diagnosticLog = null)
+    internal WindowsHidDiscovery(IHidDiscoveryCatalog registry, Action<string>? diagnosticLog = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _diagnosticLog = diagnosticLog;
@@ -31,7 +31,7 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
 
     public static ValueTask<DeviceSnapshot> DiscoverAllAsync(CancellationToken cancellationToken = default)
     {
-        var discovery = new WindowsHidDiscovery(RazerDeviceRegistry.BuiltIn);
+        var discovery = new WindowsHidDiscovery();
         return new ValueTask<DeviceSnapshot>(Task.Run(
             () => discovery.Discover(cancellationToken, collapseProductIds: false), cancellationToken));
     }
@@ -303,8 +303,7 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
                         }
                     }
 
-                    var manifest = _registry.Find(vendorId, productId);
-                    if (manifest is null)
+                    if (_registry.FindControl(vendorId, productId) is not { } target)
                     {
                         if (metadata is not null)
                         {
@@ -314,14 +313,13 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
                     }
 
                     metadata ??= ProbeInterfaceMetadata(path);
-                    var isControlChannel = MatchesCollection(
-                        manifest.Collection,
+                    var isControlChannel = target.Matches(
                         metadata.UsagePage,
                         metadata.Usage,
                         metadata.FeatureReportByteLength);
                     var descriptor = new DeviceDescriptor(
                         path,
-                        manifest.DisplayName,
+                        target.DisplayName,
                         vendorId,
                         productId,
                         isControlChannel ? metadata.Access : DeviceAccessState.BusyOrUnavailable,
@@ -329,8 +327,8 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
                         metadata.FeatureReportByteLength,
                         metadata.UsagePage,
                         metadata.Usage,
-                        manifest.ProtocolFamily,
-                        manifest.Category);
+                        target.ProtocolFamily,
+                        target.Category);
 
                     var deviceKey = (vendorId, productId);
                     if (collapseProductIds && deviceIndexes.TryGetValue(deviceKey, out var existingIndex))
@@ -441,9 +439,7 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
     {
         if (_diagnosticLog is null ||
             (!IsBluetoothHidPath(path) &&
-             metadata.VendorId != 0x1532 &&
-             !metadata.Manufacturer.Contains("Razer", StringComparison.OrdinalIgnoreCase) &&
-             !metadata.Product.Contains("Razer", StringComparison.OrdinalIgnoreCase)))
+             !_registry.ShouldLogUnknown(metadata.VendorId, metadata.Manufacturer, metadata.Product)))
         {
             return;
         }
@@ -616,15 +612,6 @@ public sealed partial class WindowsHidDiscovery : IDeviceDiscovery
         var terminator = text.IndexOf('\0');
         return (terminator >= 0 ? text[..terminator] : text).Trim();
     }
-
-    internal static bool MatchesCollection(
-        RazerHidCollection collection,
-        ushort usagePage,
-        ushort usage,
-        ushort featureReportByteLength) =>
-        usagePage == collection.UsagePage &&
-        usage == collection.Usage &&
-        featureReportByteLength == collection.FeatureReportLength;
 
     private sealed record InterfaceProbe(
         bool IsControlChannel,

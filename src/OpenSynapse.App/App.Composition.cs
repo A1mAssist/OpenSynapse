@@ -135,7 +135,7 @@ public partial class App
         _razerHidDeviceService.BatteryObserved += OnPeripheralBatteryObserved;
         var viewModel = new MainViewModel(
             new WindowsHidDiscovery(
-                registryLoad.Registry,
+                new RazerHidDiscoveryCatalog(registryLoad.Registry),
                 message => _diagnosticLog.TryWrite("razer-hid", message)),
             new RazerDeviceTelemetryReader(razerTransport, registryLoad.Registry,
                 () => _behaviorSettings.BladePerformanceCompatibilityEnabled),
