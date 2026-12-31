@@ -45,6 +45,15 @@ internal sealed class OledFlashUpload(
         }
     }
 
+    // After verification a changed slot may belong to another writer. Never compensate this read.
+    internal async Task<RazerOledStoredImageInfo> ReadFinalAsync(RazerOledFlashTransfer transfer, CancellationToken token)
+    {
+        var final = await read(token).ConfigureAwait(false);
+        if (!final.Matches(transfer.Guid, transfer.Checksum))
+            throw new InvalidDataException($"{readbackLabel} slot changed after verification. Check the slot before retrying.");
+        return final;
+    }
+
     private async Task SendAsync(byte[] packet, OledFlashWire.Retry retry, CancellationToken token)
     {
         var report = wire.WrapReport(packet);

@@ -107,9 +107,7 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
                 exception);
         }
 
-        var verified = await ReadOledImageInfoCoreAsync(
-            request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
-        var fps = verified.FramesPerSecond;
+        var verified = await upload.ReadFinalAsync(transfer, cancellationToken).ConfigureAwait(false);
         s_oledContentCache[cacheKey] = new(raw, transfer.Guid, transfer.Checksum, request.FrameIntervalMs);
         progress?.Report(100);
         return new RazerOledContentUploadResult(
@@ -120,7 +118,7 @@ public sealed partial class RazerKeyboardService : IRazerOledContentService
             totalPackets,
             guid,
             info.Checksum,
-            fps,
+            verified.FramesPerSecond,
             PreviousContentRestored: false,
             PreviousContentUnknown: previousInfo.Valid && !hadCachedPrevious,
             Warning: null);

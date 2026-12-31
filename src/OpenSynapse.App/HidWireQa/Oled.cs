@@ -179,16 +179,18 @@ internal static partial class HidWireQa
             using var stop = new CancellationTokenSource();
             var reads = 0;
             OledFlashUpload Create() => new(wire, Exchange, _ => Task.FromResult(new RazerOledStoredImageInfo(
-                RazerOledImageKind.HomeImage, 1, 1, true, ++reads == 1 ? new byte[20] : guid, image.Checksum, null)),
+                RazerOledImageKind.HomeImage, 1, 1, true, ++reads == 2 ? guid : new byte[20], image.Checksum, null)),
                 "OLED", "OLED");
             var upload = Create();
             Check(upload.SendAndVerifyAsync(transfer, null, default).GetAwaiter().GetResult() == 2 &&
                 upload.HeaderAccepted && reads == 2 && replies.Count == 3, "OLED stale GUID polls without rewriting");
+            Reject<InvalidDataException>(() => upload.ReadFinalAsync(transfer, default).GetAwaiter().GetResult());
+            Check(reads == 3 && replies.Count == 3, "OLED changed after verification: no success or rewrite");
             var unsupported = Create();
             Reject<NotSupportedException>(() => unsupported.SendAndVerifyAsync(transfer, null, default).GetAwaiter().GetResult());
             Check(!unsupported.HeaderAccepted && replies.Count == 2, "OLED unsupported header cannot authorize recovery");
             Reject<OperationCanceledException>(() => Create().SendAndVerifyAsync(transfer, null, stop.Token).GetAwaiter().GetResult());
-            Check(reads == 2 && replies.Count == 0, "OLED cancel stops retries and verification");
+            Check(reads == 3 && replies.Count == 0, "OLED cancel stops retries and verification");
 
             Task<byte[]?> Exchange(byte[] report, Func<byte[], bool> match, CancellationToken token)
             {

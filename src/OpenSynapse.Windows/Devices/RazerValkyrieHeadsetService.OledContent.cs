@@ -98,8 +98,7 @@ public sealed partial class RazerValkyrieHeadsetService : IRazerOledContentServi
                 exception);
         }
 
-        var verified = await ReadOledImageInfoCoreAsync(
-            request.Kind, request.UserSlot, hardwareSlot, cancellationToken).ConfigureAwait(false);
+        var verified = await upload.ReadFinalAsync(transfer, cancellationToken).ConfigureAwait(false);
         _billieContentCache[key] = new(raw, transfer.Guid, transfer.Checksum, request.FrameIntervalMs);
         progress?.Report(100);
         return new RazerOledContentUploadResult(
