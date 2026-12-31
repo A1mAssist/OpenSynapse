@@ -123,6 +123,26 @@ public partial class App
                 "Keyboard shortcut not consumed.");
             await ExpectAsync("bound");
             Check(started.ElapsedMilliseconds >= 80, "Shortcut discarded the first step's own delay.");
+
+            using var hook = new MacroInputHook(handle) { IsPlaybackActive = () => runtime.IsPlaying };
+            profile.Macros[0].Enabled = false;
+            var middle = new MacroInput { Kind = MacroInputKind.MouseButton, MouseButton = 3 };
+            foreach (var (input, injected) in new[] { (f13, 0x10u), (middle, 1u) })
+            {
+                profile.Shortcuts.MacroPlaybackStart = input;
+                workspace.RefreshMacroState();
+                for (var press = 0; press < 2; press++)
+                {
+                    Check(hook.DispatchKeyOrButton(input, true, injected, 42) && runtime.IsPlaying,
+                        "A driver shortcut stayed latched after release.");
+                    Check(!hook.DispatchKeyOrButton(input, false, injected, WindowsMacroInputSink.InjectionTag) &&
+                        !hook.DispatchKeyOrButton(input, false, injected, 43) &&
+                        !hook.DispatchKeyOrButton(stop, true, 0x10, 42), "Unrelated injected input reached playback.");
+                    Check(hook.DispatchKeyOrButton(input, true, injected, 42) &&
+                        hook.DispatchKeyOrButton(input, false, injected, 42), "Driver repeat or release escaped playback.");
+                    await ExpectAsync("bound");
+                }
+            }
         }
         finally { workspace.Dispose(); }
     }

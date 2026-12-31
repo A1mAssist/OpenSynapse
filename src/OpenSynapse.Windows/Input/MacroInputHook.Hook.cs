@@ -356,30 +356,6 @@ public sealed partial class MacroInputHook : IDisposable
 
         try
         {
-            var data = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
-            var injected = (data.Flags & LlkhfInjected) != 0;
-            var ours = data.ExtraInfo == WindowsMacroInputSink.InjectionTag ||
-                data.ExtraInfo == RazerFilterMacroInputSink.MouseInjectionTag;
-            var playing = PlaybackActive();
-            // The driver re-injects the keys it rewrites; dropping every injected
-            // key hides those. Only a playback can be our own untagged output.
-            if (ours || (injected && playing))
-            {
-                if (MacroInputTrace.Enabled)
-                {
-                    Trace(
-                        $"hook keyboard ignored injected vk=0x{data.VirtualKey:X2} " +
-                        $"scan=0x{data.ScanCode:X2} flags=0x{data.Flags:X} " +
-                        $"extra=0x{data.ExtraInfo:X} msgExtra=0x{GetMessageExtraInfo():X} " +
-                        $"ours={ours} playing={playing}");
-                }
-                return CallNextHookEx(0, code, wParam, lParam);
-            }
-            if (!injected)
-            {
-                PhysicalInputTracker.NoteKeyboard();
-            }
-
             var message = unchecked((uint)wParam);
             var isDown = message is WmKeyDown or WmSysKeyDown;
             if (!isDown && message is not (WmKeyUp or WmSysKeyUp))
@@ -387,25 +363,16 @@ public sealed partial class MacroInputHook : IDisposable
                 return CallNextHookEx(0, code, wParam, lParam);
             }
 
-            if (MacroInputTrace.Enabled)
-            {
-                Trace(
-                    $"hook keyboard vk=0x{data.VirtualKey:X2} scan=0x{data.ScanCode:X2} " +
-                    $"down={isDown} flags=0x{data.Flags:X}");
-            }
-            var virtualKey = checked((int)data.VirtualKey);
+            var data = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
             var input = new MacroInput
             {
                 Kind = MacroInputKind.Keyboard,
-                VirtualKey = virtualKey,
+                VirtualKey = checked((int)data.VirtualKey),
                 ScanCode = checked((int)data.ScanCode),
                 Extended = (data.Flags & LlkhfExtended) != 0,
             };
-
-            // The event carries the modifier state from before its own key is applied.
-            var value = CreateEvent(input, isDown);
-            UpdateModifierState(virtualKey, isDown);
-            return _handler(value) ? 1 : CallNextHookEx(0, code, wParam, lParam);
+            return DispatchKeyOrButton(input, isDown, data.Flags, data.ExtraInfo)
+                ? 1 : CallNextHookEx(0, code, wParam, lParam);
         }
         catch
         {
@@ -435,7 +402,6 @@ public sealed partial class MacroInputHook : IDisposable
             }
 
             var data = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
-            var playing = PlaybackActive();
             if (data.ExtraInfo == WindowsMacroInputSink.InjectionTag ||
                 data.ExtraInfo == RazerFilterMacroInputSink.MouseInjectionTag)
             {
@@ -448,13 +414,10 @@ public sealed partial class MacroInputHook : IDisposable
                 }
                 return CallNextHookEx(0, code, wParam, lParam);
             }
-            if ((data.Flags & LlMhInjected) == 0)
-            {
-                PhysicalInputTracker.NoteMouse();
-            }
-
             if (message is WmMouseWheel or WmMouseHWheel)
             {
+                if ((data.Flags & LlMhInjected) == 0) PhysicalInputTracker.NoteMouse();
+                var playing = PlaybackActive();
                 if ((data.Flags & LlMhInjected) != 0 && playing)
                 {
                     if (MacroInputTrace.Enabled)
@@ -494,33 +457,54 @@ public sealed partial class MacroInputHook : IDisposable
                 WmXButtonUp => (false, GetXButton(data.MouseData)),
                 _ => (false, 0),
             };
-            var accepted = button != 0 &&
-                MacroMouseInputPolicy.AcceptsMouseButton(
-                    data.Flags, data.ExtraInfo, button, playing);
-            if (MacroInputTrace.Enabled)
-            {
-                Trace(
-                    $"hook mouse button={button} down={isDown} flags=0x{data.Flags:X} " +
-                    $"extra=0x{data.ExtraInfo:X} msgExtra=0x{GetMessageExtraInfo():X} " +
-                    $"playing={playing} accepted={accepted}");
-            }
-            if (!accepted)
-            {
-                return CallNextHookEx(0, code, wParam, lParam);
-            }
-
-            var input = new MacroInput
-            {
-                Kind = MacroInputKind.MouseButton,
-                MouseButton = button,
-            };
-            var handled = _handler(CreateEvent(input, isDown, data.X, data.Y));
+            if (button == 0) return CallNextHookEx(0, code, wParam, lParam);
+            var input = new MacroInput { Kind = MacroInputKind.MouseButton, MouseButton = button };
+            var handled = DispatchKeyOrButton(input, isDown, data.Flags, data.ExtraInfo, data.X, data.Y);
             return handled ? 1 : CallNextHookEx(0, code, wParam, lParam);
         }
         catch
         {
             return CallNextHookEx(0, code, wParam, lParam);
         }
+    }
+
+    // Only the hook thread touches these presses. A driver can remap a side button to F13:
+    // its down starts playback, but its matching up must still reach the runtime during playback.
+    private readonly Dictionary<(MacroInputKind, int, bool), nuint> _claimedDriverKeys = [];
+
+    internal bool DispatchKeyOrButton(MacroInput input, bool isDown, uint flags, nuint extraInfo, int x = 0, int y = 0)
+    {
+        var keyboard = input.Kind == MacroInputKind.Keyboard;
+        var injected = (flags & (keyboard ? LlkhfInjected : LlMhInjected)) != 0;
+        var playing = PlaybackActive();
+        var ours = extraInfo == WindowsMacroInputSink.InjectionTag || extraInfo == RazerFilterMacroInputSink.MouseInjectionTag;
+        var accepted = keyboard ? !ours && (!injected || !playing)
+            : MacroMouseInputPolicy.AcceptsMouseButton(flags, extraInfo, input.MouseButton, playing);
+        var key = (input.Kind, keyboard ? input.VirtualKey : input.MouseButton, input.Extended);
+        var paired = !ours && injected && _claimedDriverKeys.TryGetValue(key, out var source) && source == extraInfo;
+        if (MacroInputTrace.Enabled)
+        {
+            var description = keyboard ? $"keyboard vk=0x{input.VirtualKey:X2} scan=0x{input.ScanCode:X2}" : $"mouse button={input.MouseButton}";
+            Trace($"hook {description} down={isDown} flags=0x{flags:X} extra=0x{extraInfo:X} msgExtra=0x{GetMessageExtraInfo():X} " +
+                $"ours={ours} playing={playing} accepted={accepted} paired={paired}");
+        }
+        if (!accepted)
+        {
+            if (!paired) return false;
+            if (isDown) return true; // Swallow repeats without starting another macro.
+        }
+        if (!injected)
+        {
+            if (keyboard) PhysicalInputTracker.NoteKeyboard();
+            else PhysicalInputTracker.NoteMouse();
+        }
+        if (!isDown) _claimedDriverKeys.Remove(key);
+        // The event carries the modifier state from before its own key is applied.
+        var value = CreateEvent(input, isDown, x, y);
+        if (keyboard) UpdateModifierState(input.VirtualKey, isDown);
+        var handled = _handler(value);
+        if (injected && isDown && handled) _claimedDriverKeys[key] = extraInfo;
+        return handled;
     }
 
     private delegate nint LowLevelKeyboardProc(int code, nint wParam, nint lParam);
