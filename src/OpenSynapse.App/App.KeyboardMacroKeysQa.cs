@@ -17,7 +17,7 @@ public partial class App
     {
         foreach (ushort pid in new ushort[] { 0x02C2, 0x02C4, 0x02CC, 0x02C9 })
         {
-            var fake = new Views.DevicesPage.KeyboardMappingPreviewTransport { KeyList = [31, 160] };
+            var fake = new KeyboardMappingPreviewTransport { KeyList = [31, 160] };
             var service = new RazerKeyboardService(fake, "qa", TimeSpan.Zero, productId: pid);
             var ids = await service.GetMappingButtonIdsAsync();
             int count = pid is 0x02C2 or 0x02C4 ? 5 : 4;
@@ -35,20 +35,20 @@ public partial class App
             Require(RazerKeyboardExtraKeyCatalog.KeyTableMacroIds(pid).Count == 0 &&
                 RazerKeyboardExtraKeyCatalog.DescribeResourceKey(pid, 160) is null, $"{pid:X4}: phantom M keys");
 
-        var mixed = new Views.DevicesPage.KeyboardMappingPreviewTransport { ButtonList = [31] };
+        var mixed = new KeyboardMappingPreviewTransport { ButtonList = [31] };
         var dual = new RazerKeyboardService(mixed, "qa", TimeSpan.Zero, productId: 0x02C4);
         Require(await dual.GetMappingButtonIdsAsync() is [31, 160, 161, 162, 163, 164] &&
             (await dual.GetMappingAssignmentAsync(31, 0)).Data is [0, 5] &&
             (await dual.GetMappingAssignmentAsync(160, 0)).Data is [0, 4] && mixed.Writes == 0,
             "M keys displaced the normal button protocol");
-        var hid = new Views.DevicesPage.KeyboardMappingPreviewTransport { Unreadable = 160 };
+        var hid = new KeyboardMappingPreviewTransport { Unreadable = 160 };
         var blocked = new RazerKeyboardService(hid, "qa", TimeSpan.Zero, productId: 0x02C2);
         Require((await blocked.GetMappingButtonIdsAsync()).Count == 0 && hid.Writes == 0, "Unverified key table admitted");
         await VerifyWirelessMacroKeyAsync(hid);
         return "PASS dedicated M keys: wired/dongle IDs, mixed tables, native F13, private M5, instance, rollback, unbind";
     }
 
-    private static async Task VerifyWirelessMacroKeyAsync(Views.DevicesPage.KeyboardMappingPreviewTransport hid)
+    private static async Task VerifyWirelessMacroKeyAsync(KeyboardMappingPreviewTransport hid)
     {
         hid.Unreadable = 162;
         var document = ProfileDocument.CreateDefault();

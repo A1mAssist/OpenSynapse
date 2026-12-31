@@ -35,7 +35,7 @@ public partial class App
     private async Task<string> VerifyJoroProfileCycleAsync()
     {
         const ushort pid = 0x02CD;
-        var hid = new Views.DevicesPage.KeyboardMappingPreviewTransport { Active = 2, Unreadable = 129 };
+        var hid = new KeyboardMappingPreviewTransport { Active = 2, Unreadable = 129 };
         RazerHuntsmanV3ProKeys.TryGetMappingButtonIds(pid, out var ids);
         foreach (var id in ids)
         foreach (byte layer in new byte[] { 0, 1 })
