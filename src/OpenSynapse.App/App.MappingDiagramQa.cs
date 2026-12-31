@@ -117,26 +117,47 @@ public partial class App
         var hid = new RazerHidDeviceViewModel.KeyboardAutoApplyQaTransport();
         object device = keyboard ? RazerKeyboardViewModel.CreateKeyEditorPreview(mapping, product) :
             RazerHidDeviceViewModel.CreateAnalogJoystickSelectionQaModel(hid, mapping);
-        var page = new DevicesPage();
-        page.Shutdown();
-        var (panel, view) = page.DetachKeyEditorPreview(keyboard);
+        var page = keyboard ? new DevicesPage(null) : new DevicesPage();
+        var (panel, view) = keyboard ? (null, null) : page.DetachHidKeyEditorPreview();
+        if (!keyboard) page.Shutdown();
         var result = new TextBlock { Text = "Loading keyboard", TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(result, "QaDiagramResult");
         var root = new StackPanel { Spacing = 12, Padding = new Thickness(24), Background = (Brush)Resources["CanvasBrush"] };
         root.Children.Add(result);
-        root.Children.Add(panel);
+        root.Children.Add(keyboard ? page : panel!);
         _mappingDiagramQaWindow = new Window { Title = $"Key editor QA {product:X4}", Content = new ScrollViewer { Content = root } };
         _mappingDiagramQaWindow.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1230, 1030));
         var output = Environment.GetEnvironmentVariable("OPENSSYNAPSE_KEY_EDITOR_QA_RESULT");
-        _mappingDiagramQaWindow.Closed += async (_, _) => { if (device is IAsyncDisposable disposable) await disposable.DisposeAsync(); };
+        _mappingDiagramQaWindow.Closed += async (_, _) =>
+        {
+            if (keyboard) page.Shutdown();
+            if (device is IAsyncDisposable disposable) await disposable.DisposeAsync();
+        };
         root.Loaded += async (_, _) =>
         {
             try
             {
-                panel.DataContext = device;
+                if (device is RazerKeyboardViewModel manual)
+                {
+                    var (devicePanel, sections, cache) = page.OpenPanelQa("keyboard");
+                    devicePanel.DataContext = manual;
+                    sections.SetContext("qa-trigger-only");
+                    sections.Select("DeviceGroupKeys");
+                    panel = (StackPanel?)cache.Loaded("KeyboardKeyEditor") ??
+                        throw new InvalidOperationException("The trigger-only card was not loaded.");
+                    view = panel.Children.OfType<RazerMappingView>().Single();
+                    for (var i = 0; i < 150 && mapping.KeyboardLayout is null; i++) await Task.Delay(100);
+                    view.VerifyTriggerOnlyDiagram();
+                    if (transport.Reads != 0 || mapping.IsLoaded)
+                        throw new InvalidOperationException("The trigger-only editor read the mapping table.");
+                    await CaptureAsync(panel);
+                    manual.EnableKeyEditorMappingPreview();
+                    view.ExpandEditor();
+                }
+                else panel!.DataContext = device;
                 for (var i = 0; i < 150 && (!mapping.IsLoaded || mapping.KeyboardLayout is null); i++) await Task.Delay(100);
                 var reads = transport.Reads;
-                view.VerifySharedKeys();
+                view!.VerifySharedKeys();
                 if (device is RazerKeyboardViewModel { Analog: { } editor })
                 {
                     await editor.LoadAsync();
@@ -148,9 +169,7 @@ public partial class App
                 await Task.Delay(500);
                 if (transport.Writes != 0 || transport.Reads != reads || hid.Requests.Count != 0)
                     throw new InvalidOperationException("Switching editors contacted hardware.");
-                panel.UpdateLayout();
-                await CaptureElementAsync(panel, Path.Combine(OpenSynapse.Core.Storage.AppDataPaths.Root, "keys.png"),
-                    (int)Math.Ceiling(panel.ActualWidth), (int)Math.Ceiling(panel.ActualHeight));
+                if (!keyboard) await CaptureAsync(panel!);
                 result.Text = $"PASS {product:X4} · shared diagram, selection, drafts, no writes";
             }
             catch (Exception exception) { result.Text = "FAIL " + exception; }
@@ -169,6 +188,13 @@ public partial class App
             window.Show(false);
         }
         return true;
+
+        static async Task CaptureAsync(StackPanel panel)
+        {
+            panel.UpdateLayout();
+            await CaptureElementAsync(panel, Path.Combine(OpenSynapse.Core.Storage.AppDataPaths.Root, "keys.png"),
+                (int)Math.Ceiling(panel.ActualWidth), (int)Math.Ceiling(panel.ActualHeight));
+        }
     }
 
     private bool LaunchGamepadMappingDiagramQa()

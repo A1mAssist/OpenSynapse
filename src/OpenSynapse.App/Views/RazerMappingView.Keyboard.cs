@@ -20,7 +20,7 @@ public sealed partial class RazerMappingView
     private Dictionary<byte, AnalogKeyKeyViewModel> _triggerKeys = [];
     private bool _editingTriggers;
 
-    internal void AttachTriggers(FrameworkElement editor, FrameworkElement diagram)
+    internal void AttachTriggers(FrameworkElement editor, FrameworkElement? diagram = null)
     {
         _triggerEditor = editor;
         _triggerDiagram = diagram;
@@ -28,7 +28,9 @@ public sealed partial class RazerMappingView
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
         {
             BindTriggers();
-            if (Visibility == Visibility.Visible && IsLoaded) Mapping?.StartVisualLoad();
+            if (Visibility != Visibility.Visible || !IsLoaded) return;
+            Mapping?.StartVisualLoad();
+            RequestLoadIfVisible();
         });
         BindTriggers();
     }
@@ -134,8 +136,10 @@ public sealed partial class RazerMappingView
     private void ShowKeyMode(bool triggers)
     {
         var shared = _triggerKeys.Count > 0;
-        _editingTriggers = shared && triggers;
-        KeyModes.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
+        var canMap = MappingAvailability == Visibility.Visible;
+        _editingTriggers = shared && (triggers || !canMap);
+        KeyModes.Visibility = shared && canMap ? Visibility.Visible : Visibility.Collapsed;
+        TriggerOnlyTitle.Visibility = shared && !canMap ? Visibility.Visible : Visibility.Collapsed;
         CollapseButton.VerticalAlignment = shared ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         MappingTitle.Visibility = MappingHint.Visibility = shared ? Visibility.Collapsed : Visibility.Visible;
         // Only the dual-mode editor puts mapping feedback and commands below the shared diagram.
@@ -152,19 +156,18 @@ public sealed partial class RazerMappingView
     private void UpdateTriggerPanel()
     {
         MappingDetails.Visibility = _editingTriggers ? Visibility.Collapsed : MappingBody.Visibility;
-        if (_triggerEditor is null || _triggerDiagram is null) return;
+        if (_triggerEditor is null) return;
         var shared = _triggerKeys.Count > 0;
         _triggerEditor.Visibility = !shared || (_editingTriggers && MappingBody.Visibility == Visibility.Visible)
             ? Visibility.Visible : Visibility.Collapsed;
         var missing = _editingTriggers ? _triggerKeys.Values.Where(key => !_keyboardPathsByButton.ContainsKey(key.KeyId)).ToArray() : [];
-        // Without usable art keep the original keyboard grid. With partial art expose just the missing keys.
-        var useGrid = !shared || missing.Length == _triggerKeys.Count;
-        _triggerDiagram.Visibility = useGrid ? Visibility.Visible : Visibility.Collapsed;
+        var useGrid = _triggerDiagram is not null && (!shared || missing.Length == _triggerKeys.Count);
+        if (_triggerDiagram is { } diagram) diagram.Visibility = useGrid ? Visibility.Visible : Visibility.Collapsed;
         KeyboardSurface.Visibility = _editingTriggers && useGrid ? Visibility.Collapsed : Visibility.Visible;
         TriggerHint.Visibility = _editingTriggers && !useGrid ? Visibility.Visible : Visibility.Collapsed;
-        var partial = missing.Length > 0 && missing.Length < _triggerKeys.Count;
-        MissingTriggerKeys.Visibility = partial ? Visibility.Visible : Visibility.Collapsed;
-        TriggerFallback.ItemsSource = partial ? missing : null;
+        var useList = missing.Length > 0 && !useGrid;
+        MissingTriggerKeys.Visibility = useList ? Visibility.Visible : Visibility.Collapsed;
+        TriggerFallback.ItemsSource = useList ? missing : null;
         foreach (var media in KeyboardCanvas.Children.OfType<Button>()) media.IsEnabled = !_editingTriggers;
         UpdateTriggerTooltips();
     }
@@ -250,7 +253,6 @@ public sealed partial class RazerMappingView
         // Per-key actuation writes layer 0 only. Keep the layer editor for HyperShift and partial reads.
         InlineActuation.Visibility = mapping?.SelectedRow is { ActuationVisibility: Visibility.Visible } row &&
             (mapping.LayerIndex != 0 || !UsesTriggerEditor(row.ButtonId)) ? Visibility.Visible : Visibility.Collapsed;
-        if (mapping?.KeyboardLayout is not { } layout) return;
         if (_editingTriggers)
         {
             var keys = _triggerKeys.Values.Where(key => key.IsSelected).ToArray();
@@ -262,6 +264,7 @@ public sealed partial class RazerMappingView
             };
             TriggerFallback.IsEnabled = _triggerModel is not KeyboardAnalogViewModel { CanEdit: false };
         }
+        if (mapping?.KeyboardLayout is not { } layout) return;
 
         var accent = Application.Current.Resources["AccentBrush"] as Brush ??
             new SolidColorBrush(Color.FromArgb(255, 0x44, 0xD6, 0x2C));
@@ -304,6 +307,14 @@ public sealed partial class RazerMappingView
     }
 
 #if DEBUG
+    internal void VerifyTriggerOnlyDiagram()
+    {
+        if (!IsLoaded || Visibility != Visibility.Visible || KeyModes.Visibility != Visibility.Collapsed ||
+            !_editingTriggers || _triggerDiagram is not null || _triggerEditor?.Visibility != Visibility.Visible ||
+            !_keyboardPathsByButton.ContainsKey(18) || !SelectKeyboardKey("W") || !_triggerKeys[18].IsSelected)
+            throw new InvalidOperationException("The trigger-only editor did not use the shared SVG or select W.");
+    }
+
     internal void VerifyRapidTriggerPreview()
     {
         var key = _triggerKeys[18];
@@ -358,7 +369,7 @@ public sealed partial class RazerMappingView
         var after = DiagramBounds();
         Require(MappingBar.Visibility == Visibility.Collapsed && after == bounds,
             $"Switching editors moved the keyboard: {bounds} -> {after}, layers={layerHeight}, trigger={TriggerHint.ActualHeight}.");
-        Require(_triggerEditor?.Visibility == Visibility.Visible && _triggerDiagram?.Visibility == Visibility.Collapsed &&
+        Require(_triggerEditor?.Visibility == Visibility.Visible && _triggerDiagram?.Visibility != Visibility.Visible &&
             MappingDetails.Visibility == Visibility.Collapsed && _triggerKeys[18].IsSelected, "Trigger target did not follow W.");
         SelectKeyboardKey("A");
         Require(_triggerKeys[31].IsSelected && !_triggerKeys[18].IsSelected, "Single selection kept the previous key.");

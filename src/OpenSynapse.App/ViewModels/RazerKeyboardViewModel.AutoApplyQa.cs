@@ -10,7 +10,9 @@ public sealed partial class RazerKeyboardViewModel
     internal static RazerKeyboardViewModel CreateKeyEditorPreview(RazerHidMappingViewModel mapping, ushort productId) =>
         new(new("qa-keyboard", productId, "QA", 91, false), new AutoApplyTransport { DeadZone = (byte)(productId == 0x02E6 ? 12 : 5) },
             () => ProfileDocument.CreateDefault(), _ => Task.FromResult(true))
-        { _mapping = mapping, MappingVisibility = Microsoft.UI.Xaml.Visibility.Visible };
+        { _mapping = mapping };
+
+    internal void EnableKeyEditorMappingPreview() => MappingVisibility = Microsoft.UI.Xaml.Visibility.Visible;
 
     internal static RazerKeyboardViewModel CreateFullscreenPollingPreview(
         ProfileDocument profile, Func<CancellationToken, Task<bool>> save)

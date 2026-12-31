@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using OpenSynapse.App.ViewModels;
 
 namespace OpenSynapse.App.Views;
@@ -8,7 +7,6 @@ namespace OpenSynapse.App.Views;
 public sealed partial class KeyboardAnalogEditor : UserControl
 {
     private CancellationTokenSource? _lifetime;
-    internal FrameworkElement Diagram => KeyDiagram;
 
     public KeyboardAnalogEditor()
     {
@@ -25,14 +23,6 @@ public sealed partial class KeyboardAnalogEditor : UserControl
     private KeyboardAnalogViewModel? ViewModel => DataContext as KeyboardAnalogViewModel;
     private CancellationToken Token => _lifetime?.Token ?? default;
 
-    private void AnalogKeyClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is ToggleButton { DataContext: AnalogKeyKeyViewModel key } toggle)
-        {
-            key.IsSelected = toggle.IsChecked == true;
-            ViewModel?.SynchronizeSelection();
-        }
-    }
     private void SelectAllClick(object sender, RoutedEventArgs e) => ViewModel?.SelectAll();
     private void ClearSelectionClick(object sender, RoutedEventArgs e) => ViewModel?.ClearSelection();
     private void AddSnapTapPairClick(object sender, RoutedEventArgs e) => ViewModel?.AddSnapTapPair();

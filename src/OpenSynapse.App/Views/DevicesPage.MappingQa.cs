@@ -11,10 +11,10 @@ namespace OpenSynapse.App.Views;
 
 public sealed partial class DevicesPage
 {
-    internal (StackPanel Panel, RazerMappingView Mapping) DetachKeyEditorPreview(bool keyboard)
+    internal (StackPanel Panel, RazerMappingView Mapping) DetachHidKeyEditorPreview()
     {
-        var panel = keyboard ? KeyboardPanel : RazerHidDevicePanel;
-        var mapping = keyboard ? KeyboardMapping : HidMapping;
+        var panel = RazerHidDevicePanel;
+        var mapping = HidMapping;
         ((StackPanel)PageScrollViewer.Content).Children.Remove(panel);
         foreach (var child in panel.Children.ToArray())
             if (child is not Border { Child: StackPanel content } || !content.Children.Contains(mapping))

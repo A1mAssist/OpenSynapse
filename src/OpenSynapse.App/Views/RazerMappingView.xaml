@@ -262,6 +262,8 @@
                Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <controls:SegmentedControl x:Name="KeyModes" HorizontalAlignment="Left" Visibility="Collapsed" />
+      <TextBlock x:Name="TriggerOnlyTitle" local:Localized.Uid="AnalogKeyPerKey" Visibility="Collapsed"
+                 FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" VerticalAlignment="Center" />
       <Grid x:Name="MappingBar" ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <StackPanel Spacing="3" VerticalAlignment="Center">
           <TextBlock x:Name="MappingTitle" local:Localized.Uid="RazerMappingTitle" FontSize="19" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />

@@ -26,7 +26,7 @@ public sealed partial class DevicesPage : UserControl
             case nameof(KeyboardModTapAutoApply): AttachKeyboard(KeyboardModTapAutoApply, device => device.PrepareModTapAutoApply(Lifetime)); break;
             case nameof(KeyboardOled) when Host is not null: KeyboardOledContentPanel.InitializePicker = Host.InitializePicker; break;
             case nameof(KeyboardKeyEditor):
-                KeyboardMapping.AttachTriggers(KeyboardTriggers, KeyboardTriggers.Diagram);
+                KeyboardMapping.AttachTriggers(KeyboardTriggers);
                 ObserveTriggerEditor(KeyboardTriggers);
                 break;
             case nameof(HidKeyEditor):
