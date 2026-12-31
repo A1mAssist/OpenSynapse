@@ -36,6 +36,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Mouse side-button macros**: mapped side buttons still trigger macros while Shift, Ctrl or another modifier is held. An explicit binding for that combination takes priority.
 - **Mouse DPI**: the Viper V4 Pro firmware handles short presses to cycle DPI and long presses to power off. Bluetooth mice retain confirmed readings after partial DPI reads and attempt to restore previous values if verification is canceled after a write.
 - **Ambient lighting and idle timeout**: fixed a possible crash when screen color capture starts. Silent background audio sessions no longer prevent lights from turning off when idle. Muted video still counts as playback.
+- **Cooling pad custom curve**: editing temperature or RPM spin buttons no longer leaves a button repeating while the pointer stays over it. The numeric editors remain enabled during auto-apply, and edits made while a save is running are queued rather than dropped or replayed as extra clicks.
 - **Lighting Studio canvas**: selecting an overlapping device brings it to the front and keeps dragging and rotation tied to that device. Fixed a possible crash when closing Studio with a preview update pending.
 
 ## [1.8.3] - 2026-12-27

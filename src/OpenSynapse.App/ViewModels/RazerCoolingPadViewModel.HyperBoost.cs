@@ -51,6 +51,7 @@ public sealed partial class RazerCoolingPadViewModel
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(CanApplyFixedMode));
         OnPropertyChanged(nameof(CanApplyCurve));
+        OnPropertyChanged(nameof(CanEditCurvePoints));
     }
 
     private async Task RunHyperBoostTickAsync(int generation, CancellationToken cancellationToken)
