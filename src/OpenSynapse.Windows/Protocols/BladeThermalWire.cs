@@ -41,6 +41,7 @@ internal static class BladeThermalWire
     internal static readonly HidFeatureCommand SetTable = Read("setTable");
     internal static readonly HidFeatureCommand SetDutyCycle = Read("setDutyCycle");
     internal static readonly HidFeatureCommand SetMode = Read("setMode");
+    private static readonly int FanModeOffset = SetMode.Size - 1;
     internal static readonly HidFeatureCommand SetAdvancedMode = Read("setAdvancedMode");
     internal static readonly byte InfoClass = Info["classId"].Byte();
     internal static readonly int GpuOffset = Info["gpu"].Integer(1, FanInformation.Size - 2);
@@ -79,8 +80,31 @@ internal static class BladeThermalWire
     {
         var payload = new byte[SetMode.Size];
         WriteSelector(payload, profile, zone, performance);
-        payload[^1] = mode;
+        payload[FanModeOffset] = mode;
         return payload;
+    }
+
+    internal static void ValidateModeResponse(ReadOnlySpan<byte> request, ReadOnlySpan<byte> response,
+        byte expectedProfile, byte expectedZone)
+    {
+        if (!RazerFeatureReport.IsSuccessfulResponse(request, response, SetMode.Size, allowRemainingPacketsMismatch: true) ||
+            response[RazerFeatureReport.DataSizeOffset] > RazerFeatureReport.Frame.Capacity)
+            throw new InvalidOperationException("Blade returned an invalid performance and fan state report.");
+
+        // Older firmware can leave selectors at 0 instead of echoing the request.
+        var payload = response[RazerFeatureReport.ArgumentsOffset..];
+        var profile = payload[ObjectOffset];
+        if (profile != OmittedProfile && profile != expectedProfile)
+            throw new InvalidOperationException($"Blade returned the wrong thermal profile: {profile}.");
+        var zone = payload[FanOffset];
+        if (zone != OmittedProfile && zone != expectedZone)
+            throw new InvalidOperationException($"Blade returned the wrong fan zone: {zone}.");
+    }
+
+    internal static (byte Performance, byte Fan) ReadModeFields(ReadOnlySpan<byte> report)
+    {
+        var payload = report[RazerFeatureReport.ArgumentsOffset..];
+        return (payload[ValueOffset], payload[FanModeOffset]);
     }
 
     internal static HidFeatureCommand Read(string name) => HidFeatureCommand.Parse(Commands[name]);

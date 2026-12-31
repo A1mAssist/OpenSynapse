@@ -290,19 +290,19 @@ internal sealed partial class BladeFanTelemetryReader
         CancellationToken cancellationToken)
     {
         var reports = await ReadThermalReportsCoreAsync(device, cancellationToken);
-        var performance = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.ValueOffset;
-        var fan = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.SetMode.Size - 1;
-        var mode = ParsePerformanceMode(reports[0][performance]);
-        if (mode != ParsePerformanceMode(reports[1][performance]))
+        var cpu = BladeThermalWire.ReadModeFields(reports[0]);
+        var gpu = BladeThermalWire.ReadModeFields(reports[1]);
+        var mode = ParsePerformanceMode(cpu.Performance);
+        if (mode != ParsePerformanceMode(gpu.Performance))
             throw new InvalidOperationException(BladeCapabilityErrors.FanZonesPerformanceMismatch);
 
-        var reading = BladeFanReading.Parse(reports[0][fan]);
-        if (reading != BladeFanReading.Parse(reports[1][fan]))
+        var reading = BladeFanReading.Parse(cpu.Fan);
+        if (reading != BladeFanReading.Parse(gpu.Fan))
             throw new InvalidOperationException(BladeCapabilityErrors.FanZonesFanMismatch);
 
         // Every writer needs a restorable snapshot before even the first target,
         // power mask or zone write. Telemetry reads the reports independently.
-        return new BladeThermalState(mode, reading, reports[0][performance],
+        return new BladeThermalState(mode, reading, cpu.Performance,
             reading.ControlCommandFor(device.Descriptor.ProductId));
     }
 
@@ -317,20 +317,21 @@ internal sealed partial class BladeFanTelemetryReader
     {
         // The EC may expose one old zone just after a transition. Discard the
         // whole sample in that case, never combine zones from different polls.
-        var offset = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.ValueOffset;
-        var fan = RazerFeatureReport.ArgumentsOffset + BladeThermalWire.SetMode.Size - 1;
         for (var attempt = 0; ; attempt++)
         {
             var pair = await ReadThermalPairAsync(device, cancellationToken);
-            if (attempt >= 2 || (pair[0][offset] == pair[1][offset] && pair[0][fan] == pair[1][fan]) ||
-                pair.Any(report => !Enum.IsDefined((BladePerformanceMode)report[offset]) ||
-                                   !BladeFanReading.IsReadable(report[fan])))
+            var cpu = BladeThermalWire.ReadModeFields(pair[0]);
+            var gpu = BladeThermalWire.ReadModeFields(pair[1]);
+            if (attempt >= 2 || cpu == gpu || !IsReadable(cpu) || !IsReadable(gpu))
             {
                 return pair;
             }
 
             await Task.Delay(75, cancellationToken);
         }
+
+        static bool IsReadable((byte Performance, byte Fan) fields) =>
+            Enum.IsDefined((BladePerformanceMode)fields.Performance) && BladeFanReading.IsReadable(fields.Fan);
     }
 
     /// <summary>
@@ -345,28 +346,14 @@ internal sealed partial class BladeFanTelemetryReader
         var profileId = GetThermalProfileId(device);
         var request = RazerCapabilityClient.CreateRequest(device, CapabilityIds.ThermalStateGet);
         var reports = new List<byte[]>(2);
-        foreach (var zone in new byte[] { 0x01, 0x02 })
+        foreach (var zone in new[] { BladeFanProtocol.ZoneCpu, BladeFanProtocol.ZoneGpu })
         {
             var response = await _client.QueryAsync(
                 device,
                 CapabilityIds.ThermalStateGet,
                 BladeThermalWire.ModePayload(profileId, zone),
                 cancellationToken);
-            if (!RazerFeatureReport.IsSuccessfulResponse(request, response, BladeThermalWire.SetMode.Size, allowRemainingPacketsMismatch: true) ||
-                response[RazerFeatureReport.DataSizeOffset] > 80)
-                throw new InvalidOperationException("Blade returned an invalid performance and fan state report.");
-
-            // Older firmware can leave selectors at 0 instead of echoing the request.
-            var profile = response[RazerFeatureReport.ArgumentsOffset + BladeThermalWire.ObjectOffset];
-            if (profile != BladeThermalWire.OmittedProfile && profile != profileId)
-                throw new InvalidOperationException($"Blade returned the wrong thermal profile: {profile}.");
-
-            var selector = response[RazerFeatureReport.ArgumentsOffset + BladeThermalWire.FanOffset];
-            if (selector != BladeThermalWire.OmittedProfile && selector != zone)
-            {
-                throw new InvalidOperationException($"Blade returned the wrong fan zone: {selector}.");
-            }
-
+            BladeThermalWire.ValidateModeResponse(request, response, profileId, zone);
             reports.Add(response);
         }
 
@@ -473,13 +460,14 @@ internal sealed partial class BladeFanTelemetryReader
                 rpm,
                 device.MaximumWritableFanTargetRpm,
                 classId);
+        var size = request[RazerFeatureReport.DataSizeOffset];
         return _client.QueryCommandAsync(
             device,
             CapabilityIds.FanTargetGet,
-            0x01,
-            request.AsMemory(RazerFeatureReport.ArgumentsOffset, request[6]),
+            request[RazerFeatureReport.CommandIdOffset],
+            request.AsMemory(RazerFeatureReport.ArgumentsOffset, size),
             cancellationToken,
-            request[6]);
+            size);
     }
 
     private async Task<Exception?> RestoreFanTransactionStateAsync(
@@ -660,9 +648,9 @@ internal sealed partial class BladeFanTelemetryReader
         try
         {
             await WriteThermalZoneAsync(
-                device, 0x01, expected.PerformanceModeByte, expected.FanCommand, CancellationToken.None);
+                device, BladeFanProtocol.ZoneCpu, expected.PerformanceModeByte, expected.FanCommand, CancellationToken.None);
             await WriteThermalZoneAsync(
-                device, 0x02, expected.PerformanceModeByte, expected.FanCommand, CancellationToken.None);
+                device, BladeFanProtocol.ZoneGpu, expected.PerformanceModeByte, expected.FanCommand, CancellationToken.None);
             var restored = await ReadThermalStateAsync(device, CancellationToken.None);
             return expected.MatchesRestore(restored);
         }
