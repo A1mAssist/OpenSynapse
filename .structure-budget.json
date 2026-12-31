@@ -130,7 +130,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel.SoftwareEffects.cs",
-      "maxLines": 613
+      "maxLines": 600
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel.ThxCommands.cs",
@@ -629,7 +629,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel*.cs",
-      "maxLines": 10509,
+      "maxLines": 10099,
       "maxPublicMembers": 338
     },
     {
