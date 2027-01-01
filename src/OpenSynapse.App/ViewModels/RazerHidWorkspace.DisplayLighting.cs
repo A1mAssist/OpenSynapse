@@ -246,6 +246,7 @@ public sealed partial class RazerHidWorkspace
         var stateRestores = new List<(RazerHidDeviceConnection Connection, DisplayZoneSnapshot Zone)>();
         foreach (var (instanceId, snapshot) in _displayLightingSnapshots.ToArray())
         {
+            if (_lightingShutdown) return;
             if (snapshot.HadSoftwareLighting || snapshot.NeedsFallback)
                 configuredRestore.Add(instanceId);
             var connection = connections.FirstOrDefault(candidate =>
@@ -256,12 +257,10 @@ public sealed partial class RazerHidWorkspace
                 missing++;
                 continue;
             }
-
             using var deviceTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
             var token = deviceTimeout.Token;
             foreach (var zone in snapshot.Zones.Where(item => item.Enabled is not null))
                 stateRestores.Add((connection, zone));
-
             if (snapshot.Baseline is not null)
             {
                 try
@@ -303,7 +302,6 @@ public sealed partial class RazerHidWorkspace
                 }
             }
         }
-
         _displayLightingSnapshots.Clear();
         if (configuredRestore.Count > 0)
         {
@@ -311,8 +309,11 @@ public sealed partial class RazerHidWorkspace
             {
                 using var restoreTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2 * configuredRestore.Count));
                 await RunOnDispatcherAsync(async () =>
+                {
+                    if (_lightingShutdown) return;
                     failed += (await _softwareLightingOwner.RestoreAsync(
-                        connections, SelectedDevice, restoreTimeout.Token, configuredRestore, requireRestore: true)).Count)
+                        connections, SelectedDevice, restoreTimeout.Token, configuredRestore, requireRestore: true)).Count;
+                })
                     .ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -328,10 +329,10 @@ public sealed partial class RazerHidWorkspace
                     "software lighting restore timed out.");
             }
         }
-
         // Apply captured switches last so replaying the card cannot turn on a previously disabled zone.
         foreach (var (connection, zone) in stateRestores)
         {
+            if (_lightingShutdown) return;
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));

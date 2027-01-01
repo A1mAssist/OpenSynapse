@@ -146,7 +146,6 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 }
                 return true;
             }
-
             // Serialize with both the frame pump lifecycle and the complete frame
             // writes of this device without re-selecting an effect or pausing Studio.
             if (output?.Queue is not null)
@@ -158,6 +157,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     return true;
                 }
             }
+            if (Volatile.Read(ref _shutdown) != 0) return false;
             await _service.SetBrightnessAsync(
                 current, brightness, current.Definition.DefaultStorage, zone, cancellationToken)
                 .ConfigureAwait(false);

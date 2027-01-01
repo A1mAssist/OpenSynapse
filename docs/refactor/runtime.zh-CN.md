@@ -75,3 +75,10 @@ dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~S
 - 合并 Studio 软件亮度的相同分支、宏错误的状态更新与重复选中通知；宏保持阶段改为等待取消，不再为单纯等待释放周期唤醒，并简化快捷键代次判定。Fn 诊断直接统计非零表项，释放顺序和失败记录不变。
 - 主线程最终收紧预算后：`BladeFnRuntime.cs` 626/626、`MacroWorkspace.cs` 1041/1041、其族 4047/4047、`MacroRuntime.Playback.cs` 874/874、`StudioHidOutputRouter.cs` 706/706，整体结构检查通过，没有提高上限。
 - 复用本机 runtime 测试项目，将全部项目的中间及最终产物隔离到 `.work/runtime/budget-artifacts`，未占用生产 Windows/App 输出。宏运行时/所有权、Fn 输出/显示、Studio 路由与本组新增回归共 182 项通过，退出码 0；MacroWorkspace 的 UI 编译已通过统一 App 构建。
+
+### 2027-01-01 · 08 关机终态的异步边界补验
+
+- 在 `e10c7821` 已停 Studio 帧队列后，沿亮度、显示恢复和 Chroma 首帧继续检查晚到写入，复现五个既有验收未覆盖的反例：等待帧的亮度操作在队列停止后仍直接写亮度；显示恢复在基线、UI 调度和配置恢复之后分别继续恢复下一设备、启动配置灯光或写回旧的开灯状态；Chroma 基线读取完成后仍提交关机前的首帧。五例均先在模拟传输或可控调度上得到失败，再补修。
+- Studio 亮度的直接写入兜底重新检查关机标记；显示恢复在逐设备、UI 回调和末尾状态重放处检查同一标记。Chroma 在基线读取及 Custom 选择之后，按当前会话代次、灯光/联动权限、Fn 和端点重新核验；不改变逐设备恢复、基线清理或普通会话结束后可再次接管的契约。
+- 复用 `.work/runtime/Runtime.Tests.csproj`，只跑本次相关的显示恢复、Chroma 生命周期、Studio 关机及亮度组：32 项通过，退出码 0。五个新增回归及模拟依赖保留在本机私有测试中；最终证据为 `.work/runtime/shutdown-boundary-final.log` 与 `.work/runtime/boundary-results/shutdown-boundary-final.trx`，全部项目产物仍隔离到 `.work/runtime/shutdown-artifacts`。没有重跑上一轮已有效的 97 项及离屏 shutdown；最终 App/Release 集成由主线程统一执行。
+- 本轮未操作真实硬件。设备实际断电/重启后的 LED 行为，以及 Windows 结束会话时驱动阻塞超过关灯预算的情况，仍需实机验收。

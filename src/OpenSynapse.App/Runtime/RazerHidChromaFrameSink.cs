@@ -175,9 +175,11 @@ internal sealed class RazerHidChromaFrameSink
                 {
                     using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
                         target.Definition.ProductId, target.InstanceId);
-                    if (maintenance is null || _service.CapsLockOverlay.FnHeld(target.InstanceId)) return false;
-                    if (!_lightingEnabled(target) || !_chromaOverrideEnabled(target)) return false;
-                    if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
+                    bool CanWrite() => !_restoring && version == Volatile.Read(ref _sessionVersion) &&
+                        !_service.CapsLockOverlay.FnHeld(target.InstanceId) &&
+                        _lightingEnabled(target) && _chromaOverrideEnabled(target) &&
+                        _connections().Any(current => current.IsReady && current.IsSameEndpoint(target));
+                    if (maintenance is null || !CanWrite()) return false;
                     if (_lastFrames.TryGetValue(target.InstanceId, out var previous) &&
                         previous.Connection.IsSameEndpoint(target) &&
                         previous.Frame.AsSpan().SequenceEqual(frame) &&
@@ -193,9 +195,11 @@ internal sealed class RazerHidChromaFrameSink
                                 _baselines[target.InstanceId] = await RazerHidLightingBaseline
                                     .CaptureAsync(_service, target, token).ConfigureAwait(false);
                             }
+                            if (!CanWrite()) return false;
                             await _service.SetCustomFrameEffectAsync(target, token).ConfigureAwait(false);
                             _customEffectPrepared[target.InstanceId] = target;
                         }
+                        if (!CanWrite()) return false;
                         await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false).ConfigureAwait(false);
                         if (_service.CapsLockOverlay.FnHeld(target.InstanceId))
                         {
