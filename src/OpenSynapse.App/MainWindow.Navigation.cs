@@ -67,6 +67,7 @@ public sealed partial class MainWindow
     {
         if (args.PropertyName is nameof(RefreshWorkspace.CanReadTelemetry) or nameof(RazerHidWorkspace.IsDeviceIoPaused))
         {
+            if (args.PropertyName == nameof(RazerHidWorkspace.IsDeviceIoPaused)) _viewModel.Refresh.NotifyDeviceIoPauseChanged();
             if (_dispatcherQueue.HasThreadAccess) _devicesPage?.UpdateDevicePolling();
             else _dispatcherQueue.TryEnqueue(() => _devicesPage?.UpdateDevicePolling());
             return;

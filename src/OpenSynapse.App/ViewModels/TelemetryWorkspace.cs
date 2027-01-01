@@ -21,6 +21,10 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
     private readonly SystemTelemetryViewModel _system = new();
     private readonly SemaphoreSlim _performanceSamplingSignal = new(0, 1);
     private int _performanceSamplingEnabled = 1;
+    private int _samplingAvailable = 1;
+    private int _samplingRevision;
+    private readonly object _samplingGate = new();
+    private CancellationTokenSource? _performanceCancellation;
 
     public TelemetryWorkspace(
         IPerformanceMonitor performanceMonitor,
@@ -87,24 +91,40 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
     internal int? BatteryPercent { get; private set; }
     internal bool? IsCharging { get; private set; }
 
-    internal async Task RefreshPerformanceAsync(CancellationToken cancellationToken)
+    internal async Task RefreshPerformanceAsync(CancellationToken cancellationToken, bool scheduled = false)
     {
+        using var read = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        int revision;
+        lock (_samplingGate)
+        {
+            revision = _samplingRevision;
+            if (scheduled && !IsPerformanceSamplingActive) return;
+            if (scheduled) _performanceCancellation = read;
+        }
+        bool Accept() => !read.IsCancellationRequested &&
+            (!scheduled || revision == Volatile.Read(ref _samplingRevision) && IsPerformanceSamplingActive);
         try
         {
             var snapshot = await Task.Run(
-                () => _performanceMonitor.SampleAsync(cancellationToken).AsTask(),
-                cancellationToken);
+                () => _performanceMonitor.SampleAsync(read.Token).AsTask(), read.Token);
+            if (!Accept()) return;
             _system.Apply(snapshot);
             RefreshBatteryCharge();
             _setPerformanceError(snapshot.ErrorMessage ?? string.Empty);
         }
+        catch (OperationCanceledException) when (scheduled && read.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
         {
-            SetPerformanceUnavailable(exception.Message);
+            if (Accept()) SetPerformanceUnavailable(exception.Message);
+        }
+        finally
+        {
+            lock (_samplingGate)
+                if (ReferenceEquals(_performanceCancellation, read)) _performanceCancellation = null;
         }
     }
 
@@ -157,6 +177,13 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
         }
     }
 
+    // HID idle does not suspend CPU/GPU sampling or the independent temperature consumers.
+    internal void SetSamplingAvailable(bool available)
+    {
+        if (Interlocked.Exchange(ref _samplingAvailable, available ? 1 : 0) != (available ? 1 : 0))
+            NotifySamplingStateChanged();
+    }
+
     internal async Task RunPerformanceLoopAsync(CancellationToken cancellationToken)
     {
         try
@@ -168,7 +195,8 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
                     await _performanceSamplingSignal.WaitAsync(cancellationToken);
                 }
 
-                await RefreshPerformanceAsync(cancellationToken);
+                _performanceSamplingSignal.Wait(0);
+                await RefreshPerformanceAsync(cancellationToken, scheduled: true);
                 await _performanceSamplingSignal.WaitAsync(
                     TimeSpan.FromSeconds(2), cancellationToken);
             }
@@ -180,6 +208,11 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
 
     internal void NotifySamplingStateChanged()
     {
+        lock (_samplingGate)
+        {
+            Interlocked.Increment(ref _samplingRevision);
+            _performanceCancellation?.Cancel();
+        }
         try
         {
             _performanceSamplingSignal.Release();
@@ -191,6 +224,7 @@ public sealed partial class TelemetryWorkspace : INotifyPropertyChanged
 
     private bool IsPerformanceSamplingActive =>
         Volatile.Read(ref _performanceSamplingEnabled) != 0 &&
+        Volatile.Read(ref _samplingAvailable) != 0 &&
         _isDisplayAvailable();
 
     internal bool IsSamplingEnabled => Volatile.Read(ref _performanceSamplingEnabled) != 0;

@@ -20,20 +20,18 @@ public sealed partial class MainWindow
         var overlayOpen = _performanceOverlayEnabled || _overlayEditorOpen;
         var overlayReadouts = overlayOpen && overlay.NeedsBladeReadouts;
         var bladeVisible = visible && IsPageCurrent("devices") && _devicesPage?.IsBladePanelVisible == true;
-        _viewModel.Telemetry.SetPerformanceSamplingEnabled(
-            (overlayOpen && overlay.NeedsSystemTelemetry) || curveWindowOpen ||
-            bladeVisible || (visible && IsPageCurrent("overview") && _viewModel.Home.IsCardVisible("telemetry")));
         var diagnostics = visible && IsPageCurrent("diagnostics");
         var enteringDiagnostics = diagnostics && !_viewModel.Refresh.DiagnosticsRebuildEnabled;
-        _viewModel.Refresh.SetDeviceReadoutSamplingEnabled(
-            curveWindowOpen || overlayReadouts || diagnostics || (visible && IsPageCurrent("devices")),
-            bladeVisible, diagnostics);
+        _viewModel.Refresh.SetSamplingDemand(new(
+            Performance: (overlayOpen && overlay.NeedsSystemTelemetry) || curveWindowOpen ||
+            bladeVisible || (visible && IsPageCurrent("overview") && _viewModel.Home.IsCardVisible("telemetry")),
+            Devices: curveWindowOpen || overlayReadouts || diagnostics || (visible && IsPageCurrent("devices")),
+            BladeSettings: bladeVisible, Diagnostics: diagnostics, Watch: visible || curveWindowOpen || overlayReadouts));
         if (enteringDiagnostics)
         {
             _viewModel.Diagnostics.EnsureRazerHidRows();
             _viewModel.Refresh.RequestDiagnosticsSnapshot();
             _ = RetryColdDiagnosticsAsync(++_diagnosticsRevision);
         }
-        _viewModel.Refresh.SetDeviceWatchActive(visible || curveWindowOpen || overlayReadouts);
     }
 }

@@ -16,6 +16,13 @@ public sealed partial class RefreshWorkspace
 
     internal bool CanReadTelemetry => IsDisplayAvailable && !IsDeviceIoPaused && Volatile.Read(ref _sessionLocked) == 0;
 
+    internal void NotifyDeviceIoPauseChanged()
+    {
+        Interlocked.Increment(ref _deviceIoWakeEpoch);
+        _readout.CancelPoll();
+        if (CanReadTelemetry) RequestDeviceReadout();
+    }
+
     private static bool IsReadoutFailure(Exception exception) =>
         IsExpectedRuntimeException(exception) || exception is TimeoutException or InvalidDataException;
 
@@ -55,6 +62,7 @@ public sealed partial class RefreshWorkspace
         catch (Exception exception) when (kind != DeviceReadoutKind.Skip)
         {
             var accepted = AcceptRead();
+            if (!requireFull && !accepted && exception is OperationCanceledException) return null;
             if (requireFull || !IsReadoutFailure(exception)) throw;
             if (!accepted) return null;
             _deviceQueryStatus.TelemetryReadCompleted([RuntimeErrors.Format(exception)], kind == DeviceReadoutKind.Full);

@@ -257,9 +257,11 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (Interlocked.Exchange(ref _deviceWatchActive, active ? 1 : 0) == 0 && active) RequestDeviceReadout();
     }
 
-    internal void SetDeviceReadoutSamplingEnabled(bool enabled, bool bladeVisible, bool diagnosticsVisible)
+    internal void SetSamplingDemand(HardwareSamplingDemand demand)
     {
-        if (_readout.SetDemand(enabled, bladeVisible, diagnosticsVisible) && enabled) RequestDeviceReadout();
+        _telemetry.SetPerformanceSamplingEnabled(demand.Performance);
+        if (_readout.SetDemand(demand.Devices, demand.BladeSettings, demand.Diagnostics) && demand.Devices) RequestDeviceReadout();
+        SetDeviceWatchActive(demand.Watch);
     }
     internal bool DiagnosticsRebuildEnabled => _readout.DiagnosticsVisible;
     internal bool IsDeviceIoPaused => _razerHid.IsDeviceIoPaused;
@@ -275,6 +277,8 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (previous != (locked ? 1 : 0))
         {
             Interlocked.Increment(ref _deviceIoWakeEpoch);
+            _readout.CancelPoll();
+            _telemetry.SetSamplingAvailable(!locked && IsDisplayAvailable);
             _notifyPropertyChanged(nameof(CanReadTelemetry));
         }
         SignalDeviceWatch();
@@ -477,8 +481,9 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         if (previous != (available ? 1 : 0))
         {
             Interlocked.Increment(ref _deviceIoWakeEpoch);
+            _readout.CancelPoll();
             _notifyPropertyChanged(nameof(CanReadTelemetry));
-            _telemetry.NotifySamplingStateChanged();
+            _telemetry.SetSamplingAvailable(available && Volatile.Read(ref _sessionLocked) == 0);
             if (available) _accessories?.RequestThxRecovery();
         }
         var lightingHardwareControlDisabled =
@@ -550,18 +555,20 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             return;
         }
 
+        var readToken = _readout.BeginPoll(cancellationToken);
         try
         {
             var poll = _readout.CapturePoll(Volatile.Read(ref _deviceIoWakeEpoch));
             if (_razerHid.SelectedDevice is { } razerHidDevice)
             {
-                await razerHidDevice.RefreshActiveOnboardProfileAsync(cancellationToken);
+                await razerHidDevice.RefreshActiveOnboardProfileAsync(readToken);
             }
             if (!_readout.IsCurrent(poll, Volatile.Read(ref _deviceIoWakeEpoch), CanReadTelemetry)) return;
-            await _razerHid.RestoreCalibrationsAsync(_razerHid.CurrentConnections, cancellationToken);
+            await _razerHid.RestoreCalibrationsAsync(_razerHid.CurrentConnections, readToken);
             if (ActiveDescriptors.Count > 0)
-                await ReadTelemetryAsync(cancellationToken, requireFull: false, poll: poll);
+                await ReadTelemetryAsync(readToken, requireFull: false, poll: poll);
         }
+        catch (OperationCanceledException) when (readToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
@@ -572,6 +579,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         }
         finally
         {
+            _readout.EndPoll();
             _deviceOperationGate.Release();
         }
     }

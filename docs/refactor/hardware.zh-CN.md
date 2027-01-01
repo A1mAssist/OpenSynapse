@@ -59,3 +59,10 @@ dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~B
 - Duplex 的写入已完成但中断读者尚未关闭时，pending 覆盖整个 `StopCompletion`，维护不能提前进入。保留 Feature 句柄失效、延迟关闭、原报文与重试次数。
 - 多路径 `UsbPackMouse` 已按忽略大小写的固定顺序加锁、反序释放，原生任务实际结束才退出；OLED 仍按独立 upload 锁 → 维护预约 → 每包端点门进入，没有反向取锁路径，不合并 upload 与 endpoint 锁。
 - 定向验证：`tools/HardwareLifecycleQa` 及私有 `HidWireQa` 在 `.isolated-build/hardware-followup` 独立 obj/bin 运行，退出 0。覆盖跨通道竞争、排队取消/超时零发包、pending 期间维护阻塞、句柄延迟关闭、协议发送次数，以及新增“写已完成、读者仍关闭中”的维护阻塞断言。测试源和设备数据保留本机。
+
+### 05 后续：统一需求与取消（2027-01-01）
+
+- 首批 `5a6d636f` 已拦截旧设备轮询。本批窗口只提交一次 `HardwareSamplingDemand`，工作区分别交给系统性能、设备读数、Blade 设置和诊断调度，慢速 watch 仍独立保活。
+- 页面退订、锁屏、熄屏和 HID 空闲暂停取消当前周期读，不取消显式发现或配置回读，也不结束整个 watch。读者忽略取消时，原有订阅/唤醒代次继续拦截旧值和错误，诊断请求仍合并补读。暂停线程只取消，原读取负责释放 CTS。
+- 系统性能独立使用订阅/可用性代次，锁屏与熄屏即时取消且丢弃迟到样本和错误；快速恢复后照常采样。HID 空闲只影响设备周期读，不停止 CPU/GPU 或温控采样。
+- 隔离定向验证：`HardwareTests` 的窗口订阅、设备空闲策略及新增系统性能暂停/退订测试共 33 项通过（新增风扇专用浮层用例包含在最后 18 项定向检查中）；`DiagnosticsReadoutQa` 退出 0，保留普通/Lite 1/3 秒、诊断 0/30/60 秒、错误 10 秒重试和事件风暴断言。App 集成构建由主线程统一执行。

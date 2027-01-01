@@ -3,6 +3,7 @@ using OpenSynapse.Core.Devices;
 namespace OpenSynapse.App.ViewModels;
 
 internal enum DeviceReadoutKind { Skip, Live, Full }
+internal sealed record HardwareSamplingDemand(bool Performance, bool Devices, bool BladeSettings, bool Diagnostics, bool Watch);
 
 internal sealed class DeviceReadoutSchedule
 {
@@ -11,6 +12,8 @@ internal sealed class DeviceReadoutSchedule
     private long? _lastPoll;
     private long? _lastSnapshotStart;
     private long? _lastSettingsStart;
+    private readonly object _pollGate = new();
+    private CancellationTokenSource? _pollCancellation;
     internal sealed record Demand(bool Enabled, bool Blade, bool Diagnostics);
     private volatile Demand _demand = new(true, false, false);
     internal bool DiagnosticsVisible => _demand.Diagnostics;
@@ -21,7 +24,32 @@ internal sealed class DeviceReadoutSchedule
         var current = _demand;
         if (current.Enabled == enabled && current.Blade == blade && current.Diagnostics == diagnostics) return false;
         _demand = new(enabled, blade, diagnostics);
+        CancelPoll();
         return true;
+    }
+
+    // The operation gate permits only one periodic read; the read owns disposal, not the pausing thread.
+    internal CancellationToken BeginPoll(CancellationToken token)
+    {
+        lock (_pollGate)
+        {
+            _pollCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+            return _pollCancellation.Token;
+        }
+    }
+
+    internal void CancelPoll()
+    {
+        lock (_pollGate) _pollCancellation?.Cancel();
+    }
+
+    internal void EndPoll()
+    {
+        lock (_pollGate)
+        {
+            _pollCancellation?.Dispose();
+            _pollCancellation = null;
+        }
     }
 
     internal readonly record struct Poll(Demand Subscription, int WakeEpoch);
