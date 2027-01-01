@@ -620,10 +620,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     // Shared hand-back path for Chroma hosts and Lighting Studio.
     internal Task RestoreLightingAfterExternalAsync() => RunLightingOnDispatcherAsync(async () =>
     {
-        await Lighting.RestoreBladeLightingAfterExternalAsync();
-        await RazerHid.RestoreLightingAfterExternalAsync();
-        await Accessories.RestoreLightingAfterExternalAsync(
-            CurrentPowerSource, CancellationToken.None);
+        var failures = new List<Exception>();
+        async Task RestoreAsync(Func<Task> restore)
+        {
+            try { await restore(); }
+            catch (Exception error) { failures.Add(error); }
+        }
+        await RestoreAsync(() => Lighting.RestoreBladeLightingAfterExternalAsync());
+        await RestoreAsync(() => RazerHid.RestoreLightingAfterExternalAsync());
+        await RestoreAsync(() => Accessories.RestoreLightingAfterExternalAsync(
+            CurrentPowerSource, CancellationToken.None));
+        if (failures.Count != 0) throw new AggregateException("Lighting hand-back was incomplete.", failures);
     });
 
     /// <summary>Called after Studio has stopped writing the named owned instances.</summary>

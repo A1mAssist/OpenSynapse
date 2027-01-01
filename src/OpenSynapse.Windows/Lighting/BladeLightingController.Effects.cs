@@ -137,8 +137,7 @@ public sealed partial class BladeLightingController
         BladeLightingEffect effect,
         out byte[] request)
     {
-        if (_lightingDialect != BladeLightingDialect.LedMatrixBlade &&
-            effect.Palette is not null &&
+        if (effect.Palette is not null &&
             effect.Mode is BladeLightingMode.Spectrum or BladeLightingMode.Wave)
         {
             request = Array.Empty<byte>();

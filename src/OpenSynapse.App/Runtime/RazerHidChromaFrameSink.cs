@@ -246,24 +246,28 @@ internal sealed class RazerHidChromaFrameSink
                 {
                     if (baseline is null)
                     {
-                        await RazerHidLightingBaseline.ApplyExitEffectAsync(
-                            _service, connection, cancellationToken).ConfigureAwait(false);
+                        if (!await RazerHidLightingBaseline.ApplyExitEffectAsync(
+                                _service, connection, cancellationToken).ConfigureAwait(false))
+                            throw new NotSupportedException("No Chroma exit effect is available.");
+                        SetOutputError(instanceId, null);
                         continue;
                     }
-                    await baseline.RestoreAsync(_service, connection, cancellationToken)
+                    var failures = await baseline.RestoreAsync(_service, connection, cancellationToken)
                         .ConfigureAwait(false);
+                    if (failures.Count != 0)
+                        throw new InvalidOperationException("Chroma lighting restore failed.", new AggregateException(failures));
+                    SetOutputError(instanceId, null);
                 }
                 catch (Exception exception) when (RazerHidLightingBaseline.IsDeviceFailure(exception))
                 {
-                    // A live REST client re-enters custom mode with its next frame; a
-                    // failed restore must not break the session teardown.
+                    SetOutputError(instanceId, exception.Message);
+                    _diagnostic?.Invoke($"Chroma restore for {instanceId} failed: {exception.Message}");
                 }
             }
 
         }
         finally
         {
-            foreach (var id in _outputErrors.Keys) SetOutputError(id, null);
             _lastFrames.Clear();
             _customEffectPrepared.Clear();
             _frameBuffers.Clear();

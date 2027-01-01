@@ -475,7 +475,6 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                     }
                     try
                     {
-                        currentOutput.Touched = true;
                         if (!currentOutput.TakeOverPrepared)
                         {
                             if (BeforeTakeOverAsync is { } prepare)
@@ -485,6 +484,10 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                             }
                             currentOutput.TakeOverPrepared = true;
                         }
+                        if (!IsCurrentEndpoint(target) || !IsTarget(target) ||
+                            _service.IsFrameSuspended(target.InstanceId) || IsOutputSuspended?.Invoke(target.InstanceId) == true)
+                            return false;
+                        currentOutput.Touched = true;
                         if (isMatrix)
                         {
                             if (rearmEffect)
