@@ -519,71 +519,68 @@ public sealed partial class RazerBleDeviceViewModel
 
     private async Task ApplyProfileCoreAsync(CancellationToken cancellationToken)
     {
-        if (_service is null || _profileIds.Count == 0 || !BeginOperation()) return;
+        if (_service is not { } service || service.DpiConnection is not { } connection ||
+            _profileIds.Count == 0 || !BeginOperation()) return;
         var profileId = _profileIds[Math.Clamp(SelectedProfileIndex, 0, _profileIds.Count - 1)];
         RazerBleProfileState? previous = null;
-        try
-        {
-            previous = await _service.ReadProfilesAsync(cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            EndOperation();
-            return;
-        }
-        catch
-        {
-            // The active profile is still writable; only the rollback target is lost.
-        }
-
         var applied = false;
         try
         {
-            await _service.SetActiveProfileAsync(profileId, cancellationToken);
-            _service.MappingProfileId = profileId;
-            ProfileStatusText = AppStrings.Text("BlackSharkSaved");
+            using var operation = EnterWriteOperation(service, connection);
+            try { previous = await service.ReadProfilesAsync(cancellationToken); }
+            catch (OperationCanceledException) { throw; }
+            catch { /* The active profile is writable; only the rollback target is lost. */ }
+            if (!IsCurrent()) return;
+            await service.SetActiveProfileAsync(profileId, cancellationToken);
+            if (!IsCurrent()) return;
+            service.MappingProfileId = profileId;
             if (!await PersistMouseAsync(mouse => mouse.ActiveOnboardProfileId = profileId, cancellationToken))
             {
                 await RestorePreviousProfileAsync();
+                if (!IsCurrent()) return;
                 ProfileStatusText = string.Empty;
                 ErrorText = AppStrings.Text("ViperSettingAppliedProfileSaveFailed");
                 return;
             }
-
+            if (!IsCurrent()) return;
+            ProfileStatusText = AppStrings.Text("BlackSharkSaved");
             applied = true;
         }
         catch (OperationCanceledException)
         {
             await RestorePreviousProfileAsync();
-            ProfileStatusText = string.Empty;
+            if (IsCurrent()) ProfileStatusText = string.Empty;
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
             await RestorePreviousProfileAsync();
+            if (!IsCurrent()) return;
             ProfileStatusText = string.Empty;
             ErrorText = exception.Message;
         }
-        finally
-        {
-            EndOperation();
-        }
+        finally { EndOperation(); }
 
         if (!applied) return;
-        await LoadHapticStageAsync(cancellationToken);
-        await LoadDpiStagesAsync(cancellationToken);
-        await LoadScrollAsync(cancellationToken);
-        await LoadPowerAsync(cancellationToken);
-        await LoadLightingAsync(cancellationToken);
-        await LoadMappingAsync(cancellationToken);
+        foreach (var load in new Func<CancellationToken, Task>[] { LoadHapticStageAsync, LoadDpiStagesAsync,
+            LoadScrollAsync, LoadPowerAsync, LoadLightingAsync, LoadMappingAsync })
+        {
+            if (!IsCurrent()) return;
+            using var operation = EnterWriteOperation(service, connection);
+            await load(cancellationToken);
+        }
+
+        bool IsCurrent() => IsWriteCurrent(service, connection);
 
         async Task RestorePreviousProfileAsync()
         {
-            if (previous?.ActiveId is not { } previousId) return;
-            SelectedProfileIndex = Math.Max(0, _profileIds.ToList().IndexOf(previousId));
+            if (!IsCurrent() || previous?.ActiveId is not { } previousId) return;
             try
             {
-                await _service.SetActiveProfileAsync(previousId, CancellationToken.None);
-                _service.MappingProfileId = previousId;
+                using var operation = EnterWriteOperation(service, connection);
+                await service.SetActiveProfileAsync(previousId, CancellationToken.None);
+                if (!IsCurrent()) return;
+                service.MappingProfileId = previousId;
+                SelectedProfileIndex = Math.Max(0, _profileIds.ToList().IndexOf(previousId));
             }
             catch
             {
