@@ -899,7 +899,7 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         }
     }
 
-    private void SetMacroRuntimeError(string message)
+    internal void SetMacroRuntimeError(string message)
     {
         _diagnosticLog.TryWrite("macro", $"runtime error: {message}");
         void UpdateStatus() => StatusText = AppStrings.FormatText("MacroRuntimeError", message);

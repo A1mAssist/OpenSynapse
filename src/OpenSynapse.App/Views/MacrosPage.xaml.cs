@@ -1,9 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.Storage.Pickers;
 using OpenSynapse.App.ViewModels;
 using OpenSynapse.Core.Macros;
-using Windows.Storage.Pickers;
 
 namespace OpenSynapse.App.Views;
 
@@ -15,6 +15,7 @@ public sealed partial class MacrosPage : UserControl
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
     private CancellationToken Lifetime => Host?.LifetimeToken ?? default;
+    private bool _macroFilePickerOpen;
 
     public MacrosPage()
     {
@@ -133,18 +134,28 @@ public sealed partial class MacrosPage : UserControl
 
     private async void ImportMacroClick(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker
+        if (_macroFilePickerOpen || !ViewModel.Macros.CanManageMacros) return;
+        var workspace = ViewModel.Macros;
+        _macroFilePickerOpen = true;
+        try
         {
-            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-        };
-        picker.FileTypeFilter.Add(".json");
-        picker.FileTypeFilter.Add(".xml");
-        Host.InitializePicker(picker);
-        var file = await picker.PickSingleFileAsync();
-        if (file is not null && !string.IsNullOrWhiteSpace(file.Path))
-        {
-            await ViewModel.Macros.ImportMacroAsync(file.Path, Lifetime);
+            // The desktop picker also works when the application is elevated.
+            var picker = new FileOpenPicker(Host.AppWindow.Id)
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            };
+            picker.FileTypeFilter.Add(".json");
+            picker.FileTypeFilter.Add(".xml");
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null && !string.IsNullOrWhiteSpace(file.Path) && !Lifetime.IsCancellationRequested)
+                await workspace.ImportMacroAsync(file.Path, Lifetime);
         }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            workspace.SetMacroRuntimeError($"{exception.Message} (0x{exception.HResult:X8})");
+        }
+        finally { _macroFilePickerOpen = false; }
     }
 
     private async void ExportSelectedMacroClick(object sender, RoutedEventArgs e) =>
@@ -152,23 +163,33 @@ public sealed partial class MacrosPage : UserControl
 
     private async Task ExportSelectedMacroAsync()
     {
-        if (ViewModel.Macros.SelectedMacro is not { } selected)
+        if (_macroFilePickerOpen || !ViewModel.Macros.CanManageMacros ||
+            ViewModel.Macros.SelectedMacro is not { } selected)
         {
             return;
         }
 
-        var picker = new FileSavePicker
+        var workspace = ViewModel.Macros;
+        _macroFilePickerOpen = true;
+        try
         {
-            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-            SuggestedFileName = SafeMacroFileName(selected.Name),
-        };
-        picker.FileTypeChoices.Add(AppStrings.Text("MacroJsonFileType"), [".json"]);
-        Host.InitializePicker(picker);
-        var file = await picker.PickSaveFileAsync();
-        if (file is not null && !string.IsNullOrWhiteSpace(file.Path))
-        {
-            await ViewModel.Macros.ExportSelectedMacroAsync(file.Path, Lifetime);
+            var picker = new FileSavePicker(Host.AppWindow.Id)
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = SafeMacroFileName(selected.Name),
+                DefaultFileExtension = ".json",
+            };
+            picker.FileTypeChoices.Add(AppStrings.Text("MacroJsonFileType"), [".json"]);
+            var file = await picker.PickSaveFileAsync();
+            if (file is not null && !string.IsNullOrWhiteSpace(file.Path) && !Lifetime.IsCancellationRequested)
+                await workspace.ExportSelectedMacroAsync(file.Path, Lifetime);
         }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            workspace.SetMacroRuntimeError($"{exception.Message} (0x{exception.HResult:X8})");
+        }
+        finally { _macroFilePickerOpen = false; }
     }
 
     internal List<(object Device, string Name, MacroSoftwareBinding Binding)> FindMacroBindingTargets(IEnumerable<MacroSoftwareBinding> bindings)
