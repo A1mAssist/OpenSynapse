@@ -561,13 +561,17 @@ public sealed partial class RazerBleDeviceViewModel
         finally { EndOperation(); }
 
         if (!applied) return;
-        foreach (var load in new Func<CancellationToken, Task>[] { LoadHapticStageAsync, LoadDpiStagesAsync,
-            LoadScrollAsync, LoadPowerAsync, LoadLightingAsync, LoadMappingAsync })
+        try
         {
-            if (!IsCurrent()) return;
-            using var operation = EnterWriteOperation(service, connection);
-            await load(cancellationToken);
+            foreach (var load in new Func<CancellationToken, Task>[] { LoadHapticStageAsync, LoadDpiStagesAsync,
+                LoadScrollAsync, LoadPowerAsync, LoadLightingAsync, LoadMappingAsync })
+            {
+                if (!IsCurrent()) return;
+                using var operation = EnterWriteOperation(service, connection);
+                await load(cancellationToken);
+            }
         }
+        catch (OperationCanceledException) { }
 
         bool IsCurrent() => IsWriteCurrent(service, connection);
 
