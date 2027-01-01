@@ -51,6 +51,7 @@ public sealed partial class RazerKeyboardViewModel
     private async Task ApplyGameModeOptionsCoreAsync(CancellationToken cancellationToken)
     {
         if (GameModeOptionsVisibility != Visibility.Visible || IsFactoryPresetActive) return;
+        var target = CaptureKeyboardEdit();
         var preset = ActivePreset;
         GameModeDisableWindowsKey = true;
         var previous = new GameModeOptionsState(
@@ -65,8 +66,9 @@ public sealed partial class RazerKeyboardViewModel
             current.DisableAltF4);
         if (!await RunWriteResultAsync(
                 (service, token) => service.SetGameModeOptionsAsync(desired, token, preset),
-                cancellationToken).ConfigureAwait(true))
+                cancellationToken, target.IsCurrent).ConfigureAwait(true))
         {
+            if (!target.IsCurrent()) return;
             AdvanceGameModeVersion();
             GameModeDisableWindowsKey = previous.DisableWindowsKey;
             GameModeDisableAltTab = previous.DisableAltTab;
@@ -75,24 +77,20 @@ public sealed partial class RazerKeyboardViewModel
             return;
         }
 
-        AdvanceGameModeVersion();
-        (_appliedGameModeDisableWindowsKey, _appliedGameModeDisableAltTab, _appliedGameModeDisableAltF4) =
-            current;
-        UpdateGameModeSuppression();
-        if (_getProfile is null || _saveProfile is null || IsExcludedFromActiveProfile()) return;
+        if (target.IsCurrent())
+        {
+            AdvanceGameModeVersion();
+            (_appliedGameModeDisableWindowsKey, _appliedGameModeDisableAltTab, _appliedGameModeDisableAltF4) = current;
+            UpdateGameModeSuppression();
+        }
 
         await SaveKeyboardSettingAsync(
+            target,
             settings =>
             {
                 settings.GameModeDisableWindowsKey = current.DisableWindowsKey;
                 settings.GameModeDisableAltTab = current.DisableAltTab;
                 settings.GameModeDisableAltF4 = current.DisableAltF4;
-            },
-            settings =>
-            {
-                settings.GameModeDisableWindowsKey = previous.DisableWindowsKey;
-                settings.GameModeDisableAltTab = previous.DisableAltTab;
-                settings.GameModeDisableAltF4 = previous.DisableAltF4;
             },
             () =>
             {
@@ -111,8 +109,8 @@ public sealed partial class RazerKeyboardViewModel
                         new RazerKeyboardGameModeOptions(
                             previous.DisableWindowsKey, previous.DisableAltTab, previous.DisableAltF4),
                         rollbackToken, preset),
-                    token);
-                AdvanceGameModeVersion();
+                    token, target.IsCurrent);
+                if (target.IsCurrent()) AdvanceGameModeVersion();
             },
             cancellationToken);
     }

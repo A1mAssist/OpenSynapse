@@ -573,18 +573,20 @@ public static class PeripheralProfileStore
 
         ArgumentException.ThrowIfNullOrWhiteSpace(deviceKey);
         ArgumentNullException.ThrowIfNull(mutate);
-        if (ProfileDeviceBindings.IsExcluded(document.GetActiveProfileDefinition(), deviceKey))
+        var profile = document.GetActiveProfileDefinition();
+        if (ProfileDeviceBindings.IsExcluded(profile, deviceKey))
         {
             return false;
         }
 
-        var created = !document.Devices.TryGetValue(deviceKey, out var device);
+        var devices = profile.Devices;
+        var created = !devices.TryGetValue(deviceKey, out var device);
         device ??= new DeviceProfileSettings();
         var previous = JsonSerializer.SerializeToNode(device);
         mutate(device);
         if (created)
         {
-            document.Devices[deviceKey] = device;
+            devices[deviceKey] = device;
         }
 
         try
@@ -605,14 +607,12 @@ public static class PeripheralProfileStore
 
         void Restore()
         {
-            if (created)
+            var restored = created ? null : previous?.Deserialize<DeviceProfileSettings>() ?? new DeviceProfileSettings();
+            foreach (var target in new[] { devices, profile.Devices })
             {
-                document.Devices.Remove(deviceKey);
-                return;
+                if (restored is null) target.Remove(deviceKey);
+                else target[deviceKey] = restored;
             }
-
-            document.Devices[deviceKey] =
-                previous?.Deserialize<DeviceProfileSettings>() ?? new DeviceProfileSettings();
         }
     }
 }

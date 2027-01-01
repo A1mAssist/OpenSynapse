@@ -43,7 +43,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         var rolledBack = false;
         async Task RollbackAsync()
         {
-            if (rolledBack || UsesHostMappingTransaction) return;
+            if (rolledBack || UsesHostMappingTransaction || !IsProfileEditCurrent) return;
             rolledBack = true;
             await RestoreAsync(attempted).ConfigureAwait(true);
         }
@@ -426,14 +426,14 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 throw;
             }
 
-            foreach (var row in hostOnlyOffRows)
+            foreach (var row in hostOnlyOffRows.Where(_ => IsProfileEditCurrent))
             {
                 row.CurrentActionText = DescribeAssignment(RazerHidMappingFunctions.Off, []);
                 row.SoftwareMacroId = null;
                 applied++;
             }
 
-            foreach (var row in softwareRows)
+            foreach (var row in softwareRows.Where(_ => IsProfileEditCurrent))
             {
                 var macro = ResolveSoftwareMacro(row)!;
                 row.CurrentActionText = AppStrings.FormatText(
@@ -443,7 +443,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 row.LoadedOptionIndex = row.OptionIndex;
             }
 
-            foreach (var row in assignmentRows)
+            foreach (var row in assignmentRows.Where(_ => IsProfileEditCurrent))
             {
                 if (hostRemapPlans.TryGetValue(row, out var plan))
                 {
@@ -484,7 +484,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                     (applied > 0 || clears.Length > 0));
             }, cancellationToken, forWrite: true).ConfigureAwait(true);
 
-            if (applied > 0 && _mappingCompletedAsync is not null)
+            if (IsProfileEditCurrent && applied > 0 && _mappingCompletedAsync is not null)
                 await _mappingCompletedAsync(cancellationToken).ConfigureAwait(true);
 
             if (factoryDefaults is not null && (persistMappings || _afterApplyAsync is not null))
@@ -500,9 +500,10 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 _keypadMacroTransaction?.Commit();
             }
 
-            // Viper persists in this callback. Other devices have already saved here.
+            if (!IsProfileEditCurrent) { succeeded = true; return; }
             if (applied > 0 && _afterApplyAsync is not null)
                 await _afterApplyAsync(cancellationToken).ConfigureAwait(true);
+            if (!IsProfileEditCurrent) { succeeded = true; return; }
 
             var nativeDefaults = UsesLegacyMouseSoftwareMapping && defaults is not null
                 ? defaults.Values.Count(assignment =>
@@ -528,19 +529,21 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         }
         catch (OnboardMacroVerificationException exception)
         {
+            if (!IsProfileEditCurrent) return;
             DisableOnboardForSession();
             ErrorText = MappingErrorText(exception);
             _log?.Invoke($"mapping apply disabled onboard writes: {exception}");
         }
         catch (Exception exception) when (IsExpected(exception) || exception is ArgumentException)
         {
+            if (!IsProfileEditCurrent) return;
             StatusText = string.Empty;
             ErrorText = MappingErrorText(exception);
             _log?.Invoke($"mapping apply failed: {exception}");
         }
         finally
         {
-            if (!succeeded && !saved)
+            if (!succeeded && !saved && IsProfileEditCurrent)
             {
                 foreach (var (binding, original) in originalBindings)
                 {
@@ -565,7 +568,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                             activeKeymapId, previousGamepadBindings).ConfigureAwait(true);
                     }
                 }
-                foreach (var previous in previousRows)
+                foreach (var previous in previousRows.Where(_ => IsProfileEditCurrent))
                 {
                     previous.Row.SoftwareMacroId = previous.SoftwareMacroId;
                     previous.Row.LoadedOptionIndex = previous.LoadedOptionIndex;
@@ -580,7 +583,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 _keypadMacroTransaction = null;
                 await transaction.DisposeAsync().ConfigureAwait(true);
             }
-            if (defaults is not null || reloadBindings || keypadMutationStarted && !saved)
+            if (IsProfileEditCurrent && (defaults is not null || reloadBindings || keypadMutationStarted && !saved))
             {
                 var error = ErrorText;
                 var status = StatusText;
@@ -588,9 +591,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
                 StatusText = defaults is not null ? status : string.Empty;
                 if (!string.IsNullOrWhiteSpace(error)) ErrorText = error;
             }
-            IsMappingOperationActive = false;
             IsBusy = defaults is not null;
-            if (!succeeded) await RefreshMappingOwnerAfterRollbackAsync().ConfigureAwait(true);
+            if (!succeeded && IsProfileEditCurrent) await RefreshMappingOwnerAfterRollbackAsync().ConfigureAwait(true);
+            IsMappingOperationActive = false;
             OnPropertyChanged(nameof(CanApply));
         }
     }

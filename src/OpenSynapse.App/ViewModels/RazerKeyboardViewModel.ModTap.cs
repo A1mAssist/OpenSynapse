@@ -149,6 +149,7 @@ public sealed partial class RazerKeyboardViewModel
         }
 
         var desired = ModTapEnabled;
+        var edit = CaptureKeyboardEdit();
         var previousEnabled = _confirmedModTapEnabled;
         var previousStatus = ModTapStatusText;
         byte appliedProfile = 0;
@@ -164,6 +165,7 @@ public sealed partial class RazerKeyboardViewModel
 
             var current = await service.GetModTapAssignmentsAsync(profileId, token)
                 .ConfigureAwait(false);
+            if (!edit.IsCurrent()) throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
             var currentEnabled = RazerKeyboardModTap.IsEnabled(current);
             restoreAssignments = RazerKeyboardModTap.CreateTargetAssignments(
                 current, _connection.ProductId, layoutId: null, currentEnabled);
@@ -184,10 +186,11 @@ public sealed partial class RazerKeyboardViewModel
                         throw new InvalidDataException(
                             "Mod Tap readback did not match the requested state.");
                     }
-                    _confirmedModTapTable = readback;
+                    if (edit.IsCurrent()) _confirmedModTapTable = readback;
                 }
                 catch (Exception failure)
                 {
+                    if (!edit.IsCurrent()) throw;
                     try
                     {
                         await service.SetModTapAssignmentsAsync(
@@ -200,11 +203,11 @@ public sealed partial class RazerKeyboardViewModel
                             throw new InvalidDataException(
                                 "Mod Tap restore readback did not match the previous state.");
                         }
-                        _confirmedModTapTable = restored;
+                        if (edit.IsCurrent()) _confirmedModTapTable = restored;
                     }
                     catch (Exception rollback)
                     {
-                        _modTapKnown = false;
+                        if (edit.IsCurrent()) _modTapKnown = false;
                         throw new InvalidOperationException(
                             "Mod Tap apply and restore failed.",
                             new AggregateException(failure, rollback));
@@ -214,12 +217,13 @@ public sealed partial class RazerKeyboardViewModel
             }
             else
             {
-                _confirmedModTapTable = current;
+                if (edit.IsCurrent()) _confirmedModTapTable = current;
             }
             appliedProfile = profileId;
-        }, cancellationToken).ConfigureAwait(true);
+        }, cancellationToken, edit.IsCurrent).ConfigureAwait(true);
         if (!applied)
         {
+            if (!edit.IsCurrent()) return;
             _modTapEnabled = previousEnabled;
             _confirmedModTapEnabled = previousEnabled;
             ModTapStatusText = previousStatus;
@@ -228,13 +232,15 @@ public sealed partial class RazerKeyboardViewModel
             return;
         }
 
-        _confirmedModTapEnabled = desired;
-        ModTapEnabled = desired;
-        ModTapStatusText = AppStrings.Text(
-            desired ? "RazerModTapStatusOn" : "RazerModTapStatusOff");
+        if (edit.IsCurrent())
+        {
+            _confirmedModTapEnabled = desired;
+            ModTapEnabled = desired;
+            ModTapStatusText = AppStrings.Text(desired ? "RazerModTapStatusOn" : "RazerModTapStatusOff");
+        }
         await SaveKeyboardSettingAsync(
+            edit,
             settings => settings.ModTapEnabled = desired,
-            settings => settings.ModTapEnabled = previousEnabled,
             () =>
             {
                 _modTapEnabled = previousEnabled;
@@ -257,11 +263,11 @@ public sealed partial class RazerKeyboardViewModel
                             throw new InvalidDataException(
                                 "Mod Tap restore readback did not match the previous state.");
                         }
-                    }, token).ConfigureAwait(false);
+                    }, token, edit.IsCurrent).ConfigureAwait(false);
                 }
                 : null,
             cancellationToken).ConfigureAwait(true);
-        OnPropertyChanged(nameof(CanEditModTap));
+        if (edit.IsCurrent()) OnPropertyChanged(nameof(CanEditModTap));
     }
 
     private async Task ApplyPersistedModTapAsync(

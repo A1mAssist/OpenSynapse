@@ -626,8 +626,10 @@ public sealed partial class RazerKeyboardViewModel
     private async Task<byte[]?> ApplyOledSettingsToHardwareAsync(
         OledProfileSettings target,
         OledProfileSettings? previous,
-        CancellationToken token)
+        CancellationToken token, Func<bool>? current = null)
     {
+        Task Write(Func<Task> action) => current?.Invoke() == false
+            ? throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled")) : action();
         if (previous is not null)
             EnsureCanRestore(target, previous);
         byte[]? homePayload = null;
@@ -640,20 +642,20 @@ public sealed partial class RazerKeyboardViewModel
 
         var service = OpenService();
         if (target.Brightness is { } brightness)
-            await service.SetOledBrightnessAsync((byte)brightness, token).ConfigureAwait(false);
+            await Write(() => service.SetOledBrightnessAsync((byte)brightness, token)).ConfigureAwait(false);
         if (target.Language is { } language)
-            await service.SetOledLanguageAsync((byte)language, token).ConfigureAwait(false);
+            await Write(() => service.SetOledLanguageAsync((byte)language, token)).ConfigureAwait(false);
         if (target.TimeToHome is { } timeToHome)
-            await service.SetOledTimeToHomeAsync((byte)timeToHome, token).ConfigureAwait(false);
+            await Write(() => service.SetOledTimeToHomeAsync((byte)timeToHome, token)).ConfigureAwait(false);
         if (target.TimeToDim is { } timeToDim)
-            await service.SetOledTimeToDimAsync((byte)timeToDim, token).ConfigureAwait(false);
+            await Write(() => service.SetOledTimeToDimAsync((byte)timeToDim, token)).ConfigureAwait(false);
         if (target.ScreensaverEnabled is { } screensaverEnabled)
         {
             var item = target.ScreensaverItem ??
                 (screensaverEnabled
                     ? throw new InvalidDataException("Screensaver item is required when screensaver is enabled.")
                     : 0);
-            await service.SetOledScreensaverAsync(screensaverEnabled, (byte)item, token).ConfigureAwait(false);
+            await Write(() => service.SetOledScreensaverAsync(screensaverEnabled, (byte)item, token)).ConfigureAwait(false);
         }
         if (target.LowBatteryEnabled is { } lowBatteryEnabled)
         {
@@ -661,17 +663,17 @@ public sealed partial class RazerKeyboardViewModel
                 (lowBatteryEnabled
                     ? throw new InvalidDataException("Low-battery threshold is required when the warning is enabled.")
                     : 20);
-            await service.SetOledLowBatteryPercentageAsync(
-                (byte)threshold, lowBatteryEnabled, token).ConfigureAwait(false);
+            await Write(() => service.SetOledLowBatteryPercentageAsync(
+                (byte)threshold, lowBatteryEnabled, token)).ConfigureAwait(false);
         }
         if (target.AnimationStates is { Length: 6 } animation)
-            await service.SetOledAnimationStatesAsync(animation, token).ConfigureAwait(false);
+            await Write(() => service.SetOledAnimationStatesAsync(animation, token)).ConfigureAwait(false);
         if (target.ImageStates is { Length: 10 } images)
-            await service.SetOledImageStatesAsync(images, token).ConfigureAwait(false);
+            await Write(() => service.SetOledImageStatesAsync(images, token)).ConfigureAwait(false);
         if (homePayload is not null)
-            await service.SetOledHomeScreenParameterAsync(homePayload, token).ConfigureAwait(false);
+            await Write(() => service.SetOledHomeScreenParameterAsync(homePayload, token)).ConfigureAwait(false);
         if (target.HomeScreenActiveItem is { } activeItem)
-            await service.SetOledHomeScreenActiveItemAsync((byte)activeItem, token).ConfigureAwait(false);
+            await Write(() => service.SetOledHomeScreenActiveItemAsync((byte)activeItem, token)).ConfigureAwait(false);
         return homePayload;
     }
 
@@ -714,12 +716,12 @@ public sealed partial class RazerKeyboardViewModel
         return result;
     }
 
-    private async Task RestoreOledHardwareAsync(OledProfileSettings previous)
+    private async Task RestoreOledHardwareAsync(OledProfileSettings previous, Func<bool>? current = null)
     {
         try
         {
             using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            await ApplyOledSettingsToHardwareAsync(previous, null, recovery.Token).ConfigureAwait(false);
+            await ApplyOledSettingsToHardwareAsync(previous, null, recovery.Token, current).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -739,17 +741,19 @@ public sealed partial class RazerKeyboardViewModel
             return;
         }
         OledProfileSettings? previous = null;
+        var edit = CaptureKeyboardEdit();
         var target = CaptureOledUi();
         try
         {
             var service = OpenService();
             previous = await ReadHardwareSnapshotAsync(service, cancellationToken).ConfigureAwait(false);
             var homePayload = await ApplyOledSettingsToHardwareAsync(
-                target, previous, cancellationToken).ConfigureAwait(false);
+                target, previous, cancellationToken, edit.IsCurrent).ConfigureAwait(false);
             var applied = MergeApplied(previous, target, homePayload);
             var targetForProfile = target.Clone();
             targetForProfile.HardwareHomeScreenParameter = null;
             var saved = await SaveKeyboardSettingAsync(
+                edit,
                 settings =>
                 {
                     settings.Oled = targetForProfile.Clone();
@@ -757,41 +761,28 @@ public sealed partial class RazerKeyboardViewModel
                     settings.OledLanguage = target.Language is { } language
                         ? ((KeyboardOledLanguage)language).ToString() : null;
                 },
-                settings =>
-                {
-                    settings.Oled = previous.Clone();
-                    settings.OledBrightness = previous.Brightness;
-                    settings.OledLanguage = previous.Language is { } language
-                        ? ((KeyboardOledLanguage)language).ToString() : null;
-                },
                 () => ApplyOledUi(previous),
-                _ => RestoreOledHardwareAsync(previous),
+                _ => RestoreOledHardwareAsync(previous, edit.IsCurrent),
                 cancellationToken);
-            if (!saved) return;
+            if (!saved || !edit.IsCurrent()) return;
             _loadedOledProfile = applied.Clone();
             ApplyOledUi(applied);
             ErrorText = string.Empty;
             OperationStatusText = AppStrings.Text("BlackSharkSaved");
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            if (previous is not null)
-            {
-                await RestoreOledHardwareAsync(previous).ConfigureAwait(false);
-                _loadedOledProfile = previous.Clone();
-                ApplyOledUi(previous);
-            }
-        }
         catch (Exception exception) when (
+            exception is OperationCanceledException && cancellationToken.IsCancellationRequested ||
             IsExpectedException(exception) || exception is NotSupportedException or
                 ArgumentOutOfRangeException or InvalidDataException)
         {
-            if (previous is not null)
+            if (previous is not null && edit.IsCurrent())
             {
-                await RestoreOledHardwareAsync(previous).ConfigureAwait(false);
+                await RestoreOledHardwareAsync(previous, edit.IsCurrent).ConfigureAwait(false);
+                if (!edit.IsCurrent()) return;
                 _loadedOledProfile = previous.Clone();
                 ApplyOledUi(previous);
             }
+            if (!edit.IsCurrent() || exception is OperationCanceledException) return;
             ErrorText = exception.Message;
             OperationStatusText = string.Empty;
         }

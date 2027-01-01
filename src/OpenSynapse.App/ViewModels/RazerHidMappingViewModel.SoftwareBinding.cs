@@ -34,6 +34,7 @@ public sealed partial class RazerHidMappingViewModel
         {
             return AppStrings.Text("RazerMappingBusy");
         }
+        var profileEdit = CaptureProfileEdit?.Invoke();
         ErrorText = string.Empty;
         if (hyperShiftLayer && !_canObserveHyperShiftLayer)
         {
@@ -72,6 +73,7 @@ public sealed partial class RazerHidMappingViewModel
         {
             await RefreshMacroContextAsync(cancellationToken).ConfigureAwait(true);
         }
+        if (profileEdit?.IsCurrent() == false) return AppStrings.Text("SettingAutoApplyCancelled");
         var inputRow = Rows.FirstOrDefault(candidate =>
             ResolveSoftwareTrigger(candidate.ButtonId) is { } candidateInput &&
             candidateInput.Matches(input));
@@ -117,6 +119,7 @@ public sealed partial class RazerHidMappingViewModel
             return validationError;
         try { await EnsureSoftwareMappingReadyAsync(input, cancellationToken).ConfigureAwait(true); }
         catch (Exception exception) when (IsExpected(exception)) { return MappingErrorText(exception); }
+        if (profileEdit?.IsCurrent() == false) return AppStrings.Text("SettingAutoApplyCancelled");
 
         if (UsesHostMappingTransaction)
             return await BindKeypadSoftwareMacroAsync(row, macro, input, existingBinding, cancellationToken)
@@ -136,6 +139,7 @@ public sealed partial class RazerHidMappingViewModel
         _softwareWrites.Clear();
         _softwareSnapshots.Clear();
         IsMappingOperationActive = true;
+        _profileEdit = profileEdit;
         IsBusy = true;
         try
         {
@@ -205,6 +209,7 @@ public sealed partial class RazerHidMappingViewModel
                 }
             }
 
+            if (!IsProfileEditCurrent) throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
             await ClearSoftwareTriggersAsync(clears, cancellationToken).ConfigureAwait(true);
             var error = await BindSoftwareTriggerAsync(
                     macroId,
@@ -233,7 +238,7 @@ public sealed partial class RazerHidMappingViewModel
         {
             try
             {
-                if (!succeeded)
+                if (!succeeded && IsProfileEditCurrent)
                 {
                     await RestoreAsync(attempted is null ? [] : [attempted]).ConfigureAwait(true);
                     await ReloadDuringMappingOperationAsync().ConfigureAwait(true);
@@ -243,12 +248,13 @@ public sealed partial class RazerHidMappingViewModel
             {
                 _softwareWrites.Clear();
                 _softwareSnapshots.Clear();
-                IsMappingOperationActive = false;
                 IsBusy = false;
-                if (!succeeded) await RefreshMappingOwnerAfterRollbackAsync().ConfigureAwait(true);
+                if (!succeeded && IsProfileEditCurrent) await RefreshMappingOwnerAfterRollbackAsync().ConfigureAwait(true);
+                IsMappingOperationActive = false;
             }
         }
 
+        if (profileEdit?.IsCurrent() == false) return AppStrings.Text("SettingAutoApplyCancelled");
         row.CurrentActionText = AppStrings.FormatText(
             "RazerMappingMacroSoftwareApplied", macro.Name);
         row.SoftwareMacroId = macroId;

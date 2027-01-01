@@ -12,48 +12,36 @@ public sealed partial class RazerKeyboardViewModel
     private string _presetProfileStatus = string.Empty;
     private byte? _mappingPresetSlot;
 
-    private async Task PersistMappingProfileAsync(
+    private Task PersistMappingProfileAsync(IReadOnlyList<ButtonMappingProfile> mappings, CancellationToken token) =>
+        CaptureMappingEdit().Save(mappings, token);
+
+    private RazerHidMappingViewModel.ProfileEdit CaptureMappingEdit()
+    {
+        var target = CaptureKeyboardEdit();
+        var slot = _mappingPresetSlot;
+        return new((mappings, token) => PersistMappingProfileAsync(target, slot, mappings, token), () => target.IsCurrent() && slot == _mappingPresetSlot);
+    }
+
+    private async Task PersistMappingProfileAsync(KeyboardEditTarget target, byte? slot,
         IReadOnlyList<ButtonMappingProfile> mappings,
         CancellationToken cancellationToken)
     {
-        var document = CurrentKeyboardProfile();
-        if (mappings.Count == 0 || document is null || _saveProfile is null ||
+        var document = target.Profile;
+        if (!target.IsAttached() || mappings.Count == 0 || document is null || _saveProfile is null ||
             IsExcludedFrom(document))
         {
             return;
         }
 
-        var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
-        device ??= new DeviceProfileSettings();
-        var previous = device.Keyboard.ButtonMappings;
-        var previousSlot = device.Keyboard.MappingOnboardProfileId;
-        if (HasPresetProfiles)
-        {
-            // The firmware already saved the mapping. Do not replace a software snapshot for a different slot.
-            if (_mappingPresetSlot is not { } slot || previous is { Count: > 0 } && previousSlot != slot) return;
-            device.Keyboard.MappingOnboardProfileId = slot;
-        }
-        device.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
-            previous, mappings, mappings[0].Mode ?? 0, _connection.ProductId);
-        if (created)
-        {
-            document.Devices[ProfileDeviceKey] = device;
-        }
-        var saved = false;
-        try
-        {
-            saved = await _saveProfile(cancellationToken).ConfigureAwait(true);
-            if (saved) return;
-        }
-        finally
-        {
-            if (!saved)
+        var previous = document.Devices.GetValueOrDefault(ProfileDeviceKey)?.Keyboard;
+        // The firmware already saved the mapping. Keep software snapshots tied to their original slot.
+        if (HasPresetProfiles && (slot is null || previous is { ButtonMappings.Count: > 0 } && previous.MappingOnboardProfileId != slot)) return;
+        if (await PeripheralProfileStore.SaveAsync(document, _saveProfile, ProfileDeviceKey, device =>
             {
-                device.Keyboard.ButtonMappings = previous;
-                device.Keyboard.MappingOnboardProfileId = previousSlot;
-                if (created) document.Devices.Remove(ProfileDeviceKey);
-            }
-        }
+                if (HasPresetProfiles) device.Keyboard.MappingOnboardProfileId = slot;
+                device.Keyboard.ButtonMappings = RazerHidMappingActions.MergeButtonMappings(
+                    device.Keyboard.ButtonMappings, mappings, mappings[0].Mode ?? 0, _connection.ProductId);
+            }, cancellationToken).ConfigureAwait(true)) return;
         throw new IOException("Keyboard mapping could not be saved to the profile.");
     }
 

@@ -602,6 +602,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                     SoftwareMacroClearer = _macros.TryClearMacroTriggerAsync,
                     PrivateKeyReader = _macros.GetPrivateKeyReaderCompletionAsync,
                     ProfileNameOverride = () => KeyboardRuleProfileName?.Invoke(connection),
+                    CurrentPowerSource = _currentPowerSource,
                     IsExternalLightingActive = () => IsExternalLightingActive?.Invoke() == true,
                 },
             };

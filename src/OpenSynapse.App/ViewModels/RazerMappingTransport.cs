@@ -368,7 +368,8 @@ public sealed class RazerViperMappingTransport(
 /// This adapter adds the same shared mapping row contract without creating a second
 /// keyboard-specific action model.
 /// </summary>
-public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service, Func<byte?>? loadedSlot = null) : IRazerMappingTransport
+public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service, Func<byte?>? loadedSlot = null,
+    Func<bool>? canWrite = null) : IRazerMappingTransport
 {
     internal bool HasDedicatedMacroKeys => service.MacroKeys.Count > 0;
 
@@ -382,6 +383,7 @@ public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service, 
         var slot = RequireLoadedSlot();
         if (slot is not null && await service.ResolveActiveProfileIdAsync(cancellationToken) != slot)
             throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+        RequireLoadedSlot();
         await service.SetMappingActuationAsync(button, mode, actuation, cancellationToken, slot);
     }
 
@@ -410,6 +412,10 @@ public sealed class RazerKeyboardMappingTransport(RazerKeyboardService service, 
         service.SetMappingAssignmentAsync(
             buttonId, mode, functionId, data.ToArray(), cancellationToken, RequireLoadedSlot());
 
-    private byte? RequireLoadedSlot() => loadedSlot is null ? null : loadedSlot() ??
-        throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+    private byte? RequireLoadedSlot()
+    {
+        if (canWrite?.Invoke() == false) throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+        return loadedSlot is null ? null : loadedSlot() ??
+            throw new InvalidOperationException(AppStrings.Text("SettingAutoApplyCancelled"));
+    }
 }

@@ -34,7 +34,9 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private readonly Func<CancellationToken, Task>? _afterApplyAsync;
     private readonly Func<CancellationToken, Task>? _mappingCompletedAsync;
     private readonly Func<CancellationToken, Task>? _softwareMappingPreflightAsync;
-    private readonly Func<IReadOnlyList<ButtonMappingProfile>, CancellationToken, Task>? _mappingProfileSaver;
+    private readonly Func<IReadOnlyList<ButtonMappingProfile>, CancellationToken, Task>? _defaultMappingProfileSaver;
+    private Func<IReadOnlyList<ButtonMappingProfile>, CancellationToken, Task>? _mappingProfileSaver =>
+        _profileEdit?.Save ?? _defaultMappingProfileSaver;
     private readonly Func<CancellationToken, Task<KeypadMacroBindingTransaction>>? _keypadMacroTransactionFactory;
     private KeypadMacroBindingTransaction? _keypadMacroTransaction;
     private readonly Action<string>? _log;
@@ -49,7 +51,21 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
     private RazerMappingKeyboardLayout? _keyboardLayout;
     private bool _visualLoadStarted;
     private bool _isBusy;
-    internal bool IsMappingOperationActive { get; private set; }
+    internal sealed record ProfileEdit(Func<IReadOnlyList<ButtonMappingProfile>, CancellationToken, Task> Save, Func<bool> IsCurrent);
+    internal Func<ProfileEdit>? CaptureProfileEdit { get; set; }
+    private ProfileEdit? _profileEdit;
+    private bool _mappingOperationActive;
+    internal bool IsProfileEditCurrent => _profileEdit?.IsCurrent() != false;
+    internal bool IsMappingOperationActive
+    {
+        get => _mappingOperationActive;
+        private set
+        {
+            if (value == _mappingOperationActive) return;
+            _profileEdit = value ? CaptureProfileEdit?.Invoke() : null;
+            _mappingOperationActive = value;
+        }
+    }
     private string _statusText = string.Empty;
     private string _errorText = string.Empty;
     private string _readErrorText = string.Empty;
@@ -109,7 +125,7 @@ public sealed partial class RazerHidMappingViewModel : INotifyPropertyChanged
         _afterApplyAsync = afterApplyAsync;
         _mappingCompletedAsync = mappingCompletedAsync;
         _softwareMappingPreflightAsync = softwareMappingPreflightAsync;
-        _mappingProfileSaver = mappingProfileSaver;
+        _defaultMappingProfileSaver = mappingProfileSaver;
         _keypadMacroTransactionFactory = keypadMacroTransactionFactory;
         _log = log;
         _productId = productId;

@@ -233,6 +233,7 @@ public sealed partial class RazerHidMappingViewModel
             cancellationToken.ThrowIfCancellationRequested();
             await _mappingProfileSaver(mappings, cancellationToken).ConfigureAwait(true);
             saved = true;
+            if (!IsProfileEditCurrent) return true;
             if (edit is not null) AcceptAnalogSave(edit, mappings);
             // Extra rows were captured for the runtime, not edited. Keep their UI drafts.
             foreach (var mapping in mappings.Take(buttons.Count))
@@ -244,18 +245,18 @@ public sealed partial class RazerHidMappingViewModel
             }
             if (_mappingCompletedAsync is not null) await _mappingCompletedAsync(cancellationToken).ConfigureAwait(true);
             if (_afterApplyAsync is not null) await _afterApplyAsync(cancellationToken).ConfigureAwait(true);
-            StatusText = AppStrings.FormatText("RazerHidMappingSavedCount", buttons.Count);
+            if (IsProfileEditCurrent) StatusText = AppStrings.FormatText("RazerHidMappingSavedCount", buttons.Count);
             return true;
         }
         catch (Exception exception) when (IsExpected(exception) || exception is ArgumentException or OperationCanceledException)
         {
-            ErrorText = MappingErrorText(exception);
+            if (IsProfileEditCurrent) ErrorText = MappingErrorText(exception);
             _log?.Invoke($"mapping actuation save failed: {exception}");
             return false;
         }
         finally
         {
-            if (!saved)
+            if (!saved && IsProfileEditCurrent)
             {
                 if (edit is not null && edit.Options.Count > 0)
                     edit.Editor.LoadAnalogHost(edit.Editor.SavedAnalogHost);
@@ -277,12 +278,12 @@ public sealed partial class RazerHidMappingViewModel
                             await _transport.RunInMappingProfileAsync(slot, RestoreAsync, restore.Token).ConfigureAwait(true);
                         }
                         else await RestoreAsync(restore.Token).ConfigureAwait(true);
-                        Rows.FirstOrDefault(row => row.ButtonId == backup.Button)?.ConfigureActuation(_productId, backup.Value);
+                        if (IsProfileEditCurrent) Rows.FirstOrDefault(row => row.ButtonId == backup.Button)?.ConfigureActuation(_productId, backup.Value);
                     }
                     catch (Exception exception) when (IsExpected(exception) || exception is ArgumentException or OperationCanceledException)
                     {
                         if (edit is not null) _analogTarget = null;
-                        ErrorText += Environment.NewLine + MappingErrorText(exception);
+                        if (IsProfileEditCurrent) ErrorText += Environment.NewLine + MappingErrorText(exception);
                         _log?.Invoke($"actuation restore button={backup.Button}: {exception}");
                     }
                 }

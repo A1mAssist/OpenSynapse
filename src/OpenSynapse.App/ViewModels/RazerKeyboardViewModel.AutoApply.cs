@@ -5,7 +5,8 @@ public sealed partial class RazerKeyboardViewModel
     private bool _restoringProfile;
 
     internal object KeyboardAutoApplyContext =>
-        (this, _getProfile?.Invoke(), ProfileNameOverride?.Invoke() ?? _getProfile?.Invoke().ActiveProfileName);
+        (this, _getProfile?.Invoke(), ProfileNameOverride?.Invoke() ?? _getProfile?.Invoke().ActiveProfileName,
+            CurrentPowerSource?.Invoke(), ActivePreset);
 
     internal Func<Task<string?>>? PrepareGameModeAutoApply(CancellationToken token) =>
         PrepareKeyboardAutoApply(GameModeEnabled, _appliedGameMode, _hasGameMode,
@@ -46,14 +47,11 @@ public sealed partial class RazerKeyboardViewModel
     {
         if (!supported || IsBusy || _restoringProfile || EqualityComparer<T>.Default.Equals(draft, confirmed))
             return null;
-        var profile = _getProfile?.Invoke();
-        var profileName = ProfileNameOverride?.Invoke() ?? profile?.ActiveProfileName;
+        var target = CaptureKeyboardEdit();
         return async () =>
         {
             if (token.IsCancellationRequested || IsBusy || _restoringProfile ||
-                preset.HasValue && preset != ActivePreset ||
-                !ReferenceEquals(profile, _getProfile?.Invoke()) ||
-                profileName != (ProfileNameOverride?.Invoke() ?? profile?.ActiveProfileName))
+                preset.HasValue && preset != ActivePreset || !target.IsCurrent())
                 return AppStrings.Text("SettingAutoApplyCancelled");
             restoreDraft(draft);
             await apply(token);

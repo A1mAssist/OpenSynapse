@@ -16,6 +16,27 @@ public sealed partial class RazerKeyboardViewModel
     private Color _appliedPrimaryColor = Color.FromArgb(255, 0, 255, 0);
     private Color _appliedSecondaryColor = Color.FromArgb(255, 255, 0, 0);
 
+    internal Func<PowerSourceKind>? CurrentPowerSource { get; set; }
+    private sealed record KeyboardEditTarget(Func<ProfileDocument?> ResolveProfile, Func<bool> IsAttached, Func<bool> IsCurrent)
+    {
+        internal ProfileDocument? Profile => ResolveProfile();
+    }
+
+    private KeyboardEditTarget CaptureKeyboardEdit()
+    {
+        var root = _getProfile?.Invoke();
+        var name = ProfileNameOverride?.Invoke() ?? root?.ActiveProfileName;
+        var definition = name is not null ? root?.Profiles.GetValueOrDefault(name) : null;
+        var preset = ActivePreset;
+        var power = CurrentPowerSource?.Invoke();
+        bool Attached() => root is not null && definition is not null && ReferenceEquals(root, _getProfile?.Invoke()) &&
+            ReferenceEquals(definition, root.Profiles.GetValueOrDefault(name!));
+        return new(() => Attached() ? DeviceProfileSelection.For(root!, name!) : null, Attached, () => !_shutdown &&
+            (root is null ? _getProfile?.Invoke() is null : Attached()) &&
+            name == (ProfileNameOverride?.Invoke() ?? root?.ActiveProfileName) &&
+            preset == ActivePreset && power == CurrentPowerSource?.Invoke());
+    }
+
     [NotProfileScoped]
     public async Task ApplyPersistedProfileAsync(
         PowerSourceKind powerSource,
@@ -198,6 +219,7 @@ public sealed partial class RazerKeyboardViewModel
     [ProfileSetting("chroma.brightness", DeviceCategory.Keyboard)]
     public async Task ApplyBrightnessAsync(CancellationToken cancellationToken = default)
     {
+        var target = CaptureKeyboardEdit();
         var desired = (int)Math.Round(Brightness);
         var previous = _appliedBrightness;
         if (await RunChromaWriteAsync(
@@ -209,7 +231,7 @@ public sealed partial class RazerKeyboardViewModel
                     device.Chroma.BrightnessPercent = desired;
                 },
                 (service, token) => service.SetBrightnessAsync((byte)previous, token),
-                () => Brightness = previous))
+                () => Brightness = previous) && target.IsCurrent())
         {
             _appliedBrightness = desired;
         }
@@ -218,6 +240,7 @@ public sealed partial class RazerKeyboardViewModel
     [ProfileSetting("chroma.effect", DeviceCategory.Keyboard)]
     public async Task ApplyLightingAsync(CancellationToken cancellationToken = default)
     {
+        var target = CaptureKeyboardEdit();
         var index = SelectedLightingEffectIndex;
         var effect = Effects[index];
         var primary = PrimaryColor;
@@ -246,7 +269,7 @@ public sealed partial class RazerKeyboardViewModel
                     SelectedLightingEffectIndex = previousIndex;
                     PrimaryColor = previousPrimary;
                     SecondaryColor = previousSecondary;
-                }))
+                }) && target.IsCurrent())
         {
             _appliedEffectIndex = index;
             _hasAppliedEffect = true;
@@ -278,18 +301,19 @@ public sealed partial class RazerKeyboardViewModel
         Action? rollbackUi = null)
     {
         if (!BeginOperation()) return false;
+        var target = CaptureKeyboardEdit();
         try
         {
             await write(OpenChromaService(), cancellationToken);
             if (mutateProfile is not null)
             {
                 var saved = false;
-                if (!IsExcludedFromActiveProfile())
+                if ((target.IsAttached() || _getProfile is null) && !IsExcludedFrom(target.Profile))
                 {
                     try
                     {
                         saved = await PeripheralProfileStore.SaveAsync(
-                            _getProfile?.Invoke(),
+                            target.Profile,
                             _saveProfile,
                             ProfileDeviceKey,
                             mutateProfile,
@@ -306,8 +330,8 @@ public sealed partial class RazerKeyboardViewModel
 
                 if (!saved)
                 {
-                    rollbackUi?.Invoke();
-                    if (rollbackHardware is not null)
+                    if (target.IsCurrent()) rollbackUi?.Invoke();
+                    if (target.IsCurrent() && rollbackHardware is not null)
                     {
                         try
                         {
@@ -324,8 +348,11 @@ public sealed partial class RazerKeyboardViewModel
                 }
             }
 
-            ErrorText = string.Empty;
-            OperationStatusText = AppStrings.Text("BlackSharkSaved");
+            if (target.IsCurrent())
+            {
+                ErrorText = string.Empty;
+                OperationStatusText = AppStrings.Text("BlackSharkSaved");
+            }
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -333,8 +360,11 @@ public sealed partial class RazerKeyboardViewModel
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            ErrorText = exception.Message;
-            OperationStatusText = string.Empty;
+            if (target.IsCurrent())
+            {
+                ErrorText = exception.Message;
+                OperationStatusText = string.Empty;
+            }
         }
         finally
         {
@@ -505,30 +535,23 @@ public sealed partial class RazerKeyboardViewModel
     }
 
     private async Task<bool> SaveKeyboardSettingAsync(
+        KeyboardEditTarget target,
         Action<KeyboardProfileSettings> edit,
-        Action<KeyboardProfileSettings> revert,
         Action? revertUi,
         Func<CancellationToken, Task>? revertHardware,
         CancellationToken cancellationToken)
     {
-        var document = CurrentKeyboardProfile();
-        if (document is null || _saveProfile is null || IsExcludedFrom(document))
+        var document = target.Profile;
+        if (!target.IsAttached() || document is null || _saveProfile is null || IsExcludedFrom(document))
         {
             return false;
-        }
-
-        var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
-        device ??= new DeviceProfileSettings();
-        edit(device.Keyboard);
-        if (created)
-        {
-            document.Devices[ProfileDeviceKey] = device;
         }
 
         var saved = false;
         try
         {
-            saved = await _saveProfile(cancellationToken);
+            saved = await PeripheralProfileStore.SaveAsync(document, _saveProfile, ProfileDeviceKey,
+                device => edit(device.Keyboard), cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -542,14 +565,10 @@ public sealed partial class RazerKeyboardViewModel
             return true;
         }
 
-        revert(device.Keyboard);
-        if (created)
-        {
-            document.Devices.Remove(ProfileDeviceKey);
-        }
+        if (!target.IsCurrent()) return false;
         revertUi?.Invoke();
         var rollbackFailed = false;
-        if (revertHardware is not null)
+        if (target.IsCurrent() && revertHardware is not null)
         {
             try
             {
@@ -560,6 +579,7 @@ public sealed partial class RazerKeyboardViewModel
                 rollbackFailed = true;
             }
         }
+        if (!target.IsCurrent()) return false;
         OperationStatusText = string.Empty;
         ErrorText = AppStrings.Text(rollbackFailed
             ? "RazerHidSettingProfileSaveRollbackFailed"

@@ -102,6 +102,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private readonly Func<CancellationToken, Task<bool>>? _saveProfile;
     private readonly IRazerFeatureTransport _transport = new RazerFeatureTransport();
     private bool _isBusy;
+    private bool _shutdown;
     private string _errorText = string.Empty;
     private string _operationStatusText = string.Empty;
     private string _firmwareText = "--";
@@ -316,7 +317,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool CanEdit => !IsBusy && !IsFirmwareMaintained;
+    public bool CanEdit => !_shutdown && !IsBusy && !IsFirmwareMaintained;
     public string ErrorText { get => _errorText; private set => SetField(ref _errorText, value); }
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
 
@@ -355,7 +356,8 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     }
     public RazerHidMappingViewModel Mapping =>
         _mapping ??= new RazerHidMappingViewModel(
-            new RazerKeyboardMappingTransport(MappingService, HasPresetProfiles ? () => _mappingPresetSlot : null),
+            new RazerKeyboardMappingTransport(MappingService, HasPresetProfiles ? () => _mappingPresetSlot : null,
+                () => !_shutdown && _mapping?.IsProfileEditCurrent != false),
             canWrite: true,
             macroServiceFactory: CreateService,
             log: _diagnostic,
@@ -377,6 +379,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             systemMacros: ActiveSystemMacros)
         {
             DeviceInstanceId = _connection.PhysicalDeviceKey,
+            CaptureProfileEdit = CaptureMappingEdit,
             CanEditActiveOnboardProfile = HasPresetProfiles ? CanEditPresetMapping : null,
         };
 
@@ -423,6 +426,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     internal void Shutdown()
     {
+        _shutdown = true;
         CancelOnboardMacroRecording();
         ReleaseGameModeSuppression();
         DisposeFirmware();
@@ -479,20 +483,24 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
     private async Task ApplyGameModeCoreAsync(CancellationToken cancellationToken)
     {
         if (!_hasGameMode) return;
+        var target = CaptureKeyboardEdit();
         var previous = _appliedGameMode;
         var desired = GameModeEnabled;
         AdvanceGameModeVersion();
         if (!await RunWriteResultAsync(
-                (service, token) => service.SetGameModeAsync(desired, token), cancellationToken))
+                (service, token) => service.SetGameModeAsync(desired, token), cancellationToken, target.IsCurrent))
         {
             return;
         }
 
-        _appliedGameMode = desired;
-        AdvanceGameModeVersion();
+        if (target.IsCurrent())
+        {
+            _appliedGameMode = desired;
+            AdvanceGameModeVersion();
+        }
         await SaveKeyboardSettingAsync(
+            target,
             settings => settings.GamingModeEnabled = desired,
-            settings => settings.GamingModeEnabled = previous,
             () =>
             {
                 AdvanceGameModeVersion();
@@ -502,32 +510,33 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             async token =>
             {
                 await RunWriteResultAsync(
-                    (service, rollbackToken) => service.SetGameModeAsync(previous, rollbackToken), token);
-                AdvanceGameModeVersion();
+                    (service, rollbackToken) => service.SetGameModeAsync(previous, rollbackToken), token, target.IsCurrent);
+                if (target.IsCurrent()) AdvanceGameModeVersion();
             },
             cancellationToken);
-        UpdateGameModeSuppression();
+        if (target.IsCurrent()) UpdateGameModeSuppression();
     }
 
     [ProfileSetting("keyboard.polling-rate", DeviceCategory.Keyboard)]
     public async Task ApplyPollingAsync(CancellationToken cancellationToken = default)
     {
         if (!_hasPolling || IsFactoryPresetActive) return;
+        var target = CaptureKeyboardEdit();
         var preset = ActivePreset;
         var previous = _appliedPollingIndex;
         var index = SelectedPollingIndex;
         var rate = PollingRates[index];
         if (!await RunWriteResultAsync(
-                (service, token) => service.SetPollingRateAsync(rate, token, preset), cancellationToken))
+                (service, token) => service.SetPollingRateAsync(rate, token, preset), cancellationToken, target.IsCurrent))
         {
-            if (preset.HasValue && preset == ActivePreset) SelectedPollingIndex = previous;
+            if (target.IsCurrent()) SelectedPollingIndex = previous;
             return;
         }
 
-        _appliedPollingIndex = index;
+        if (target.IsCurrent()) _appliedPollingIndex = index;
         await SaveKeyboardSettingAsync(
+            target,
             settings => settings.PollingRateHertz = rate,
-            settings => settings.PollingRateHertz = PollingRates[previous],
             () =>
             {
                 SelectedPollingIndex = previous;
@@ -535,7 +544,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             },
             token => RunWriteResultAsync(
                 (service, rollbackToken) => service.SetPollingRateAsync(PollingRates[previous], rollbackToken, preset),
-                token),
+                token, target.IsCurrent),
             cancellationToken);
     }
 
@@ -887,7 +896,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private async Task<bool> RunWriteResultAsync(
         Func<RazerKeyboardService, CancellationToken, Task> write,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<bool>? current = null)
     {
         if (!BeginOperation()) return false;
         try
@@ -895,9 +904,13 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             using var maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(
                 _connection.DisplayProductId,
                 RazerPeripheralFirmwareMaintenance.GetInstanceId(_connection.DisplayProductId, DevicePath));
+            if (current?.Invoke() == false) return false;
             await write(OpenService(), cancellationToken);
-            ErrorText = string.Empty;
-            OperationStatusText = AppStrings.Text("BlackSharkSaved");
+            if (current?.Invoke() != false)
+            {
+                ErrorText = string.Empty;
+                OperationStatusText = AppStrings.Text("BlackSharkSaved");
+            }
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -905,8 +918,11 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            ErrorText = exception.Message;
-            OperationStatusText = string.Empty;
+            if (current?.Invoke() != false)
+            {
+                ErrorText = exception.Message;
+                OperationStatusText = string.Empty;
+            }
         }
         finally
         {
@@ -993,7 +1009,7 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
 
     private bool BeginOperation()
     {
-        if (IsBusy || RazerPeripheralFirmwareMaintenance.IsMaintained(_connection.DisplayProductId,
+        if (_shutdown || IsBusy || RazerPeripheralFirmwareMaintenance.IsMaintained(_connection.DisplayProductId,
             RazerPeripheralFirmwareMaintenance.GetInstanceId(_connection.DisplayProductId, DevicePath))) return false;
         ErrorText = string.Empty;
         OperationStatusText = string.Empty;

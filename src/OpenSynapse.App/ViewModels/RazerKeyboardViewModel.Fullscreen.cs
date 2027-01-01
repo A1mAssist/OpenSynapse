@@ -56,9 +56,6 @@ public sealed partial class RazerKeyboardViewModel
         _fullscreenPollingLoaded && !_restoringProfile && index >= 0 && index < PollingRates.Length &&
         (enabled ? PollingRates[index] : (int?)null) != _confirmedFullscreenPollingRate;
 
-    private int? SavedFullscreenPollingRate =>
-        _getProfile?.Invoke().Devices.GetValueOrDefault(ProfileDeviceKey)?.Keyboard.FullscreenPollingRateHertz;
-
     [ProfileSetting("keyboard.fullscreen-polling", DeviceCategory.Keyboard, powerScoped: true)]
     public async Task SetFullscreenPollingAsync(
         bool enabled,
@@ -72,7 +69,7 @@ public sealed partial class RazerKeyboardViewModel
         }
 
         index = Math.Clamp(index, 0, PollingRates.Length - 1);
-        var previousRate = SavedFullscreenPollingRate;
+        var target = CaptureKeyboardEdit();
         var previousEnabled = _confirmedFullscreenPollingRate is not null;
         var savedIndex = _confirmedFullscreenPollingRate is int value ? Array.IndexOf(PollingRates, value) : -1;
         var previousIndex = savedIndex >= 0 ? savedIndex : SelectedFullscreenPollingIndex;
@@ -80,10 +77,10 @@ public sealed partial class RazerKeyboardViewModel
         {
             FullscreenPollingEnabled = enabled;
             SelectedFullscreenPollingIndex = index;
-            await SaveKeyboardSettingAsync(
+            var saved = await SaveKeyboardSettingAsync(
+                target,
                 settings => settings.FullscreenPollingRateHertz =
                     enabled ? PollingRates[index] : null,
-                settings => settings.FullscreenPollingRateHertz = previousRate,
                 () =>
                 {
                     FullscreenPollingEnabled = previousEnabled;
@@ -91,7 +88,7 @@ public sealed partial class RazerKeyboardViewModel
                 },
                 null,
                 cancellationToken);
-            if (string.IsNullOrEmpty(ErrorText))
+            if (saved && target.IsCurrent())
                 _confirmedFullscreenPollingRate = enabled ? PollingRates[index] : null;
         }
         finally
