@@ -477,12 +477,13 @@ internal static partial class RazerDriverInstaller
     internal static async Task<RazerDriverInstallResult> RunInstallerAsync(
         string path,
         bool elevated,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string arguments = "/S")
     {
         var startInfo = new ProcessStartInfo
         {
             FileName = path,
-            Arguments = "/S",
+            Arguments = arguments,
             WorkingDirectory = Path.GetDirectoryName(path)!,
             UseShellExecute = elevated,
             Verb = elevated ? "runas" : string.Empty,
