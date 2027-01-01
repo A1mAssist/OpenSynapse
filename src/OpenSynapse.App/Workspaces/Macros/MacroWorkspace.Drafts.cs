@@ -43,7 +43,7 @@ public sealed partial class MacroWorkspace
         OnPropertyChanged(nameof(MacroUnsavedVisibility));
     }
 
-    private bool BeginMacroOperation()
+    internal bool BeginMacroOperation()
     {
         if (_macroOperationPending || _macroSaveGate.CurrentCount == 0) return false;
         _macroOperationPending = true;
@@ -51,7 +51,7 @@ public sealed partial class MacroWorkspace
         return true;
     }
 
-    private void EndMacroOperation()
+    internal void EndMacroOperation()
     {
         _macroOperationPending = false;
         NotifyMacroOperationChanged();

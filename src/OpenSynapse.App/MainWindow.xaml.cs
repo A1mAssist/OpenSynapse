@@ -266,14 +266,20 @@ public sealed partial class MainWindow : Window
         {
             if (_exitRequested || _exitPreparing) { completion.SetResult(); return; }
             _exitPreparing = true;
+            var macrosFrozen = false;
             try
             {
-                if (_macroEditorWindow is not { } editor || await editor.PrepareCloseAsync())
+                if ((_macroEditorWindow is not { } editor || await editor.PrepareCloseAsync()) &&
+                    (macrosFrozen = _viewModel.Macros.BeginMacroOperation()))
                     await apply();
                 completion.SetResult();
             }
             catch (Exception error) { completion.SetException(error); }
-            finally { _exitPreparing = false; }
+            finally
+            {
+                if (macrosFrozen) _viewModel.Macros.EndMacroOperation();
+                _exitPreparing = false;
+            }
         })) completion.SetException(new InvalidOperationException("The window is closing; the update was not started."));
         return completion.Task;
     }

@@ -21,6 +21,7 @@ public sealed partial class MainWindow
 
     internal void OpenMacroEditorWindow()
     {
+        if (_exitRequested || _exitPreparing || !_viewModel.Macros.CanManageMacros) return;
         if (_macroEditorWindow is not null)
         {
             _macroEditorWindow.BringToFront();
