@@ -44,13 +44,14 @@ belong in an app-level session/service object, not in view-only state.
 Under `src/OpenSynapse.App`, `ViewModels` groups presentation by device or
 feature, including `Devices/Hid`, `Devices/Keyboard`, `Devices/Ble`,
 `Devices/Gamepad`, `Devices/Audio`, `Devices/Cooling`, `Devices/Accessories`,
-`Blade`, `Mapping`, `Macros`, `Profiles`, and `Shell`. UI-bound aggregates live in
-`Workspaces` by responsibility: for example, `Telemetry/RefreshWorkspace.cs`
+`Blade`, `Mapping`, `Macros`, `Profiles`, `Studio`, and `Shell`. UI-bound
+aggregates live in `Workspaces` by responsibility: `Telemetry/RefreshWorkspace.cs`
 coordinates readouts and `Profiles/ProfilesWorkspace.cs` owns profile editing.
 Independent execution state belongs in `Runtime`; asset retrieval and parsing
 belong in `Services`, such as `Mapping/RazerMappingAssetService.cs` and
-`Images/DeviceCardImage.cs`. Card-image publication stays with the Shell
-presentation because it updates device rows on the UI dispatcher. A factory
+`Images/DeviceCardImage.cs` and `Studio/StudioDeviceVisualLoader.cs`. Card-image
+publication stays with the Shell presentation because it updates device rows
+on the UI dispatcher. A factory
 that creates an editor stays beside that editor. Directory grouping preserves
 existing namespaces and XAML contracts; it does not itself separate lifetimes.
 
@@ -66,6 +67,9 @@ The connected-device and playback owners provide the lifetime boundaries:
 - `StudioPlaybackSession` owns the sampler, output routers, and applied project
   snapshot. Startup restoration and playback use this application session;
   the Studio page attaches when opened and does not own playback lifetime.
+  `Runtime/PackStudioOutput.cs` owns device-pack output leases, while
+  `ViewModels/Studio/StudioDocumentSession.cs` retains editor revisions,
+  autosave timing, and UI feedback, not the playback session.
 
 `ChromaAccessorySessions` remains in `Workspaces/Devices`: its monitor-stand
 instances still carry presentation state. Profile replay that coordinates UI

@@ -57,15 +57,15 @@
       "maxLines": 708
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/LightingStudioViewModel.cs",
+      "path": "src/OpenSynapse.App/ViewModels/Studio/LightingStudioViewModel.cs",
       "maxLines": 855
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/LightingStudioViewModel.OnboardBindings.cs",
+      "path": "src/OpenSynapse.App/ViewModels/Studio/LightingStudioViewModel.OnboardBindings.cs",
       "maxLines": 733
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/LightingStudioViewModel.Output.cs",
+      "path": "src/OpenSynapse.App/ViewModels/Studio/LightingStudioViewModel.Output.cs",
       "maxLines": 690
     },
     {
@@ -182,7 +182,7 @@
       "maxLines": 682
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/RazerHidWorkspace.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Devices/RazerHidWorkspace.cs",
       "maxLines": 1251
     },
     {
@@ -618,7 +618,7 @@
       "maxPublicMembers": 6
     },
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/RazerHidWorkspace*.cs",
+      "pattern": "src/OpenSynapse.App/Workspaces/Devices/RazerHidWorkspace*.cs",
       "maxLines": 4458,
       "maxPublicMembers": 9
     },
@@ -653,7 +653,7 @@
       "maxPublicMembers": 217
     },
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/LightingStudioViewModel*.cs",
+      "pattern": "src/OpenSynapse.App/ViewModels/Studio/LightingStudioViewModel*.cs",
       "maxLines": 5021,
       "maxPublicMembers": 129
     },
