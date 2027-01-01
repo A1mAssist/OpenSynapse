@@ -122,7 +122,7 @@ internal static class UserIntegration
     }
 
     // Only called after MSI commits. Personal integration errors never change its outcome.
-    public static string Complete(WizardContext context, StartupIntent intent, bool desktop, bool delete)
+    public static string Complete(WizardContext context, StartupIntent intent, bool desktop, bool delete, MsiProgress progress = null)
     {
         if (!context.Personal || !SetupAccount.IsInteractiveUser()) return "无法确认登录账户，未修改个人设置。";
         var message = !context.Uninstall && intent == StartupIntent.Unknown
@@ -140,13 +140,17 @@ internal static class UserIntegration
             else
             {
                 var app = Path.Combine(context.Folder, @"current\OpenSynapse.App.exe");
-                if (!File.Exists(app)) return "未找到应用，请重启后在设置中确认开机启动。";
+                if (!File.Exists(app)) return "未找到程序文件：" + app + "。未更改开机启动设置。";
                 SaveIntent(Path.Combine(DataRoot(), "behavior.json"), intent, desktop);
                 if (intent != StartupIntent.Unknown)
                     WindowsStartupManager.EnsureRegistration(intent != StartupIntent.Off, intent == StartupIntent.Silent, app);
             }
         }
-        catch (Exception) { message = context.Uninstall ? "未能更新开机启动设置。" : "未能保存桌面快捷方式或开机启动偏好。"; }
+        catch (Exception ex)
+        {
+            progress?.Note("个人设置处理失败：" + ex);
+            message = context.Uninstall ? "未能更新开机启动设置。" : "未能保存桌面快捷方式或开机启动偏好。";
+        }
         if (context.DeleteSettings(!delete))
         {
             try
@@ -154,7 +158,11 @@ internal static class UserIntegration
                 var root = new DirectoryInfo(DataRoot());
                 if (root.Exists) DeletePlain(root);
             }
-            catch (Exception) { message += "未完全清理设置，请检查 " + AppDataPaths.ProductionRoot; }
+            catch (Exception ex)
+            {
+                progress?.Note("个人设置清理失败：" + ex);
+                message += "未完全清理设置，请检查 " + AppDataPaths.ProductionRoot;
+            }
         }
         return message;
     }

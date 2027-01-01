@@ -82,11 +82,18 @@ internal sealed class MachineInstall : IDisposable
         using var operation = new Mutex(false, SetupAccount.WizardSession, out var created);
         if (!created) return new InstallResult(false, "另一个 OpenSynapse 向导正在运行，请稍后重试。");
         token.ThrowIfCancellationRequested();
+        progress.Report("正在检查安装环境", "目标：" + Folder);
         var installed = MsiPackage.Installed();
-        var blocked = context.Blocked ?? CheckState(context, installed) ?? SetupShutdown.Prepare(Folder, installed, token);
+        progress.Note("已安装产品：" + (installed?.Code ?? "无") + "；记录位置：" + (installed?.Folder ?? "无"));
+        var blocked = context.Blocked ?? CheckState(context, installed);
+        if (blocked == null)
+        {
+            progress.Report("正在关闭运行中的 OpenSynapse", "等待应用保存编辑并退出；不会强制结束应用");
+            blocked = SetupShutdown.Prepare(Folder, installed, token);
+        }
         if (blocked != null) return new InstallResult(false, blocked);
         token.ThrowIfCancellationRequested();
-        var log = Path.Combine(Path.GetTempPath(), "OpenSynapseSetup-" + Guid.NewGuid().ToString("N") + ".log");
+        var log = progress.Log ?? Path.Combine(Path.GetTempPath(), "OpenSynapseSetup-" + Guid.NewGuid().ToString("N") + ".log");
         UninstallMove move = null;
         var success = false;
         InstallResult result;
@@ -100,7 +107,9 @@ internal sealed class MachineInstall : IDisposable
                 current.StepAside();
                 move = current;
             }
+            progress.Report("正在启动 Windows Installer", context.Uninstall ? "产品：" + context.PreviousCode : "安装包：" + context.Msi);
             result = MsiOperation.Execute(context, desktop, log, token, progress);
+            progress.Note("Windows Installer 返回：" + result.Code + "；成功：" + result.Success);
             success = result.Success;
         }
         finally
@@ -111,22 +120,24 @@ internal sealed class MachineInstall : IDisposable
         try { move?.ScheduleDelete(); }
         catch (Exception ex)
         {
-            try { File.AppendAllText(log, Environment.NewLine + "Uninstaller cleanup: " + ex.Message); }
-            catch (Exception) { /* The product is already removed. */ }
+            progress.Note("卸载器清理：" + ex);
         }
-        var message = UserIntegration.Complete(context, intent, desktop, delete);
+        progress.Report("正在保存个人设置", "处理快捷方式、开机启动和个人设置");
+        var message = UserIntegration.Complete(context, intent, desktop, delete, progress);
+        if (!string.IsNullOrWhiteSpace(message)) progress.Note(message);
         return new InstallResult(true, result.Message + message, result.Code, log, restart: result.Restart);
     }
 
     public static void LaunchFromDesktop(string folder)
     {
         var app = Path.Combine(folder, @"current\OpenSynapse.App.exe");
-        if (!File.Exists(app)) throw new FileNotFoundException();
+        if (!File.Exists(app)) throw new FileNotFoundException("安装已完成，但未找到程序文件：" + app, app);
         // Ask the interactive desktop to launch instead of inheriting the elevated installer's token.
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true));
         object location = 0, root = null;
         int handle;
         dynamic desktop = shell.Windows().FindWindowSW(ref location, ref root, 8, out handle, 1);
+        if (desktop == null) throw new InvalidOperationException("未取得当前登录用户的桌面。请从开始菜单打开 OpenSynapse。");
         desktop.Document.Application.ShellExecute(app, "", Path.GetDirectoryName(app), "open", 1);
     }
 

@@ -112,7 +112,11 @@ public partial class Wizard : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "OpenSynapse", MessageBoxButton.OK, MessageBoxImage.Error);
+            var log = new MsiProgress(log: Path.Combine(Path.GetTempPath(), "OpenSynapseSetup-" + Guid.NewGuid().ToString("N") + ".log"));
+            log.Report("无法打开安装向导", "向导：" + typeof(Wizard).Assembly.Location);
+            log.Note(ex.ToString());
+            MessageBox.Show(ex.Message + Environment.NewLine + Environment.NewLine + "诊断日志：" + log.DiagnosticLog,
+                "OpenSynapse", MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;
         }
     }
@@ -153,10 +157,14 @@ public partial class Wizard : Window
         _cancel = new CancellationTokenSource();
         var token = _cancel.Token;
         Form.IsEnabled = false;
-        _log = null;
+        _log = Path.Combine(Path.GetTempPath(), "OpenSynapseSetup-" + Guid.NewGuid().ToString("N") + ".log");
         _closeOnCancel = false;
         SetStatus(_context.Upgrade ? "升级过程中不能取消，请等待完成。" : null);
-        _progress = new MsiProgress();
+        _progress = new MsiProgress(_context.Uninstall, _log);
+        _progress.Report("正在检查安装环境", "版本：" + VersionLine.Text + "；目标：" + _context.Folder);
+        _progress.Note("MSI 详细日志：" + _log);
+        Details.Visibility = OperationDetail.Visibility = Visibility.Visible;
+        RefreshDetails();
         OperationBar.Value = ProgressTrack.Opacity = 0;
         OperationBar.IsIndeterminate = true;
         ProgressTrack.Visibility = Visibility.Visible;
@@ -173,6 +181,8 @@ public partial class Wizard : Window
             {
                 await Task.Delay(600, token);
                 _progress.Update(0, 16);
+                _progress.ActionStart(_context.Uninstall ? "RemoveFiles" : "InstallFiles",
+                    _context.Uninstall ? "Removing program files" : "Copying program files");
                 for (var step = 0; step < 16; step++)
                 {
                     await Task.Delay(100, token);
@@ -188,7 +198,7 @@ public partial class Wizard : Window
 #endif
         }
         catch (OperationCanceledException) { result = new InstallResult(false, "已取消。", canceled: true); }
-        catch (Exception ex) { result = new InstallResult(false, ex.Message); }
+        catch (Exception ex) { _progress.Note(ex.ToString()); result = new InstallResult(false, ex.Message); }
 
         var requested = token.IsCancellationRequested;
         _cancel.Dispose();
@@ -196,9 +206,12 @@ public partial class Wizard : Window
         Stop.Visibility = Visibility.Collapsed;
         if (!result.Success)
         {
+            _progress.Report(result.Canceled ? "操作已取消" : "操作失败", result.Message);
             ResetForm();
             if (result.Canceled && _closeOnCancel) { Close(); return; }
-            _log = result.Log;
+            _log = result.Log ?? _log;
+            Details.IsExpanded = true;
+            RefreshDetails();
             SetStatus(result.Message, result.Code != 1638 && !result.Canceled);
             Apply.Focus();
             return;
@@ -206,7 +219,9 @@ public partial class Wizard : Window
 
         _finished = true;
         _restart = result.Restart;
-        _log = result.Log;
+        _log = result.Log ?? _log;
+        _progress.Report("操作已完成", "Windows Installer 返回：" + result.Code + (result.Message == null ? "" : "；" + result.Message));
+        RefreshDetails();
         if (_restart)
         {
             Launch.Content = "关闭";
@@ -240,10 +255,14 @@ public partial class Wizard : Window
         Working.Opacity = working * (1 - complete);
         Done.Opacity = complete;
         var percent = _finished ? 100 : _cancel.IsCancellationRequested ? -1 : _progress.Percent;
+        if (!_finished) Working.Text = _cancel.IsCancellationRequested ? "正在取消并回滚更改" : _progress.Stage;
+        OperationDetail.Text = _finished ? "操作已完成，可展开安装详情查看日志" :
+            (percent < 0 ? "此步骤不提供百分比" : "当前事务 " + percent + "%") + " · " +
+            _progress.Detail + " · 已用时 " + _clock.Elapsed.ToString(@"mm\:ss");
+        OperationDetail.ToolTip = OperationDetail.Text;
+        if (Details.IsExpanded) RefreshDetails();
         if (OperationBar.IsIndeterminate != (percent < 0)) OperationBar.IsIndeterminate = percent < 0;
-        Sweep.Visibility = percent < 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (percent < 0) Slide.X = _motionEnabled ? (ProgressTrack.Width - Sweep.Width) / 2 * Math.Sin(time / 300) : 0;
-        else if (OperationBar.Value != percent) OperationBar.Value = percent;
+        if (percent >= 0 && OperationBar.Value != percent) OperationBar.Value = percent;
         ProgressTrack.Opacity = (1 - fade) * (1 - complete);
         Stop.Visibility = _cancel != null && !_context.Upgrade && !_cancel.IsCancellationRequested && fade == 0
             ? Visibility.Visible : Visibility.Collapsed;
@@ -276,6 +295,7 @@ public partial class Wizard : Window
         Form.Opacity = Zoom.ScaleX = Zoom.ScaleY = 1;
         Form.IsEnabled = true;
         Offset.X = Offset.Y = Ring.Opacity = Working.Opacity = Done.Opacity = 0;
+        OperationDetail.Visibility = Visibility.Collapsed;
         Working.Text = _context.Uninstall ? "正在卸载" : _context.Upgrade ? "正在升级" : "正在安装";
     }
 
@@ -283,7 +303,7 @@ public partial class Wizard : Window
     {
         Status.Text = message ?? "";
         Status.ToolTip = _log == null ? message : message + Environment.NewLine + "日志：" + _log;
-        CopyLog.Visibility = _log != null && warning ? Visibility.Visible : Visibility.Collapsed;
+        CopyLog.Visibility = _log != null ? Visibility.Visible : Visibility.Collapsed;
         Status.Foreground = warning ? Warning : Muted;
         if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
@@ -291,8 +311,20 @@ public partial class Wizard : Window
 
     private void CopyLogClick(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(_log); SetStatus("日志路径已复制。"); }
+        try { Clipboard.SetText(_log + Environment.NewLine + _progress.DiagnosticLog); SetStatus("日志路径已复制。"); }
         catch { SetStatus(_log, true); }
+    }
+
+    private void DetailsExpanded(object sender, RoutedEventArgs e) => RefreshDetails();
+
+    private void RefreshDetails()
+    {
+        if (_progress == null) return;
+        var text = _progress.History + Environment.NewLine + Environment.NewLine +
+            "MSI 详细日志：" + _log + Environment.NewLine + "向导日志：" + _progress.DiagnosticLog;
+        if (DetailsText.Text == text) return;
+        DetailsText.Text = text;
+        if (!DetailsText.IsKeyboardFocusWithin) DetailsText.ScrollToEnd();
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) => Close();
@@ -343,8 +375,21 @@ public partial class Wizard : Window
 #if PREVIEW
         SetStatus("预览完成；没有安装或启动应用。");
 #else
-        try { MachineInstall.LaunchFromDesktop(_context.Folder); Close(); }
-        catch { SetStatus("无法打开 OpenSynapse。请从开始菜单手动打开。", true); }
+        try
+        {
+            _progress?.Note("请求当前用户桌面启动：" + Path.Combine(_context.Folder, @"current\OpenSynapse.App.exe"));
+            MachineInstall.LaunchFromDesktop(_context.Folder);
+            _progress?.Note("桌面已接受启动请求");
+            Close();
+        }
+        catch (Exception ex)
+        {
+            _progress?.Note("启动失败，HRESULT=0x" + ex.HResult.ToString("X8") + "：" + ex);
+            Details.Visibility = Visibility.Visible;
+            Details.IsExpanded = true;
+            RefreshDetails();
+            SetStatus("安装已完成，但启动失败：" + ex.Message + " 请从开始菜单打开，详见安装详情。", true);
+        }
 #endif
     }
 }

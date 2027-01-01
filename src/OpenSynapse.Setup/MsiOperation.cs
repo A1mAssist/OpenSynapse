@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace OpenSynapse.Setup;
@@ -12,11 +14,81 @@ internal sealed class MsiProgress
     private long _completed;
     private int _perAction;
     private volatile int _percent = -1;
+    private readonly Queue<string> _history = new Queue<string>();
+    private readonly bool _uninstall;
+    private bool _planning;
+    private bool _rollback;
+    private string _action;
+    private string _description;
+    private volatile string _stage = "正在准备安装";
+    private volatile string _detail = "正在检查安装环境";
+    internal MsiProgress(bool uninstall = false, string log = null) { _uninstall = uninstall; Log = log; }
     internal int Percent => _percent;
+    internal string Log { get; }
+    internal string DiagnosticLog => Log == null ? null : Path.ChangeExtension(Log, "wizard.log");
+    internal string Stage => _stage;
+    internal string Detail => _detail;
+    internal string History { get { lock (_history) return string.Join(Environment.NewLine, _history); } }
 
-    internal void ActionStart() => _perAction = 0;
-    internal void ActionData()
+    internal void Report(string stage, string detail = null, bool resetProgress = true)
     {
+        if (resetProgress) _percent = -1;
+        _stage = stage;
+        _detail = detail ?? stage;
+        Note(stage + (detail == null ? "" : " · " + detail));
+    }
+
+    internal void Note(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        var line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + message;
+        lock (_history)
+        {
+            _history.Enqueue(line);
+            while (_history.Count > 100) _history.Dequeue();
+            if (DiagnosticLog == null) return;
+            try { File.AppendAllText(DiagnosticLog, line + Environment.NewLine); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    internal void ActionStart(string action = null, string description = null)
+    {
+        _perAction = 0;
+        if (action == null) return;
+        _action = action;
+        _description = description;
+        ReportAction();
+    }
+
+    private void ReportAction()
+    {
+        var stage = _rollback ? "正在回滚更改" : _planning ? "正在准备安装事务" : _action switch
+        {
+            "FindRelatedProducts" => "正在检测已有版本",
+            "CostInitialize" or "FileCost" or "CostFinalize" => "正在检查磁盘空间",
+            "LaunchConditions" or "InstallValidate" or "ValidateProductID" => "正在验证安装环境",
+            "InstallInitialize" => "正在准备安装更改",
+            "RemoveExistingProducts" => "正在卸载旧版本",
+            "RemoveFiles" or "RemoveFolders" => _uninstall ? "正在移除程序文件" : "正在移除旧版文件",
+            "InstallFiles" or "MoveFiles" or "DuplicateFiles" => "正在复制程序文件",
+            "InstallOpenSynapseService" or "InstallServices" => "正在注册后台服务",
+            "StartServices" => "正在启动后台服务",
+            "DeleteServices" => "正在移除后台服务",
+            "StopServices" or "CloseOpenSynapseApp" or "CloseOpenSynapseForUninstall" => "正在停止后台服务",
+            "CreateShortcuts" => "正在创建快捷方式",
+            "PatchChannelDeferred" or "InstallHookDeferred" or "RegisterProduct" or "WriteRegistryValues" or
+            "PublishFeatures" or "PublishProduct" or "RegisterUser" => "正在注册应用",
+            "UninstallHookDeferred" or "CommitOpenSynapseObjects" => "正在清理旧版注册信息",
+            "InstallFinalize" => "正在提交安装更改",
+            _ => _uninstall ? "正在处理卸载事务" : "正在处理安装事务"
+        };
+        Report(stage, _action + (string.IsNullOrWhiteSpace(_description) ? "" : " · " + _description), resetProgress: false);
+    }
+    internal void ActionData(string detail = null)
+    {
+        if (!string.IsNullOrWhiteSpace(detail)) _detail = _action + " · " + detail;
         if (_perAction > 0) Update(2, _perAction);
     }
 
@@ -25,8 +97,11 @@ internal sealed class MsiProgress
         switch (kind)
         {
             case 0: // Reset. Script generation and rollback are not forward execution.
+                _planning = phase != 0;
+                _rollback = flag != 0;
                 _total = flag == 0 && phase == 0 ? ticks : 0;
                 _completed = _perAction = 0;
+                if (_action != null) ReportAction();
                 break;
             case 1: // Each ACTIONDATA record advances this action by the specified ticks.
                 _perAction = flag == 1 ? ticks : 0;
@@ -87,13 +162,19 @@ internal static class MsiOperation
 #if !PREVIEW
     public static InstallResult Execute(WizardContext context, bool desktop, string log, CancellationToken token, MsiProgress progress)
     {
-        const uint messages = 0x02000000 | 0x1000 | 0x400 | 0x200 | 0x100 | 0x20;
+        const uint messages = 0x02000000 | 0x1000 | 0x400 | 0x200 | 0x100 | 0x20 | 0x7;
         Handler callback = (_, message, record) =>
         {
             switch (message >> 24)
             {
-                case 8: progress.ActionStart(); break;
-                case 9: progress.ActionData(); break;
+                case 0: case 1: case 2:
+                    progress.Note("MSI message " + (message >> 24) + ": " + MessageText(record));
+                    break;
+                case 5: case 25:
+                    progress.Report("正在等待占用文件的程序退出", RecordText(record, 1));
+                    break;
+                case 8: progress.ActionStart(RecordText(record, 1), RecordText(record, 2)); break;
+                case 9: progress.ActionData(RecordText(record, 1)); break;
                 case 10 when record != 0:
                     var kind = MsiRecordGetInteger(record, 1);
                     progress.Update(kind, MsiRecordGetInteger(record, 2),
@@ -123,6 +204,28 @@ internal static class MsiOperation
         return Result(code, context.Uninstall, log);
     }
 
+    private static string RecordText(uint record, uint field)
+    {
+        if (record == 0) return null;
+        uint length = 0;
+        var result = MsiRecordGetString(record, field, null, ref length);
+        if (result != 0 && result != 234 || length > 65535) return null;
+        var text = new StringBuilder((int)++length);
+        return MsiRecordGetString(record, field, text, ref length) == 0 ? text.ToString() : null;
+    }
+
+    private static string MessageText(uint record)
+    {
+        uint length = 0;
+        var result = MsiFormatRecord(0, record, null, ref length);
+        if ((result == 0 || result == 234) && length <= 65535)
+        {
+            var text = new StringBuilder((int)++length);
+            if (MsiFormatRecord(0, record, text, ref length) == 0) return text.ToString();
+        }
+        return RecordText(record, 0) ?? RecordText(record, 1);
+    }
+
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int Handler(IntPtr context, uint message, uint record);
 
@@ -134,6 +237,10 @@ internal static class MsiOperation
     private static extern uint MsiEnableLog(uint mode, string path, uint attributes);
     [DllImport("msi.dll")]
     private static extern int MsiRecordGetInteger(uint record, uint field);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    private static extern uint MsiRecordGetString(uint record, uint field, StringBuilder text, ref uint size);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    private static extern uint MsiFormatRecord(uint install, uint record, StringBuilder text, ref uint size);
     [DllImport("msi.dll")]
     private static extern uint MsiSetInternalUI(uint level, IntPtr window);
     [DllImport("msi.dll")]
