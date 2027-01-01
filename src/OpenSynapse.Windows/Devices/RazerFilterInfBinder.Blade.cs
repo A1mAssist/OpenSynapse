@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Text;
 using Microsoft.Win32;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -173,16 +174,10 @@ internal static partial class RazerFilterInfBinder
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
 
-            using var process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return new(RazerFilterBindStatus.Failed, "The driver binder did not start.");
-            }
-
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            var process = await InstallerProcess.RunAsync(startInfo, TimeSpan.FromMinutes(2), cancellationToken).ConfigureAwait(false);
             if (process.ExitCode is not (0 or 3010 or 1641))
             {
-                return new(RazerFilterBindStatus.Failed, $"pnputil returned {process.ExitCode}.");
+                return new(RazerFilterBindStatus.Failed, $"pnputil returned {process.ExitCode}. {process.StandardError}");
             }
 
             return IsDkmAttached(productId)

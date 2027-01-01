@@ -70,7 +70,7 @@ internal static class RazerCommonDriverInstaller
         progress?.Report(new RazerDriverInstallProgress(
             RazerDriverInstallStage.InstallingCommon,
             "RzCommon"));
-        var result = RunPnPUtil(infPath!);
+        var result = await RunPnPUtilAsync(infPath!, elevated: true, cancellationToken).ConfigureAwait(false);
         if (result.Success)
         {
             await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
@@ -106,7 +106,7 @@ internal static class RazerCommonDriverInstaller
             return failure;
         }
 
-        var result = RunPnPUtilDirect(infPath!);
+        var result = await RunPnPUtilAsync(infPath!, elevated: false, cancellationToken).ConfigureAwait(false);
         if (result.Success)
         {
             await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
@@ -146,7 +146,7 @@ internal static class RazerCommonDriverInstaller
 
             if (!File.Exists(infPath) || !File.Exists(sysPath) || !File.Exists(catPath))
             {
-                ExtractCab(cabPath, folder);
+                await ExtractCabAsync(cabPath, folder, cancellationToken).ConfigureAwait(false);
             }
 
             // WHQL attestation signs the common .sys as Microsoft, not as the Razer EXE publisher.
@@ -248,7 +248,7 @@ internal static class RazerCommonDriverInstaller
                 value.BytesPerSecond));
     }
 
-    private static void ExtractCab(string cabPath, string folder)
+    private static async Task ExtractCabAsync(string cabPath, string folder, CancellationToken token)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -258,63 +258,26 @@ internal static class RazerCommonDriverInstaller
             CreateNoWindow = true,
             WorkingDirectory = folder,
         };
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("expand.exe did not start.");
-        process.WaitForExit();
-        if (process.ExitCode != 0)
+        var result = await InstallerProcess.RunAsync(startInfo, TimeSpan.FromSeconds(45), token, machineLease: false).ConfigureAwait(false);
+        if (result.ExitCode != 0)
         {
-            throw new InvalidDataException("Razer Common Driver package could not be extracted.");
+            throw new IOException($"Razer Common Driver extraction returned {result.ExitCode}. {result.StandardError}");
         }
     }
-    private static RazerDriverInstallResult RunPnPUtilDirect(string infPath)
-    {
-        const char quote = '"';
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = Path.Combine(Environment.SystemDirectory, "pnputil.exe"),
-            Arguments = string.Concat("/add-driver ", quote, infPath, quote, " /install"),
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-
-        Process? process;
-        try
-        {
-            process = Process.Start(startInfo);
-        }
-        catch (Win32Exception)
-        {
-            return new RazerDriverInstallResult(false, RazerDriverInstallFailure.StartFailed);
-        }
-
-        if (process is null)
-        {
-            return new RazerDriverInstallResult(false, RazerDriverInstallFailure.StartFailed);
-        }
-
-        using (process)
-        {
-            process.WaitForExit();
-            return FromExitCode(process.ExitCode);
-        }
-    }
-
-    private static RazerDriverInstallResult RunPnPUtil(string infPath)
+    private static async Task<RazerDriverInstallResult> RunPnPUtilAsync(string infPath, bool elevated, CancellationToken token)
     {
         var startInfo = new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "pnputil.exe"),
             Arguments = $"/add-driver \"{infPath}\" /install",
-            UseShellExecute = true,
-            Verb = "runas",
+            UseShellExecute = elevated,
             WindowStyle = ProcessWindowStyle.Hidden,
         };
 
-        Process process;
         try
         {
-            process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("pnputil did not start.");
+            var result = await InstallerProcess.RunAsync(startInfo, TimeSpan.FromSeconds(90), token).ConfigureAwait(false);
+            return FromExitCode(result.ExitCode) with { Error = result.StandardError };
         }
         catch (Win32Exception exception) when (exception.NativeErrorCode == 1223)
         {
@@ -323,12 +286,6 @@ internal static class RazerCommonDriverInstaller
         catch (Win32Exception)
         {
             return new RazerDriverInstallResult(false, RazerDriverInstallFailure.StartFailed);
-        }
-
-        using (process)
-        {
-            process.WaitForExit();
-            return FromExitCode(process.ExitCode);
         }
     }
 
