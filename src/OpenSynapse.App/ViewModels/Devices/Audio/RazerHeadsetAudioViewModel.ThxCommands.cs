@@ -324,7 +324,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     /// <summary>
     /// Fills the band sliders from a Synapse 4 EQ export.
     /// </summary>
-    public bool TryLoadSynapseEq(string json)
+    internal bool TryLoadSynapseEq(string json)
     {
         var result = SynapseEqProfile.Read(json, ThxBands.Count);
         if (!result.Success)

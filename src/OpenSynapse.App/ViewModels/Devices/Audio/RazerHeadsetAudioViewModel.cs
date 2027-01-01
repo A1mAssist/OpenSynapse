@@ -435,7 +435,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
 
     }
 
-    public async Task LoadParametricEqAsync(CancellationToken cancellationToken = default)
+    internal async Task LoadParametricEqAsync(CancellationToken cancellationToken = default)
     {
         if (!IsFeature91 || !BeginOperation()) return;
         try
