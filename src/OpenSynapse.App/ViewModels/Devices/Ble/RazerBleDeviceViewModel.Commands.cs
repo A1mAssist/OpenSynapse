@@ -75,7 +75,9 @@ public sealed partial class RazerBleDeviceViewModel
         RunWriteAsync(
             async (service, token) =>
             {
+                var connection = service.DpiConnection;
                 var brightness = await service.SetBrightnessAsync(Brightness, token);
+                using var operation = EnterWriteOperation(service, connection);
                 var (flags, rate, colors) = BuildLightingPayload(
                     SelectedLightingEffect, LightingColor, SelectedLightingDirectionIndex);
                 var state = await service.SetEffectAsync(
@@ -88,8 +90,11 @@ public sealed partial class RazerBleDeviceViewModel
             },
             async (state, token) =>
             {
+                var service = _service;
+                var connection = service?.DpiConnection;
                 var saved = await PersistLightingAsync(BuildLightingProfile(), token);
-                LightingStatusText = saved ? AppStrings.Text("BlackSharkSaved") : string.Empty;
+                if (IsWriteCurrent(service, connection))
+                    LightingStatusText = saved ? AppStrings.Text("BlackSharkSaved") : string.Empty;
                 return saved;
             },
             token => _service!.ReadLightingAsync(token),
@@ -397,9 +402,12 @@ public sealed partial class RazerBleDeviceViewModel
             },
             async (state, token) =>
             {
+                var service = _service;
+                var connection = service?.DpiConnection;
                 var saved = await PersistMouseAsync(
                     mouse => ApplyScrollToProfile(mouse, state), token);
-                ScrollStatusText = saved ? AppStrings.Text("BlackSharkSaved") : string.Empty;
+                if (IsWriteCurrent(service, connection))
+                    ScrollStatusText = saved ? AppStrings.Text("BlackSharkSaved") : string.Empty;
                 return saved;
             },
             token => _service!.ReadScrollAsync(token),
@@ -448,9 +456,12 @@ public sealed partial class RazerBleDeviceViewModel
             },
             async (state, token) =>
             {
+                var service = _service;
+                var connection = service?.DpiConnection;
                 var saved = await PersistMouseAsync(
                     mouse => ApplyPowerToProfile(mouse, state), token);
-                PowerStatusText = saved ? AppStrings.Text("BlackSharkSaved") : string.Empty;
+                if (IsWriteCurrent(service, connection))
+                    PowerStatusText = saved ? AppStrings.Text("BlackSharkSaved") : string.Empty;
                 return saved;
             },
             token => _service!.ReadPowerAsync(token),

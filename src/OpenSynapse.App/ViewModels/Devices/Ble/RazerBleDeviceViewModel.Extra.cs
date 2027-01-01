@@ -365,6 +365,7 @@ public sealed partial class RazerBleDeviceViewModel
         await RunWriteAsync(
             async (service, token) =>
             {
+                var connection = service.DpiConnection;
                 RazerBleScrollTactileMode? tactile = null;
                 byte? acceleration = null;
                 byte? masking = null;
@@ -372,11 +373,17 @@ public sealed partial class RazerBleDeviceViewModel
                     tactile = await service.SetScrollTactileModeAsync(
                         (RazerBleScrollTactileMode)SelectedTactileModeIndex, token);
                 if (AccelerationLevelVisibility == Visibility.Visible)
+                {
+                    using var operation = EnterWriteOperation(service, connection);
                     acceleration = await service.SetScrollAccelerationLevelAsync(
                         (byte)Math.Round(ScrollAccelerationLevel), token);
+                }
                 if (MaskingTimeVisibility == Visibility.Visible)
+                {
+                    using var operation = EnterWriteOperation(service, connection);
                     masking = await service.SetScrollMaskingTimeAsync(
                         (byte)Math.Round(ScrollMaskingTime), token);
+                }
                 return new ScrollExtrasState(tactile, acceleration, masking);
             },
             ApplyScrollExtras,
@@ -480,14 +487,18 @@ public sealed partial class RazerBleDeviceViewModel
 
     private async Task<ScrollExtrasState> ReadScrollExtrasAsync(CancellationToken cancellationToken)
     {
+        var service = _service!;
+        var connection = service.DpiConnection;
         var tactile = TactileModeVisibility == Visibility.Visible
-            ? await _service!.ReadScrollTactileModeAsync(cancellationToken)
+            ? await service.ReadScrollTactileModeAsync(cancellationToken)
             : (RazerBleScrollTactileMode?)null;
+        using var accelerationOperation = EnterWriteOperation(service, connection);
         var acceleration = AccelerationLevelVisibility == Visibility.Visible
-            ? await _service!.ReadScrollAccelerationLevelAsync(cancellationToken)
+            ? await service.ReadScrollAccelerationLevelAsync(cancellationToken)
             : (byte?)null;
+        using var maskingOperation = EnterWriteOperation(service, connection);
         var masking = MaskingTimeVisibility == Visibility.Visible
-            ? await _service!.ReadScrollMaskingTimeAsync(cancellationToken)
+            ? await service.ReadScrollMaskingTimeAsync(cancellationToken)
             : (byte?)null;
         return new ScrollExtrasState(tactile, acceleration, masking);
     }
@@ -496,19 +507,24 @@ public sealed partial class RazerBleDeviceViewModel
         ScrollExtrasState state,
         CancellationToken cancellationToken)
     {
+        var service = _service!;
+        var connection = service.DpiConnection;
         if (state.Tactile is { } tactile)
         {
-            try { await _service!.SetScrollTactileModeAsync(tactile, cancellationToken); }
+            using var operation = EnterWriteOperation(service, connection);
+            try { await service.SetScrollTactileModeAsync(tactile, cancellationToken); }
             catch { /* The save error is the one the user must see. */ }
         }
         if (state.AccelerationLevel is { } acceleration)
         {
-            try { await _service!.SetScrollAccelerationLevelAsync(acceleration, cancellationToken); }
+            using var operation = EnterWriteOperation(service, connection);
+            try { await service.SetScrollAccelerationLevelAsync(acceleration, cancellationToken); }
             catch { /* The save error is the one the user must see. */ }
         }
         if (state.MaskingTime is { } masking)
         {
-            try { await _service!.SetScrollMaskingTimeAsync(masking, cancellationToken); }
+            using var operation = EnterWriteOperation(service, connection);
+            try { await service.SetScrollMaskingTimeAsync(masking, cancellationToken); }
             catch { /* The save error is the one the user must see. */ }
         }
     }

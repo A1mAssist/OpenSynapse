@@ -44,6 +44,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
     }
 
     public string Name { get; }
+    internal IDisposable EnterOperation(long connectionVersion) => _session.EnterOperation(connectionVersion);
     internal int? EditionId { get; private set; }
     public bool IsKeyboard => RazerProductAliases.IsBleAlias(_productId);
 

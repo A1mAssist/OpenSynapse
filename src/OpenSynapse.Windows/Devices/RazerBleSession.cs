@@ -40,10 +40,12 @@ public sealed class RazerBleSession : IDisposable
     internal long? ConnectionVersion => _transport.ConnectionVersion;
     internal string? InstanceId => _instanceId;
 
-    internal IDisposable EnterOperation()
+    internal IDisposable EnterOperation(long? connectionVersion = null)
     {
         var previous = _operationVersion.Value;
-        var version = previous ?? ConnectionVersion ?? throw new OperationCanceledException("The BLE connection is unavailable.");
+        var version = previous ?? connectionVersion ?? ConnectionVersion ?? throw new OperationCanceledException("The BLE connection is unavailable.");
+        if (connectionVersion.HasValue && version != connectionVersion)
+            throw new OperationCanceledException("The BLE connection changed.");
         CheckConnection(version);
         var maintenance = string.IsNullOrWhiteSpace(_instanceId) ? null :
             RazerPeripheralFirmwareMaintenance.EnterOperation(_productId, _instanceId);

@@ -106,13 +106,14 @@ public sealed partial class RazerBleDeviceViewModel
         Func<T, CancellationToken, Task>? restorePrevious,
         CancellationToken cancellationToken)
     {
-        if (_service is null || !BeginOperation()) return false;
+        if (_service is not { } service || service.DpiConnection is not { } connection || !BeginOperation()) return false;
         T? previous = default;
         var hasPrevious = false;
         var appliedHardware = false;
         IDisposable? maintenance = null;
         try
         {
+            using var operation = service.EnterOperation(connection);
             maintenance = RazerPeripheralFirmwareMaintenance.EnterOperation(_device.ProductId, _device.Id);
             if (persist is not null && readPrevious is not null)
             {
@@ -132,17 +133,22 @@ public sealed partial class RazerBleDeviceViewModel
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            var result = await write(_service, cancellationToken);
+            if (!IsCurrent()) return false;
+            using var writeOperation = service.EnterOperation(connection);
+            var result = await write(service, cancellationToken);
+            if (!IsCurrent()) return false;
             apply(result);
             appliedHardware = true;
             if (persist is not null && !await persist(result, cancellationToken))
             {
                 await RollbackAsync();
+                if (!IsCurrent()) return false;
                 ErrorText = AppStrings.Text("ViperSettingAppliedProfileSaveFailed");
                 OperationStatusText = string.Empty;
                 return false;
             }
 
+            if (!IsCurrent()) return false;
             OperationStatusText = AppStrings.Text("BlackSharkSaved");
             ErrorText = string.Empty;
             return true;
@@ -150,14 +156,17 @@ public sealed partial class RazerBleDeviceViewModel
         catch (OperationCanceledException)
         {
             if (appliedHardware) await RollbackAsync();
-            OperationStatusText = string.Empty;
+            if (IsCurrent()) OperationStatusText = string.Empty;
             return false;
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
             if (appliedHardware) await RollbackAsync();
-            ErrorText = exception.Message;
-            OperationStatusText = string.Empty;
+            if (IsCurrent())
+            {
+                ErrorText = exception.Message;
+                OperationStatusText = string.Empty;
+            }
             return false;
         }
         finally
@@ -166,13 +175,16 @@ public sealed partial class RazerBleDeviceViewModel
             EndOperation();
         }
 
+        bool IsCurrent() => IsWriteCurrent(service, connection);
+
         async Task RollbackAsync()
         {
-            if (!hasPrevious || restorePrevious is null) return;
+            if (!IsCurrent() || !hasPrevious || restorePrevious is null) return;
             try
             {
+                using var operation = service.EnterOperation(connection);
                 await restorePrevious(previous!, CancellationToken.None);
-                apply(previous!);
+                if (IsCurrent()) apply(previous!);
             }
             catch
             {
@@ -206,18 +218,20 @@ public sealed partial class RazerBleDeviceViewModel
             return false;
         }
 
-        var created = !document.Devices.TryGetValue(ProfileDeviceKey, out var device);
+        var devices = activeProfile?.Devices ?? document.Devices;
+        var created = !devices.TryGetValue(ProfileDeviceKey, out var device);
         device ??= new DeviceProfileSettings();
         var previous = JsonSerializer.SerializeToNode(device);
         mutate(device);
         if (created)
         {
-            document.Devices[ProfileDeviceKey] = device;
+            devices[ProfileDeviceKey] = device;
         }
 
+        bool saved;
         try
         {
-            if (await _saveProfile(cancellationToken)) return true;
+            saved = await _saveProfile(cancellationToken);
         }
         catch
         {
@@ -225,18 +239,19 @@ public sealed partial class RazerBleDeviceViewModel
             throw;
         }
 
-        Restore();
-        return false;
+        if (!saved) Restore();
+        return saved;
 
         void Restore()
         {
+            var originalDevices = activeProfile?.Devices ?? devices;
             if (created)
             {
-                document.Devices.Remove(ProfileDeviceKey);
+                originalDevices.Remove(ProfileDeviceKey);
                 return;
             }
 
-            document.Devices[ProfileDeviceKey] =
+            originalDevices[ProfileDeviceKey] =
                 previous?.Deserialize<DeviceProfileSettings>() ?? new DeviceProfileSettings();
         }
     }
@@ -254,8 +269,11 @@ public sealed partial class RazerBleDeviceViewModel
 
     private async Task RestoreLightingAsync(RazerBleLightingState state, CancellationToken cancellationToken)
     {
+        var service = _service!;
+        var connection = service.DpiConnection;
         var effect = (RazerBleLightingEffect)state.EffectId;
-        await _service!.SetBrightnessAsync(state.BrightnessPercent, cancellationToken);
+        using (EnterWriteOperation(service, connection))
+            await service.SetBrightnessAsync(state.BrightnessPercent, cancellationToken);
         var flags = effect switch
         {
             RazerBleLightingEffect.Breathing => (byte)1,
@@ -263,13 +281,24 @@ public sealed partial class RazerBleDeviceViewModel
             RazerBleLightingEffect.Wheel => Math.Max((byte)1, state.Direction),
             _ => (byte)0,
         };
-        await _service.SetEffectAsync(
+        using var operation = EnterWriteOperation(service, connection);
+        await service.SetEffectAsync(
             effect,
             flags,
             state.Rate,
             state.Colors as byte[] ?? state.Colors.ToArray(),
             cancellationToken);
     }
+
+    private IDisposable EnterWriteOperation(RazerBleDeviceService service, long? connection)
+    {
+        if (!IsWriteCurrent(service, connection))
+            throw new OperationCanceledException("The BLE connection changed.");
+        return service.EnterOperation(connection!.Value);
+    }
+
+    private bool IsWriteCurrent(RazerBleDeviceService? service, long? connection) => !IsDisposed &&
+        service is not null && connection.HasValue && ReferenceEquals(service, _service) && service.DpiConnection == connection;
 
     private static void ApplyDpiStagesToProfile(MouseProfileSettings mouse, RazerBleDpiStages state,
         RazerBleDpiStages? remembered, bool synchronize)
