@@ -37,6 +37,7 @@ public sealed class ProfileStore
     }
 
     public string FilePath { get; }
+    public SettingsLoadStatus LastLoadStatus { get; private set; }
 
     /// <summary>
     /// Where the last unreadable profile was moved. The app starts on defaults and can
@@ -96,10 +97,8 @@ public sealed class ProfileStore
     public async Task<ProfileDocument> LoadAsync(CancellationToken cancellationToken = default)
     {
         LastQuarantinedPath = null;
-        if (!File.Exists(FilePath))
-        {
-            return ProfileDocument.CreateDefault();
-        }
+        LastLoadStatus = SettingsLoadStatus.Failed;
+        cancellationToken.ThrowIfCancellationRequested();
 
         ProfileDocument document;
         try
@@ -134,6 +133,11 @@ public sealed class ProfileStore
                 return QuarantineUnreadable();
             }
         }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            LastLoadStatus = SettingsLoadStatus.Missing;
+            return ProfileDocument.CreateDefault();
+        }
         catch (JsonException)
         {
             return QuarantineUnreadable();
@@ -151,12 +155,13 @@ public sealed class ProfileStore
         }
 
         document.ApplyLoadDefaults();
+        MacroLibrary.NormalizeOnLoad(document);
+        LastLoadStatus = SettingsLoadStatus.Loaded;
         if (sourceVersion == 3)
         {
             await CompleteV3MigrationAsync(document, legacyGpuMode, cancellationToken);
         }
 
-        MacroLibrary.NormalizeOnLoad(document);
         return document;
     }
 
@@ -336,10 +341,11 @@ public sealed class ProfileStore
             var path = $"{FilePath}.corrupt-{DateTime.Now:yyyyMMddHHmmss}";
             File.Move(FilePath, path);
             LastQuarantinedPath = path;
+            LastLoadStatus = SettingsLoadStatus.Quarantined;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A locked file stays in place; the next save may replace it, same as before.
+            throw new IOException("The unreadable profile could not be moved aside. The existing file is protected.", exception);
         }
 
         return ProfileDocument.CreateDefault();
@@ -348,6 +354,8 @@ public sealed class ProfileStore
     public async Task SaveAsync(ProfileDocument document, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
+        if (LastLoadStatus == SettingsLoadStatus.Failed)
+            throw new IOException("Profiles were not loaded. Reload successfully before saving; the existing file is protected.");
         if (document.Version != CurrentVersion)
         {
             throw new ArgumentException($"Profile version must be {CurrentVersion}.", nameof(document));

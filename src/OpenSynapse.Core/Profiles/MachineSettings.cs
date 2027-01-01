@@ -124,15 +124,14 @@ public sealed class MachineSettingsStore
     }
 
     public string FilePath { get; }
+    public SettingsLoadStatus LastLoadStatus { get; private set; }
     public string? LastQuarantinedPath { get; private set; }
 
     public async Task<MachineSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
         LastQuarantinedPath = null;
-        if (!File.Exists(FilePath))
-        {
-            return new MachineSettings();
-        }
+        LastLoadStatus = SettingsLoadStatus.Failed;
+        cancellationToken.ThrowIfCancellationRequested();
 
         try
         {
@@ -163,11 +162,13 @@ public sealed class MachineSettingsStore
                 // One unsupported value only resets this document's defaults.
                 settings = new MachineSettings();
             }
+            LastLoadStatus = SettingsLoadStatus.Loaded;
             return settings;
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException)
+            exception is FileNotFoundException or DirectoryNotFoundException)
         {
+            LastLoadStatus = SettingsLoadStatus.Missing;
             return new MachineSettings();
         }
         catch (Exception exception) when (
@@ -184,10 +185,11 @@ public sealed class MachineSettingsStore
             var path = $"{FilePath}.corrupt-{DateTime.Now:yyyyMMddHHmmss}";
             File.Move(FilePath, path);
             LastQuarantinedPath = path;
+            LastLoadStatus = SettingsLoadStatus.Quarantined;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A locked file stays in place; the app keeps running on defaults.
+            throw new IOException("The unreadable machine settings could not be moved aside. The existing file is protected.", exception);
         }
 
         return new MachineSettings();
@@ -196,6 +198,8 @@ public sealed class MachineSettingsStore
     public async Task SaveAsync(MachineSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (LastLoadStatus == SettingsLoadStatus.Failed)
+            throw new IOException("Machine settings were not loaded. Reload successfully before saving; the existing file is protected.");
         settings.ApplySafeDefaults();
         var directory = Path.GetDirectoryName(FilePath);
         if (string.IsNullOrEmpty(directory))

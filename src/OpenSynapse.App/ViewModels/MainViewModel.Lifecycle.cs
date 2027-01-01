@@ -76,7 +76,11 @@ public sealed partial class MainViewModel
     {
         await LoadProfileAndPacksAsync(cancellationToken);
         await InitializeDeviceHomeAsync(cancellationToken);
-        _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken);
+        try { _machineSettings = await _machineSettingsStore.LoadAsync(cancellationToken); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ReportApplicationError(AppStrings.FormatText("ProfileLoadError", exception.Message));
+        }
         CapsLockLights.Initialize();
         Macros.InitializeMacroRuntime();
         if (!IsLiteMode) Firmware.RefreshVersions();

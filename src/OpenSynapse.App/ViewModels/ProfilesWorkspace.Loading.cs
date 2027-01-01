@@ -18,10 +18,9 @@ public sealed partial class ProfilesWorkspace
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            _setProfile(ProfileDocument.CreateDefault());
             RefreshProfileState();
             RefreshStartupState();
-            ProfileStatusText = AppStrings.FormatText("DefaultProfileLoaded", ActiveProfileName);
+            ProfileStatusText = AppStrings.FormatText("ProfileLoadError", exception.Message);
             _reportApplicationError(AppStrings.FormatText("ProfileLoadError", exception.Message));
             return;
         }

@@ -21,15 +21,14 @@ public sealed class DeviceApplicationRuleStore
     }
 
     public string FilePath { get; }
+    public SettingsLoadStatus LastLoadStatus { get; private set; }
     public string? LastQuarantinedPath { get; private set; }
 
     public async Task<DeviceApplicationRuleDocument> LoadAsync(CancellationToken cancellationToken = default)
     {
         LastQuarantinedPath = null;
-        if (!File.Exists(FilePath))
-        {
-            return DeviceApplicationRuleDocument.CreateDefault();
-        }
+        LastLoadStatus = SettingsLoadStatus.Failed;
+        cancellationToken.ThrowIfCancellationRequested();
 
         try
         {
@@ -45,7 +44,13 @@ public sealed class DeviceApplicationRuleStore
 
             document = DeviceApplicationRuleCatalog.Normalize(document);
             DeviceApplicationRuleCatalog.Validate(document);
+            LastLoadStatus = SettingsLoadStatus.Loaded;
             return document;
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            LastLoadStatus = SettingsLoadStatus.Missing;
+            return DeviceApplicationRuleDocument.CreateDefault();
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException or
             InvalidDataException or ArgumentException)
@@ -58,6 +63,8 @@ public sealed class DeviceApplicationRuleStore
         DeviceApplicationRuleDocument document,
         CancellationToken cancellationToken = default)
     {
+        if (LastLoadStatus == SettingsLoadStatus.Failed)
+            throw new IOException("Application rules were not loaded. Reload successfully before saving; the existing file is protected.");
         DeviceApplicationRuleCatalog.Validate(document);
         var directory = Path.GetDirectoryName(FilePath);
         if (string.IsNullOrEmpty(directory))
@@ -103,9 +110,11 @@ public sealed class DeviceApplicationRuleStore
             var path = $"{FilePath}.corrupt-{DateTime.Now:yyyyMMddHHmmss}";
             File.Move(FilePath, path);
             LastQuarantinedPath = path;
+            LastLoadStatus = SettingsLoadStatus.Quarantined;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            throw new IOException("The unreadable application rules could not be moved aside. The existing file is protected.", exception);
         }
 
         return DeviceApplicationRuleDocument.CreateDefault();
