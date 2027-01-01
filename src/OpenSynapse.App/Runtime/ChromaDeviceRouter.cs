@@ -259,6 +259,12 @@ internal sealed partial class ChromaDeviceRouter
         int columns,
         CancellationToken cancellationToken)
     {
+        var version = Volatile.Read(ref _sessionVersion);
+        bool CanWriteHid(RazerHidDeviceConnection connection) =>
+            !_restoring && version == Volatile.Read(ref _sessionVersion) &&
+            !cancellationToken.IsCancellationRequested && IsTargetEnabled(target) &&
+            FindHid(target.InstanceId) is { } current && current.IsSameEndpoint(connection) &&
+            _hid?.CapsLockOverlay.FnHeld(connection.InstanceId) != true;
         if (target.Transport == ChromaTargetTransport.JolieFrame)
         {
             var resized = Resize(
@@ -326,9 +332,11 @@ internal sealed partial class ChromaDeviceRouter
                 !prepared.IsSameEndpoint(connection))
             {
                 await CaptureHidBaselineAsync(target, connection, cancellationToken).ConfigureAwait(false);
+                if (!CanWriteHid(connection)) return false;
                 await _hid.SetCustomFrameEffectAsync(connection, cancellationToken).ConfigureAwait(false);
                 _customEffectPrepared[target.InstanceId] = connection;
             }
+            if (!CanWriteHid(connection)) return false;
             await _hid.SetCustomFrameAsync(connection, colors, cancellationToken, prepareEffect: false).ConfigureAwait(false);
             if (_hid.CapsLockOverlay.FnHeld(connection.InstanceId))
             {
@@ -358,6 +366,7 @@ internal sealed partial class ChromaDeviceRouter
                 var zone = StudioHidOutputRouter.FindStaticZone(connection);
                 if (zone is null) return false;
                 await CaptureHidBaselineAsync(target, connection, cancellationToken).ConfigureAwait(false);
+                if (!CanWriteHid(connection)) return false;
                 await _hid.SetLightingAsync(
                     connection,
                     new RazerHidLightingSettings(
