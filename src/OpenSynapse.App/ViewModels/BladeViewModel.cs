@@ -260,7 +260,7 @@ internal sealed class BladeViewModel
             BladeCpuBoostMode.Low => AppStrings.Text("Text_CB5F70D1"),
             BladeCpuBoostMode.Medium => AppStrings.Text("Text_28619638"),
             BladeCpuBoostMode.High => AppStrings.Text("Text_5C1F32A7"),
-            BladeCpuBoostMode.Boost => AppStrings.Text("BladeCpuBoostHighestOption"),
+            BladeCpuBoostMode.Boost => AppStrings.Text(_bladeProductId == 0x02C7 ? "BladeCpuBoostMaxOption" : "BladeCpuBoostHighestOption"),
             BladeCpuBoostMode.Undervolt => AppStrings.Text("Text_BAA7D10B"),
             _ => "--",
         };

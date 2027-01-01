@@ -6253,4 +6253,5 @@
   <data name="SynapseImportSkipped" xml:space="preserve"><value>읽기 또는 검증에 실패했거나 호환되는 설정이 없어 건너뛰었습니다.</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: 해당 장치(PID {1})를 한 대만 연결하고 새로 고친 후 다시 시도하세요.</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>한 번에 최대 32개 파일과 총 128개 프로필을 선택할 수 있습니다. 파일당 최대 8 MB입니다.</value></data>
+  <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>최대</value></data>
 </root>

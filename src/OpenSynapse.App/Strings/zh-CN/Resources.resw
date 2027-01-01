@@ -7673,4 +7673,5 @@
   <data name="SynapseImportSkipped" xml:space="preserve"><value>以下文件或配置无法读取、校验失败或没有可迁移的设置：</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}：请只连接一台对应型号的设备（PID {1}），刷新后重试。</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>每次最多选择 32 个文件、共 128 个配置，单个文件不能超过 8 MB。</value></data>
+  <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>最大</value></data>
 </root>

@@ -172,7 +172,7 @@ public static partial class BladeModelCapabilities
 
             // Blade 14 (2025) and Blade 18 (2025) expose the 710 fan-target reports but
             // do not enable the maximum-fan bit in their middleware. Both still publish
-            // boost.get/set and Custom CPU/GPU levels, so the Low/Medium/High baseline applies.
+            // boost.get/set and Custom CPU/GPU levels; 711 additionally exposes CPU Max = 3.
             [0x02C5] = new(
                 MaxFan: false,
                 LowMediumHigh,
@@ -189,7 +189,7 @@ public static partial class BladeModelCapabilities
                 Modes: Modes02C5),
             [0x02C7] = new(
                 MaxFan: false,
-                LowMediumHigh,
+                [.. LowMediumHigh, BladeCpuBoostMode.Boost],
                 FanCurve: true,
                 FixedFan: true,
                 MinimumFanTargetRpm: 3300,

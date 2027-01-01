@@ -7232,4 +7232,5 @@
   <data name="SynapseImportSkipped" xml:space="preserve"><value>Skipped: unreadable files, invalid checksums or no compatible settings.</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: Connect just one matching device (PID {1}), refresh and retry.</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>Select up to 32 files with 128 profiles in total, at most 8 MB per file.</value></data>
+  <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>Max</value></data>
 </root>

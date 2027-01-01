@@ -632,7 +632,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
                     BladeCpuBoostMode.Low => "Text_CB5F70D1",
                     BladeCpuBoostMode.Medium => "Text_28619638",
                     BladeCpuBoostMode.High => "Text_5C1F32A7",
-                    BladeCpuBoostMode.Boost => "BladeCpuBoostHighestOption",
+                    BladeCpuBoostMode.Boost => _blade._bladeProductId == 0x02C7 ? "BladeCpuBoostMaxOption" : "BladeCpuBoostHighestOption",
                     BladeCpuBoostMode.Undervolt => "Text_BAA7D10B",
                     _ => throw new ArgumentOutOfRangeException(nameof(mode)),
                 })]);
