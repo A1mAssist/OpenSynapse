@@ -1,6 +1,5 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Input;
 using OpenSynapse.App.ViewModels;
 
 namespace OpenSynapse.App.Views;
@@ -56,11 +55,6 @@ internal sealed partial class DevicePanelCache
     {
         var entry = new Entry(visible, forget);
         _entries.Add(body, entry);
-        // A flyout or invalid NumberBox text may not yet have reached the view model.
-        // A draft belongs to this binding, not to every future device reusing the card.
-        body.DataContextChanged += (_, _) => entry.Interacted = false;
-        body.GotFocus += (_, _) => entry.Interacted = true;
-        body.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => entry.Interacted = true), true);
     }
 
     internal void SetVisible(bool visible)
@@ -73,10 +67,10 @@ internal sealed partial class DevicePanelCache
     {
         if (_stopped) return;
         var now = Environment.TickCount64;
-        var pending = _pageHidden.HasValue && !_entries.Values.Any(e => e.Interacted);
+        var pending = _pageHidden.HasValue;
         foreach (var entry in _entries.Values)
         {
-            if (entry.Interacted || entry.IsVisible()) entry.Hidden = null;
+            if (entry.IsVisible()) entry.Hidden = null;
             else { entry.Hidden ??= now; pending = true; }
         }
         if (!pending) _timer.Stop();
@@ -94,14 +88,14 @@ internal sealed partial class DevicePanelCache
         if (_canRelease())
         {
             if (_pageHidden is { } since && now - since >= IdleMilliseconds &&
-                _entries.All(pair => !pair.Value.Interacted && !Protected(pair.Key)))
+                _entries.All(pair => !Protected(pair.Key)))
             {
                 _releasePage();
                 if (_stopped) return;
             }
             foreach (var (body, entry) in _entries.ToArray())
             {
-                if (entry.Interacted || entry.Hidden is not { } hidden || now - hidden < IdleMilliseconds ||
+                if (entry.Hidden is not { } hidden || now - hidden < IdleMilliseconds ||
                     entry.IsVisible() || Protected(body)) continue;
                 entry.Forget();
                 _entries.Remove(body);
@@ -111,7 +105,7 @@ internal sealed partial class DevicePanelCache
         Update();
     }
 
-    private bool Protected(FrameworkElement body) => _hasDraft(body) || body.DataContext switch
+    private bool Protected(FrameworkElement body) => _hasDraft(body) || SettingAutoApply.HasPendingEdits(body) || body.DataContext switch
     {
         PeripheralFirmwareViewModel firmware => firmware.IsBusy,
         SurfaceCalibrationViewModel surface => surface.IsBusy || surface.HasPendingSave || surface.IsSessionActive,
@@ -148,6 +142,5 @@ internal sealed partial class DevicePanelCache
         internal Func<bool> IsVisible { get; } = visible;
         internal Action Forget { get; } = forget;
         internal long? Hidden;
-        internal bool Interacted;
     }
 }

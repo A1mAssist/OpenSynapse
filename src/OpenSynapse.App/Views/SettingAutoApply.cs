@@ -371,6 +371,21 @@ internal sealed class SettingAutoApply
     }
 
     // Readback must not replace a queued/retryable draft or a NumberBox's uncommitted text.
+    internal static bool HasPendingEdits(DependencyObject element)
+    {
+        if (element is FrameworkElement group && Editors.TryGetValue(group, out var apply) &&
+            (apply._applying || apply._submittedValues is not null || apply._scheduledInputs.Length > 0 ||
+             apply._retryApply is not null || apply._pointerDown)) return true;
+        if (element is ComboBox { IsDropDownOpen: true }) return true;
+        if (element is TextBox text && FindInput(text) is NumberBox number &&
+            !(double.TryParse(text.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture,
+                out var value) && value == number.Value || string.IsNullOrWhiteSpace(text.Text) && double.IsNaN(number.Value))) return true;
+        if (element is Control { FocusState: not FocusState.Unfocused }) return true;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            if (HasPendingEdits(VisualTreeHelper.GetChild(element, i))) return true;
+        return false;
+    }
+
     internal static bool CanRefreshValues(FrameworkElement editor)
     {
         if (!editor.IsLoaded || editor.XamlRoot is not { } root || !IsVisible(editor)) return false;
