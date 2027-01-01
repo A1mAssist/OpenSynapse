@@ -22,6 +22,7 @@ public sealed partial class RazerGamepadViewModel
     private int _selectedCalibrationPartIndex;
     private bool _isCalibrationSampling;
     private bool _calibrationSampleInFlight;
+    private int _calibrationRevision;
     private string _calibrationStatusText = string.Empty;
 
     public bool SupportsCalibration => _service.SupportsCalibration;
@@ -133,6 +134,7 @@ public sealed partial class RazerGamepadViewModel
     public async Task StartCalibrationAsync(CancellationToken cancellationToken = default)
     {
         if (!BeginOperation()) return;
+        var revision = ++_calibrationRevision;
         try
         {
             if (!SupportsCalibration)
@@ -142,6 +144,8 @@ public sealed partial class RazerGamepadViewModel
             }
 
             var raw = await _service.ReadRawInputAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (revision != _calibrationRevision) return;
             ApplyRawInput(raw);
             _calibrationWizard.Start(
                 _connection.ProductId,
@@ -154,12 +158,14 @@ public sealed partial class RazerGamepadViewModel
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            if (revision != _calibrationRevision) return;
             _calibrationWizard.Cancel();
             IsCalibrationSampling = false;
             RefreshCalibrationState();
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
+            if (revision != _calibrationRevision) return;
             _calibrationWizard.Cancel();
             IsCalibrationSampling = false;
             ErrorText = exception.Message;
@@ -175,10 +181,13 @@ public sealed partial class RazerGamepadViewModel
     public async Task SampleCalibrationAsync(CancellationToken cancellationToken = default)
     {
         if (!IsCalibrationSampling || _calibrationSampleInFlight || IsBusy) return;
+        var revision = _calibrationRevision;
         _calibrationSampleInFlight = true;
         try
         {
             var raw = await _service.ReadRawInputAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (revision != _calibrationRevision) return;
             ApplyRawInput(raw);
             if (_calibrationWizard.IsActive)
             {
@@ -196,6 +205,7 @@ public sealed partial class RazerGamepadViewModel
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            if (revision != _calibrationRevision) return;
             _calibrationWizard.Cancel();
             IsCalibrationSampling = false;
             CalibrationStatusText = AppStrings.Text("RazerGamepadCalibrationCancelled");
@@ -203,6 +213,7 @@ public sealed partial class RazerGamepadViewModel
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
+            if (revision != _calibrationRevision) return;
             _calibrationWizard.Cancel();
             IsCalibrationSampling = false;
             ErrorText = exception.Message;
@@ -217,6 +228,7 @@ public sealed partial class RazerGamepadViewModel
 
     public void CancelCalibration()
     {
+        _calibrationRevision++;
         _calibrationWizard.Cancel();
         IsCalibrationSampling = false;
         CalibrationStatusText = AppStrings.Text("RazerGamepadCalibrationCancelled");

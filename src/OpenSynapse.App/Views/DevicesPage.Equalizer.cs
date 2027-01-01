@@ -27,6 +27,7 @@ public sealed partial class DevicesPage
 
     internal void UpdateDevicePolling(bool visible = true)
     {
+        if (!visible || !CanPollDevice() || _deviceRoute != "gamepad") StopGamepadCalibration();
         var active = visible && CanPollDevice() && _deviceRoute is "keyboard" or "razer-hid" or "ble"
             or "headsetaudio" or "awbleheadset" or "apbleheadset" or "pack-mouse";
         var observe = active && _deviceRoute == "razer-hid";

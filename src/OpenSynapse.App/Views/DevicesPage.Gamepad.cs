@@ -8,6 +8,8 @@ public sealed partial class DevicesPage : UserControl
 {
     private DispatcherTimer? _gamepadCalibrationTimer;
     private bool _gamepadCalibrationTickInFlight;
+    private CancellationTokenSource? _gamepadCalibrationCancellation;
+    private RazerGamepadViewModel? _calibratingGamepad;
 
     private async void GamepadSelectorClick(object sender, RoutedEventArgs e)
     {
@@ -79,10 +81,22 @@ public sealed partial class DevicesPage : UserControl
     private async void GamepadStartCalibrationClick(object sender, RoutedEventArgs e)
     {
         var gamepad = ViewModel.Accessories.SelectedGamepad;
-        if (gamepad is null) return;
-        StopGamepadCalibrationTimer();
-        await gamepad.StartCalibrationAsync(Lifetime);
-        if (gamepad.IsCalibrationSampling)
+        if (gamepad is null || !CanPollDevice() || _deviceRoute != "gamepad") return;
+        StopGamepadCalibration();
+        var revision = _deviceSelectionRevision;
+        var pending = CancellationTokenSource.CreateLinkedTokenSource(Lifetime);
+        _gamepadCalibrationCancellation = pending;
+        _calibratingGamepad = gamepad;
+        if (_deviceSections.TryGetValue(GamepadPanel, out var sections))
+        {
+            void SectionChanged(string key) { if (key != "DeviceGroupKeys") StopGamepadCalibration(); }
+            sections.SelectionChanged += SectionChanged;
+            pending.Token.Register(() => sections.SelectionChanged -= SectionChanged);
+        }
+        await gamepad.StartCalibrationAsync(pending.Token);
+        if (ReferenceEquals(_gamepadCalibrationCancellation, pending) && !pending.IsCancellationRequested &&
+            revision == _deviceSelectionRevision && CanPollDevice() &&
+            _deviceRoute == "gamepad" && ReferenceEquals(gamepad, ViewModel.Accessories.SelectedGamepad) && gamepad.IsCalibrationSampling)
         {
             StartGamepadCalibrationTimer();
         }
@@ -118,18 +132,20 @@ public sealed partial class DevicesPage : UserControl
     private async void GamepadCalibrationTick(object? sender, object e)
     {
         if (_gamepadCalibrationTickInFlight) return;
-        var gamepad = ViewModel.Accessories.SelectedGamepad;
-        if (gamepad is null || !gamepad.IsCalibrationSampling)
+        var gamepad = _calibratingGamepad;
+        if (gamepad is null || _gamepadCalibrationCancellation is not { IsCancellationRequested: false } pending ||
+            !CanPollDevice() || _deviceRoute != "gamepad" ||
+            !ReferenceEquals(gamepad, ViewModel.Accessories.SelectedGamepad) || !gamepad.IsCalibrationSampling)
         {
-            StopGamepadCalibrationTimer();
+            StopGamepadCalibration();
             return;
         }
 
         _gamepadCalibrationTickInFlight = true;
         try
         {
-            await gamepad.SampleCalibrationAsync(Lifetime);
-            if (!gamepad.IsCalibrationSampling)
+            await gamepad.SampleCalibrationAsync(pending.Token);
+            if (ReferenceEquals(_gamepadCalibrationCancellation, pending) && !gamepad.IsCalibrationSampling)
             {
                 StopGamepadCalibrationTimer();
             }
@@ -143,7 +159,11 @@ public sealed partial class DevicesPage : UserControl
     private void StopGamepadCalibration()
     {
         StopGamepadCalibrationTimer();
-        var gamepad = ViewModel.Accessories.SelectedGamepad;
+        _gamepadCalibrationCancellation?.Cancel();
+        _gamepadCalibrationCancellation?.Dispose();
+        _gamepadCalibrationCancellation = null;
+        var gamepad = _calibratingGamepad;
+        _calibratingGamepad = null;
         if (gamepad?.IsCalibrationSampling == true)
         {
             gamepad.CancelCalibration();
