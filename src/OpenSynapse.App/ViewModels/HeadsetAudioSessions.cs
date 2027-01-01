@@ -1,4 +1,5 @@
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.App.Runtime;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -13,7 +14,7 @@ internal sealed class HeadsetAudioSessions
     private sealed class Snapshot(HeadsetAudioSession[] sessions)
     {
         internal readonly HeadsetAudioSession[] Sessions = sessions;
-        internal readonly RazerHeadsetAudioConnection[] Connections = sessions.Select(s => s.ViewModel.Connection).ToArray();
+        internal readonly RazerHeadsetAudioConnection[] Connections = sessions.Select(s => s.Connection).ToArray();
     }
     private volatile Snapshot _active = new([]);
 
@@ -22,12 +23,12 @@ internal sealed class HeadsetAudioSessions
     internal IReadOnlyList<RazerHeadsetAudioConnection> Connections => _active.Connections;
 
     internal HeadsetAudioSession? Find(RazerHeadsetAudioConnection connection) =>
-        Active.FirstOrDefault(s => s.ViewModel.Connection == connection);
+        Active.FirstOrDefault(s => s.Connection == connection);
 
-    internal bool Add(RazerHeadsetAudioViewModel viewModel)
+    internal bool Add(RazerHeadsetAudioConnection connection, HeadsetAudioRuntime runtime)
     {
         if (_lifetime.IsCancellationRequested) return false;
-        _active = new([.. Active, new HeadsetAudioSession(viewModel)]);
+        _active = new([.. Active, new HeadsetAudioSession(connection, runtime)]);
         return true;
     }
 
@@ -72,7 +73,7 @@ internal sealed class HeadsetAudioSessions
 
     internal Task RemoveAsync(string path)
     {
-        var session = Active.FirstOrDefault(s => StringComparer.OrdinalIgnoreCase.Equals(s.ViewModel.Connection.DevicePath, path));
+        var session = Active.FirstOrDefault(s => StringComparer.OrdinalIgnoreCase.Equals(s.Connection.DevicePath, path));
         if (session is null) return Task.CompletedTask;
         _active = new(Active.Where(item => item != session).ToArray());
         return session.StopAsync();

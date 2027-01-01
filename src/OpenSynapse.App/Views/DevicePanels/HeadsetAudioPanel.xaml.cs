@@ -43,8 +43,8 @@ public sealed partial class HeadsetAudioPanel : UserControl
         Func<RazerHeadsetAudioViewModel, CancellationToken, Task> action, CancellationToken token)
     {
 #if OPENSYNAPSE_PRIVATE_QA
-        if (QaSession is { } session && ReferenceEquals(session.ViewModel, target))
-            return session.RunAsync(action, token);
+        if (QaSession is { } session && ReferenceEquals(session.Runtime, target.Runtime))
+            return session.RunAsync(ct => action(target, ct), token);
 #endif
         return Accessories?.RunHeadsetOperationAsync(target, action, token) ?? Task.CompletedTask;
     }

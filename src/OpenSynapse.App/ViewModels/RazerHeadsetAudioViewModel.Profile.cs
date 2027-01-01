@@ -27,9 +27,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     }
 
     internal static DeviceDescriptor CreateProfileDescriptor(RazerHeadsetAudioConnection connection) =>
-        new($"1532:{connection.ProductId:X4}", connection.Name, 0x1532, connection.ProductId,
-            DeviceAccessState.Available, DeviceCapabilityState.PendingValidation,
-            connection.FeatureReportByteLength, 1, 2, "headset-audio", DeviceCategory.Headset);
+        OpenSynapse.App.Runtime.HeadsetAudioRuntime.CreateProfileDescriptor(connection);
 
     [NotProfileScoped]
     public async Task ApplyPersistedProfileAsync(

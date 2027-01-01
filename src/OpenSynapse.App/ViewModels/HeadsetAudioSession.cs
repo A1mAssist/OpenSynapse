@@ -1,9 +1,10 @@
-using OpenSynapse.Core.Sensors;
+using OpenSynapse.App.Runtime;
+using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
 // The connection owns its runtime, so changing pages cannot stop a software effect.
-internal sealed class HeadsetAudioSession(RazerHeadsetAudioViewModel viewModel)
+internal sealed class HeadsetAudioSession(RazerHeadsetAudioConnection connection, HeadsetAudioRuntime runtime)
 {
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _operations = new(1, 1);
@@ -12,19 +13,19 @@ internal sealed class HeadsetAudioSession(RazerHeadsetAudioViewModel viewModel)
     private const int RecoveryAttempts = 3;
     private int _thxAttempts = RecoveryAttempts;
 
-    internal RazerHeadsetAudioViewModel ViewModel { get; } = viewModel;
+    internal RazerHeadsetAudioConnection Connection { get; } = connection;
+    internal HeadsetAudioRuntime Runtime { get; } = runtime;
 
     internal void RequestThxRecovery() => Interlocked.Exchange(ref _thxAttempts, RecoveryAttempts);
 
-    internal Task RecoverThxIfPendingAsync(Func<PowerSourceKind>? power, CancellationToken cancellationToken)
+    internal Task RecoverThxIfPendingAsync(Func<bool> isBusy, Func<bool, CancellationToken, Task<bool>> recover, CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _thxAttempts) == 0) return Task.CompletedTask;
-        return RunAsync(async (vm, token) =>
+        return RunAsync(async token =>
         {
-            if (_thxAttempts == 0 || vm.IsBusy) return;
+            if (_thxAttempts == 0 || isBusy()) return;
             var remaining = Interlocked.Decrement(ref _thxAttempts);
-            if (await vm.RecoverThxAsync(power?.Invoke() ?? PowerSourceKind.Unknown,
-                    remaining == RecoveryAttempts - 1, token))
+            if (await recover(remaining == RecoveryAttempts - 1, token))
             {
                 // A second wake during this read still needs its own fresh endpoint.
                 Interlocked.CompareExchange(ref _thxAttempts, 0, remaining);
@@ -33,7 +34,7 @@ internal sealed class HeadsetAudioSession(RazerHeadsetAudioViewModel viewModel)
     }
 
     internal async Task<bool> RunAsync(
-        Func<RazerHeadsetAudioViewModel, CancellationToken, Task> action,
+        Func<CancellationToken, Task> action,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -44,7 +45,7 @@ internal sealed class HeadsetAudioSession(RazerHeadsetAudioViewModel viewModel)
             try
             {
                 linked.Token.ThrowIfCancellationRequested();
-                await action(ViewModel, linked.Token);
+                await action(linked.Token);
                 return !linked.IsCancellationRequested;
             }
             finally { _operations.Release(); }
@@ -66,7 +67,7 @@ internal sealed class HeadsetAudioSession(RazerHeadsetAudioViewModel viewModel)
     {
         _lifetime.Cancel();
         await _operations.WaitAsync();
-        try { await ViewModel.DisposeAsync(); }
+        try { await Runtime.DisposeAsync(); }
         finally { _operations.Release(); }
     }
 }

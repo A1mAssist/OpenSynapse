@@ -388,7 +388,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             // Only suspend our frame stream. A static colour read from the
             // headset may have no saved profile to restore when the display wakes.
-            if (_softwarePump is null) return false;
+            if (!Runtime.Lighting.HasPump) return false;
             await StopSoftwareEffectCoreAsync();
             try
             {
@@ -477,7 +477,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 if (IsNariUltimate) ErrorText = AppStrings.Text("RazerHeadsetTransportUnavailable");
             }
         }
-        else if (IsNariUltimate && _softwarePump is not null)
+        else if (IsNariUltimate && Runtime.Lighting.HasPump)
         {
             await StopSoftwareEffectCoreAsync();
         }

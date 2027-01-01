@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using OpenSynapse.App.Runtime;
 using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Macros;
@@ -82,6 +83,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     private bool _disposed;
     private RazerHeadsetAudioConnection? _preferredHeadsetConnection;
     private readonly HeadsetAudioSessions _headsetSessions = new();
+    private readonly Dictionary<RazerHeadsetAudioConnection, RazerHeadsetAudioViewModel> _headsetEditors = [];
+    private RazerHeadsetAudioViewModel HeadsetEditor(HeadsetAudioSession session) => _headsetEditors[session.Connection];
     private long _lastHeadsetPowerCheck;
     private readonly Dictionary<string, long> _carolMaintenanceAt = new(StringComparer.OrdinalIgnoreCase);
     internal Action<string>? ForgetAccessoryDiagnostic { get; set; }
@@ -163,7 +166,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (row is not null && (row.Connection != connection ||
             _headsetSessions.Find(connection) is not { } existingSession ||
             !RazerHidSpecialLightingConnection.HasSameEndpoint(
-                existingSession.ViewModel.Lighting?.Connection, _razerHid.FindKrakenConnection(connection))))
+                HeadsetEditor(existingSession).Lighting?.Connection, _razerHid.FindKrakenConnection(connection))))
         {
             await RemoveHeadsetAsync(row.Connection);
             row = null;
@@ -172,15 +175,19 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (row is null)
         {
             var candidate = new RazerHeadsetAudioViewModel(
+                new OpenSynapse.App.Runtime.HeadsetAudioRuntime(connection,
+                    message => _diagnosticLog.TryWrite("headset-audio", message)),
                 connection, message => _diagnosticLog.TryWrite("headset-audio", message),
                 _razerHid.CreateKrakenLighting(connection), _getProfile, _saveProfile,
                 performanceMonitor: _performanceMonitor)
                 { ProfileNameOverride = () => HeadsetRuleProfileName?.Invoke(connection) };
-            if (!_headsetSessions.Add(candidate))
+            if (!_headsetSessions.Add(connection, candidate.Runtime))
             {
+                await candidate.Runtime.DisposeAsync();
                 await candidate.DisposeAsync();
                 return;
             }
+            _headsetEditors.Add(connection, candidate);
             row = new RazerHeadsetAudioDeviceRowViewModel(connection);
             HeadsetAudioDevices.Add(row);
             _refreshDeviceUi?.Invoke();
@@ -199,16 +206,16 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
     internal void TurnOffHeadsetLightingForShutdown(TimeSpan timeout)
     {
-        var sessions = _headsetSessions.Active;
-        foreach (var session in sessions) session.CancelOperations();
-        var task = Task.Run(() => Task.WhenAll(sessions.Select(async session =>
+        var sessions = _headsetSessions.Active.Select(session => (Session: session, Editor: HeadsetEditor(session))).ToArray();
+        foreach (var (session, _) in sessions) session.CancelOperations();
+        var task = Task.Run(() => Task.WhenAll(sessions.Select(async item =>
         {
-            var connection = session.ViewModel.Connection;
+            var connection = item.Session.Connection;
             try
             {
                 using var deadline = new CancellationTokenSource(timeout);
                 // WM_ENDSESSION blocks the UI thread; never wait for a UI-owned session operation here.
-                if (await session.ViewModel.TurnOffLightingForShutdownAsync(deadline.Token, fadeOut: false))
+                if (await item.Editor.TurnOffLightingForShutdownAsync(deadline.Token, fadeOut: false))
                 {
                     _diagnosticLog.TryWrite(
                         "lighting-shutdown",
@@ -245,10 +252,10 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         CancellationToken cancellationToken)
     {
         if (_headsetSessions.Find(connection) is { } session &&
-            await session.RunAsync((vm, token) => vm.LoadAsync(token), cancellationToken) &&
+            await session.RunAsync(token => HeadsetEditor(session).LoadAsync(token), cancellationToken) &&
             HeadsetAudioDevices.Contains(row))
         {
-            UpdateHeadsetRow(row, session.ViewModel);
+            UpdateHeadsetRow(row, HeadsetEditor(session));
         }
     }
 
@@ -272,7 +279,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
             _selectedHeadsetAudioDevice = null;
             SelectedHeadsetAudio = null;
         }
-        await stopped;
+        try { await stopped; }
+        finally { if (_headsetEditors.Remove(connection, out var editor)) await editor.DisposeAsync(); }
         ForgetAccessoryDiagnostic?.Invoke("headset-audio:" + connection.DevicePath);
         if (row is not null) _refreshDeviceUi?.Invoke();
     }
@@ -329,7 +337,24 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     {
         if (!connection.HasControlInterface || !WindowsThxHeadsetController.IsSupported(connection.ProductId) ||
             _headsetSessions.Find(connection) is not { } session) return;
-        try { await session.RecoverThxIfPendingAsync(_currentPowerSource, token); }
+        try
+        {
+            await session.RecoverThxIfPendingAsync(
+                () => _headsetEditors.GetValueOrDefault(connection)?.IsBusy == true, async (reset, ct) =>
+                {
+                    var editor = _headsetEditors.GetValueOrDefault(connection);
+                    if (editor?.SkipThxRecovery == true) return true;
+                    var document = _getProfile?.Invoke();
+                    if (document is not null && HeadsetRuleProfileName?.Invoke(connection) is { } name &&
+                        document.Profiles.ContainsKey(name) && name != document.ActiveProfileName)
+                        document = DeviceProfileSelection.For(document, name);
+                    var desired = document is null ? null : ProfileResolver.Resolve(document,
+                        HeadsetAudioRuntime.CreateProfileDescriptor(connection),
+                        _currentPowerSource?.Invoke() ?? PowerSourceKind.Unknown).Headset.ThxSpatialEnabled;
+                    return await session.Runtime.RecoverThxAsync(desired, reset, ct,
+                        () => editor?.CanAcceptThxRecovery != false, status => editor?.AcceptThxRecovery(status));
+                }, token);
+        }
         catch (Exception e) when (IsExpectedRuntimeException(e))
         {
             _diagnosticLog.TryWrite("headset-audio", $"THX recovery pid={connection.ProductId:X4} failed: {e.Message}");
@@ -340,7 +365,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     {
         if (SelectedHeadsetAudio is not { } selected || _selectedHeadsetAudioDevice is not { } row ||
             _headsetSessions.Find(selected.Connection) is not { } session) return;
-        await session.RunAsync((vm, token) => vm.RefreshBatteryStateAsync(token), cancellationToken);
+        await session.RunAsync(token => HeadsetEditor(session).RefreshBatteryStateAsync(token), cancellationToken);
         if (!ReferenceEquals(SelectedHeadsetAudio, selected) ||
             !ReferenceEquals(_selectedHeadsetAudioDevice, row)) return;
         row.SetProbeResult(row.ProbeState, row.CapabilityText, row.Error, selected.BatteryPercent);
@@ -427,7 +452,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         _carolMaintenanceAt[connection.DevicePath] = Environment.TickCount64;
         try
         {
-            await session.RunAsync((_, token) => OpenCarolService(connection).MaintainCarolPowerAsync(token), cancellationToken);
+            await session.RunAsync(token => OpenCarolService(connection).MaintainCarolPowerAsync(token), cancellationToken);
         }
         catch (Exception exception) when (IsExpectedRuntimeException(exception))
         {
@@ -442,15 +467,15 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (_disposed || !HeadsetAudioDevices.Contains(row) ||
             _headsetSessions.Find(row.Connection) is not { } session) return;
         _preferredHeadsetConnection = row.Connection;
-        if (ReferenceEquals(SelectedHeadsetAudio, session.ViewModel) &&
+        if (ReferenceEquals(SelectedHeadsetAudio, HeadsetEditor(session)) &&
             row.ProbeState is RazerHeadsetProbeState.Ready or RazerHeadsetProbeState.Partial) return;
 
         var selectionVersion = ++_headsetSelectionVersion;
         _selectedHeadsetAudioDevice = row;
-        var selected = session.ViewModel;
+        var selected = HeadsetEditor(session);
         SelectedHeadsetAudio = selected;
         if (row.ProbeState is not (RazerHeadsetProbeState.Ready or RazerHeadsetProbeState.Partial))
-            await session.RunAsync((vm, token) => vm.LoadAsync(token, forceRetry: true), cancellationToken);
+            await session.RunAsync(token => HeadsetEditor(session).LoadAsync(token, forceRetry: true), cancellationToken);
         // A device refresh can clear the selection while LoadAsync runs.
         if (!cancellationToken.IsCancellationRequested && selectionVersion == _headsetSelectionVersion &&
             ReferenceEquals(SelectedHeadsetAudio, selected))
@@ -463,7 +488,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     {
         if (SelectedHeadsetAudio is not { } selected) return;
         if (_headsetSessions.Find(selected.Connection) is not { } session) return;
-        await session.RunAsync((vm, token) => vm.LoadAsync(token, forceRetry: true), cancellationToken);
+        await session.RunAsync(token => HeadsetEditor(session).LoadAsync(token, forceRetry: true), cancellationToken);
         if (ReferenceEquals(SelectedHeadsetAudio, selected) &&
             _selectedHeadsetAudioDevice is { } row)
         {
@@ -474,8 +499,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     internal Task RunHeadsetOperationAsync(RazerHeadsetAudioViewModel target,
         Func<RazerHeadsetAudioViewModel, CancellationToken, Task> action, CancellationToken cancellationToken) =>
         _headsetSessions.Find(target.Connection) is { } session &&
-        ReferenceEquals(session.ViewModel, target)
-            ? session.RunAsync(action, cancellationToken) : Task.CompletedTask;
+        ReferenceEquals(HeadsetEditor(session), target)
+            ? session.RunAsync(token => action(target, token), cancellationToken) : Task.CompletedTask;
 
     private RazerKeyboardDeviceRowViewModel? _selectedKeyboardDevice;
     private RazerKeyboardViewModel? _selectedKeyboard;
@@ -998,7 +1023,13 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         _headsetSelectionVersion++;
         _selectedHeadsetAudioDevice = null;
         SelectedHeadsetAudio = null;
-        await Task.WhenAll(headsets, stands, pwm, ClearSelectedChromaAsync(), RazerIot.DisposeAsync().AsTask());
+        try { await Task.WhenAll(headsets, stands, pwm, ClearSelectedChromaAsync(), RazerIot.DisposeAsync().AsTask()); }
+        finally
+        {
+            var editors = _headsetEditors.Values.ToArray();
+            _headsetEditors.Clear();
+            await Task.WhenAll(editors.Select(editor => editor.DisposeAsync().AsTask()));
+        }
     }
 
     private static bool SameHeadset(RazerHeadsetAudioConnection left, RazerHeadsetAudioConnection right) =>

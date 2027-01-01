@@ -6,6 +6,36 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHeadsetAudioViewModel
 {
+    private static readonly (byte Value, string Key)[] Presets =
+    [
+        (0x00, "RazerHeadsetPresetDefault"),
+        (0x01, "RazerHeadsetPresetGame"),
+        (0x02, "RazerHeadsetPresetMusic"),
+        (0x03, "RazerHeadsetPresetMovie"),
+        (0x04, "RazerHeadsetPresetTreble"),
+        (0x05, "RazerHeadsetPresetMicBoost"),
+        (0x06, "RazerHeadsetPresetPodcast"),
+        (0x10, "RazerHeadsetPresetCustom"),
+    ];
+
+    private static readonly (byte Value, string Key)[] MxicPresets =
+    [
+        (0x00, "RazerHeadsetPresetDefault"),
+        (0x07, "RazerHeadsetPresetGame"),
+        (0x08, "RazerHeadsetPresetMusic"),
+        (0x09, "RazerHeadsetPresetMovie"),
+        (0xFF, "RazerHeadsetPresetCustom"),
+    ];
+
+    private static readonly (byte Value, string Key)[] JolietPresets =
+    [
+        (0x00, "RazerHeadsetPresetDefault"),
+        (0x01, "RazerHeadsetPresetGame"),
+        (0x02, "RazerHeadsetPresetMusic"),
+        (0x03, "RazerHeadsetPresetMovie"),
+        (0x10, "RazerHeadsetPresetCustom"),
+    ];
+
     private void ApplyEqBands(IReadOnlyList<byte> bands)
     {
         if (IsCarol) _carolBands = bands.ToArray();

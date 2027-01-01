@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
+using OpenSynapse.App.Runtime;
 using OpenSynapse.Core.Audio;
 using OpenSynapse.Core.Devices;
 using OpenSynapse.Core.Profiles;
@@ -17,36 +18,6 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
 {
     private static readonly TimeSpan MxicReadTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan BatteryRefreshInterval = TimeSpan.FromSeconds(10);
-
-    private static readonly (byte Value, string Key)[] Presets =
-    [
-        (0x00, "RazerHeadsetPresetDefault"),
-        (0x01, "RazerHeadsetPresetGame"),
-        (0x02, "RazerHeadsetPresetMusic"),
-        (0x03, "RazerHeadsetPresetMovie"),
-        (0x04, "RazerHeadsetPresetTreble"),
-        (0x05, "RazerHeadsetPresetMicBoost"),
-        (0x06, "RazerHeadsetPresetPodcast"),
-        (0x10, "RazerHeadsetPresetCustom"),
-    ];
-
-    private static readonly (byte Value, string Key)[] MxicPresets =
-    [
-        (0x00, "RazerHeadsetPresetDefault"),
-        (0x07, "RazerHeadsetPresetGame"),
-        (0x08, "RazerHeadsetPresetMusic"),
-        (0x09, "RazerHeadsetPresetMovie"),
-        (0xFF, "RazerHeadsetPresetCustom"),
-    ];
-
-    private static readonly (byte Value, string Key)[] JolietPresets =
-    [
-        (0x00, "RazerHeadsetPresetDefault"),
-        (0x01, "RazerHeadsetPresetGame"),
-        (0x02, "RazerHeadsetPresetMusic"),
-        (0x03, "RazerHeadsetPresetMovie"),
-        (0x10, "RazerHeadsetPresetCustom"),
-    ];
 
     private static readonly RazerAudioSource[] Sources =
         [RazerAudioSource.None, RazerAudioSource.Spdif, RazerAudioSource.Aux, RazerAudioSource.Bluetooth, RazerAudioSource.Usb];
@@ -135,7 +106,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
     private ThxAudioState? _thxState;
     private IReadOnlyList<string> _thxPresetOptions = [];
     private string _thxPresetOptionSignature = string.Empty;
-    private WindowsThxHeadsetController? _thxController;
+    private WindowsThxHeadsetController? _thxController { get => Runtime.ThxController; set => Runtime.ThxController = value; }
     private string _thxErrorText = string.Empty;
     private int _thxSelectedPresetIndex;
     private bool _thxSpatialEnabled;
@@ -231,9 +202,20 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         ISeirenMiniAudioController? seirenMiniController = null,
         IPerformanceMonitor? performanceMonitor = null,
         IRazerSimpleServiceAudioController? simpleServiceAudio = null)
+        : this(null, connection, diagnostic, lighting, getActiveProfile, saveProfileAsync,
+            seirenMiniController, performanceMonitor, simpleServiceAudio) { }
+
+    internal RazerHeadsetAudioViewModel(
+        HeadsetAudioRuntime? runtime, RazerHeadsetAudioConnection connection, Action<string>? diagnostic = null,
+        RazerHidKrakenViewModel? lighting = null, Func<ProfileDocument>? getActiveProfile = null,
+        Func<CancellationToken, Task<bool>>? saveProfileAsync = null, ISeirenMiniAudioController? seirenMiniController = null,
+        IPerformanceMonitor? performanceMonitor = null, IRazerSimpleServiceAudioController? simpleServiceAudio = null)
     {
         _connection = connection;
         _diagnostic = diagnostic;
+        _ownsRuntime = runtime is null;
+        Runtime = runtime ?? new(connection, diagnostic);
+        ObserveRuntimeErrors();
         if (IsSimpleServiceAudio)
         {
             _simpleServiceAudio = simpleServiceAudio ??

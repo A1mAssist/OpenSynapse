@@ -457,10 +457,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
     }
 
-    private WindowsThxHeadsetController ThxController =>
-        _thxController ??= new WindowsThxHeadsetController(
-            _connection.ProductId,
-            _connection.ContainerId);
+    private WindowsThxHeadsetController ThxController => Runtime.GetThxController();
 
     private byte? FirmwarePresetForThxPreset(ThxAudioPreset preset) =>
         FirmwarePresetForThxPreset(preset.Id, preset.DisplayName);
@@ -487,33 +484,23 @@ public sealed partial class RazerHeadsetAudioViewModel
         return bands.ToArray();
     }
 
-    internal async Task<bool> RecoverThxAsync(PowerSourceKind power, bool reset, CancellationToken token)
+    internal bool SkipThxRecovery => _thxStatus.RebootRequired || _thxStatus.ErrorCode == "ThxNativeMissing";
+    internal bool CanAcceptThxRecovery => _disposed == 0 &&
+        (_thxState is not { } previous || previous.SpatialEnabled == ThxSpatialEnabled);
+
+    internal void AcceptThxRecovery(ThxAudioStatus status)
     {
-        if (_thxStatus.RebootRequired || _thxStatus.ErrorCode == "ThxNativeMissing") return true;
-        // V3 caches its initialized container; V4 caches the registered endpoint.
-        if (reset) await ThxController.ResetEndpointAsync();
-        var live = await ThxController.ReadAsync(ThxAudioEndpoint.Headphones, token);
-        token.ThrowIfCancellationRequested();
-        if (_thxState is { } previous && previous.SpatialEnabled != ThxSpatialEnabled) return false;
-        var desired = CurrentHeadsetProfile() is { } document
-            ? ProfileResolver.Resolve(document, CreateProfileDescriptor(_connection), power).Headset.ThxSpatialEnabled : null;
-        ThxAudioStatus status;
-        try
-        {
-            status = await HeadsetAudioProfileApplier.RecoverSpatialAsync(
-                ThxController, _connection, live, desired, _diagnostic, token);
-        }
-        catch when (!token.IsCancellationRequested && live.State is { } actual)
-        {
-            AcceptSpatialReadback(actual);
-            throw;
-        }
-        token.ThrowIfCancellationRequested();
-        _diagnostic?.Invoke($"thx recovery pid={_connection.ProductId:X4} target={desired} before={live.State?.SpatialEnabled} after={status.State?.SpatialEnabled} error={status.Error}");
+        if (_disposed != 0) return;
         if (_thxState is null || status.State is null) ApplyThxStatus(status);
         else AcceptSpatialReadback(status.State);
-        return status.Error is "ThxNativeMissing" or "ThxServiceMissing" ||
-            status.IsAvailable && status.State is { } state && (desired is null || desired == state.SpatialEnabled);
+    }
+
+    internal async Task<bool> RecoverThxAsync(PowerSourceKind power, bool reset, CancellationToken token)
+    {
+        if (SkipThxRecovery) return true;
+        var desired = CurrentHeadsetProfile() is { } document
+            ? ProfileResolver.Resolve(document, CreateProfileDescriptor(_connection), power).Headset.ThxSpatialEnabled : null;
+        return await Runtime.RecoverThxAsync(desired, reset, token, () => CanAcceptThxRecovery, AcceptThxRecovery);
     }
 
     internal void AcceptSpatialReadback(ThxAudioState state)

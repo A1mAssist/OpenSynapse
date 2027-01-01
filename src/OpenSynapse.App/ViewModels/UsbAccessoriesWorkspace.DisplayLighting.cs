@@ -221,9 +221,9 @@ public sealed partial class UsbAccessoriesWorkspace
     {
         if (!connection.HasControlInterface ||
             _headsetSessions.Find(connection) is not { } session ||
-            !ReferenceEquals(session.ViewModel.Connection, connection)) return false;
+            !ReferenceEquals(HeadsetEditor(session).Connection, connection)) return false;
         var result = false;
-        var completed = await session.RunAsync(async (vm, token) => result = await action(vm, token), cancellationToken);
+        var completed = await session.RunAsync(async token => result = await action(HeadsetEditor(session), token), cancellationToken);
         return completed && result;
     }
 
