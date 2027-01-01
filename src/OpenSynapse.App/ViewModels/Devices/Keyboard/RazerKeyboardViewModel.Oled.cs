@@ -777,9 +777,9 @@ public sealed partial class RazerKeyboardViewModel
             IsExpectedException(exception) || exception is NotSupportedException or
                 ArgumentOutOfRangeException or InvalidDataException)
         {
-            if (previous is not null && edit.IsCurrent())
+            if (previous is not null && edit.IsCurrent() &&
+                await RestoreOledHardwareAsync(previous, edit.IsCurrent).ConfigureAwait(false))
             {
-                await RestoreOledHardwareAsync(previous, edit.IsCurrent).ConfigureAwait(false);
                 if (!edit.IsCurrent()) return;
                 _loadedOledProfile = previous.Clone();
                 ApplyOledUi(previous);
@@ -809,9 +809,8 @@ public sealed partial class RazerKeyboardViewModel
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            if (previous is not null)
+            if (previous is not null && await RestoreOledHardwareAsync(previous).ConfigureAwait(false))
             {
-                await RestoreOledHardwareAsync(previous).ConfigureAwait(false);
                 _loadedOledProfile = previous.Clone();
                 ApplyOledUi(previous);
             }
@@ -822,9 +821,8 @@ public sealed partial class RazerKeyboardViewModel
                 ArgumentOutOfRangeException or InvalidDataException)
         {
             _diagnostic?.Invoke($"profile keyboard OLED: {exception.Message}");
-            if (previous is not null)
+            if (previous is not null && await RestoreOledHardwareAsync(previous).ConfigureAwait(false))
             {
-                await RestoreOledHardwareAsync(previous).ConfigureAwait(false);
                 _loadedOledProfile = previous.Clone();
                 ApplyOledUi(previous);
             }
