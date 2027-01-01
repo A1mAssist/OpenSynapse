@@ -131,6 +131,9 @@
             </ControlTemplate>
           </ProgressBar.Template>
         </ProgressBar>
+        <Border x:Name="Sweep" Width="80" CornerRadius="3" Background="{StaticResource Accent}" Visibility="Collapsed">
+          <Border.RenderTransform><TranslateTransform x:Name="Slide" /></Border.RenderTransform>
+        </Border>
       </Grid>
     </Canvas>
     <Button x:Name="Stop" Content="取消" Click="CancelClick" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,40,26" />

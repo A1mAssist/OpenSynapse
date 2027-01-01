@@ -255,13 +255,16 @@ public partial class Wizard : Window
         Working.Opacity = working * (1 - complete);
         Done.Opacity = complete;
         var percent = _finished ? 100 : _cancel.IsCancellationRequested ? -1 : _progress.Percent;
-        if (!_finished) Working.Text = _cancel.IsCancellationRequested ? "正在取消并回滚更改" : _progress.Stage;
+        if (!_finished) Working.Text = _cancel.IsCancellationRequested && _progress.Stage != "正在回滚更改"
+            ? "正在取消，等待当前操作结束" : _progress.Stage;
         OperationDetail.Text = _finished ? "操作已完成，可展开安装详情查看日志" :
             (percent < 0 ? "此步骤不提供百分比" : "当前事务 " + percent + "%") + " · " +
             _progress.Detail + " · 已用时 " + _clock.Elapsed.ToString(@"mm\:ss");
         OperationDetail.ToolTip = OperationDetail.Text;
         if (Details.IsExpanded) RefreshDetails();
         if (OperationBar.IsIndeterminate != (percent < 0)) OperationBar.IsIndeterminate = percent < 0;
+        Sweep.Visibility = percent < 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (percent < 0) Slide.X = _motionEnabled ? (ProgressTrack.Width - Sweep.Width) / 2 * Math.Sin(time / 300) : 0;
         if (percent >= 0 && OperationBar.Value != percent) OperationBar.Value = percent;
         ProgressTrack.Opacity = (1 - fade) * (1 - complete);
         Stop.Visibility = _cancel != null && !_context.Upgrade && !_cancel.IsCancellationRequested && fade == 0
