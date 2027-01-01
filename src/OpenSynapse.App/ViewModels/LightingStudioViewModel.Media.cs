@@ -18,12 +18,7 @@ public sealed partial class LightingStudioViewModel
         public CancellationTokenSource Cancellation { get; } = cancellation;
     }
 
-    private IEnumerable<StudioProfile?> MediaProfiles()
-    {
-        if (_profileLighting is not null) { yield return _profileEffect; yield break; }
-        if (_replayProfile is not null) yield return _replayProfile;
-        if (_replayProfile is null || _previewActive) yield return CurrentProfile;
-    }
+    private IEnumerable<StudioProfile?> MediaProfiles() { yield return CurrentProfile; }
 
     /// <summary>
     /// Starts every Generate layer/region load independently. The UI keeps its

@@ -72,7 +72,7 @@ internal sealed class StudioDocumentSession
             var json = scope is null ? StudioProjectCodec.Serialize(project) : StudioProjectCodec.SerializePlayback(project, scope, scene);
             return Enqueue(() => Files.Save(json, playback: scope is not null), scope is not null, manual);
         }
-        catch (Exception error) when (LightingStudioViewModel.IsExpected(error))
+        catch (Exception error) when (OpenSynapse.App.Runtime.StudioErrors.IsExpected(error))
         {
             Report(error, scope is not null, manual);
             return Task.FromResult(false);
@@ -92,7 +92,7 @@ internal sealed class StudioDocumentSession
                 Files.ClearPlayback();
             }, playback: true);
         }
-        catch (Exception error) when (LightingStudioViewModel.IsExpected(error))
+        catch (Exception error) when (OpenSynapse.App.Runtime.StudioErrors.IsExpected(error))
         {
             Report(error, playback: true);
             return Task.CompletedTask;
@@ -107,7 +107,7 @@ internal sealed class StudioDocumentSession
         {
             await previous.ConfigureAwait(false);
             try { operation(); return (Exception?)null; }
-            catch (Exception error) when (LightingStudioViewModel.IsExpected(error))
+            catch (Exception error) when (OpenSynapse.App.Runtime.StudioErrors.IsExpected(error))
             {
                 Log?.Invoke($"{(playback ? "Playback" : "Editor")} write failed: {error.Message}");
                 return error;

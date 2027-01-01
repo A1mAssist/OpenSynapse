@@ -155,7 +155,8 @@ public sealed partial class LightingStudioPage : UserControl
         StudioIotOutputRouter? iotRouter = null,
         StudioASRockOutputRouter? asrockRouter = null,
         Func<string, ushort, CancellationToken, Task<byte?>>? onboardProfileReader = null,
-        StudioCoolingPadOutputRouter? coolingPadRouter = null)
+        StudioCoolingPadOutputRouter? coolingPadRouter = null,
+        OpenSynapse.App.Runtime.StudioPlaybackSession? playbackSession = null)
     {
         if (_viewModel is not null) Shutdown();
         _editorLoad = null;
@@ -164,7 +165,7 @@ public sealed partial class LightingStudioPage : UserControl
         _viewModel = new LightingStudioViewModel(
             lighting, devices, matrixDevices, hidRouter, inputSampler, argbRouter,
             headsetRouter, chromaRouter, restoreAfterExternal, iotRouter, asrockRouter,
-            onboardProfileReader, coolingPadRouter) { EditorReady = false };
+            onboardProfileReader, coolingPadRouter, playbackSession) { EditorReady = false };
         RefreshDevicesWithTiming("initialize");
         _ = RefreshDevicesFromHostAsync();
         _viewModel.DocumentChanged += OnDocumentChanged;

@@ -14,11 +14,43 @@ namespace OpenSynapse.App;
 
 public sealed partial class MainWindow
 {
+    private StudioPlaybackSession? _studioSession;
+    private Task? _studioShutdown;
+    private StudioPlaybackSession EnsureStudioSession()
+    {
+        if (_studioSession is { } existing) return existing;
+        var sampler = new StudioInputSampler();
+        sampler.SetCaptureRegion(_behaviorSettings.AmbientCaptureRegion);
+        _studioInputSampler = sampler;
+        return _studioSession = new StudioPlaybackSession(
+            _bladeLightingController, () => _viewModel.CurrentDeviceDescriptors, BuildStudioDevices,
+            CreateStudioHidRouter(sampler), sampler, CreateStudioArgbRouter(sampler),
+            CreateStudioHeadsetRouter(sampler), CreateStudioChromaRouter(sampler),
+            _viewModel.RestoreStudioLightingAsync, CreateStudioIotRouter(sampler),
+            CreateStudioAsRockRouter(sampler), ReadStudioOnboardProfileAsync, CreateStudioCoolingPadRouter(sampler))
+        {
+            Log = message => _diagnosticLog.TryWrite("lighting-studio", message),
+            BeforeApply = () => _viewModel.CancelRuleLightingTakeoverAsync(),
+            IsRuleLightingActive = () => _viewModel.RuleLightingActive,
+            IsExternalLightingActive = () => !_viewModel.Refresh.IsDisplayAvailable ||
+                _viewModel.Refresh.IsDeviceIoPaused ||
+                (!_viewModel.RuleLightingActive && _viewModel.ChromaLightingActive?.Invoke() == true),
+        };
+    }
+
+    internal Task ShutdownStudioAsync() => _studioShutdown ??= StopStudioSessionAsync();
+    private async Task StopStudioSessionAsync()
+    {
+        _lightingStudioPage?.Shutdown();
+        if (_studioSession is { } session) await session.DisposeAsync();
+        _studioInputSampler = null;
+    }
+
     private static string? CategoryName(DeviceCategory category) =>
         category == DeviceCategory.Unknown ? null : category.ToString().ToLowerInvariant();
 
     internal Task SuspendStudioLightingAsync() =>
-        _lightingStudioPage?.SuspendAppliedEffectAsync() ?? Task.CompletedTask;
+        _studioSession?.SuspendOutputAsync() ?? Task.CompletedTask;
 
     private bool _studioOwnedLightingBeforeDeviceIoPause;
 
@@ -27,7 +59,7 @@ public sealed partial class MainWindow
         var succeeded = true;
         if (paused)
         {
-            _studioOwnedLightingBeforeDeviceIoPause = _lightingStudioPage?.ViewModel is { } studio &&
+            _studioOwnedLightingBeforeDeviceIoPause = _studioSession is { } studio &&
                 (studio.IsApplied || studio.HasSuspendedOutput);
             if (Application.Current is App app)
             {
@@ -97,47 +129,27 @@ public sealed partial class MainWindow
         return succeeded;
     }
 
-    /// <summary>
-    /// Replays the studio project that was live at the last exit. The page is
-    /// created hidden; nothing is applied when the user never pressed Apply.
-    /// </summary>
+    /// <summary>Replay the applied snapshot without constructing an editor or a page.</summary>
     internal async Task RestoreAppliedStudioLightingAsync()
     {
-        if (LightingHardwareControlPolicy.IsDisabled || !LightingStudioViewModel.HasAppliedProject)
-        {
-            return;
-        }
-
-        var created = _lightingStudioPage is null;
+        if (LightingHardwareControlPolicy.IsDisabled || !StudioPlaybackSession.HasAppliedProject) return;
         try
         {
-            var page = EnsureRestoreStudioPage();
-            if (UpdateStudioDeviceSignature() && !created) page.ViewModel?.RefreshDevices();
-            if (await page.RestoreAppliedEffectAsync())
-            {
-                if (page.ViewModel is { IsManualReplayPending: true } studio)
-                {
-                    _diagnosticLog.TryWrite("lighting-studio", $"Startup playback pending: {studio.StatusText}");
-                    await RetryStartupStudioLightingAsync(studio);
-                }
-                return;
-            }
+            var studio = EnsureStudioSession();
+            studio.RefreshDevices();
+            if (await studio.RestoreAppliedEffectAsync() && studio.IsManualReplayPending)
+                await RetryStartupStudioLightingAsync(studio);
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception error)
         {
             _diagnosticLog.TryWrite("lighting-studio", $"Startup playback failed: {error.Message}");
-        }
-
-        if (created && !IsPageCurrent("studio") && _lightingStudioPage?.ViewModel?.StartupReplaySuperseded != true)
-        {
-            ReleasePage("studio");
         }
     }
 
     // A ready endpoint may reject its first request without changing its identity.
     // Retry the pending selection on the discovery schedule without restarting live output.
-    private async Task RetryStartupStudioLightingAsync(LightingStudioViewModel studio)
+    private async Task RetryStartupStudioLightingAsync(StudioPlaybackSession studio)
     {
         var recovery = new StartupDeviceRecovery(DateTimeOffset.UtcNow);
         while (studio.IsManualReplayPending && recovery.GetDelay(DateTimeOffset.UtcNow) is { } delay)
@@ -149,7 +161,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task RebindManualStudioLightingAsync(LightingStudioViewModel studio, bool retryOnly = false)
+    private async Task RebindManualStudioLightingAsync(StudioPlaybackSession studio, bool retryOnly = false)
     {
         if (LightingHardwareControlPolicy.IsDisabled || _lifetime.IsCancellationRequested) return;
         try
@@ -165,21 +177,6 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>
-    /// Creates the hidden restore page without adding it to the page cache; cache
-    /// trimming here would evict the settings page and drop its update prompt.
-    /// </summary>
-    private LightingStudioPage EnsureRestoreStudioPage()
-    {
-        if (_lightingStudioPage is { } existing)
-        {
-            return existing;
-        }
-
-        var page = CreateLightingStudioPage();
-        _lightingStudioPage = page;
-        return page;
-    }
 
     private async Task<string?> SetStudioLightingTargetAsync(StudioLightingTarget? target, bool defer)
     {
@@ -187,10 +184,9 @@ public sealed partial class MainWindow
         await _viewModel.RunLightingOnDispatcherAsync(async () =>
         {
             // A disabled profile must intercept the later startup replay as well.
-            if (_lightingStudioPage is null && target?.PlaysEffect != true &&
-                !LightingStudioViewModel.HasAppliedProject) return;
-            var page = EnsureRestoreStudioPage();
-            if (page.ViewModel is not { } studio) return;
+            if (_studioSession is null && target?.PlaysEffect != true &&
+                !StudioPlaybackSession.HasAppliedProject) return;
+            var studio = EnsureStudioSession();
 
             // A rule without a Studio snapshot explicitly yields to the selected
             // device profile. A manual profile with no snapshot returns to the
@@ -214,21 +210,21 @@ public sealed partial class MainWindow
         await _viewModel.RunLightingOnDispatcherAsync(async () =>
         {
             token.ThrowIfCancellationRequested();
-            var page = EnsureRestoreStudioPage();
+            var page = LightingStudioPage;
             captured = await page.CaptureProfileStudioLightingAsync(token);
         });
         return captured;
     }
 
     private Task SuspendStudioLightingForDisplayAsync() =>
-        _lightingStudioPage?.ViewModel?.SuspendForExternalAsync() ?? Task.CompletedTask;
+        _studioSession?.SuspendForExternalAsync() ?? Task.CompletedTask;
 
     private Task InvalidateStudioLightingStateAsync() =>
-        _lightingStudioPage?.ViewModel?.InvalidateOutputStateAsync() ?? Task.CompletedTask;
+        _studioSession?.InvalidateOutputStateAsync() ?? Task.CompletedTask;
 
     private async Task RearmStudioLightingAfterWakeAsync()
     {
-        if (_lightingStudioPage?.ViewModel is not { } studio) return;
+        if (_studioSession is not { } studio) return;
         try
         {
             if (await studio.RearmOutputAfterWakeAsync())
@@ -246,7 +242,7 @@ public sealed partial class MainWindow
 
     private async Task ResumeStudioLightingAfterExternalAsync()
     {
-        if (_lightingStudioPage?.ViewModel is not { } studio) return;
+        if (_studioSession is not { } studio) return;
         try
         {
             if (studio.HasSuspendedOutput && UpdateStudioDeviceSignature()) studio.RefreshDevices();
@@ -444,256 +440,35 @@ public sealed partial class MainWindow
             _viewModel.Accessories.IsKeyboardWirelessIdle(id);
         _viewModel.RazerHid.BrightnessStudioApplier = async (instanceId, zone, brightness, token) =>
         {
-            var studio = _lightingStudioPage?.ViewModel;
+            var studio = _studioSession;
             return studio?.AppliedOutputIncludes(instanceId) == true &&
                 await router.ApplyBrightnessAsync(instanceId, zone, brightness, token);
         };
         return router;
     }
 
-    private async Task<byte?> ReadStudioOnboardProfileAsync(
-        string instanceId,
-        ushort productId,
-        CancellationToken cancellationToken)
-    {
-        try
+    private StudioOnboardDeviceAccess? _studioOnboard;
+    private StudioOnboardDeviceAccess StudioOnboard => _studioOnboard ??= new(
+        () => _viewModel.RazerHid.DeviceService,
+        () => _viewModel.RazerHid.CurrentConnections.ToArray(),
+        (instanceId, productId) =>
         {
-            var workspace = _viewModel.RazerHid;
-            if (workspace.DeviceService is { } service)
-            {
-                var hidConnection = workspace.CurrentConnections.FirstOrDefault(item =>
-                    StudioLedSelection.SameInstance(item.InstanceId, instanceId));
-                if (hidConnection is not null)
-                {
-                    if (hidConnection.Definition.ProductId != productId ||
-                        !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
-                    {
-                        return null;
-                    }
-                    byte? active = null;
-                    await service.RunExclusiveAsync(hidConnection, async token =>
-                    {
-                        var read = await service.GetActiveOnboardProfileIdAsync(hidConnection, token)
-                            .ConfigureAwait(false);
-                        active = read > 0 ? read : null;
-                    }, cancellationToken).ConfigureAwait(false);
-                    return active;
-                }
-            }
+            var row = _viewModel.Accessories.KeyboardDevices.FirstOrDefault(row =>
+                StudioKeyboardCatalog.CreateConnection(row.Connection) is { } connection &&
+                connection.Definition.ProductId == productId &&
+                StudioLedSelection.SameInstance(connection.InstanceId, instanceId));
+            return row is null ? null : new StudioOnboardKeyboard(
+                row.Detail.ReadActiveOnboardProfileIdAsync,
+                row.Detail.SetActiveOnboardProfileIdAsync,
+                row.Detail.ReadOnboardSlotInfoAsync);
+        });
 
-            foreach (var row in _viewModel.Accessories.KeyboardDevices)
-            {
-                var keyboardConnection = StudioKeyboardCatalog.CreateConnection(row.Connection);
-                if (keyboardConnection is null ||
-                    !StudioLedSelection.SameInstance(keyboardConnection.InstanceId, instanceId) ||
-                    keyboardConnection.Definition.ProductId != productId)
-                {
-                    continue;
-                }
-                return await row.Detail.ReadActiveOnboardProfileIdAsync(cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            return null;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Selects the physical keyboard slot so Studio and the device stay on the same profile.</summary>
-    private async Task WriteStudioOnboardProfileAsync(
-        string instanceId,
-        ushort productId,
-        byte slot,
-        CancellationToken cancellationToken)
-    {
-        if (slot == 0) throw new ArgumentOutOfRangeException(nameof(slot));
-        var workspace = _viewModel.RazerHid;
-        if (workspace.DeviceService is { } service)
-        {
-            var hidConnection = workspace.CurrentConnections.FirstOrDefault(item =>
-                StudioLedSelection.SameInstance(item.InstanceId, instanceId));
-            if (hidConnection is not null)
-            {
-                if (hidConnection.Definition.ProductId != productId ||
-                    !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead) ||
-                    !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileWrite))
-                {
-                    throw new NotSupportedException(
-                        "The selected device cannot read and switch its onboard profile.");
-                }
-                await service.RunExclusiveAsync(hidConnection, async token =>
-                {
-                    var previous = await service.GetActiveOnboardProfileIdAsync(hidConnection, token)
-                        .ConfigureAwait(false);
-                    if (previous == 0)
-                        throw new InvalidDataException("The current onboard profile is unavailable.");
-                    if (previous == slot) return;
-                    try
-                    {
-                        await service.SetActiveOnboardProfileIdAsync(hidConnection, slot, token)
-                            .ConfigureAwait(false);
-                        var actual = await service.GetActiveOnboardProfileIdAsync(hidConnection, token)
-                            .ConfigureAwait(false);
-                        if (actual != slot)
-                        {
-                            throw new InvalidOperationException(
-                                $"The device kept onboard profile {actual} instead of {slot}.");
-                        }
-                    }
-                    catch (Exception failure)
-                    {
-                        try
-                        {
-                            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                            await service.SetActiveOnboardProfileIdAsync(hidConnection, previous, cleanup.Token)
-                                .ConfigureAwait(false);
-                            var restored = await service.GetActiveOnboardProfileIdAsync(hidConnection, cleanup.Token)
-                                .ConfigureAwait(false);
-                            if (restored != previous)
-                            {
-                                throw new InvalidOperationException(
-                                    $"The device kept onboard profile {restored} instead of {previous}.");
-                            }
-                        }
-                        catch (Exception recovery)
-                        {
-                            throw new IOException(
-                                "The onboard profile switch failed and the previous slot could not be restored.",
-                                new AggregateException(failure, recovery));
-                        }
-                        throw;
-                    }
-                }, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-        }
-
-        foreach (var row in _viewModel.Accessories.KeyboardDevices)
-        {
-            var keyboardConnection = StudioKeyboardCatalog.CreateConnection(row.Connection);
-            if (keyboardConnection is null ||
-                !StudioLedSelection.SameInstance(keyboardConnection.InstanceId, instanceId) ||
-                keyboardConnection.Definition.ProductId != productId)
-            {
-                continue;
-            }
-            await row.Detail.SetActiveOnboardProfileIdAsync(slot, cancellationToken).ConfigureAwait(false);
-            return;
-        }
-        throw new InvalidOperationException("The selected keyboard is no longer connected.");
-    }
-
-    /// <summary>
-    /// Actual onboard slot ids and stored names for the studio selector. Pointer
-    /// keyboards keep a last-used pointer in slot 1, so only their real presets
-    /// (2..N) are offered. Slot 1 on other keyboards is the default profile and
-    /// has no stored name.
-    /// </summary>
-    private async Task<StudioOnboardSlotInfo?> ReadStudioOnboardProfileNamesAsync(
-        string instanceId,
-        ushort productId,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var workspace = _viewModel.RazerHid;
-            if (workspace.DeviceService is { } service)
-            {
-                var hidConnection = workspace.CurrentConnections.FirstOrDefault(item =>
-                    StudioLedSelection.SameInstance(item.InstanceId, instanceId));
-                if (hidConnection is not null)
-                {
-                    if (hidConnection.Definition.ProductId != productId ||
-                        !hidConnection.Capabilities.Contains(RazerHidBackendCapability.OnboardProfileRead))
-                    {
-                        return null;
-                    }
-
-                    return await service.RunExclusiveAsync(hidConnection, async token =>
-                    {
-                        var names = new Dictionary<byte, string>();
-                        IReadOnlyList<byte>? ids = null;
-                        try
-                        {
-                            ids = await service.GetOnboardProfileIdsAsync(hidConnection, token).ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException) when (token.IsCancellationRequested)
-                        {
-                            throw;
-                        }
-                        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-                        {
-                            // Without 0x81 the fallback range below is the best we have.
-                        }
-
-                        var pointerSlots = RazerHidDeviceService.UsesOnboardProfilePointer(productId);
-                        var slots = ids is { Count: > 0 }
-                            ? (pointerSlots ? ids.Where(id => id >= 2) : ids)
-                                .Distinct().OrderBy(id => id).ToArray()
-                            : [];
-                        if (slots.Length == 0)
-                        {
-                            var first = pointerSlots ? 2 : 1;
-                            slots = Enumerable.Range(first, 6 - first).Select(id => (byte)id).ToArray();
-                        }
-
-                        // Try every real slot; pointer keyboards already filtered slot 1,
-                        // while non-pointer models may store a user-visible preset name.
-                        foreach (var slot in slots)
-                        {
-                            token.ThrowIfCancellationRequested();
-                            try
-                            {
-                                var name = await service.GetOnboardProfileNameAsync(hidConnection, slot, token)
-                                    .ConfigureAwait(false);
-                                if (!string.IsNullOrWhiteSpace(name)) names[slot] = name.Trim();
-                            }
-                            catch (OperationCanceledException) when (token.IsCancellationRequested)
-                            {
-                                throw;
-                            }
-                            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-                            {
-                                // Names are optional: keep the generic label for this
-                                // slot and still try the rest instead of dropping names.
-                            }
-                        }
-
-                        return new StudioOnboardSlotInfo(slots, names);
-                    }, cancellationToken).ConfigureAwait(false);
-                }
-            }
-
-            foreach (var row in _viewModel.Accessories.KeyboardDevices)
-            {
-                var keyboardConnection = StudioKeyboardCatalog.CreateConnection(row.Connection);
-                if (keyboardConnection is null ||
-                    !StudioLedSelection.SameInstance(keyboardConnection.InstanceId, instanceId) ||
-                    keyboardConnection.Definition.ProductId != productId)
-                {
-                    continue;
-                }
-
-                return await row.Detail.ReadOnboardSlotInfoAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            return null;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-        {
-            return null;
-        }
-    }
+    private Task<byte?> ReadStudioOnboardProfileAsync(string id, ushort productId, CancellationToken token) =>
+        StudioOnboard.ReadAsync(id, productId, token);
+    private Task WriteStudioOnboardProfileAsync(string id, ushort productId, byte slot, CancellationToken token) =>
+        StudioOnboard.WriteAsync(id, productId, slot, token);
+    private Task<StudioOnboardSlotInfo?> ReadStudioOnboardProfileNamesAsync(string id, ushort productId, CancellationToken token) =>
+        StudioOnboard.ReadNamesAsync(id, productId, token);
 
     private StudioArgbOutputRouter? CreateStudioArgbRouter(StudioInputSampler sampler)
     {
@@ -726,6 +501,10 @@ public sealed partial class MainWindow
 
     internal void ForwardBladeMappingInput(BladeMappingInputEvent input)
     {
-        _dispatcherQueue.TryEnqueue(() => _lightingStudioPage?.HandleMappingInput(input));
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            _studioSession?.HandleMappingInput(input);
+            _lightingStudioPage?.HandleMappingInput(input);
+        });
     }
 }

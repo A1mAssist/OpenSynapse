@@ -89,7 +89,6 @@ public sealed partial class LightingStudioViewModel
             match = new StudioTriggerInput(key.MatrixRow, key.MatrixCol, input.IsDown);
         }
         if (match is not { } point) return 0;
-        _source?.HandleInput(point, Math.Max(0, _inputClock.Elapsed.TotalSeconds));
         return HandlePreviewInput(blade, point, previewElapsed.TotalSeconds);
     }
 

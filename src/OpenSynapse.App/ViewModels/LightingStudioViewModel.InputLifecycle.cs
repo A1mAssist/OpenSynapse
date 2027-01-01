@@ -6,9 +6,9 @@ namespace OpenSynapse.App.ViewModels;
 public sealed partial class LightingStudioViewModel
 {
     private bool _previewActive;
-    private bool _applyingOutput;
+    private readonly Guid _previewInputOwner = Guid.NewGuid();
     private StudioInputSources _previewSources;
-    private Task? _inputStop;
+
 
     private bool HasPreviewTarget => Devices.Any(device => device.HasMatrix && ScopeIncludes(PendingScope, device));
 
@@ -42,25 +42,9 @@ public sealed partial class LightingStudioViewModel
 
     private Task EnsureInputAsync()
     {
-        if (_inputSampler is null || _disposed != 0) return Task.CompletedTask;
-        // The preview can remain visible behind a game. It must not reopen the
-        // old project's capture after a lighting rule has taken over.
-        var sources = _previewSources = StudioInputSources.None;
-        if (!RuleOwnsLighting && IsExternalLightingActive?.Invoke() != true)
-        {
-            var live = _applyingOutput || (IsApplied && HasAvailableOutput(_activeScope));
-            if (live) sources = RequiredInputSources(OutputSnapshot ?? CurrentProfile);
-            if (_previewActive && _profileLighting is null && HasPreviewTarget)
-                _previewSources = live && OutputSnapshot is null ? sources : RequiredInputSources(CurrentProfile);
-            sources |= _previewSources;
-        }
-        if (sources != StudioInputSources.None)
-        {
-            _inputStop = null;
-            return _inputSampler.StartAsync(sources, CancellationToken.None).AsTask();
-        }
-        // Edits without a capture consumer must not repeatedly tear down both adapters.
-        if (_inputStop is { IsFaulted: false, IsCanceled: false }) return _inputStop;
-        return _inputStop = _inputSampler.StopAsync().AsTask();
+        _previewSources = _inputSampler is not null && _disposed == 0 && _previewActive && HasPreviewTarget &&
+            !RuleOwnsLighting && _profileLighting is null && IsExternalLightingActive?.Invoke() != true
+                ? RequiredInputSources(CurrentProfile) : StudioInputSources.None;
+        return _playback.SetPreviewSourcesAsync(_previewInputOwner, _previewSources);
     }
 }

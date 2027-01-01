@@ -28,6 +28,15 @@ public partial class App
 
     private async Task DisposeHardwareForExitAsync(MainViewModel viewModel)
     {
+        try
+        {
+            if (_window is { } window)
+                await viewModel.RunLightingOnDispatcherAsync(window.ShutdownStudioAsync);
+        }
+        catch (Exception exception)
+        {
+            _diagnosticLog.TryWrite("lighting-studio", $"Session shutdown failed: {exception}");
+        }
         var lightingController = _bladeLightingController;
         _bladeLightingController = null;
         if (lightingController is not null)

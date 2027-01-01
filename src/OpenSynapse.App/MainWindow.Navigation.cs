@@ -134,7 +134,7 @@ public sealed partial class MainWindow
         Interlocked.Exchange(ref _studioRefreshQueued, 0);
         if (_lifetime.IsCancellationRequested) return;
         var visible = _lightingStudioPage is { Visibility: Visibility.Visible } && IsMainWindowVisible;
-        var studio = _lightingStudioPage?.ViewModel;
+        var studio = _studioSession;
         if (!visible && studio?.HasProfileEffect != true && studio?.HasManualOutput != true)
         {
             // An idle editor can wait for navigation. Playback also runs in the tray.
@@ -143,9 +143,10 @@ public sealed partial class MainWindow
         }
 
         if (!UpdateStudioDeviceSignature()) return;
+        studio?.RefreshDevices();
         if (studio?.HasProfileEffect == true) _viewModel.Refresh.RequestStudioRebind();
         else if (studio?.HasManualOutput == true) _ = RebindManualStudioLightingAsync(studio);
-        else _ = LightingStudioPage.RefreshDevicesFromHostAsync();
+        if (visible && _lightingStudioPage is { } page) _ = page.RefreshDevicesFromHostAsync();
     }
 
     private bool UpdateStudioDeviceSignature()

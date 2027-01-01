@@ -1,6 +1,5 @@
 using OpenSynapse.Core.Lighting;
 using OpenSynapse.Windows.Lighting;
-
 namespace OpenSynapse.App.ViewModels;
 
 /// <summary>Builds the shared spatial canvas from the current devices and project.</summary>
@@ -16,55 +15,23 @@ public sealed partial class LightingStudioViewModel
     {
         // The preview rebuilds on its next frame or key; live output has its own world.
         _worldDirty = true;
-        _outputWorldDirty = true;
+
         _layerCache.Clear();
         _previewLayers = [];
         // Placements may have moved; rebuild the scene copy instead of reusing stale geometry.
         _sceneProfile = null;
     }
 
-    private readonly PackStudioOutputRouter _packOutputs;
-    private void PackOutputFailed(StudioDeviceOption device, PackStudioOutput lease, Exception error) =>
-        _dispatcher?.TryEnqueue(async () =>
-        {
-            await _outputLifecycleGate.WaitAsync();
-            try
-            {
-                if (_disposed != 0 || device.PackPort is not { } port || !_packOutputs.Remove(port, lease)) return;
-                _appliedNames.Remove(port.Id);
-                if (_appliedNames.Count == 0 && _onboardDetachedDevices.Count == 0)
-                    await StopOutputCoreAsync(preserveAppliedState: true);
-                NotifyOutputScope();
-                OnOutputWriteFailed(device.Name, error);
-            }
-            finally { _outputLifecycleGate.Release(); }
-        });
 
-    private void RefreshWorldSources()
-    {
-        if (_disposed != 0) return;
-        if (_packOutputs.Count != 0) _packOutputs.Refresh(_activeScope, null);
-        if (!IsApplied || _source is null || _appliedBlade is null) return;
-        EnsureWorld(output: true);
-        _source.Update(BuildLayersFor(_appliedBlade, output: true));
-    }
 
     private void EnsureWorld(bool output = false)
     {
-        if (output)
+        if (!_worldDirty)
         {
-            if (!_outputWorldDirty) return;
-            _outputWorldDirty = false;
+            SyncHiddenWorldKeys();
+            return;
         }
-        else
-        {
-            if (!_worldDirty)
-            {
-                SyncHiddenWorldKeys();
-                return;
-            }
-            _worldDirty = false;
-        }
+        _worldDirty = false;
         var world = output ? _outputWorld : _world;
         var scope = output ? _activeScope : PendingScope;
 

@@ -38,13 +38,16 @@ public sealed partial class LightingStudioViewModel
 {
     private readonly Func<string, ushort, CancellationToken, Task<byte?>>? _readOnboardProfileAsync;
     private Func<string, ushort, byte, CancellationToken, Task>? _writeOnboardProfileAsync;
-    private readonly Dictionary<string, byte> _onboardSlotSnapshots =
-        new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, byte> _onboardSlotSnapshots => _playback._onboardSlotSnapshots;
     private DispatcherQueueTimer? _onboardProfileTimer;
     private CancellationTokenSource? _onboardProfileWatchCancellation;
     private CancellationTokenSource? _onboardSlotWriteCancellation;
     private bool _onboardProfileWatchRunning;
-    private bool _onboardSlotWritePending;
+    private bool _onboardSlotWritePending
+    {
+        get => _playback._onboardSlotWritePending;
+        set => _playback._onboardSlotWritePending = value;
+    }
     private bool _updatingOnboardSlotSelection;
     private bool _studioPageVisible;
     private string _onboardActiveSlotText = string.Empty;
@@ -235,7 +238,7 @@ public sealed partial class LightingStudioViewModel
 
     private void UpdateOnboardProfileWatch()
     {
-        var shouldWatch = ((_studioPageVisible && _previewActive) || IsApplied) && _disposed == 0 &&
+        var shouldWatch = _studioPageVisible && _previewActive && !IsApplied && _disposed == 0 &&
             _readOnboardProfileAsync is not null &&
             _profileLighting is null && _profileEffect is null &&
             !RuleOwnsLighting && IsExternalLightingActive?.Invoke() != true &&
@@ -302,10 +305,7 @@ public sealed partial class LightingStudioViewModel
         var connected = Devices.Where(IsOnboardKeyboard).Select(Identity).ToArray();
         foreach (var keyboard in connected)
         {
-            var previous = keyboard.Reconcile(project, connected);
-            if (previous is null || project != PlaybackProject) continue;
-            foreach (var scope in new[] { _appliedScope, _suspendedOutputScope, _manualOutputScope })
-                if (scope is not null) keyboard.UpdateScope(scope, previous);
+            keyboard.Reconcile(project, connected);
         }
     }
 
@@ -328,6 +328,11 @@ public sealed partial class LightingStudioViewModel
 
     internal async Task PollOnboardProfilesAsync(CancellationToken cancellationToken = default)
     {
+        if (IsApplied)
+        {
+            await _playback.PollOnboardProfilesAsync(cancellationToken);
+            return;
+        }
         // Skip a tick rather than queue behind a user action, takeover or device refresh.
         if (!CanFollowOnboard || _disposed != 0 || _onboardSlotWritePending || !_outputLifecycleGate.Wait(0)) return;
         try

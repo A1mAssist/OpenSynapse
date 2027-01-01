@@ -39,40 +39,36 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         ("LightingStudioColorWhite", "#FFFFFF"),
     ];
 
-    private readonly IBladeLightingController? _lighting;
+    private readonly OpenSynapse.App.Runtime.StudioPlaybackSession _playback;
+    private readonly bool _ownsPlayback;
     private readonly Func<IReadOnlyList<DeviceDescriptor>> _devices;
     private readonly Func<IReadOnlyList<StudioDeviceOption>>? _matrixDevices;
-    private readonly StudioHidOutputRouter? _hidRouter;
-    private readonly StudioArgbOutputRouter? _argbRouter;
-    private readonly StudioHeadsetOutputRouter? _headsetRouter;
     private readonly StudioInputSampler? _inputSampler;
     private readonly StudioWorldRenderer _world;
-    private readonly StudioWorldRenderer _outputWorld;
-    private readonly Func<IReadOnlyCollection<string>, Task>? _restoreAfterExternal;
     private readonly DispatcherQueue? _dispatcher;
-    private readonly Dictionary<StudioEffectParams, string?> _loadedMedia =
-        new(ReferenceEqualityComparer.Instance);
-    private CancellationTokenSource? _outputCancellation;
-    private Task? _outputTask;
-    private readonly SemaphoreSlim _outputUpdateGate = new(1, 1);
+    private readonly Dictionary<StudioEffectParams, string?> _loadedMedia = new(ReferenceEqualityComparer.Instance);
+    private SemaphoreSlim _outputUpdateGate => _playback._outputUpdateGate;
+    private SemaphoreSlim _outputLifecycleGate => _playback._outputLifecycleGate;
+    private StudioHidOutputRouter? _hidRouter => _playback._hidRouter;
+    private StudioBladeFrameSourceV2? _source => _playback._source;
+    private StudioDeviceOption? _appliedBlade => _playback._appliedBlade;
+    private StudioWorldRenderer _outputWorld => _playback._outputWorld;
+    private bool _isBusy => _playback.IsBusy;
     private StudioProject _project;
     private StudioHistory? _history;
     private StudioLayerItem? _selectedLayer;
     private bool _syncing;
     private StudioDeviceOption? _selectedDevice;
     private readonly StudioDeviceVisualLoader _visualLoader = new();
-    private StudioBladeFrameSourceV2? _source;
-    private StudioDeviceOption? _appliedBlade;
+
     private StudioDeviceVisual? _deviceVisual;
     private CancellationTokenSource? _visualCancellation;
     private CancellationTokenSource? _visualsCancellation;
     private string _statusText = AppStrings.Text("LightingStudioStatusHint");
-    private bool _isBusy;
-    private bool _isApplied;
-    private bool _isPlaying;
+
     private bool _worldDirty = true;
     private (StudioLayerRender Layer, double Seconds)[] _previewLayers = [];
-    private bool _outputWorldDirty = true;
+
     private int _disposed;
     private CancellationTokenSource? _importCancellation;
 
@@ -272,39 +268,9 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         }
     }
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (_isBusy == value) return;
-            _isBusy = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(CanApply));
-        }
-    }
-
-    public bool IsApplied
-    {
-        get => _isApplied;
-        private set
-        {
-            if (_isApplied == value) return;
-            _isApplied = value;
-            OnPropertyChanged();
-        }
-    }
-
-    public bool IsPlaying
-    {
-        get => _isPlaying;
-        private set
-        {
-            if (_isPlaying == value) return;
-            _isPlaying = value;
-            OnPropertyChanged();
-        }
-    }
+    public bool IsBusy => _playback.IsBusy;
+    public bool IsApplied => _playback.IsApplied;
+    public bool IsPlaying { get => _playback.IsPlaying; private set => _playback.IsPlaying = value; }
 
     public bool CanRemoveLayer => _selectedLayer is not null;
 
@@ -469,158 +435,12 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     private bool HasAvailableOutput(StudioOutputScope scope) => Devices.Any(device =>
         device.IsOutputAvailable && !device.HasNoPixelOutput && ScopeIncludes(scope, device));
 
-    private async Task ApplyOutputCoreAsync(StudioOutputScope? resumeScope, StudioProject? requested = null)
+    private Task ApplyOutputCoreAsync(StudioOutputScope? scope, StudioProject? requested = null)
     {
-        if (_isBusy || (_lighting is null && _hidRouter is null && _argbRouter is null &&
-            _headsetRouter is null && _chromaRouter is null &&
-            _iotRouter is null && _asrockRouter is null && _coolingPadRouter is null &&
-            _packOutputs.Count == 0 && !Devices.Any(d => d.PackPort is not null)))
-        {
-            return;
-        }
-        var applied = new List<string>();
-        var startOutputPump = _outputTask is { IsCompleted: false };
-        var wasApplied = IsApplied;
-        var logicalScope = (resumeScope ?? requested?.SelectedProfile?.OutputScope ?? PendingScope).Clone();
-        if (_profileLighting is null && _replay is null)
-            FreezeManualOutput(StudioProjectCodec.Deserialize(
-                StudioProjectCodec.SerializePlayback(_project, logicalScope, _activeScene)));
-        IsBusy = true;
-        await _outputUpdateGate.WaitAsync();
-        try
-        {
-            var scope = EffectiveOutputScope(logicalScope);
-            var blade = Devices.FirstOrDefault(device => device.IsOutputAvailable && ScopeIncludes(scope, device) &&
-                (device.IsBlade || (device.Descriptor is not null &&
-                    DeviceProtocolFamilies.UsesBladeMatrix(device.Descriptor.ProtocolFamily))));
-            // A router can discover a target during Apply. In that case the final
-            // reconciliation starts capture once there is a real consumer.
-            if (HasAvailableOutput(scope))
-            {
-                _applyingOutput = true;
-                await EnsureInputAsync();
-            }
-            if (_appliedBlade is not null && !_appliedBlade.HasSameIdentity(blade))
-                await TryReleaseBladeAsync();
-            else if (_bladeRestoreId is not null) await TryReleaseBladeAsync();
-            _packOutputs.Release(scope);
-            await SetRouterTargetsAsync(scope);
-            _appliedScope = logicalScope;
-            _activeScope = scope;
-            _outputWorldDirty = true;
-            EnsureWorld(output: true);
-            if (!wasApplied)
-            {
-                _outputWorld.RestartOutputClock();
-                _inputClock.Restart();
-            }
-
-            if (_lighting is not null && blade is not null && _appliedBlade is null)
-            {
-                // The live manifest is the authority for the sparse map. A 2024
-                // Blade 16 is 7 x 15 logical -> 6 x 16 device, not the 2025
-                // 7 x 16 -> 6 x 17 layout.
-                var layout = blade.BladeFrameMode == StudioBladeFrameMode.Direct
-                    ? null
-                    : await _visualLoader
-                        .LoadLayoutAsync(blade.EffectiveProductId, CancellationToken.None)
-                        .ConfigureAwait(true);
-                var (rows, columns) = layout is { MatrixRows: > 0, MatrixColumns: > 0 }
-                    ? (layout.MatrixRows, layout.MatrixColumns)
-                    : FrameSize(blade);
-                _source = new StudioBladeFrameSourceV2(
-                    blade.BladeFrameMode,
-                    rows,
-                    columns,
-                    (inputRows, inputColumns) =>
-                        _inputSampler?.Sample(inputRows, inputColumns) ?? default,
-                    layout);
-                if (blade.EffectiveInstanceId is { } bladeInstanceId)
-                {
-                    _source.AttachWorld(_outputWorld, bladeInstanceId);
-                }
-                _source.Update(BuildLayersFor(blade, output: true));
-                RestoreBladeHeldKeys(blade, rows, columns);
-                await _lighting.ApplyExternalAsync(
-                    _devices().Where(device => StudioLedSelection.SameInstance(
-                        device.Id, blade.EffectiveInstanceId)).ToArray(),
-                    _source,
-                    restorePersistentEffect: _restoreAfterExternal is null);
-                _appliedBlade = blade;
-                _source.TriggerPlayback(new StudioTriggerInput(0, 0), _inputClock.Elapsed.TotalSeconds);
-            }
-            if (_appliedBlade is { } retainedBlade)
-            {
-                RefreshWorldSources();
-                applied.Add(retainedBlade.Name);
-            }
-
-            if (_hidRouter is not null)
-            {
-                var targets = _hidRouter.GetTargets();
-                if (targets.Count > 0)
-                {
-                    RefreshHidSnapshots(targets);
-                    StartOutputPump();
-                    foreach (var target in wasApplied ? [] : targets)
-                    {
-                        _hidRouter.TriggerPlayback(target.InstanceId, new StudioTriggerInput(0, 0), 0);
-                    }
-                    startOutputPump = true;
-                    applied.AddRange(targets.Select(target => target.Definition.DisplayName));
-                }
-            }
-
-            await ApplyArgbAsync(applied, startOutputPump);
-            ApplyChroma(applied, ref startOutputPump);
-            await ApplyCoolingPadAsync(applied);
-            await ApplyIotAsync(applied).ConfigureAwait(true);
-            await ApplyAsRockAsync(applied).ConfigureAwait(true);
-            if (await ApplyHeadsetAsync(applied) && !startOutputPump)
-            {
-                StartOutputPump();
-                startOutputPump = true;
-            }
-
-            if (_disposed == 0) _packOutputs.Refresh(_activeScope, applied);
-            var detached = _profileLighting is null && Devices.Any(device => device.IsOutputAvailable &&
-                ScopeIncludes(logicalScope, device) && _onboardDetachedDevices.Contains(device.EffectiveInstanceId!));
-            IsApplied = applied.Count > 0 || detached;
-            if (applied.Count == 0 && startOutputPump) await StopOutputPumpAsync();
-            _appliedNames.Clear();
-            if (applied.Count > 0)
-                foreach (var target in scope.Targets) _appliedNames[target.InstanceId] = target.Name;
-            NotifyOutputScope();
-            if (resumeScope is null && _profileLighting is null && applied.Count > 0)
-                await SaveAppliedProjectAsync();
-            if (applied.Count > 0)
-                StatusText = AppStrings.FormatText("LightingStudioStatusApplied", string.Join(", ", applied)) +
-                    (detached ? " · " + OnboardOutputStatus : string.Empty);
-            else if (IsApplied)
-                StatusText = OnboardOutputStatus;
-            else
-                StatusText = AppStrings.Text(_waitingForDevices ? "LightingStudioWaiting" : "LightingStudioStatusNoDevice");
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            if (_appliedBlade is null) _source = null;
-            IsApplied = wasApplied || _packOutputs.Count != 0 || _appliedBlade is not null ||
-                _hidRouter?.OwnedInstanceIds.Count > 0 || _argbRouter?.OwnedInstanceIds.Count > 0 ||
-                _headsetRouter?.OwnedInstanceIds.Count > 0 || _chromaRouter?.OwnedInstanceIds.Count > 0 ||
-                _coolingPadRouter?.OwnedInstanceIds.Count > 0 ||
-                _iotRouter?.OwnedInstanceIds.Count > 0 || _asrockRouter?.OwnedInstanceIds.Count > 0;
-            StatusText = AppStrings.FormatText("LightingStudioStatusApplyFailed", exception.Message);
-            if (_profileEffect is not null) throw new InvalidOperationException(StatusText, exception);
-        }
-        finally
-        {
-            _outputUpdateGate.Release();
-            _applyingOutput = false;
-            IsBusy = false;
-            NotifyOutputScope();
-            UpdateOnboardProfileWatch();
-            await EnsureInputAsync();
-        }
+        var snapshot = requested ?? StudioProjectCodec.Deserialize(
+            StudioProjectCodec.SerializePlayback(_project, scope ?? PendingScope, _activeScene));
+        _playback.UseManualSnapshot(snapshot);
+        return _playback.ApplyOutputCoreAsync(scope);
     }
 
     /// <summary>Imports a Chroma file and reconciles its devices against this machine.</summary>
@@ -690,11 +510,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         _importCancellation?.Cancel();
         DetachProfile(_project.SelectedProfile);
         _project = project;
-        if (!IsApplied)
-        {
-            _onboardSlotSnapshots.Clear();
-            _onboardDetachedDevices.Clear();
-        }
+
         ResetScene();
         ClearPendingOnboardApply();
         _previewKeys.Clear();
@@ -832,22 +648,14 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         InvalidateWorld();
         PrunePreviewClocks();
         _ = EnsureMediaSamplerAsync();
-        RefreshWorldSources();
-        if (IsApplied && _hidRouter is not null) RefreshHidSnapshots();
-        if (IsApplied && _argbRouter is not null) RefreshArgbSnapshots(_argbRouter.GetTargets());
-        if (IsApplied && _headsetRouter is not null) _headsetRouter.Update(BuildHeadsetLayers);
-        if (IsApplied && _chromaRouter is not null) RefreshChromaSnapshots(_chromaRouter.GetTargets());
-        if (IsApplied && _coolingPadRouter is not null) RefreshCoolingPadSnapshots(_coolingPadRouter.GetTargets());
+
         _ = EnsureInputAsync();
         NotifyOutputScope();
         DocumentChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal static bool IsExpected(Exception exception) =>
-        exception is IOException or InvalidDataException or TimeoutException or
-            InvalidOperationException or JsonException or
-            UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or
-            NotSupportedException or FormatException or OverflowException;
+        OpenSynapse.App.Runtime.StudioErrors.IsExpected(exception);
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

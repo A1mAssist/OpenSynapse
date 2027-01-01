@@ -17,6 +17,7 @@ public sealed partial class LightingStudioViewModel
     public void RefreshDevices()
     {
         if (_disposed != 0) return;
+        _playback.RefreshDevices();
         InvalidateWorld();
         var previous = _selectedDevice?.EffectiveInstanceId;
         Devices.Clear();
@@ -56,13 +57,8 @@ public sealed partial class LightingStudioViewModel
             }
         }
         ReconcileKeyboards(_project);
-        if (_replay is not null) ReconcileKeyboards(_replay);
-        foreach (var instanceId in _onboardSlotSnapshots.Keys
-                     .Where(id => !live.TryGetValue(id, out var d) || !d.IsOutputAvailable).ToArray())
-        {
-            _onboardSlotSnapshots.Remove(instanceId);
-        }
-        _onboardDetachedDevices.RemoveWhere(id => !live.ContainsKey(id));
+
+
         for (var index = DeviceVisuals.Count - 1; index >= 0; index--)
         {
             var visual = DeviceVisuals[index];
@@ -70,7 +66,7 @@ public sealed partial class LightingStudioViewModel
                 option.EffectiveProductId != visual.ProductId || option.EditionId != visual.EditionId || option.Name != visual.Name ||
                 option.PackPort is not null && option.Layout != visual.Layout)
             {
-                _hidRouter?.SetLayout(visual.InstanceId, null);
+
                 DeviceVisuals.RemoveAt(index);
             }
         }
@@ -94,23 +90,7 @@ public sealed partial class LightingStudioViewModel
         _ = LoadAllVisualsAsync();
         if (_previewActive) _ = LoadDeviceImagesAsync();
         _ = EnsureInputAsync();
-        RefreshWorldSources();
-        _ = RetryPendingRestoresAsync();
-        if (IsApplied)
-        {
-            RefreshHidSnapshots();
-            if (_argbRouter is not null) RefreshArgbSnapshots(_argbRouter.GetTargets());
-            if (_headsetRouter is not null) _headsetRouter.Update(BuildHeadsetLayers);
-            if (_chromaRouter is not null) RefreshChromaSnapshots(_chromaRouter.GetTargets());
-            if (_coolingPadRouter is not null) RefreshCoolingPadSnapshots(_coolingPadRouter.GetTargets());
-            if (_iotRouter is not null) RefreshIotSnapshots(_iotRouter.GetTargets());
-            if (_asrockRouter is not null) RefreshAsRockSnapshots(_asrockRouter.GetTargets());
-            if (_activeScene is not null)
-            {
-                StatusText = AppStrings.FormatText(
-                    "LightingStudioStatusSceneResync", AppStrings.Text(_activeScene.NameKey));
-            }
-        }
+
     }
 
     private async Task LoadAllVisualsAsync()
@@ -190,9 +170,7 @@ public sealed partial class LightingStudioViewModel
         if (existing is null) DeviceVisuals.Add(visual);
         else DeviceVisuals[DeviceVisuals.IndexOf(existing)] = visual;
         InvalidateWorld();
-        _hidRouter?.SetLayout(visual.InstanceId, visual.Layout);
-        if (IsApplied && _hidRouter is not null) RefreshHidSnapshots();
-        RefreshWorldSources();
+
         if (string.Equals(visual.InstanceId, _selectedDevice?.EffectiveInstanceId,
                 StringComparison.OrdinalIgnoreCase))
         {

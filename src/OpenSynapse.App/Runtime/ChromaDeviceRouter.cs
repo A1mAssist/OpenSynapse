@@ -134,8 +134,7 @@ internal sealed partial class ChromaDeviceRouter
         }
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (_restoring) return false;
-        if (!HasEnabledTargets(kind)) return false;
+        if (_restoring || !HasEnabledTargets(kind)) return false;
         var version = Volatile.Read(ref _sessionVersion);
         var snapshot = frame.ToArray();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -154,12 +153,6 @@ internal sealed partial class ChromaDeviceRouter
         int columns,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(frame);
-        if (rows <= 0 || columns <= 0 || frame.Count != rows * columns)
-        {
-            throw new ArgumentException("The Chroma frame does not match its dimensions.", nameof(frame));
-        }
-
         var liveTargets = BuildTargets();
         var targets = liveTargets.Where(target => target.Kind == kind && IsTargetEnabled(target)).ToArray();
 
@@ -641,14 +634,10 @@ internal sealed partial class ChromaDeviceRouter
         {
             if (_makoService is not null &&
                 StringComparer.OrdinalIgnoreCase.Equals(_makoPath, connection.DevicePath))
-            {
                 return _makoService;
-            }
 
             if (_makoService is not null)
-            {
                 await _makoService.DisposeAsync().ConfigureAwait(false);
-            }
 
             _makoService = new RazerMakoXChromaService(
                 connection.DevicePath,
@@ -666,9 +655,7 @@ internal sealed partial class ChromaDeviceRouter
     private static void TrimStale<T>(ConcurrentDictionary<string, T> map, IReadOnlySet<string> liveIds)
     {
         foreach (var key in map.Keys)
-        {
             if (!liveIds.Contains(key)) map.TryRemove(key, out _);
-        }
     }
 
     private static ChromaDeviceKind? MapCategory(DeviceCategory category) => category switch

@@ -104,11 +104,13 @@ public sealed partial class MainWindow
         _viewModel.Refresh.SetStudioLightingTarget = SetStudioLightingTargetAsync;
         _viewModel.Refresh.RearmStudioLighting = RearmStudioLightingAfterWakeAsync;
         _viewModel.Profiles.CaptureStudioLightingAsync = CaptureProfileStudioLightingAsync;
+        _viewModel.SuspendStudioLighting = SuspendStudioLightingAsync;
+        _viewModel.StudioLightingActive = () => _studioSession?.IsApplied == true;
         _viewModel.SuspendStudioForChroma = () =>
-            _lightingStudioPage?.ViewModel?.SuspendForExternalAsync() ?? Task.CompletedTask;
+            _studioSession?.SuspendForExternalAsync() ?? Task.CompletedTask;
         _viewModel.ResumeStudioAfterChroma = ResumeStudioLightingAfterExternalAsync;
         _viewModel.CancelStudioResumeAfterChroma = () =>
-            _lightingStudioPage?.ViewModel?.DiscardSuspendedOutput();
+            _studioSession?.DiscardSuspendedOutput();
     }
 
     private Task OnHomeQuickActionAsync(string id, string? argument, CancellationToken cancellationToken)
@@ -135,24 +137,10 @@ public sealed partial class MainWindow
     private LightingStudioPage CreateLightingStudioPage()
     {
         var page = new LightingStudioPage { Host = this };
-        _viewModel.SuspendStudioLighting = SuspendStudioLightingAsync;
-        _viewModel.StudioLightingActive = () => _lightingStudioPage?.ViewModel?.IsApplied == true;
-        var sampler = new StudioInputSampler();
-        _studioInputSampler = sampler;
-        page.Initialize(
-            _bladeLightingController,
-            () => _viewModel.CurrentDeviceDescriptors,
-            BuildStudioDevices,
-            CreateStudioHidRouter(sampler),
-            sampler,
-            CreateStudioArgbRouter(sampler),
-            CreateStudioHeadsetRouter(sampler),
-            CreateStudioChromaRouter(sampler),
-            _viewModel.RestoreStudioLightingAsync,
-            CreateStudioIotRouter(sampler),
-            CreateStudioAsRockRouter(sampler),
-            ReadStudioOnboardProfileAsync,
-            CreateStudioCoolingPadRouter(sampler));
+        var session = EnsureStudioSession();
+        page.Initialize(_bladeLightingController, () => _viewModel.CurrentDeviceDescriptors,
+            BuildStudioDevices, inputSampler: _studioInputSampler,
+            onboardProfileReader: ReadStudioOnboardProfileAsync, playbackSession: session);
         if (page.ViewModel is { } studio)
         {
             studio.SetOnboardProfileNameReader(ReadStudioOnboardProfileNamesAsync);
@@ -340,14 +328,11 @@ public sealed partial class MainWindow
     /// <summary>
     /// Devices own an idle grace period and protect local editors. Their cache
     /// releases the page directly once it can safely discard the current controls.
-    /// Releasing the studio page stops its output pump and restores every device's
-    /// baseline, so evicting it while an effect is applied silently ends that effect.
+    /// Studio playback belongs to the application session, not its cached editor.
     /// </summary>
     private bool IsPinned(string page) =>
         StringComparer.Ordinal.Equals(page, "devices") ||
-        (page == "settings" && (_settingsPage?.InstallingComponents == true || _settingsPage?.IsUpdating == true)) ||
-        (StringComparer.Ordinal.Equals(page, "studio") &&
-         _lightingStudioPage?.ViewModel is { } studio && (studio.IsApplied || studio.HasSuspendedOutput));
+        (page == "settings" && (_settingsPage?.InstallingComponents == true || _settingsPage?.IsUpdating == true));
 
     internal void ReleaseInactiveDevicesPage(DevicesPage page)
     {
@@ -393,7 +378,6 @@ public sealed partial class MainWindow
                     break;
                 case LightingStudioPage studio:
                     studio.Shutdown();
-                    _studioInputSampler = null;
                     break;
                 case SettingsPage settings:
                     settings.Shutdown();
