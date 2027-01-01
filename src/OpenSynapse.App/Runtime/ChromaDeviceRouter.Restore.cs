@@ -30,11 +30,9 @@ internal sealed partial class ChromaDeviceRouter
                 await queue.StopAsync();
             await RestoreHidAsync(cancellationToken, instanceId);
             ForgetFrameState(instanceId);
-            _hidBaselines.TryRemove(instanceId, out _);
-            _hidBaselineAttempted.TryRemove(instanceId, out _);
-            _touchedTargets.TryRemove(instanceId, out _);
-            SetOutputError(instanceId, null);
             await apply();
+            ForgetHidBaseline(instanceId);
+            SetOutputError(instanceId, null);
         }
         finally
         {
@@ -65,11 +63,14 @@ internal sealed partial class ChromaDeviceRouter
             _lastFrameAt.Clear();
             _lastColors.Clear();
             _lastColorAt.Clear();
-            _standardBaselines.Clear();
             _baselineFailures.Clear();
-            _touchedTargets.Clear();
-            _hidBaselines.Clear();
-            _hidBaselineAttempted.Clear();
+            if (!restoreLighting)
+            {
+                _standardBaselines.Clear();
+                _touchedTargets.Clear();
+                _jolieBaselines.Clear();
+                foreach (var id in _hidBaselineConnections.Keys) ForgetHidBaseline(id);
+            }
             _customEffectPrepared.Clear();
             _jolieBaselines.Clear();
             _jolieBaselineAttempted.Clear();
@@ -128,6 +129,8 @@ internal sealed partial class ChromaDeviceRouter
                 {
                     await service.SetBrightnessAsync(brightness, cancellationToken).ConfigureAwait(false);
                 }
+                _standardBaselines.TryRemove(instanceId, out _);
+                _touchedTargets.TryRemove(instanceId, out _);
             }
             catch (Exception exception) when (IsDeviceFailure(exception))
             {
@@ -150,6 +153,7 @@ internal sealed partial class ChromaDeviceRouter
             {
                 await service.SetEffectAsync(
                     RazerChromaEffect.Spectrum, [], cancellationToken).ConfigureAwait(false);
+                _touchedTargets.TryRemove(instanceId, out _);
                 _diagnostic?.Invoke(
                     $"Chroma restore for {instanceId} used the Spectrum fallback.");
             }
@@ -206,7 +210,12 @@ internal sealed partial class ChromaDeviceRouter
             if (targetInstanceId is not null &&
                 !StringComparer.OrdinalIgnoreCase.Equals(instanceId, targetInstanceId)) continue;
             var connection = FindHid(instanceId);
-            if (connection is null) continue;
+            if (connection is null || !_hidBaselineConnections.TryGetValue(instanceId, out var original) ||
+                original.IsDisconnected || !original.IsSameEndpoint(connection))
+            {
+                ForgetHidBaseline(instanceId);
+                continue;
+            }
             try
             {
                 if (baseline is null)
@@ -214,22 +223,32 @@ internal sealed partial class ChromaDeviceRouter
                     if (!await RazerHidLightingBaseline.ApplyExitEffectAsync(
                             _hid, connection, cancellationToken).ConfigureAwait(false))
                     {
-                        _diagnostic?.Invoke(
-                            $"Chroma restore for {instanceId} failed: no exit effect is available.");
+                        throw new NotSupportedException("No Chroma exit effect is available.");
                     }
+                    ForgetHidBaseline(instanceId);
+                    SetOutputError(instanceId, null);
                     continue;
                 }
 
-                foreach (var failure in await baseline.RestoreAsync(
-                             _hid, connection, cancellationToken).ConfigureAwait(false))
-                {
-                    _diagnostic?.Invoke($"Chroma restore for {instanceId} failed: {failure.Message}");
-                }
+                var failures = await baseline.RestoreAsync(_hid, connection, cancellationToken).ConfigureAwait(false);
+                if (failures.Count != 0)
+                    throw new InvalidOperationException("Chroma lighting restore failed.", new AggregateException(failures));
+                ForgetHidBaseline(instanceId);
+                SetOutputError(instanceId, null);
             }
             catch (Exception exception) when (RazerHidLightingBaseline.IsDeviceFailure(exception))
             {
+                SetOutputError(instanceId, exception.Message);
                 _diagnostic?.Invoke($"Chroma restore for {instanceId} failed: {exception.Message}");
             }
         }
+    }
+
+    private void ForgetHidBaseline(string id)
+    {
+        _hidBaselines.TryRemove(id, out _);
+        _hidBaselineAttempted.TryRemove(id, out _);
+        _hidBaselineConnections.TryRemove(id, out _);
+        _touchedTargets.TryRemove(id, out _);
     }
 }

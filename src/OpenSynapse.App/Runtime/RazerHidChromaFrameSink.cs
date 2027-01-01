@@ -24,6 +24,7 @@ internal sealed class RazerHidChromaFrameSink
     private readonly ConcurrentDictionary<string, RazerHidLightingBaseline?> _baselines =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _baselineAttempted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RazerHidDeviceConnection> _baselineConnections = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DeviceLightingFrameQueue> _frameQueues = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, RazerHidColor[]> _frameBuffers = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<RazerHidDeviceConnection> _targets = [];
@@ -189,8 +190,12 @@ internal sealed class RazerHidChromaFrameSink
                         if (!_customEffectPrepared.TryGetValue(target.InstanceId, out var prepared) ||
                             !prepared.IsSameEndpoint(target))
                         {
+                            if (_baselineConnections.TryGetValue(target.InstanceId, out var original) &&
+                                (original.IsDisconnected || !original.IsSameEndpoint(target)))
+                                ForgetBaseline(target.InstanceId);
                             if (_baselineAttempted.TryAdd(target.InstanceId, 0))
                             {
+                                _baselineConnections[target.InstanceId] = target;
                                 _baselines[target.InstanceId] = null;
                                 _baselines[target.InstanceId] = await RazerHidLightingBaseline
                                     .CaptureAsync(_service, target, token).ConfigureAwait(false);
@@ -242,7 +247,12 @@ internal sealed class RazerHidChromaFrameSink
                 var connection = _connections().FirstOrDefault(candidate =>
                     candidate.IsReady &&
                     StringComparer.OrdinalIgnoreCase.Equals(candidate.InstanceId, instanceId));
-                if (connection is null) continue;
+                if (connection is null || !_baselineConnections.TryGetValue(instanceId, out var original) ||
+                    original.IsDisconnected || !original.IsSameEndpoint(connection))
+                {
+                    ForgetBaseline(instanceId);
+                    continue;
+                }
                 using var maintenance = RazerPeripheralFirmwareMaintenance.TryEnterOperation(
                     connection.Definition.ProductId, connection.InstanceId);
                 if (maintenance is null) continue;
@@ -254,6 +264,7 @@ internal sealed class RazerHidChromaFrameSink
                                 _service, connection, cancellationToken).ConfigureAwait(false))
                             throw new NotSupportedException("No Chroma exit effect is available.");
                         SetOutputError(instanceId, null);
+                        ForgetBaseline(instanceId);
                         continue;
                     }
                     var failures = await baseline.RestoreAsync(_service, connection, cancellationToken)
@@ -261,6 +272,7 @@ internal sealed class RazerHidChromaFrameSink
                     if (failures.Count != 0)
                         throw new InvalidOperationException("Chroma lighting restore failed.", new AggregateException(failures));
                     SetOutputError(instanceId, null);
+                    ForgetBaseline(instanceId);
                 }
                 catch (Exception exception) when (RazerHidLightingBaseline.IsDeviceFailure(exception))
                 {
@@ -275,11 +287,18 @@ internal sealed class RazerHidChromaFrameSink
             _lastFrames.Clear();
             _customEffectPrepared.Clear();
             _frameBuffers.Clear();
-            _baselines.Clear();
-            _baselineAttempted.Clear();
+            if (!restoreLighting)
+                foreach (var id in _baselineConnections.Keys) ForgetBaseline(id);
             _restoring = false;
             _gate.Release();
         }
+    }
+
+    private void ForgetBaseline(string id)
+    {
+        _baselines.TryRemove(id, out _);
+        _baselineAttempted.TryRemove(id, out _);
+        _baselineConnections.TryRemove(id, out _);
     }
 
     private sealed record FrameState(

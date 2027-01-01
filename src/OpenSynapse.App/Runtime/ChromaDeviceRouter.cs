@@ -64,6 +64,7 @@ internal sealed partial class ChromaDeviceRouter
     private readonly ConcurrentDictionary<string, RazerHidLightingBaseline?> _hidBaselines =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _hidBaselineAttempted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RazerHidDeviceConnection> _hidBaselineConnections = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _joliePrepared = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, RazerChromaStandardState> _jolieBaselines = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _jolieBaselineAttempted = new(StringComparer.OrdinalIgnoreCase);
@@ -491,7 +492,12 @@ internal sealed partial class ChromaDeviceRouter
         RazerHidDeviceConnection connection,
         CancellationToken cancellationToken)
     {
-        if (_hid is null || !_hidBaselineAttempted.TryAdd(target.InstanceId, 0)) return;
+        if (_hid is null) return;
+        if (_hidBaselineConnections.TryGetValue(target.InstanceId, out var original) &&
+            (original.IsDisconnected || !original.IsSameEndpoint(connection)))
+            ForgetHidBaseline(target.InstanceId);
+        if (!_hidBaselineAttempted.TryAdd(target.InstanceId, 0)) return;
+        _hidBaselineConnections[target.InstanceId] = connection;
         try
         {
             _hidBaselines[target.InstanceId] = await RazerHidLightingBaseline
