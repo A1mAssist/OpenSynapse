@@ -18,9 +18,6 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 {
-    private static readonly TimeSpan SoftwareLightingFrameInterval =
-        TimeSpan.FromMilliseconds(1000d / 60d);
-
     public async Task LoadLightingAsync(CancellationToken cancellationToken = default)
     {
         if (LightingHardwareControlPolicy.IsDisabled)
@@ -451,16 +448,14 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         CancellationToken cancellationToken,
         bool persistProfile = true)
     {
-        if (LightingHardwareControlPolicy.IsDisabled)
-        {
-            return;
-        }
-        if (_softwareLightingRuntime is null || !SupportsSoftwareLighting || !LightingEnabled)
+        if (LightingHardwareControlPolicy.IsDisabled) return;
+        if (!SupportsSoftwareLighting || !LightingEnabled)
         {
             await StopSoftwareLightingAsync(cancellationToken);
             return;
         }
-
+        var profile = CreateLightingProfile();
+        profile.Effect = effect.ToString();
         IsLightingBusy = true;
         _operationSucceeded = false;
         OnPropertyChanged(nameof(OperationStatusText));
@@ -471,130 +466,16 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 if (persistProfile) await SaveLightingProfileAsync(cancellationToken);
                 return;
             }
-            await StopSoftwareLightingAsync(cancellationToken, restore: false);
-            if (!_softwareCustomFrameActive)
-            {
-                _softwareLightingBaseline = await RazerHidLightingBaseline
-                    .CaptureAsync(_service, Connection, cancellationToken);
-                _softwareCustomFrameActive = true;
-            }
-            await _service.SetCustomFrameEffectAsync(Connection, cancellationToken);
-            if (effect == RazerHidLightingEffect.SoftwareAudioMeter)
-            {
-                _softwareAudioInput = new WasapiAudioMeterAdapter();
-                await _softwareAudioInput.StartAsync(cancellationToken);
-            }
-
-            ChromaFileFrameSource? chromaSource = null;
-            if (effect == RazerHidLightingEffect.SoftwareChromaFile)
-            {
-                if (!TryLoadChromaAnimation())
-                {
-                    throw new InvalidOperationException(
-                        "Import a .chroma animation before applying this effect.");
-                }
-                chromaSource = new ChromaFileFrameSource(_chromaAnimation!, useSourceFrames: true);
-            }
-
-            _softwareLightingElapsed = TimeSpan.Zero;
-            _softwareLightingDelta = SoftwareLightingFrameInterval;
-            _softwareAudioLevel = 0;
-            var palette = CreateSoftwarePalette();
-            var matrix = Connection.Definition.MatrixDimensions!;
-            var previousTimestamp = Stopwatch.GetTimestamp();
-            await _softwareLightingRuntime.StartOrReplaceAsync(
-                token =>
-                {
-                    var timestamp = Stopwatch.GetTimestamp();
-                    _softwareLightingDelta = Stopwatch.GetElapsedTime(previousTimestamp, timestamp);
-                    previousTimestamp = timestamp;
-                    _softwareLightingElapsed += _softwareLightingDelta;
-                    if (chromaSource is not null)
-                    {
-                        return chromaSource.RenderAsync(_softwareLightingElapsed, token);
-                    }
-                    var frame = effect switch
-                    {
-                        RazerHidLightingEffect.SoftwareSpectrum =>
-                            QuickLightingEngine.RenderSpectrum(_softwareLightingElapsed, matrix.Rows, matrix.Columns, palette),
-                        RazerHidLightingEffect.SoftwareWave =>
-                            RenderStudioSoftwareFrame(StudioEffectKind.Wave, palette, matrix.Rows, matrix.Columns),
-                        RazerHidLightingEffect.SoftwareFire =>
-                            QuickLightingEngine.RenderFire(_softwareLightingElapsed, 710, matrix.Rows, matrix.Columns, palette),
-                        RazerHidLightingEffect.SoftwareWheel =>
-                            QuickLightingEngine.RenderWheel(
-                                _softwareLightingElapsed,
-                                LightingDirection == 1
-                                    ? QuickLightingDirection.Clockwise
-                                    : QuickLightingDirection.CounterClockwise,
-                                matrix.Rows, matrix.Columns, palette, LightingSpeed),
-                        RazerHidLightingEffect.SoftwareAudioMeter => RenderSoftwareAudioFrame(palette),
-                        RazerHidLightingEffect.SoftwareGradient =>
-                            RenderStudioSoftwareFrame(StudioEffectKind.Gradient, palette, matrix.Rows, matrix.Columns),
-                        RazerHidLightingEffect.SoftwareRipple =>
-                            RenderStudioSoftwareFrame(StudioEffectKind.Ripple, palette, matrix.Rows, matrix.Columns),
-                        RazerHidLightingEffect.SoftwareTidal =>
-                            RenderStudioSoftwareFrame(StudioEffectKind.Tidal, palette, matrix.Rows, matrix.Columns),
-                        RazerHidLightingEffect.SoftwareRadiate =>
-                            RenderStudioSoftwareFrame(StudioEffectKind.Radiate, palette, matrix.Rows, matrix.Columns),
-                        _ => throw new InvalidOperationException("Unsupported software lighting effect."),
-                    };
-                    return ValueTask.FromResult<IReadOnlyList<RazerRgb>>(frame);
-                },
-                chromaSource?.Rows ?? matrix.Rows,
-                chromaSource?.Columns ?? matrix.Columns,
-                SoftwareLightingFrameInterval,
-                cancellationToken);
-
+            await _lightingSession.StartAsync(profile, cancellationToken);
             if (persistProfile) await SaveLightingProfileAsync(cancellationToken);
             ErrorText = string.Empty;
-            _operationSucceeded = true;
+            _operationSucceeded = _lightingSession.IsRunning;
             OnPropertyChanged(nameof(OperationStatusText));
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            HandleFailure(exception);
-        }
-        finally
-        {
-            IsLightingBusy = false;
-        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception exception) { HandleFailure(exception); }
+        finally { IsLightingBusy = false; }
     }
-
-    private IReadOnlyList<RazerRgb> RenderSoftwareAudioFrame(LightingPalette palette)
-    {
-        var matrix = Connection.Definition.MatrixDimensions!;
-        var level = _softwareAudioInput?.ReadLevel() ?? 0;
-        _softwareAudioLevel = _softwareLightingElapsed <= SoftwareLightingFrameInterval
-            ? level
-            : QuickLightingEngine.SmoothAudioLevel(
-                _softwareAudioLevel,
-                level,
-                _softwareLightingDelta);
-        return QuickLightingEngine.RenderAudioMeter(
-            _softwareAudioLevel,
-            0,
-            matrix.Rows,
-            matrix.Columns,
-            palette);
-    }
-
-    private LightingPalette CreateSoftwarePalette() => LightingPalette.Create(
-        Dim(ToRazerRgb(PrimaryColor)),
-        Dim(ToRazerRgb(SecondaryColor)),
-        Dim(ToRazerRgb(TertiaryColor)));
-
-    private static RazerRgb ToRazerRgb(Color color) => new(color.R, color.G, color.B);
-
-    private RazerRgb Dim(RazerRgb color) => EffectBrightness == byte.MaxValue
-        ? color
-        : new RazerRgb(
-            (byte)(color.Red * EffectBrightness / 255),
-            (byte)(color.Green * EffectBrightness / 255),
-            (byte)(color.Blue * EffectBrightness / 255));
 
     private PowerSourceKind SelectedLightingPowerState => _lightingPowerProfileIndex switch
     {

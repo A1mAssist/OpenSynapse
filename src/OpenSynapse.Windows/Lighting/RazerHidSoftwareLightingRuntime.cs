@@ -263,8 +263,12 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                 }
                 writes.Add(queue.Publish(async token =>
                 {
-                    if (!_isEnabled(target) || !_isOverrideEnabled(target) || _service.CapsLockOverlay.FnHeld(target.InstanceId)) return false;
-                    if (!_connections().Any(current => current.IsReady && current.IsSameEndpoint(target))) return false;
+                    bool Current() => !token.IsCancellationRequested && !target.IsDisconnected &&
+                        _isEnabled(target) && _isOverrideEnabled(target) && _targetFilter(target) &&
+                        !_service.CapsLockOverlay.FnHeld(target.InstanceId) &&
+                        _connections().Any(current => current.IsReady && !current.IsDisconnected &&
+                            current.Definition.ProductId == target.Definition.ProductId && current.IsSameEndpoint(target));
+                    if (!Current()) return false;
                     _lastFrames.TryGetValue(target.InstanceId, out var previous);
                     var now = Environment.TickCount64;
                     // Extended-frame devices need an explicit effect switch before
@@ -286,8 +290,10 @@ internal sealed class RazerHidSoftwareLightingRuntime : IAsyncDisposable
                         if (rearmEffect)
                         {
                             await _service.SetCustomFrameEffectAsync(target, token).ConfigureAwait(false);
+                            if (!Current()) return false;
                             _customEffectPreparedAt[target.InstanceId] = now;
                         }
+                        if (!Current()) return false;
                         await _service.SetCustomFrameAsync(target, frame, token, prepareEffect: false).ConfigureAwait(false);
                         if (_service.CapsLockOverlay.FnHeld(target.InstanceId))
                         {

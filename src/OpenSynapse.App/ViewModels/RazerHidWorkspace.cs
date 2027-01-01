@@ -123,7 +123,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 () => _ = EvaluateHapticBrowserModesAsync(force: false, CancellationToken.None));
         }
         _softwareLightingOwner = new RazerHidSoftwareLightingOwner(
-            CreateDeviceViewModel,
+            CreateLightingSession, RestoreLightingSessionAsync,
             message => _diagnosticLog.TryWrite("software-lighting", message));
         _mouseDockLighting = deviceService is null ? null : new RazerMouseDockLightingController(
             deviceService,
@@ -565,10 +565,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
                 await ReleaseSelectedDeviceAsync();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (Stale()) return;
-                selected = await _softwareLightingOwner.TakeAsync(row.Connection);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (Stale()) return;
-                selected ??= CreateDeviceViewModel(row.Connection);
+                selected = CreateDeviceViewModel(row.Connection);
                 selected.BeginSelection();
             }
             row.AttachDetail(selected);
@@ -586,8 +583,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         _selectionCancellation?.Cancel();
         if (SelectedDevice is not { } previous) return;
         SelectedDevice = null;
-        if (!await _softwareLightingOwner.RetainIfRunningAsync(previous, _connectionSnapshot))
-            await previous.DisposeAsync();
+        await previous.DisposeAsync();
     }
 
     internal void SetSelectionVisible(bool visible, CancellationToken lifetime)
@@ -783,10 +779,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         {
             throw new InvalidOperationException("A requested HID lighting instance is offline or unavailable.");
         }
-        var selected = SelectedDevice is { } device &&
-            (targets is null || targets.Contains(device.InstanceId)) ? device : null;
         var failed = await _softwareLightingOwner.RestoreAsync(
-            connections, selected, cancellationToken, targets,
+            connections, cancellationToken, targets,
             requireRestore: targets is not null).ConfigureAwait(false);
         foreach (var instanceId in failed)
         {

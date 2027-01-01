@@ -3,228 +3,107 @@ using static OpenSynapse.Windows.Devices.RazerHidDeviceConnectionSiblings;
 
 namespace OpenSynapse.App.ViewModels;
 
-/// <summary>
-/// Keeps software frame-pump view models alive between applies. Native effects are
-/// one-shot; only a running frame loop needs an owner that outlives the refresh.
-/// </summary>
+/// <summary>Owns endpoint lighting sessions independently of device-card editors.</summary>
 internal sealed class RazerHidSoftwareLightingOwner : IAsyncDisposable
 {
-    private readonly Dictionary<string, RazerHidDeviceViewModel> _devices =
-        new(StringComparer.OrdinalIgnoreCase);
-    private readonly Func<RazerHidDeviceConnection, RazerHidDeviceViewModel> _create;
+    private readonly Dictionary<RazerHidDeviceConnection, OpenSynapse.App.Runtime.RazerHidLightingSession> _sessions = new();
+    private readonly Func<RazerHidDeviceConnection, OpenSynapse.App.Runtime.RazerHidLightingSession> _create;
+    private readonly Func<RazerHidDeviceConnection, OpenSynapse.App.Runtime.RazerHidLightingSession, bool, CancellationToken, Task<bool>> _restore;
     private readonly Action<string>? _diagnostic;
 
     internal RazerHidSoftwareLightingOwner(
-        Func<RazerHidDeviceConnection, RazerHidDeviceViewModel> create,
+        Func<RazerHidDeviceConnection, OpenSynapse.App.Runtime.RazerHidLightingSession> create,
+        Func<RazerHidDeviceConnection, OpenSynapse.App.Runtime.RazerHidLightingSession, bool, CancellationToken, Task<bool>> restore,
         Action<string>? diagnostic = null)
     {
-        _create = create ?? throw new ArgumentNullException(nameof(create));
+        _create = create;
+        _restore = restore;
         _diagnostic = diagnostic;
     }
 
-    internal async ValueTask<RazerHidDeviceViewModel?> TakeAsync(RazerHidDeviceConnection connection)
+    internal OpenSynapse.App.Runtime.RazerHidLightingSession GetOrCreate(RazerHidDeviceConnection connection)
     {
-        if (!_devices.Remove(connection.InstanceId, out var device)) return null;
-        if (ConnectionMatches(device.Connection, connection)) return device;
-        await device.DisposeAsync();
-        return null;
+        var retained = _sessions.Values.FirstOrDefault(session => !session.Connection.IsDisconnected &&
+            ConnectionMatches(session.Connection, connection));
+        if (retained is not null) return retained;
+        var created = _create(connection);
+        _sessions.Add(connection, created);
+        return created;
     }
 
-    internal async Task<bool> RetainIfRunningAsync(
-        RazerHidDeviceViewModel device, IReadOnlyList<RazerHidDeviceConnection> connections)
-    {
-        if (device.Connection.IsDisconnected || !device.HasRunningSoftwareLighting ||
-            !connections.Any(connection => connection.IsReady &&
-                ConnectionMatches(device.Connection, connection)))
-        {
-            return false;
-        }
-
-        if (_devices.TryGetValue(device.InstanceId, out var retained) &&
-            !ReferenceEquals(retained, device))
-        {
-            _devices.Remove(device.InstanceId);
-            await retained.DisposeAsync().ConfigureAwait(true);
-        }
-
-        _devices[device.InstanceId] = device;
-        return true;
-    }
-
-    internal bool HasRunning(string instanceId) =>
-        _devices.TryGetValue(instanceId, out var device) && device.HasRunningSoftwareLighting;
-
-    internal bool HasAnyRunning =>
-        _devices.Values.Any(device => device.HasRunningSoftwareLighting);
-
+    internal bool HasRunning(string instanceId) => _sessions.Values.Any(session =>
+        !session.Connection.IsDisconnected && StringComparer.OrdinalIgnoreCase.Equals(session.Connection.InstanceId, instanceId) && session.IsRunning);
+    internal bool HasAnyRunning => _sessions.Values.Any(session => session.IsRunning);
     internal void RearmSoftwareLighting()
     {
-        foreach (var device in _devices.Values)
-            device.RearmSoftwareLighting();
+        foreach (var session in _sessions.Values) session.Rearm();
     }
 
     internal async Task<IReadOnlySet<string>> RestoreAsync(
         IReadOnlyList<RazerHidDeviceConnection> connections,
-        RazerHidDeviceViewModel? selected,
         CancellationToken cancellationToken,
         IReadOnlySet<string>? instanceIds = null,
         bool requireRestore = false)
     {
         var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var work = new List<(RazerHidDeviceConnection Connection, RazerHidDeviceViewModel Device)>();
-        foreach (var connection in connections)
+        var pending = connections.Where(connection => connection.IsReady && !connection.IsDisconnected &&
+            (instanceIds is null || instanceIds.Contains(connection.InstanceId))).ToArray();
+        Exception? failure = null;
+        foreach (var connection in pending)
         {
-            if (!connection.IsReady || connection.IsDisconnected ||
-                (instanceIds is not null && !instanceIds.Contains(connection.InstanceId)))
-            {
-                continue;
-            }
-
-            var selectedMatches = selected is not null && ConnectionMatches(selected.Connection, connection);
-            // A software frame pump owns these LEDs until the user stops it or the
-            // device disconnects. Every caller of this method is a background replay
-            // (startup, window/display refresh, Chroma or rule hand-back); an explicit
-            // apply/stop goes straight to the device view model, so it must not be
-            // replaced here by the saved static profile.
-            if (selectedMatches && selected!.HasRunningSoftwareLighting)
-            {
-                continue;
-            }
-            if (_devices.TryGetValue(connection.InstanceId, out var retained) &&
-                ConnectionMatches(retained.Connection, connection) &&
-                retained.HasRunningSoftwareLighting)
-            {
-                continue;
-            }
-
-            RazerHidDeviceViewModel device;
-            if (selectedMatches)
-            {
-                device = selected!;
-                if (_devices.Remove(connection.InstanceId, out var duplicate))
-                {
-                    await duplicate.DisposeAsync().ConfigureAwait(true);
-                }
-            }
-            else if (_devices.TryGetValue(connection.InstanceId, out var cached) &&
-                ConnectionMatches(cached.Connection, connection))
-            {
-                device = cached;
-            }
-            else
-            {
-                if (_devices.Remove(connection.InstanceId, out var stale))
-                    await stale.DisposeAsync().ConfigureAwait(true);
-                device = _create(connection);
-            }
-
-            // A failed Chroma write may have raised this flag; the connection is
-            // still current, so give the saved profile one chance to land.
-            device.ClearRequiresRescan();
-            work.Add((connection, device));
-        }
-
-        var results = await Task.WhenAll(work.Select(async item =>
-        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var session = GetOrCreate(connection);
+            if (session.IsRunning) continue;
             try
             {
-                var applied = await (requireRestore
-                        ? item.Device.RestoreConfiguredLightingAfterExternalAsync(cancellationToken)
-                        : item.Device.ApplyConfiguredLightingAsync(cancellationToken)).ConfigureAwait(true);
-                return (Item: item, Applied: applied, Error: (Exception?)null);
+                if (!await _restore(connection, session, requireRestore, cancellationToken).ConfigureAwait(true))
+                    failed.Add(connection.InstanceId);
             }
-            catch (Exception exception)
-            {
-                return (Item: item, Applied: false, Error: exception);
-            }
-        })).ConfigureAwait(true);
-
-        Exception? restoreError = null;
-        foreach (var result in results)
-        {
-            restoreError ??= result.Error;
-            if (result.Error is null && !result.Applied)
-            {
-                failed.Add(result.Item.Connection.InstanceId);
-            }
-
-            var device = result.Item.Device;
-            if (!ReferenceEquals(device, selected))
-            {
-                if (device.HasRunningSoftwareLighting)
-                    _devices[result.Item.Connection.InstanceId] = device;
-                else
-                {
-                    _devices.Remove(result.Item.Connection.InstanceId);
-                    await device.DisposeAsync().ConfigureAwait(true);
-                }
-            }
+            catch (Exception error) { failure ??= error; }
         }
-
-        if (restoreError is not null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(restoreError).Throw();
-        }
-
         await PruneAsync(connections, cancellationToken, instanceIds).ConfigureAwait(false);
+        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         return failed;
     }
 
-    internal async Task PruneAsync(
-        IReadOnlyList<RazerHidDeviceConnection> connections,
-        CancellationToken cancellationToken,
-        IReadOnlySet<string>? instanceIds = null)
+    internal async Task PruneAsync(IReadOnlyList<RazerHidDeviceConnection> connections,
+        CancellationToken cancellationToken, IReadOnlySet<string>? instanceIds = null)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        foreach (var (instanceId, device) in _devices.ToArray())
+        foreach (var (connection, session) in _sessions.ToArray())
         {
-            if (instanceIds is not null && !instanceIds.Contains(instanceId)) continue;
-            if (connections.Any(connection => connection.IsReady && ConnectionMatches(device.Connection, connection)))
-            {
-                continue;
-            }
-
-            _devices.Remove(instanceId);
-            await device.DisposeAsync().ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (instanceIds is not null && !instanceIds.Contains(connection.InstanceId)) continue;
+            if (!connection.IsDisconnected && connections.Any(current => current.IsReady && ConnectionMatches(connection, current))) continue;
+            _sessions.Remove(connection);
+            await session.DisposeAsync().ConfigureAwait(false);
         }
     }
 
-    /// <summary>
-    /// Stops every frame pump without disposing its view model. Shutdown needs the
-    /// last frame to stop before the firmware Off write can take effect.
-    /// </summary>
-    internal async Task StopAllAsync(
-        CancellationToken cancellationToken,
-        bool restore = true,
+    internal async Task StopAllAsync(CancellationToken cancellationToken, bool restore = true,
         IReadOnlySet<string>? instanceIds = null)
     {
-        Exception? firstFailure = null;
-        foreach (var device in _devices.Values.ToArray())
+        Exception? failure = null;
+        foreach (var session in _sessions.Values.ToArray())
         {
-            if (instanceIds is not null && !instanceIds.Contains(device.InstanceId)) continue;
-            cancellationToken.ThrowIfCancellationRequested();
-            try
+            if (instanceIds is not null && !instanceIds.Contains(session.Connection.InstanceId)) continue;
+            try { await session.StopAsync(cancellationToken, restore).ConfigureAwait(true); }
+            catch (Exception error) when (error is not OperationCanceledException)
             {
-                await device.StopLightingRuntimeAsync(cancellationToken, restore).ConfigureAwait(true);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                firstFailure ??= exception;
-                _diagnostic?.Invoke($"{device.InstanceId}: stop failed: {exception.Message}");
+                failure ??= error;
+                _diagnostic?.Invoke($"{session.Connection.InstanceId}: stop failed: {error.Message}");
             }
         }
-        if (firstFailure is not null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
-        }
+        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var device in _devices.Values)
-        {
-            await device.DisposeAsync().ConfigureAwait(false);
-        }
-        _devices.Clear();
+        var sessions = _sessions.Values.ToArray();
+        _sessions.Clear();
+        List<Exception> failures = [];
+        foreach (var session in sessions)
+            try { await session.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception error) { failures.Add(error); }
+        if (failures.Count != 0) throw new AggregateException(failures);
     }
 }

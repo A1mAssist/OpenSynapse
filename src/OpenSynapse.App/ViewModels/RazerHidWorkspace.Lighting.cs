@@ -70,7 +70,7 @@ public sealed partial class RazerHidWorkspace
                 string.Join(",", pending.Select(connection => $"{connection.Definition.ProductId:X4}")) +
                 $"; power={powerSource?.ToString() ?? "unknown"}");
             var failedInstanceIds = await _softwareLightingOwner.RestoreAsync(
-                connections, SelectedDevice, cancellationToken, pendingInstanceIds).ConfigureAwait(true);
+                connections, cancellationToken, pendingInstanceIds).ConfigureAwait(true);
             if (failedInstanceIds.Count > 0)
             {
                 failedEndpoints.AddRange(pending

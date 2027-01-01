@@ -2,6 +2,8 @@ using System.Globalization;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
+using OpenSynapse.Windows.Protocols;
+using OpenSynapse.App.Runtime;
 
 namespace OpenSynapse.App.ViewModels;
 
@@ -47,7 +49,8 @@ public sealed partial class RazerHidWorkspace
             driverModeResolver: productId => _privateKeyRuntime.IsDriverMode(productId),
             driverModeRestore: RestoreMouseNormalModeAsync,
             mouseDockLighting: _mouseDockLighting,
-            getSoftwareProfileNames: () => ProfileCatalog.GetNames(_getProfile()));
+            getSoftwareProfileNames: () => ProfileCatalog.GetNames(_getProfile()),
+            lightingSession: _softwareLightingOwner.GetOrCreate(connection));
         device.LightingPowerProfile = () => GetDeviceProfileDefinition(connection);
         device.LoadLightingPower();
         device.BrightnessProfileSaver = (power, zone, profile, token) =>
@@ -96,5 +99,48 @@ public sealed partial class RazerHidWorkspace
             .Select(item => (item.InstanceId, item.DisplayName))
             .ToArray();
         return device;
+    }
+
+    private RazerHidLightingSession CreateLightingSession(RazerHidDeviceConnection connection) => new(
+        _deviceService!, connection,
+        () => CurrentConnections.Any(current => !current.IsDisconnected && current.IsReady &&
+            current.Definition.ProductId == connection.Definition.ProductId && current.IsSameEndpoint(connection)),
+        () => IsLightingEnabled(connection), () => IsChromaOverrideEnabled(connection),
+        message => _diagnosticLog.TryWrite("software-lighting", message));
+
+    private async Task<bool> RestoreLightingSessionAsync(RazerHidDeviceConnection connection,
+        RazerHidLightingSession session, bool requireRestore, CancellationToken token)
+    {
+        var document = GetDeviceProfileDocument(connection);
+        var power = _currentPowerSource();
+        var descriptor = connection.ToDescriptor();
+        var zone = connection.Definition.DefaultLedZone;
+        var profile = ProfileResolver.ResolveRazerHidLighting(document, descriptor, power,
+            ((byte)zone).ToString(CultureInfo.InvariantCulture), ((byte)zone).ToString(CultureInfo.InvariantCulture));
+        session.LightingEnabled = IsLightingEnabled(connection);
+        session.ChromaOverrideEnabled = IsChromaOverrideEnabled(connection);
+        if (session.LightingEnabled && profile is not null &&
+            Enum.TryParse<RazerHidLightingEffect>(profile.Effect, true, out var effect) &&
+            effect.ToString().StartsWith("Software", StringComparison.Ordinal))
+        {
+            await session.StartAsync(profile, token);
+            if (!session.IsRunning) return false;
+            if (profile.Parameters.TryGetValue("brightness", out var raw) && byte.TryParse(raw, out var brightness) &&
+                !RazerHidLightingProtocol.UsesSoftwareBrightness(connection.Definition.ProductId) &&
+                connection.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness == true)
+                await _deviceService!.SetBrightnessAsync(connection, brightness, connection.Definition.DefaultStorage, zone, token);
+            if (profile.Parameters.TryGetValue("enabled", out raw) && bool.TryParse(raw, out var enabled) &&
+                connection.LightingZones.GetValueOrDefault(zone)?.CanWriteState == true)
+                await _deviceService!.SetLedStateAsync(connection, connection.Definition.DefaultStorage, zone, enabled, token);
+            return true;
+        }
+        if (profile is null && session.LightingEnabled) return !requireRestore;
+        var applier = new RazerHidProfileApplier(_deviceService!, device => ResolveConnection(device),
+            null, KeyboardMappingPolicy, _mouseDockLighting);
+        var context = new DeviceProfileApplyContext(document, descriptor, power,
+            ProfileResolver.Resolve(document, descriptor, power)) { ForceLighting = true };
+        var result = await applier.ApplyLightingOnlyAsync(context, token);
+        return result.Status == ProfileDeviceApplyStatus.Applied &&
+            result.Items.Any(item => item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified);
     }
 }

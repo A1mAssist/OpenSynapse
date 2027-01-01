@@ -313,7 +313,7 @@ public sealed partial class RazerHidWorkspace
                 {
                     if (_lightingShutdown || isCurrent?.Invoke() == false) return;
                     failed += (await _softwareLightingOwner.RestoreAsync(
-                        connections, SelectedDevice, restoreTimeout.Token, configuredRestore, requireRestore: true)).Count;
+                        connections, restoreTimeout.Token, configuredRestore, requireRestore: true)).Count;
                 })
                     .ConfigureAwait(false);
             }

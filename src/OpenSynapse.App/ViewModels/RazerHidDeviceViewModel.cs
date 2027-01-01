@@ -10,6 +10,7 @@ using OpenSynapse.Core.Sensors;
 using OpenSynapse.Windows.Devices;
 using OpenSynapse.Windows.Lighting;
 using OpenSynapse.Windows.Protocols;
+using OpenSynapse.App.Runtime;
 using Windows.UI;
 
 namespace OpenSynapse.App.ViewModels;
@@ -106,13 +107,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     private readonly Func<ushort, bool>? _driverModeResolver;
     private readonly Func<ushort, CancellationToken, Task<bool>>? _driverModeRestore;
     private readonly RazerMouseDockLightingController? _mouseDockLighting;
-    private readonly RazerHidSoftwareLightingRuntime? _softwareLightingRuntime;
-    private WasapiAudioMeterAdapter? _softwareAudioInput;
-    private TimeSpan _softwareLightingElapsed;
+    private readonly RazerHidLightingSession _lightingSession;
+    private readonly bool _ownsLightingSession;
     private ChromaFileAnimation? _chromaAnimation;
     private string? _chromaFileName;
-    private TimeSpan _softwareLightingDelta = TimeSpan.FromMilliseconds(1000d / 60d);
-    private double _softwareAudioLevel;
     private int _lightingPowerProfileIndex;
     private bool _lightingEnabled;
     private bool _chromaOverrideEnabled;
@@ -145,7 +143,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Func<ushort, bool>? driverModeResolver = null,
         Func<ushort, CancellationToken, Task<bool>>? driverModeRestore = null,
         RazerMouseDockLightingController? mouseDockLighting = null,
-        Func<IReadOnlyList<string>>? getSoftwareProfileNames = null)
+        Func<IReadOnlyList<string>>? getSoftwareProfileNames = null,
+        RazerHidLightingSession? lightingSession = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -156,16 +155,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         Speaker = connection.IsReady && connection.Definition.ProductId is 0x0517 or 0x0518
             ? new RazerSpeakerAccessoryViewModel(connection, getProfileDocument, saveProfileAsync)
             : null;
-        if (connection.Definition.MatrixDimensions is not null &&
-            connection.Capabilities.Contains(RazerHidBackendCapability.MatrixFrameWrite))
-        {
-            _softwareLightingRuntime = new RazerHidSoftwareLightingRuntime(
-                service,
-                () => [Connection],
-                _ => LightingEnabled,
-                _ => ChromaOverrideEnabled,
-                connection.InstanceId, diagnostic: log);
-        }
+        _ownsLightingSession = lightingSession is null;
+        _lightingSession = lightingSession ?? new(service, connection, enabled: lightingEnabledResolver,
+            allowOverride: chromaOverrideResolver, log: log);
         _powerStateProvider = powerStateProvider;
         _lightingProfileResolver = lightingProfileResolver;
         _lightingProfileSaver = lightingProfileSaver;
@@ -191,6 +183,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         _mouseDockLighting = mouseDockLighting;
         _lightingEnabled = lightingEnabledResolver?.Invoke() ?? true;
         _chromaOverrideEnabled = chromaOverrideResolver?.Invoke() ?? true;
+        _lightingSession.LightingEnabled = _lightingEnabled;
+        _lightingSession.ChromaOverrideEnabled = _chromaOverrideEnabled;
         _chromaIntegrationEnabled = chromaIntegrationEnabled;
         _errorText = RazerHidConnectionText.Error(connection);
         _selectedLightingZone = LightingZones.Contains(connection.Definition.DefaultLedZone)
@@ -223,15 +217,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         if (_calibration is not null) await _calibration.DisposeAsync().ConfigureAwait(false);
         try
         {
-            await StopSoftwareLightingAsync(CancellationToken.None).ConfigureAwait(false);
+            if (_ownsLightingSession) await _lightingSession.DisposeAsync().ConfigureAwait(false);
         }
         finally
         {
             if (Speaker is not null) await Speaker.DisposeAsync().ConfigureAwait(false);
-            if (_softwareLightingRuntime is not null)
-            {
-                await _softwareLightingRuntime.DisposeAsync().ConfigureAwait(false);
-            }
         }
     }
 
@@ -241,7 +231,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
     public Visibility SpeakerVisibility => Speaker is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility SoundbarVisibility => Soundbar is null ? Visibility.Collapsed : Visibility.Visible;
     public string InstanceId => Connection.InstanceId;
-    internal bool HasRunningSoftwareLighting => _softwareLightingRuntime?.IsRunning == true;
+    internal bool HasRunningSoftwareLighting => _lightingSession.IsRunning;
     public string Name => DeviceDisplayNames.ProductName(Connection.DisplayName, Connection.Definition.Category);
     public string CategoryText => Connection.Definition.Category switch
     {
@@ -621,6 +611,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (SetField(ref _lightingEnabled, value))
             {
+                _lightingSession.LightingEnabled = value;
                 OnPropertyChanged(nameof(CanEditLightingSettings));
                 OnPropertyChanged(nameof(CanApplyLighting));
                 OnPropertyChanged(nameof(CanApplyMatrix));
@@ -635,6 +626,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         {
             if (SetField(ref _chromaOverrideEnabled, value))
             {
+                _lightingSession.ChromaOverrideEnabled = value;
                 OnPropertyChanged(nameof(CanRetryChromaOutput));
                 OnLightingSelectionChanged();
             }
