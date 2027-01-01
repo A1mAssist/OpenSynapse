@@ -42,9 +42,9 @@ sessions, reconnect logic, shared transport gates, and shutdown coordination
 belong in an app-level session/service object, not in view-only state.
 
 Under `src/OpenSynapse.App`, `ViewModels` groups presentation by device or
-feature, including `Devices/Hid`, `Devices/Ble`, `Devices/Gamepad`,
-`Devices/Cooling`, `Devices/Accessories`,
-`Blade`, `Macros`, `Profiles`, and `Shell`. UI-bound aggregates live in
+feature, including `Devices/Hid`, `Devices/Keyboard`, `Devices/Ble`,
+`Devices/Gamepad`, `Devices/Audio`, `Devices/Cooling`, `Devices/Accessories`,
+`Blade`, `Mapping`, `Macros`, `Profiles`, and `Shell`. UI-bound aggregates live in
 `Workspaces` by responsibility: for example, `Telemetry/RefreshWorkspace.cs`
 coordinates readouts and `Profiles/ProfilesWorkspace.cs` owns profile editing.
 Independent execution state belongs in `Runtime`; asset retrieval and parsing
@@ -53,6 +53,24 @@ belong in `Services`, such as `Mapping/RazerMappingAssetService.cs` and
 presentation because it updates device rows on the UI dispatcher. A factory
 that creates an editor stays beside that editor. Directory grouping preserves
 existing namespaces and XAML contracts; it does not itself separate lifetimes.
+
+The connected-device and playback owners provide the lifetime boundaries:
+
+- The HID software-lighting owner retains `RazerHidLightingSession`, which owns
+  the endpoint frame pump, audio input, and firmware baseline. Device editors
+  attach to that session rather than keep the pump alive themselves.
+- `HeadsetAudioSession` owns `HeadsetAudioRuntime`: the THX controller and
+  recovery, software-lighting output, and shutdown drain. A connected headset
+  ViewModel borrows that runtime; disposing the editor does not dispose the
+  connected session.
+- `StudioPlaybackSession` owns the sampler, output routers, and applied project
+  snapshot. Startup restoration and playback use this application session;
+  the Studio page attaches when opened and does not own playback lifetime.
+
+`ChromaAccessorySessions` remains in `Workspaces/Devices`: its monitor-stand
+instances still carry presentation state. Profile replay that coordinates UI
+workspaces also stays in `Workspaces/Profiles`, rather than being labelled an
+independent runtime merely because its file moved.
 
 ## Device data and protocols
 
