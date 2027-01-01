@@ -32,6 +32,7 @@ public sealed partial class SettingsPage : UserControl
     internal MainWindow Host { get; set; } = null!;
 
     internal bool AutomaticUpdatesEnabled => AutomaticUpdatesToggle?.IsOn ?? AppUpdateSettings.AutomaticUpdatesEnabled;
+    internal bool IsUpdating => _updateBusy || _updatePromptVisible;
 
     private static bool IsMachineWideInstall =>
         OpenSynapseServiceInstaller.IsMachineInstallPath(Environment.ProcessPath);

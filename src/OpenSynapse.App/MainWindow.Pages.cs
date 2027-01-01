@@ -345,7 +345,7 @@ public sealed partial class MainWindow
     /// </summary>
     private bool IsPinned(string page) =>
         StringComparer.Ordinal.Equals(page, "devices") ||
-        (page == "settings" && _settingsPage?.InstallingComponents == true) ||
+        (page == "settings" && (_settingsPage?.InstallingComponents == true || _settingsPage?.IsUpdating == true)) ||
         (StringComparer.Ordinal.Equals(page, "studio") &&
          _lightingStudioPage?.ViewModel is { } studio && (studio.IsApplied || studio.HasSuspendedOutput));
 
