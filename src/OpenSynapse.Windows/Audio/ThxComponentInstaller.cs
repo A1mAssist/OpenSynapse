@@ -19,7 +19,8 @@ internal sealed record ThxInstallerPackage(
 internal sealed record ThxComponentInstallResult(
     string? Error,
     bool RebootRequired = false,
-    bool AlreadyInstalled = false);
+    bool AlreadyInstalled = false,
+    bool StopUnconfirmed = false);
 
 internal sealed record ThxInstallProgress(
     long BytesReceived,
@@ -88,6 +89,7 @@ internal static class ThxComponentInstaller
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(InstallBudget);
         var token = budget.Token;
+        var keepPayloads = false;
         try
         {
             Directory.CreateDirectory(directory);
@@ -142,6 +144,7 @@ internal static class ThxComponentInstaller
                 token,
                 audioProductId,
                 diagnostic).ConfigureAwait(false);
+            keepPayloads = result.StopUnconfirmed;
             diagnostic?.Invoke(
                 $"thx installer exit error={result.Error ?? "-"} " +
                 $"reboot={result.RebootRequired} already={result.AlreadyInstalled}");
@@ -159,6 +162,7 @@ internal static class ThxComponentInstaller
                     token,
                     audioProductId,
                     diagnostic).ConfigureAwait(false);
+                keepPayloads = result.StopUnconfirmed;
                 diagnostic?.Invoke(
                     $"thx installer exit error={result.Error ?? "-"} " +
                     $"reboot={result.RebootRequired} already={result.AlreadyInstalled}");
@@ -200,8 +204,8 @@ internal static class ThxComponentInstaller
         }
         finally
         {
-            TryDelete(temporary);
-            if (extraTemporary is not null)
+            if (!keepPayloads) TryDelete(temporary);
+            if (!keepPayloads && extraTemporary is not null)
             {
                 TryDelete(extraTemporary);
             }
@@ -216,22 +220,6 @@ internal static class ThxComponentInstaller
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-        }
-    }
-
-    internal static void KillTimedOutProcess(Process process, Action<string>? diagnostic)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                diagnostic?.Invoke("thx installer process tree killed after timeout");
-            }
-        }
-        catch (Exception exception)
-        {
-            diagnostic?.Invoke($"thx installer kill failed: {exception.Message}");
         }
     }
 
@@ -287,7 +275,8 @@ internal static class ThxComponentInstaller
     }
 
     internal static bool ShouldRetryPlainInstall(string? error, ushort? audioProductId, string? productCode) =>
-        error is not null && error != "ThxInstallerBusy" && error != "ThxAudioEndpointRefreshFailed" &&
+        error is not null && error is not ("ThxInstallerBusy" or "ThxAudioEndpointRefreshFailed" or
+            "ThxInstallerTimeout" or "ThxInstallerCancelled") &&
         (audioProductId is null || productCode is not null &&
             error is "ThxInstallerExit1605" or "ThxInstallerExit1610" or "ThxInstallerExit1612");
 
@@ -333,7 +322,7 @@ internal static class ThxComponentInstaller
         Action<string>? diagnostic = null)
     {
         string? commandFile = null;
-        Process? process = null;
+        var stopUnconfirmed = false;
         try
         {
             var fileName = path;
@@ -396,31 +385,21 @@ internal static class ThxComponentInstaller
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
-            process = Process.Start(startInfo);
-            if (process is null)
+            var result = await InstallerProcess.RunAsync(startInfo, InstallBudget, cancellationToken).ConfigureAwait(false);
+            stopUnconfirmed = result.ExitCode == InstallerProcess.Unconfirmed;
+            if (result.StandardError.Length != 0) diagnostic?.Invoke(result.StandardError);
+            return result.ExitCode switch
             {
-                return new("ThxInstallerStartFailed");
-            }
-
-            try
-            {
-                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-                return ClassifyExitCode(process.ExitCode);
-            }
-            catch (OperationCanceledException)
-            {
-                // A timed-out MSI keeps msiexec and pnputil alive. Leaving that
-                // tree behind holds the Windows Installer mutex and makes every
-                // later attempt fail with 1618.
-                KillTimedOutProcess(process, diagnostic);
-                throw;
-            }
+                InstallerProcess.Unconfirmed => new("ThxInstallerBusy", StopUnconfirmed: true),
+                InstallerProcess.TimedOut => new("ThxInstallerTimeout"),
+                InstallerProcess.Cancelled => new("ThxInstallerCancelled"),
+                _ => ClassifyExitCode(result.ExitCode),
+            };
         }
         finally
         {
-            // The timed-out tree is killed above; only delete a batch file that is
-            // no longer in use.
-            if (commandFile is not null && (process is null || process.HasExited))
+            // Unknown owners retain both the machine lease and their payloads.
+            if (commandFile is not null && !stopUnconfirmed)
             {
                 try
                 {
@@ -430,7 +409,6 @@ internal static class ThxComponentInstaller
                 {
                 }
             }
-            process?.Dispose();
         }
     }
 
