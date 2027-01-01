@@ -9,6 +9,7 @@ public sealed partial class LightingStudioViewModel
     private StudioProfile? _replaySelected;
     private StudioProfile? _replayProfile;
     private StudioScene? _replayScene;
+    private bool _replayFromDisk;
     private int _editorLoadedAt;
     private bool _editorFromPlayback;
     internal bool EditorReady { get; set; } = true;
@@ -50,6 +51,7 @@ public sealed partial class LightingStudioViewModel
             if (playback)
             {
                 _replay = project;
+                _replayFromDisk = true;
                 SelectPlaybackProfile(project.SelectedProfile!);
             }
             else
@@ -83,15 +85,23 @@ public sealed partial class LightingStudioViewModel
     private void EndReplay()
     {
         _replay = null;
+        _replayFromDisk = false;
         SelectPlaybackProfile(null);
+    }
+
+    private void FreezeManualOutput(StudioProject project)
+    {
+        _replay = project;
+        _replayFromDisk = false;
+        SelectPlaybackProfile(project.SelectedProfile);
     }
 
     private async Task SaveAppliedProjectAsync()
     {
-        if (_disposed != 0 || _replay is not null || _profileLighting is not null) return;
-        ReconcileKeyboards(_project);
+        if (_disposed != 0 || _replayFromDisk || _profileLighting is not null) return;
+        var snapshot = PlaybackProject;
         var editor = _documents.SaveAsync(_project);
-        var playback = _documents.SaveAsync(_project, _appliedScope, _activeScene);
+        var playback = _documents.SaveAsync(snapshot, _appliedScope, _replay is not null ? _replayScene : _activeScene);
         await Task.WhenAll(editor, playback);
     }
 

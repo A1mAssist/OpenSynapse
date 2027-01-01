@@ -29,21 +29,31 @@ public sealed partial class LightingStudioViewModel
     {
         // Hand-back can re-enter the playback gate, so let a manual apply win first.
         if (userInitiated && !EditorReady) return;
+        var requestedProject = _project;
+        var requestedProfile = SelectedProfile;
+        var requested = userInitiated ? StudioProjectCodec.Deserialize(
+            StudioProjectCodec.SerializePlayback(_project, PendingScope, _activeScene)) : null;
         if (userInitiated) StartupReplaySuperseded = true;
         if (userInitiated && BeforeApply is { } before) await before();
         await _outputLifecycleGate.WaitAsync();
         try
         {
             if (_disposed != 0 || _onboardSlotWritePending || !userInitiated && StartupReplaySuperseded) return;
+            if (userInitiated && (requestedProject != _project || requestedProfile != SelectedProfile)) return;
             if (userInitiated)
             {
                 _profileLighting = null;
                 _profileEffect = null;
                 _manualOutputScope = null;
                 ClearPendingOnboardApply();
-                if (CanFollowOnboard && await ReadOnboardProfilesAsync(PendingScope, polling: false,
+                if (CanFollowOnboard && await ReadOnboardProfilesAsync(requested!.SelectedProfile!.OutputScope, polling: false,
                         CancellationToken.None, applying: true) is null) return;
+                if (requestedProject != _project || requestedProfile != SelectedProfile) return;
                 EndReplay();
+                // Bindings verified by this apply join the captured content; editor changes do not.
+                requested!.OnboardProfileBindings.Clear();
+                foreach (var binding in _project.OnboardProfileBindings) requested.OnboardProfileBindings.Add(binding);
+                FreezeManualOutput(requested);
                 if (RequiredInputSources(CurrentProfile).HasFlag(StudioInputSources.Screen))
                     DisplayCaptureLifecycle.Shared.ResumeByUser();
                 InvalidateWorld();
@@ -67,7 +77,7 @@ public sealed partial class LightingStudioViewModel
             }
             _waitingForDevices = false;
             _suspendedOutputScope = null;
-            await ApplyOutputCoreAsync(null);
+            await ApplyOutputCoreAsync(null, requested);
         }
         finally { _outputLifecycleGate.Release(); }
     }

@@ -469,7 +469,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     private bool HasAvailableOutput(StudioOutputScope scope) => Devices.Any(device =>
         device.IsOutputAvailable && !device.HasNoPixelOutput && ScopeIncludes(scope, device));
 
-    private async Task ApplyOutputCoreAsync(StudioOutputScope? resumeScope)
+    private async Task ApplyOutputCoreAsync(StudioOutputScope? resumeScope, StudioProject? requested = null)
     {
         if (_isBusy || (_lighting is null && _hidRouter is null && _argbRouter is null &&
             _headsetRouter is null && _chromaRouter is null &&
@@ -481,11 +481,14 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         var applied = new List<string>();
         var startOutputPump = _outputTask is { IsCompleted: false };
         var wasApplied = IsApplied;
+        var logicalScope = (resumeScope ?? requested?.SelectedProfile?.OutputScope ?? PendingScope).Clone();
+        if (_profileLighting is null && _replay is null)
+            FreezeManualOutput(StudioProjectCodec.Deserialize(
+                StudioProjectCodec.SerializePlayback(_project, logicalScope, _activeScene)));
         IsBusy = true;
         await _outputUpdateGate.WaitAsync();
         try
         {
-            var logicalScope = (resumeScope ?? PendingScope).Clone();
             var scope = EffectiveOutputScope(logicalScope);
             var blade = Devices.FirstOrDefault(device => device.IsOutputAvailable && ScopeIncludes(scope, device) &&
                 (device.IsBlade || (device.Descriptor is not null &&
