@@ -127,7 +127,12 @@ public sealed partial class LightingStudioViewModel
         CancelVisualLoad(ref _visualsCancellation);
         var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         _visualsCancellation = cancellation;
-        foreach (var device in Devices.ToArray())
+        var devices = Devices.ToArray();
+        // Every device is editable before the first device's offline or network work starts.
+        foreach (var device in devices)
+            if (!DeviceVisuals.Any(visual => StudioLedSelection.SameInstance(visual.InstanceId, device.EffectiveInstanceId)) &&
+                FallbackVisual(device) is { } grid) AddVisual(grid);
+        foreach (var device in devices)
         {
             if (cancellation.IsCancellationRequested) return;
             if (device.EffectiveProductId == 0) continue;
@@ -137,38 +142,23 @@ public sealed partial class LightingStudioViewModel
             if (DeviceVisuals.Any(visual =>
                 string.Equals(visual.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase) &&
                 visual.EditionId == device.EditionId && visual.UsesSvg)) continue;
-            if ((device.IsArgb || device.PackPort is not null) && device.Layout is { } layout)
-            {
-                AddVisual(StudioDeviceVisualBuilder.BuildGrid(
-                    device.EffectiveProductId, instanceId, device.Name, layout));
+            if ((device.IsArgb || device.PackPort is not null) && device.Layout is not null)
                 continue;
-            }
 
             // A device that cannot address LEDs must not borrow a per-key manifest:
             // one cell is the only promise the canvas can keep.
-            if (device.IsSingleZone)
-            {
-                if (FallbackVisual(device) is { } single) AddVisual(single);
-                continue;
-            }
+            if (device.IsSingleZone && device.EffectiveInstanceId != RazerCoolingPadViewModel.StudioInstanceId) continue;
 
-            // The manifest fetch can take seconds; paint the packaged layout (or an editable
-            // grid) now and replace it when the live manifest lands.
-            if ((_visualLoader.LoadOfflineVisual(
-                    device.EffectiveProductId,
-                    instanceId,
-                    device.Name, device.EditionId) ?? FallbackVisual(device)) is { } placeholder)
-            {
-                AddVisual(placeholder);
-            }
             try
             {
-                var visual = device.Descriptor is { } descriptor
-                    ? await _visualLoader.LoadAsync(descriptor, cancellation.Token)
-                    : await _visualLoader.LoadAsync(
-                        device.EffectiveProductId, instanceId, device.Name, cancellation.Token, device.EditionId);
-                if (cancellation.IsCancellationRequested) return;
-                if ((visual ?? FallbackVisual(device)) is { } fallback) AddVisual(fallback);
+                var packaged = await LoadPackagedVisualAsync(device, cancellation.Token);
+                if (!IsCurrentVisualRequest(device, cancellation)) return;
+                if (packaged is not null) AddVisual(packaged);
+                if (device.IsSingleZone) continue;
+                var visual = await _visualLoader.LoadAsync(
+                    device.EffectiveProductId, instanceId, device.Name, cancellation.Token, device.EditionId);
+                if (!IsCurrentVisualRequest(device, cancellation)) return;
+                if ((visual ?? packaged ?? FallbackVisual(device)) is { } fallback) AddVisual(fallback);
             }
             catch (OperationCanceledException)
             {
@@ -178,6 +168,18 @@ public sealed partial class LightingStudioViewModel
             {
             }
         }
+    }
+
+    private bool IsCurrentVisualRequest(StudioDeviceOption device, CancellationTokenSource cancellation) =>
+        _disposed == 0 && !cancellation.IsCancellationRequested && Devices.Contains(device);
+
+    private async Task<StudioDeviceVisual?> LoadPackagedVisualAsync(StudioDeviceOption device, CancellationToken token)
+    {
+        var visual = await _visualLoader.LoadOfflineVisualAsync(device.EffectiveProductId,
+            device.EffectiveInstanceId ?? string.Empty, device.Name, token, device.EditionId);
+        return device.EffectiveInstanceId == RazerCoolingPadViewModel.StudioInstanceId
+            ? await Task.Run(() => StudioDeviceVisualBuilder.BuildCoolingPadStrip(visual), token)
+            : visual;
     }
 
     private void AddVisual(StudioDeviceVisual visual)
@@ -279,13 +281,15 @@ public sealed partial class LightingStudioViewModel
     private StudioDeviceVisual? FallbackVisual(StudioDeviceOption option)
     {
         if (option.EffectiveProductId == 0 || option.Rows <= 0 || option.Columns <= 0) return null;
+        if (option.IsArgb && option.Layout is { } argb)
+            return StudioDeviceVisualBuilder.BuildGrid(option.EffectiveProductId,
+                option.EffectiveInstanceId ?? string.Empty, option.Name, argb) with { EditionId = option.EditionId };
         if (option.PackPort is { } pack)
             return StudioDeviceVisualBuilder.BuildGrid(option.EffectiveProductId, pack.Id, option.Name, pack.Definition.Layout);
         if (option.IsSingleZone && option.EffectiveInstanceId == RazerCoolingPadViewModel.StudioInstanceId)
         {
-            var strip = DeviceVisuals.FirstOrDefault(v => v.InstanceId == option.EffectiveInstanceId && v.UsesSvg)
-                ?? StudioDeviceVisualBuilder.BuildCoolingPadStrip(_visualLoader.LoadOfflineVisual(
-                    option.EffectiveProductId, RazerCoolingPadViewModel.StudioInstanceId, option.Name, option.EditionId));
+            var strip = DeviceVisuals.FirstOrDefault(v => v.InstanceId == option.EffectiveInstanceId && v.UsesSvg &&
+                v.ProductId == option.EffectiveProductId && v.EditionId == option.EditionId && v.Name == option.Name);
             if (strip is not null) return strip;
         }
 
@@ -374,13 +378,10 @@ public sealed partial class LightingStudioViewModel
             return;
         }
 
-        var offline = _visualLoader.LoadOfflineVisual(
-            option.EffectiveProductId, option.EffectiveInstanceId ?? string.Empty, option.Name, option.EditionId);
-        var placeholder = offline ?? FallbackVisual(option);
+        var placeholder = FallbackVisual(option);
         if (placeholder is not null)
         {
-            // The manifest request can take seconds; the packaged layout (or editable grid)
-            // must be visible now.
+            // Paint the editable grid before unpacking or parsing any artwork.
             SetDeviceVisual(placeholder);
         }
 
@@ -388,19 +389,23 @@ public sealed partial class LightingStudioViewModel
         // status if the request hangs or the CDN is unreachable.
         var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         _visualCancellation = cancellation;
-        StatusText = AppStrings.Text(offline is null
-            ? "LightingStudioStatusLoadingLayout"
-            : "LightingStudioStatusHint");
+        StatusText = AppStrings.Text("LightingStudioStatusLoadingLayout");
         try
         {
-            var visual = option.Descriptor is { } descriptor
-                ? await _visualLoader.LoadAsync(descriptor, cancellation.Token)
-                : await _visualLoader.LoadAsync(
+            var offline = await LoadPackagedVisualAsync(option, cancellation.Token);
+            if (!ReferenceEquals(_visualCancellation, cancellation) || !IsCurrentVisualRequest(option, cancellation)) return;
+            if (offline is not null)
+            {
+                placeholder = offline;
+                SetDeviceVisual(offline);
+                StatusText = AppStrings.Text("LightingStudioStatusHint");
+            }
+            var visual = await _visualLoader.LoadAsync(
                     option.EffectiveProductId,
                     option.EffectiveInstanceId ?? string.Empty,
                     option.Name,
                     cancellation.Token, option.EditionId);
-            if (ReferenceEquals(_visualCancellation, cancellation) && !cancellation.IsCancellationRequested)
+            if (ReferenceEquals(_visualCancellation, cancellation) && IsCurrentVisualRequest(option, cancellation))
             {
                 SetDeviceVisual(visual ?? placeholder);
                 StatusText = AppStrings.Text("LightingStudioStatusHint");
@@ -408,7 +413,7 @@ public sealed partial class LightingStudioViewModel
         }
         catch (OperationCanceledException)
         {
-            if (ReferenceEquals(_visualCancellation, cancellation))
+            if (_disposed == 0 && ReferenceEquals(_visualCancellation, cancellation) && Devices.Contains(option))
             {
                 SetDeviceVisual(placeholder);
                 StatusText = AppStrings.Text("LightingStudioStatusLayoutFallback");
@@ -416,13 +421,10 @@ public sealed partial class LightingStudioViewModel
         }
         catch (Exception exception) when (IsExpected(exception))
         {
-            if (!ReferenceEquals(_visualCancellation, cancellation)) return;
+            if (!ReferenceEquals(_visualCancellation, cancellation) || !IsCurrentVisualRequest(option, cancellation)) return;
 
-            // No manifest (offline, unknown product) still gets an editable grid from the
-            // matrix dimensions the device already reports.
-            var fallback = placeholder;
-            SetDeviceVisual(fallback);
-            StatusText = fallback is null
+            SetDeviceVisual(placeholder);
+            StatusText = placeholder is null
                 ? AppStrings.FormatText("LightingStudioStatusLayoutFailed", exception.Message)
                 : AppStrings.Text("LightingStudioStatusLayoutFallback");
         }

@@ -42,7 +42,13 @@ public sealed class StudioManifestService
         _memoryCacheLifetime = memoryCacheLifetime ?? TimeSpan.Zero;
     }
 
-    public async Task<StudioManifestResult> GetAsync(
+    public Task<StudioManifestResult> GetAsync(
+        ushort productId,
+        int editionId,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => GetCoreAsync(productId, editionId, cancellationToken), cancellationToken);
+
+    private async Task<StudioManifestResult> GetCoreAsync(
         ushort productId,
         int editionId,
         CancellationToken cancellationToken = default)

@@ -53,7 +53,8 @@ internal sealed class DeviceCardImages(DispatcherQueue dispatcher) : IDisposable
             var image = await _loader.LoadProductImageAsync(key.ProductId, null, timeout.Token, key.EditionId)
                 .ConfigureAwait(false);
             if (image.State != StudioProductImageState.Loaded || image.Path is not { } source) return;
-            var path = await DeviceCardImage.EnsureCroppedAsync(source, timeout.Token).ConfigureAwait(false);
+            var path = await Task.Run(() => DeviceCardImage.EnsureCroppedAsync(source, timeout.Token), timeout.Token)
+                .ConfigureAwait(false);
             posted = dispatcher.TryEnqueue(() =>
             {
                 try { Publish(key, image.UsesBaseArtwork ? (key.ProductId, 0) : key, path); }

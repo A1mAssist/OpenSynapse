@@ -34,12 +34,14 @@ public sealed class StudioDeviceVisualLoader : IDisposable
         return LoadAsync(device.ProductId, device.Id, device.Name, cancellationToken);
     }
 
-    public async Task<StudioDeviceVisual?> LoadAsync(
-        ushort productId, string instanceId, string name, CancellationToken cancellationToken, int editionId = 0)
+    public Task<StudioDeviceVisual?> LoadAsync(
+        ushort productId, string instanceId, string name, CancellationToken cancellationToken, int editionId = 0) =>
+        Task.Run(async () =>
     {
         var manifest = await LoadManifestAsync(productId, editionId, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         return BuildVisual(manifest, productId, editionId, instanceId, name);
-    }
+    }, cancellationToken);
 
     private async Task<StudioManifestDevice?> LoadManifestAsync(ushort productId, int editionId, CancellationToken token)
     {
@@ -58,19 +60,24 @@ public sealed class StudioDeviceVisualLoader : IDisposable
             EditionId = editionId,
         };
 
-    /// <summary>Builds the packaged layout immediately; the network fetch may replace it later.</summary>
-    public StudioDeviceVisual? LoadOfflineVisual(ushort productId, string instanceId, string name, int editionId = 0)
+    /// <summary>Unpacks and builds the packaged layout without blocking the caller's dispatcher.</summary>
+    public Task<StudioDeviceVisual?> LoadOfflineVisualAsync(ushort productId, string instanceId, string name,
+        CancellationToken cancellationToken, int editionId = 0) => Task.Run(() =>
     {
         if (productId == 0) return null;
         var owner = RazerProductEditions.ProductId(productId);
         var manifest = _service.TryGetOfflineCatalog(productId, editionId)?.Manifest;
         if (manifest is null && owner != productId) manifest = _service.TryGetOfflineCatalog(owner, editionId)?.Manifest;
-        if (manifest is null && editionId != 0) return LoadOfflineVisual(productId, instanceId, name, 0);
+        if (manifest is null && editionId != 0)
+            manifest = _service.TryGetOfflineCatalog(productId, 0)?.Manifest ??
+                (owner != productId ? _service.TryGetOfflineCatalog(owner, 0)?.Manifest : null);
+        cancellationToken.ThrowIfCancellationRequested();
         return BuildVisual(manifest, productId, editionId, instanceId, name);
-    }
+    }, cancellationToken);
 
     /// <summary>Loads only the LED table; the device card does not need SVG paths.</summary>
-    public async Task<StudioLedLayout?> LoadLayoutAsync(ushort productId, CancellationToken cancellationToken, int editionId = 0)
+    public Task<StudioLedLayout?> LoadLayoutAsync(ushort productId, CancellationToken cancellationToken, int editionId = 0) =>
+        Task.Run(async () =>
     {
         if (StudioLegacyLayoutCatalog.TryGet(productId, out var legacy)) return legacy;
 
@@ -89,7 +96,7 @@ public sealed class StudioDeviceVisualLoader : IDisposable
         {
             return null;
         }
-    }
+    }, cancellationToken);
 
     public async Task<StudioProductImage> LoadProductImageAsync(
         ushort productId,

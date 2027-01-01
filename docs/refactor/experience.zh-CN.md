@@ -1,6 +1,6 @@
 # 09–10 · 设备资源、页面导航与设置提交
 
-同一份图可以复用，设备身份不能复用。切页只等目标绑定，不等可选读数；用户提交的设置由原设备确认，切页不等于撤销。按[总工作单](README.md)分批实施，以下验收均为待执行项。
+同一份图可以复用，设备身份不能复用。切页只等目标绑定，不等可选读数；用户提交的设置由原设备确认，切页不等于撤销。按[总工作单](README.md)分批实施，完成范围和验证结果见末尾实施记录。
 
 ## 09 · SVG、设备图片与布局缓存
 
@@ -11,7 +11,7 @@
 1. Core 在 `StudioSvgLayoutParser.Parse` 和 `StudioLedLayout.Parse` 复用成功的只读结果。分别按实际 SVG 文本、LED JSON 加解析用的 EditionId 匹配；外部 SVG 先按原规则解析文件引用，不能只认文件名、PID 或 ETag。限制条目数和保留的文本量，过大只解析不留存，失败不入缓存。锁内只查找和替换，不做文件读取或解析。仍由调用方填当前实例、名称和输出 PID，不共享带实例的成品或 WinUI 对象。
 2. App 的 `MainViewModel.ApplyDeviceImages` 已按 `ImageKey` 合并请求，但 `LoadDeviceImageAsync` 投递 UI 回调后就释放请求标记，位图字典也未淘汰。让标记覆盖到回调结束，失败、取消或投递被拒也释放；回到 UI 先确认仍有匹配行，再建位图。刷新列表时移除不再使用的卡图引用，保留在用的基础版回退图。沿用 `StudioProductImageService` 的磁盘缓存、失败重试间隔和版本隔离，不把基础图记成特别版命中。
 
-**后续与回退。** 将离线解包、冷解析和裁剪移出 UI 关键路径；先显示可编辑网格或已有图，再按当前请求、实例和版本替换。保留单区、旧布局、设备包及无外网路径。`DeviceCardImage.EnsureCroppedAsync` 目前只看派生图是否存在，后续按原图变化失效、临时文件写完再替换；裁剪失败用原图，无图保留图标。资源层不改输入命中规则或 08 的灯光输出；布局不一致先撤对应解析缓存，卡图异常单独撤位图改动，不清用户缓存。
+**后续与回退。** 离线解包、冷解析和裁剪不得占用 UI 关键路径；先显示可编辑网格或已有图，再按当前请求、实例和版本替换。保留单区、旧布局、设备包及无外网路径。裁剪沿用已有的原图变更失效和临时文件替换；失败用原图，无图保留图标。资源层不改输入命中规则或 08 的灯光输出；布局不一致先撤对应解析缓存，卡图异常单独撤位图改动，不清用户缓存。
 
 **验收。** 合成两个同型号实例，重复打开总览、映射和 Studio；相同内容热读不再解析，实例名、键位、坐标各自正确。换版本、同名 SVG 换内容、坏文件修复后重试，分别验证重新解析和网格恢复。阻塞 UI 回调期间重复刷新只建一次图；断开后放行不回填，重新配对不串图。轮换超过容量的资源，检查旧项可重建、`MemoryTrace.DeviceImageCacheCount` 随列表缩减，断网仍可编辑。
 
@@ -41,3 +41,15 @@ dotnet test tests/OpenSynapse.Core.Tests/OpenSynapse.Core.Tests.csproj --no-rest
 
 - 导航：设 `OPENSSYNAPSE_NAVIGATION_QA=empty`、`OPENSSYNAPSE_QA_NO_FOREGROUND=1`、`OPENSSYNAPSE_NAVIGATION_QA_OUT` 为新文件路径，要求 `PASS CheckDeviceRace` 且退出码 0。现有阻塞读覆盖 HID，不替代相机用例。
 - 设置：设 `OPENSSYNAPSE_SETTING_AUTO_APPLY_QA=1`，依次触发 `QaReadback`、`QaNumbers`、`QaSliderBurst`、`QaStale`、`QaQueue`、`QaUnload`，逐项看 PASS；队列顺序应为 `[1, 4, 3]`。另按 `QaFailure` 后切换 `QaToggle`，确认原卡报错，点击重试后才显示已应用。改缓存寿命时另跑 `QaStudioLifetime`。
+
+## 实施记录 · 2027-01-01
+
+基于 `f59e3645` 的首批实现继续推进；已有解析缓存、裁剪失效、Kiyo 设备寿命和队列同步重入修复保持原实现。
+
+### 09：离线资源和冷解析不再挡住画布
+
+- `StudioManifestService.GetAsync` 从资源 worker 开始，避免磁盘缓存和同步完成的 HTTP 结果把清单解析留在 UI。`StudioDeviceVisualLoader` 的离线解包、SVG/LED 构建和旧布局冷加载也在 worker 上完成；Core 的同步 builder 和离线清单入口保留，供已有非 UI 调用者使用。
+- Studio 批量加载先给所有设备补齐可编辑网格，再依次升级离线图和在线图。发布前核对请求取消、VM 寿命及设备选项引用；同实例的版本替换也不能接收旧结果。Edition 回退只借资源，不丢失请求实例、名称和版本。单区设备不借多灯位图，Cooling Pad 条带异步升级；设备包和 ARGB 保留已有布局。
+- 独立输出的 `.work/experience-tests` 已通过首轮 85 项；新增真实 loader 的定向 7 项通过，覆盖冷清单不阻塞调用线程、破损离线包修复后重试、同型号实例隔离、版本回退、内容替换和取消。卡图裁剪整体移到 worker 后，卡图合并和原图失效的 2 项复测通过，UI 仍只负责创建位图。未写入生产构建目录。
+
+- 本机私有离屏入口增加 `QaStudioResources`，覆盖所有网格先显、离线解包、同实例换版本和晚到结果；旧 Cooling Pad 图形用例已迁到异步入口。由主线程统一构建 App、运行原设置自动入口，结果待回传；私有测试不加入 Git。
