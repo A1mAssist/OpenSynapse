@@ -17,6 +17,7 @@ internal sealed class CpuPowerBaselineStore
         new(AppDataPaths.Combine("cpu-power-baseline.txt"));
     private static readonly ConcurrentDictionary<BladePerformanceMode, CpuPowerBaselineStore> Stores = new();
     private static readonly ConcurrentDictionary<(BladePerformanceMode Mode, ushort Pid), CpuPowerBaselineStore> XtuStores = new();
+    private static readonly ConcurrentDictionary<ushort, CpuPowerBaselineStore> XtuControls = new();
     private readonly string _filePath;
     private readonly string? _fallbackPath;
     private readonly CpuPowerBaselineStore? _firmware;
@@ -34,6 +35,9 @@ internal sealed class CpuPowerBaselineStore
         report.Xtu is null ? ForMode(mode) : XtuStores.GetOrAdd((mode, report.BladeProductId),
             key => new(AppDataPaths.Combine($"cpu-power-xtu-{key.Pid:X4}-{Slug(key.Mode)}.txt"),
                 firmware: ForMode(key.Mode)));
+
+    internal static CpuPowerBaselineStore ForXtuControls(ushort pid) => XtuControls.GetOrAdd(pid,
+        key => new(AppDataPaths.Combine($"cpu-power-xtu-{key:X4}-controls.txt")));
 
     public CpuPowerLimitBaseline? Current => _saved is { } saved ? WithFirmwareWalls(saved) : null;
 
@@ -53,7 +57,7 @@ internal sealed class CpuPowerBaselineStore
             ? saved with { Pl1Watts = walls.Pl1Watts, Pl2Watts = walls.Pl2Watts } : saved;
 
     /// <summary>Records the first trusted wall for this mode and never overwrites it (INV-07).</summary>
-    public void Capture(CpuPowerLimitReport report, bool allowCapture = true)
+    public void Capture(CpuPowerLimitReport report, bool allowCapture = true, CpuPowerLimitBaseline? original = null)
     {
         lock (_gate)
         {
@@ -66,7 +70,7 @@ internal sealed class CpuPowerBaselineStore
                 return;
             }
 
-            var baseline = WithFirmwareWalls(CpuPowerLimitBaseline.FromReport(report));
+            var baseline = WithFirmwareWalls(original ?? CpuPowerLimitBaseline.FromReport(report));
             _saved = baseline;
 
             try

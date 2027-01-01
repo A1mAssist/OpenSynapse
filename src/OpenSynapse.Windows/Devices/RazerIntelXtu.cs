@@ -106,13 +106,14 @@ internal static partial class RazerIntelXtu
     }
 
     internal static async Task<CpuPowerLimitReport> ApplyAsync(CpuPowerLimitReport previous, CpuPowerLimitBaseline target,
-        bool restore, CancellationToken token)
+        bool restore, CancellationToken token, bool extrasOnly = false)
     {
         try
         {
             var request = new IntelXtuRequest
             {
-                ProductId = previous.BladeProductId, Pl1 = (decimal)target.Pl1Watts, Pl2 = (decimal)target.Pl2Watts,
+                ProductId = previous.BladeProductId,
+                Pl1 = extrasOnly ? null : (decimal)target.Pl1Watts, Pl2 = extrasOnly ? null : (decimal)target.Pl2Watts,
                 Restore = restore, Settings = target.Xtu ?? default,
             };
             return previous.XtuViaService
@@ -128,7 +129,7 @@ internal static partial class RazerIntelXtu
     internal static async Task<CpuPowerLimitReport> RunAsync(IntelXtuRequest request, CancellationToken token, bool viaService)
     {
         using var process = await Task.Run(() => StartHost(request, token, viaService), token).ConfigureAwait(false);
-        return await RunHostAsync(process, request, TimeSpan.FromSeconds(request.Pl1.HasValue ? 25 : 3), token)
+        return await RunHostAsync(process, request, TimeSpan.FromSeconds(request.IsWrite ? 25 : 3), token)
             .ConfigureAwait(false);
     }
 
@@ -145,7 +146,7 @@ internal static partial class RazerIntelXtu
         };
         process.BeginErrorReadLine();
         // After dispatch, let a write verify or roll back even if the page was closed.
-        var writing = request.Pl1.HasValue;
+        var writing = request.IsWrite;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(writing ? CancellationToken.None : token);
         deadline.CancelAfter(timeout);
         using var stdout = process.StandardOutput;

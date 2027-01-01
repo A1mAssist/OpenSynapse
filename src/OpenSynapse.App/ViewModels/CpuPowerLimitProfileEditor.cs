@@ -255,11 +255,10 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
             if (_isCurrent() && !_hasHigherOverride())
             {
                 var mode = _getPerformanceMode();
-                var result = await CpuPowerLimitApplication.ApplyAsync(
-                    _report?.BladeProductId ?? 0,
-                    mode,
-                    requested,
-                    cancellationToken);
+                var result = _device is { } device
+                    ? await device.ApplyIntentAsync(requested, mode, cancellationToken)
+                    : await CpuPowerLimitApplication.ApplyAsync(_report?.BladeProductId ?? 0,
+                        mode, requested, cancellationToken);
                 CpuPowerLimitProfile.Write(target, requested);
                 if (!await SaveOrRollbackAsync(target, previous, result.Previous, cancellationToken))
                 {

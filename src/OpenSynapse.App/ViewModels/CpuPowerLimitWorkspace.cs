@@ -36,11 +36,13 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     private readonly Func<string, Func<Task>, CancellationToken, Action?, Task> _runOperation;
     private readonly Func<BladeProfileSettings> _getProfileSettings;
     private readonly Func<CancellationToken, Task<bool>> _saveProfileAsync;
+    private readonly BladeWorkspace _blade;
 
     internal CpuPowerLimitWorkspace(BladeWorkspace blade, Func<bool> isBusy,
         Func<string, Func<Task>, CancellationToken, Action?, Task> runOperation,
         Func<CancellationToken, Task<bool>> saveProfileAsync, bool liteMode)
     {
+        _blade = blade;
         _isBusy = isBusy;
         _getProductId = () => blade.BladeProductId;
         _getPerformanceMode = () => blade.ConfirmedPerformanceMode;
@@ -339,11 +341,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
                 }
 
                 var requested = editor.Intent(auto, pl1, pl2);
-                var result = await CpuPowerLimitApplication.ApplyAsync(
-                    productId,
-                    mode,
-                    requested,
-                    cancellationToken);
+                var result = await ApplyIntentAsync(requested, mode, cancellationToken);
                 CpuPowerLimitProfile.Write(target, requested);
                 try
                 {
@@ -374,12 +372,12 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
 
     /// <summary>
     /// Firmware resets the wall when the performance preset changes or the machine
-    /// resumes. Reapply the profile intent, or restore that mode's saved wall for Auto.
+    /// resumes. Auto retains the EC's new wall and restores only XTU extras.
     /// </summary>
     internal async Task ReplayCpuPowerLimitAsync(
         CancellationToken cancellationToken = default)
     {
-        var intent = CpuPowerLimitProfile.Read(_getProfileSettings());
+        var intent = CpuPowerLimitProfile.Read(_blade.EffectiveCpuPowerProfile);
         var mode = _getPerformanceMode();
         var productId = _getProductId();
         if (intent is null || !CpuPowerLimit.SupportsPerformanceMode(mode))
@@ -389,11 +387,8 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
 
         try
         {
-            var result = await CpuPowerLimitApplication.ApplyAsync(
-                productId,
-                mode,
-                intent.Value,
-                cancellationToken);
+            var result = await _blade.ApplyCpuPowerIntentAsync(intent.Value, mode, cancellationToken,
+                replay: true, firmwareReset: true);
             if (mode == _getPerformanceMode() && productId == _getProductId())
             {
                 PublishCpuPowerLimit(result.Applied);
@@ -405,6 +400,9 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
             LocalDiagnosticLog.Default.TryWrite("cpu-power", $"replay pid={productId:X4} mode={mode}: {error.Message}");
         }
     }
+
+    internal Task<CpuPowerLimitApplyResult> ApplyIntentAsync(CpuPowerLimitProfileIntent intent,
+        BladePerformanceMode? mode, CancellationToken token) => _blade.ApplyCpuPowerIntentAsync(intent, mode, token);
 
     internal void AcceptAppliedReport(CpuPowerLimitReport report) => PublishCpuPowerLimit(report);
 

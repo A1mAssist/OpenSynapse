@@ -134,7 +134,6 @@ public sealed partial class BladeWorkspace
             applied++;
         }
 
-        // Use the verified mode rather than the requested profile value.
         if (CpuPowerLimitProfile.Read(profile) is { } cpuPower)
         {
             if (!CpuPowerLimit.SupportsPerformanceMode(effectivePerformanceMode))
@@ -143,11 +142,22 @@ public sealed partial class BladeWorkspace
                     AppStrings.Text("CpuPowerLimitUnavailable"));
             }
 
-            await CpuPowerLimitApplication.ApplyAsync(BladeProductId, effectivePerformanceMode,
-                cpuPower, cancellationToken);
+            await ApplyCpuPowerIntentAsync(cpuPower, effectivePerformanceMode, cancellationToken, replay: true);
             applied++;
         }
 
         return applied;
+    }
+
+    internal BladeProfileSettings EffectiveCpuPowerProfile => ResolvedPerformanceProfile(CurrentPowerSource);
+
+    internal Task<CpuPowerLimitApplyResult> ApplyCpuPowerIntentAsync(CpuPowerLimitProfileIntent intent,
+        BladePerformanceMode? mode, CancellationToken token, bool replay = false, bool firmwareReset = false)
+    {
+        var devices = ActiveDescriptors.Where(d => d.ProductId == BladeProductId).ToArray();
+        var pad = CoolingPadConnected;
+        return CpuPowerLimitApplication.ApplyAsync(BladeProductId, mode, intent, token,
+            (current, ct) => CpuPowerLimitApplication.ResetAutomaticAsync(_deviceTelemetryReader, devices, current, pad, ct),
+            replay, firmwareReset);
     }
 }

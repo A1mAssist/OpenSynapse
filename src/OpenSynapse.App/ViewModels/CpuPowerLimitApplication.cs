@@ -17,6 +17,8 @@ internal readonly record struct CpuPowerLimitApplyResult(
 internal static class CpuPowerLimitApplication
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
+    // A manual write or rollback revokes this evidence; a new process starts unverified.
+    private static readonly HashSet<ushort> Automatic = [];
 
     public static async Task<CpuPowerLimitReport> ReadAsync(
         ushort productId,
@@ -31,7 +33,10 @@ internal static class CpuPowerLimitApplication
             if (captureBaseline && report.Availability == CpuPowerLimitAvailability.Available &&
                 mode is { } value)
             {
-                CpuPowerBaselineStore.ForReport(value, report).Capture(report);
+                var controls = report.Xtu is null ? null : CpuPowerBaselineStore.ForXtuControls(productId);
+                var baseline = CpuPowerBaselineStore.ForReport(value, report);
+                if (controls?.Current is null) baseline.Capture(report);
+                controls?.Capture(report, original: baseline.Current);
             }
 
             return report;
@@ -55,7 +60,9 @@ internal static class CpuPowerLimitApplication
         ushort productId,
         BladePerformanceMode? mode,
         CpuPowerLimitProfileIntent intent,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<BladePerformanceMode, CancellationToken, Task>? restoreAutomaticAsync = null,
+        bool replay = false, bool firmwareReset = false)
     {
         var started = Environment.TickCount64;
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -75,19 +82,68 @@ internal static class CpuPowerLimitApplication
                     $"apply pid={productId:X4} mode={mode} queueMs={acquired - started} readMs={elapsed} backend={previous.Backend}");
             Validate(previous, intent);
             var baseline = CpuPowerBaselineStore.ForReport(mode.Value, previous);
-            baseline.Capture(previous);
+            var controls = previous.Xtu is null ? null : CpuPowerBaselineStore.ForXtuControls(productId);
+            var saved = controls?.Current ?? baseline.Current;
+            if (!intent.IsAuto || saved is null) baseline.Capture(previous);
+            if (!intent.IsAuto)
+            {
+                Automatic.Remove(productId);
+                controls?.Capture(previous, original: baseline.Current);
+            }
 
             CpuPowerLimitReport applied;
             if (intent.IsAuto)
             {
-                if (baseline.Current is not { } restore || restore.Xtu.HasValue != (previous.Xtu is not null))
+                if ((saved ?? baseline.Current) is not { } restore || restore.Xtu.HasValue != (previous.Xtu is not null))
                 {
                     throw new InvalidOperationException(
                         AppStrings.Text("CpuPowerLimitAutoBaselineMissing"));
                 }
 
-                applied = await RestoreAsync(previous, restore, cancellationToken)
-                    .ConfigureAwait(false);
+                if (previous.Backend is CpuPowerLimitBackend.IntelRapl or CpuPowerLimitBackend.RazerIntelXtu)
+                {
+                    var reset = false;
+                    try
+                    {
+                        if (!firmwareReset && (!replay || !Automatic.Contains(productId)))
+                        {
+                            if (restoreAutomaticAsync is null)
+                                throw new InvalidOperationException(AppStrings.Text("CpuPowerLimitUnavailable"));
+                            reset = true;
+                            await restoreAutomaticAsync(mode.Value, cancellationToken).ConfigureAwait(false);
+                        }
+                        // Never send either the persisted wall or a new EC snapshot to XTU.
+                        var current = await ReadLimitsAsync(productId, cancellationToken).ConfigureAwait(false);
+                        Validate(current, intent);
+                        applied = current.Xtu is null ? current : await RazerIntelXtu.ApplyAsync(
+                            current, restore, restore: true, cancellationToken, extrasOnly: true).ConfigureAwait(false);
+                        if (applied.Availability != CpuPowerLimitAvailability.Available)
+                            throw new InvalidOperationException(applied.Detail ?? AppStrings.Text("CpuPowerLimitUnavailable"));
+                        baseline.Capture(applied);
+                        controls?.Capture(applied, original: restore);
+                        Automatic.Add(productId);
+                    }
+                    catch (Exception failure)
+                    {
+                        Automatic.Remove(productId);
+                        if (reset)
+                        {
+                            try
+                            {
+                                var rollback = await RestoreAsync(previous, CpuPowerLimitBaseline.FromReport(previous),
+                                    CancellationToken.None).ConfigureAwait(false);
+                                if (rollback.Availability != CpuPowerLimitAvailability.Available)
+                                    throw new IOException(rollback.Detail);
+                            }
+                            catch (Exception recovery)
+                            {
+                                throw new IOException($"{failure.Message} CPU rollback failed: {recovery.Message}", failure);
+                            }
+                        }
+                        throw;
+                    }
+                }
+                else applied = await RestoreAsync(previous, restore, cancellationToken).ConfigureAwait(false);
             }
             else if (previous.Xtu is not null)
             {
@@ -145,6 +201,7 @@ internal static class CpuPowerLimitApplication
             await Gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
+                Automatic.Remove(report.BladeProductId);
                 await RestoreAsync(report,
                         CpuPowerLimitBaseline.FromReport(report),
                         CancellationToken.None)
@@ -158,6 +215,67 @@ internal static class CpuPowerLimitApplication
         catch (Exception error)
         {
             LocalDiagnosticLog.Default.TryWrite("cpu-power", $"rollback {report.Backend} failed: {error.Message}");
+        }
+    }
+
+    internal static async Task ResetAutomaticAsync(IRazerDeviceTelemetryReader reader,
+        IReadOnlyList<DeviceDescriptor> devices, BladePerformanceMode mode, bool coolingPadConnected,
+        CancellationToken token)
+    {
+        var before = await reader.ReadAsync(devices, token, readLighting: false);
+        Check(before.BladePerformanceMode == mode && before.BladeFanMode is not null);
+        var pid = devices.FirstOrDefault()?.ProductId ?? 0;
+        if (mode == BladePerformanceMode.Custom)
+            Check((!BladeModelCapabilities.SupportsCpuBoost(pid) || before.BladeCpuBoostMode is not null) &&
+                (!BladeModelCapabilities.SupportsGpuBoost(pid) || before.BladeGpuBoostMode is not null) &&
+                (!BladeModelCapabilities.SupportsMaxFan(pid) || before.BladeMaxFanMode is not null));
+        var fan = before.BladeFanMode == BladeFanMode.Manual
+            ? await reader.ReadBladeFanControlStateAsync(devices, token) : null;
+        Check(fan is null || fan.PerformanceMode == mode && fan.Mode == before.BladeFanMode);
+        try
+        {
+            Check(await reader.SetBladePerformanceModeAsync(devices, mode, token, coolingPadConnected) == mode);
+        }
+        catch (Exception failure)
+        {
+            try { await PreserveAsync(); }
+            catch (Exception recovery)
+            { throw new IOException($"{failure.Message} CPU mode recovery failed: {recovery.Message}", failure); }
+            throw;
+        }
+        await PreserveAsync();
+
+        async Task PreserveAsync()
+        {
+            // A fan mode write can reset Custom levels. Restore levels last, even
+            // after a failed/cancelled EC write; each reader setter verifies its own transaction.
+            List<Exception> failures = [];
+            async Task Keep(Func<Task> apply)
+            {
+                try { await apply(); }
+                catch (Exception error) { failures.Add(error); }
+            }
+            if (fan is not null)
+                await Keep(async () =>
+                {
+                    var actual = await reader.SetBladeFanTargetsAsync(devices, fan.Mode, fan.CpuTargetRpm, fan.GpuTargetRpm, CancellationToken.None);
+                    Check(actual.PerformanceMode == mode && actual.Mode == fan.Mode &&
+                        actual.CpuTargetRpm == fan.CpuTargetRpm && actual.GpuTargetRpm == fan.GpuTargetRpm);
+                });
+            if (mode == BladePerformanceMode.Custom)
+            {
+                if (before.BladeCpuBoostMode is { } cpu)
+                    await Keep(async () => Check(await reader.SetBladeCpuBoostModeAsync(devices, cpu, CancellationToken.None) == cpu));
+                if (before.BladeGpuBoostMode is { } gpu)
+                    await Keep(async () => Check(await reader.SetBladeGpuBoostModeAsync(devices, gpu, CancellationToken.None) == gpu));
+                if (before.BladeMaxFanMode is { } maxFan)
+                    await Keep(async () => Check(await reader.SetBladeMaxFanModeAsync(devices, maxFan, CancellationToken.None) == maxFan));
+            }
+            if (failures.Count != 0) throw new IOException(string.Join("; ", failures.Select(e => e.Message)), failures[0]);
+        }
+        static void Check(bool valid)
+        {
+            if (!valid) throw new InvalidOperationException(AppStrings.Text("CpuPowerLimitUnavailable"));
         }
     }
 

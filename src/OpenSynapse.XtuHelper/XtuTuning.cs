@@ -89,14 +89,22 @@ internal sealed class XtuTuning(IntelXtuPlatform platform,
     {
         var before = read();
         var state = Describe(before);
-        if (request.Pl1 is null && request.Pl2 is null) return state;
-        if (request.Pl1 is not { } pl1 || request.Pl2 is not { } pl2 || state.Locked ||
-            pl1 is < 8 or > IntelXtuState.MaximumRequestWatts || pl2 is < 8 or > IntelXtuState.MaximumRequestWatts ||
-            (!request.Restore && pl2 < pl1) ||
+        if (!request.IsWrite)
+        {
+            if (!request.Settings.Equals(default(IntelXtuSettings)))
+                throw new InvalidDataException("Settings require an explicit write request.");
+            return state;
+        }
+        var extrasOnly = request.Restore && request.Pl1 is null && request.Pl2 is null;
+        if (state.Locked || (!extrasOnly && (request.Pl1 is not (>= 8 and <= IntelXtuState.MaximumRequestWatts) ||
+            request.Pl2 is not (>= 8 and <= IntelXtuState.MaximumRequestWatts) ||
+            (!request.Restore && request.Pl2 < request.Pl1))) ||
             !state.Supports(request.Settings))
             throw new InvalidDataException("unsupported or locked request.");
 
-        var targets = new Dictionary<uint, decimal> { [Pl1] = pl1, [Pl2] = pl2 };
+        // An extras-only restore must never pin the EC's moving package limits.
+        var targets = new Dictionary<uint, decimal>();
+        if (!extrasOnly) { targets[Pl1] = request.Pl1!.Value; targets[Pl2] = request.Pl2!.Value; }
         if (request.Settings.Pl2Enabled is { } enabled) targets[ShortEnabled] = enabled ? 1 : 0;
         if (request.Settings.WindowSeconds is { } seconds) targets[Window] = seconds;
         if (request.Settings.OffsetMillivolts is { } mv)

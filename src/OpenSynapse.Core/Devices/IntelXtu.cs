@@ -77,4 +77,5 @@ public sealed class IntelXtuRequest
     public decimal? Pl1 { get; set; }
     public decimal? Pl2 { get; set; }
     public IntelXtuSettings Settings { get; set; }
+    public bool IsWrite => Pl1.HasValue || Pl2.HasValue || Restore;
 }

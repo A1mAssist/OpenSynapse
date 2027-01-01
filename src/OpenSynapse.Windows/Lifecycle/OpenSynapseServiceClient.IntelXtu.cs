@@ -16,8 +16,8 @@ public static partial class OpenSynapseServiceClient
             request.Restore ? OpenSynapseServiceProtocol.IntelXtuRestoreOperation : request.Pl1 is not null
                 ? OpenSynapseServiceProtocol.IntelXtuWriteOperation : OpenSynapseServiceProtocol.IntelXtuReadOperation,
             Enabled: null, ProductId: request.ProductId, Pl1Watts: (double?)request.Pl1,
-            Pl2Watts: (double?)request.Pl2, XtuSettings: request.Pl1.HasValue ? request.Settings : null),
-            token, TimeSpan.FromSeconds(request.Pl1.HasValue ? 40 : 15)).ConfigureAwait(false);
+            Pl2Watts: (double?)request.Pl2, XtuSettings: request.IsWrite ? request.Settings : null),
+            token, TimeSpan.FromSeconds(request.IsWrite ? 40 : 15)).ConfigureAwait(false);
         if (response is null) throw new XtuServiceException(null);
         if (response.Outcome != DedicatedGpuSwitchOutcome.Success || response.PowerLimit is not
             { Availability: CpuPowerLimitAvailability.Available, Backend: CpuPowerLimitBackend.RazerIntelXtu,
