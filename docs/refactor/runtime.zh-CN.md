@@ -54,7 +54,7 @@ dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~S
 - 显式设备输入在普通层也核对绑定的产品与实例；不再让另一只鼠标触发本机的普通层宏。鼠标会话已有的按下实例、按下层、原生动作和单层改键策略保留，未接管的键不新增注入。
 - 暂停使已排队的按下失效，先阻止新输入，再取消播放与连发；保留完成任务直到输出释放完毕。恢复后的新输出等待旧释放，不重播暂停前的按下。应用退出先暂停宏，异步等待清理后才允许关闭输出 sink，不在钩子线程同步等待。
 - 使用本机 `.work/runtime/Runtime.Tests.csproj`：宏所有权、宏运行时、单层改键、鼠标映射、Fn 输出/显示及新增回归共 173 项通过，退出码 0；新增闸门用例覆盖播放/连发退出等待、快速暂停恢复和另一实例的普通层输入。测试与设备数据留在本机。
-- App 集成构建由主线程统一运行；锁屏、热拔插与实际按键仍需实机验收。
+- App Debug 与关闭私有 QA 的 Release 集成构建均通过；锁屏、热拔插与实际按键仍需实机验收。
 
 ### 2027-01-01 · 04 Blade Fn 故障清理
 
@@ -68,10 +68,10 @@ dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~S
 - Chroma 单设备交还失败现在保留设备错误并写诊断，继续恢复其他设备；成功才清本设备错误。共享交还入口独立尝试 Blade、HID 和配件三组，最后汇总失败，前一组异常不再阻断后组。保留会话版本、队列排空和关闭会话后恢复时不补写灯效的行为。
 - Blade 各方言的自定义调色板 Wave/Spectrum 均走软件渲染，不再由 LedMatrixBlade 固件效果静默丢色；无自定义调色板的普通效果仍固件优先。核对并保留明确拒绝才降级、超时不改能力、Fn 模式租约独立，以及熄屏关灯、唤醒核实 Fn、禁灯仍恢复 Fn 的路径。
 - 使用本机 `.work/runtime/Runtime.Tests.csproj`，04/08 合集 317 项通过，退出码 0；最后的宏输入代次与 Fn 停止任务发布修改另跑受影响组 173 项，通过且退出码 0。新增模拟覆盖接管回调期间暂停后零写入且不误恢复、单设备恢复失败后继续其他设备、四种方言保留自定义调色板；测试与设备数据留在本机。
-- 生产 Windows/App 构建权已交还主线程；共享交还入口的 App 集成由其统一构建。实际合盖、热拔插、Fn 长按及固件快捷键仍待实机验收。
+- 共享交还入口已通过统一 Windows/App 集成构建。实际合盖、热拔插、Fn 长按及固件快捷键仍待实机验收。
 
 ### 2027-01-01 · 04/08 结构预算收尾
 
 - 合并 Studio 软件亮度的相同分支、宏错误的状态更新与重复选中通知；宏保持阶段改为等待取消，不再为单纯等待释放周期唤醒，并简化快捷键代次判定。Fn 诊断直接统计非零表项，释放顺序和失败记录不变。
-- 未调整预算：`BladeFnRuntime.cs` 626/630、`MacroWorkspace.cs` 1041/1045、其族 4047/4047、`MacroRuntime.Playback.cs` 874/877、`StudioHidOutputRouter.cs` 706/711，定向结构检查通过。
-- 复用本机 runtime 测试项目，将全部项目的中间及最终产物隔离到 `.work/runtime/budget-artifacts`，未占用生产 Windows/App 输出。宏运行时/所有权、Fn 输出/显示、Studio 路由与本组新增回归共 182 项通过，退出码 0；MacroWorkspace 的 UI 编译仍由主线程统一覆盖。
+- 主线程最终收紧预算后：`BladeFnRuntime.cs` 626/626、`MacroWorkspace.cs` 1041/1041、其族 4047/4047、`MacroRuntime.Playback.cs` 874/874、`StudioHidOutputRouter.cs` 706/706，整体结构检查通过，没有提高上限。
+- 复用本机 runtime 测试项目，将全部项目的中间及最终产物隔离到 `.work/runtime/budget-artifacts`，未占用生产 Windows/App 输出。宏运行时/所有权、Fn 输出/显示、Studio 路由与本组新增回归共 182 项通过，退出码 0；MacroWorkspace 的 UI 编译已通过统一 App 构建。
