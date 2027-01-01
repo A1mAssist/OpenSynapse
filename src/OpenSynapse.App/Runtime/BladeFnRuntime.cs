@@ -61,6 +61,9 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
     private Task? _consumer;
     private int _started;
     private int _disposed;
+    private readonly object _cleanupGate = new();
+    private Task? _stopInputTask;
+    private Task? _disposeTask;
 
     internal BladeFnRuntime(
         IRazerFeatureTransport transport,
@@ -289,37 +292,24 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-        {
-            return;
-        }
+        lock (_cleanupGate) return new ValueTask(_disposeTask ??= DisposeCoreAsync());
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        Volatile.Write(ref _disposed, 1);
 
         var errors = new List<Exception>();
-        _stop.Cancel();
-        _hyperShiftChanged?.Invoke(false);
-        var executorStop = _executor?.StopAsync();
-        var filter = Interlocked.Exchange(ref _filter, null);
-        if (filter is not null)
-        {
-            await TryAsync(filter.DisposeAsync, errors).ConfigureAwait(false);
-        }
-        _queue.Writer.TryComplete();
+        await TryAsync(() => new ValueTask(StopInputAsync()), errors).ConfigureAwait(false);
+        _filter = null;
         var consumer = Interlocked.Exchange(ref _consumer, null);
         if (consumer is not null)
         {
             await TryAsync(() => new ValueTask(consumer), errors).ConfigureAwait(false);
         }
-        var inputConsumer = Interlocked.Exchange(ref _inputConsumer, null);
-        if (inputConsumer is not null && !ReferenceEquals(inputConsumer, consumer))
-        {
-            await TryAsync(() => new ValueTask(inputConsumer), errors).ConfigureAwait(false);
-        }
-        if (executorStop is not null)
-        {
-            await TryAsync(() => new ValueTask(executorStop), errors).ConfigureAwait(false);
-        }
+        _inputConsumer = null;
 
         var mapping = Interlocked.Exchange(ref _mapping, null);
         var executor = Interlocked.Exchange(ref _executor, null);
@@ -327,7 +317,7 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         {
             await TryAsync(executor.DisposeAsync, errors).ConfigureAwait(false);
         }
-        mapping?.Dispose();
+        if (mapping is not null) Try(mapping.Dispose, errors);
         _keySender = null;
 
         var session = Interlocked.Exchange(ref _session, null);
@@ -548,17 +538,32 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
         }
 
         var errors = new List<Exception> { failure };
-        _stop.Cancel();
-        _hyperShiftChanged?.Invoke(false);
-        _queue.Writer.TryComplete(failure);
-        var executorStop = executor.StopAsync();
-        await TryAsync(filter.DisposeAsync, errors).ConfigureAwait(false);
-        await TryAsync(() => new ValueTask(inputConsumer), errors).ConfigureAwait(false);
-        Try(() => mapping.Stop(), errors);
-        await TryAsync(
-            () => new ValueTask(executorStop),
-            errors).ConfigureAwait(false);
+        await TryAsync(() => new ValueTask(StopInputAsync()), errors).ConfigureAwait(false);
         throw new AggregateException("Blade Fn input failed closed.", errors);
+    }
+
+    private Task StopInputAsync()
+    {
+        lock (_cleanupGate) return _stopInputTask ??= StopInputCoreAsync();
+    }
+
+    private async Task StopInputCoreAsync()
+    {
+        // Publish both cleanup tasks before invoking observers that can re-enter disposal.
+        await Task.Yield();
+        var errors = new List<Exception>();
+        Try(_stop.Cancel, errors);
+        Try(() => _hyperShiftChanged?.Invoke(false), errors);
+        _queue.Writer.TryComplete();
+        var executorStop = _executor?.StopAsync();
+        if (_filter is { } filter) await TryAsync(filter.DisposeAsync, errors).ConfigureAwait(false);
+        if (_inputConsumer is { } input)
+            await TryAsync(() => new ValueTask(input), errors).ConfigureAwait(false);
+        if (_mapping is { } mapping) Try(() => mapping.Stop(), errors);
+        if (executorStop is not null)
+            await TryAsync(() => new ValueTask(executorStop), errors).ConfigureAwait(false);
+        // Keep the failure on the shared task: a second cleanup must not erase the recovery snapshot.
+        if (errors.Count != 0) throw new AggregateException("Blade Fn input cleanup was incomplete.", errors);
     }
 
     private void UpdateRecoveryKeys(IReadOnlyList<BladeMappingOutputEvent> outputs)
