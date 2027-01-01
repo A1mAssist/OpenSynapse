@@ -300,6 +300,7 @@ public partial class Wizard : Window
     private void SetStatus(string message, bool warning = false)
     {
         Status.Text = message ?? "";
+        Status.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
         Status.ToolTip = _log == null ? message : message + Environment.NewLine + "日志：" + _log;
         CopyLog.Visibility = _log != null ? Visibility.Visible : Visibility.Collapsed;
         Status.Foreground = warning ? Warning : Muted;
@@ -376,19 +377,25 @@ public partial class Wizard : Window
 #else
         try
         {
-            _progress?.Note("请求当前用户桌面启动：" + Path.Combine(_context.Folder, @"current\OpenSynapse.App.exe"));
+            _progress?.Note("请求登录用户启动：" + Path.Combine(_context.Folder, @"current\OpenSynapse.App.exe"));
             MachineInstall.LaunchFromDesktop(_context.Folder);
-            _progress?.Note("桌面已接受启动请求");
+            _progress?.Note("已创建登录用户的应用进程");
             Close();
         }
         catch (Exception ex)
         {
-            _progress?.Note("启动失败，HRESULT=0x" + ex.HResult.ToString("X8") + "：" + ex);
-            Details.Visibility = Visibility.Visible;
-            Details.IsExpanded = true;
-            RefreshDetails();
-            SetStatus("安装已完成，但启动失败：" + ex.Message + " 请从开始菜单打开，详见安装详情。", true);
+            ShowLaunchFailure(ex);
         }
 #endif
+    }
+
+    private void ShowLaunchFailure(Exception ex)
+    {
+        _progress?.Note("启动失败，HRESULT=0x" + ex.HResult.ToString("X8") +
+            (ex is Win32Exception native ? "，Win32=" + native.NativeErrorCode : "") + "：" + ex);
+        Details.Visibility = Visibility.Visible;
+        Details.IsExpanded = true;
+        RefreshDetails();
+        SetStatus("应用未能启动。请从开始菜单打开 OpenSynapse，或展开安装详情查看原因。", true);
     }
 }

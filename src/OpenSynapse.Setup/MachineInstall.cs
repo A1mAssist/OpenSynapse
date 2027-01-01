@@ -130,15 +130,7 @@ internal sealed class MachineInstall : IDisposable
 
     public static void LaunchFromDesktop(string folder)
     {
-        var app = Path.Combine(folder, @"current\OpenSynapse.App.exe");
-        if (!File.Exists(app)) throw new FileNotFoundException("安装已完成，但未找到程序文件：" + app, app);
-        // Ask the interactive desktop to launch instead of inheriting the elevated installer's token.
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true));
-        object location = 0, root = null;
-        int handle;
-        dynamic desktop = shell.Windows().FindWindowSW(ref location, ref root, 8, out handle, 1);
-        if (desktop == null) throw new InvalidOperationException("未取得当前登录用户的桌面。请从开始菜单打开 OpenSynapse。");
-        desktop.Document.Application.ShellExecute(app, "", Path.GetDirectoryName(app), "open", 1);
+        SetupDesktopLauncher.Start(Path.Combine(folder, @"current\OpenSynapse.App.exe"));
     }
 
     public void Dispose()
