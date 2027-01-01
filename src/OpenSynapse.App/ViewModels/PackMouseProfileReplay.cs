@@ -34,13 +34,11 @@ internal sealed class PackMouseProfileReplay(Func<IReadOnlyList<PackMouseEditor>
                 _source == MouseDpiReplayKind.Startup && mouse.HasUserEdit) continue;
             if (ruleTargets?.Contains(mouse.Binding.InstanceId) == true)
             {
-                // Never stage the manual profile before a pending rule. A power change
-                // during a settled rule belongs to that rule's profile, not the manual one.
+                // Rule transitions, including power changes, are replayed by the coordinator.
+                // Reconnect/wake still refresh the physical selection without overriding it.
                 var state = rules.GetState(mouse.Binding);
-                var settled = state is { ActiveRuleId: not null, AppliedProfileName: not null,
-                    Status: DeviceApplicationSwitchStatus.Applied };
-                if (state?.HasManualOverride != true && _source is not (MouseDpiReplayKind.Reconnect or MouseDpiReplayKind.Wake) &&
-                    (_source != MouseDpiReplayKind.Power || !settled)) continue;
+                if (state?.HasManualOverride != true &&
+                    _source is not (MouseDpiReplayKind.Reconnect or MouseDpiReplayKind.Wake)) continue;
             }
             var applied = await ApplyAsync(mouse, profileName(mouse.Binding), power, _source, token);
             if (_source is not (MouseDpiReplayKind.Startup or MouseDpiReplayKind.Reconnect)) mouse.InvalidateEdit();
@@ -59,12 +57,13 @@ internal sealed class PackMouseProfileReplay(Func<IReadOnlyList<PackMouseEditor>
     {
         var mouse = mice().SingleOrDefault(item => ReferenceEquals(item.Device, device.Descriptor));
         var applyLight = change.RuleId is null ? _ruleLights.Contains(change.Device) : lighting;
+        var power = change.PowerSource ?? currentPower();
         var result = mouse is null ? ScopeChanged() :
-            await ApplyAsync(mouse, change.ProfileName, currentPower(), MouseDpiReplayKind.Rule, token, applyLight);
+            await ApplyAsync(mouse, change.ProfileName, power, MouseDpiReplayKind.Rule, token, applyLight);
         if (result.Succeeded && change.RuleId is null) _ruleLights.Remove(change.Device);
         else if (result.Succeeded && lighting) _ruleLights.Add(change.Device);
         errors.AddRange(result.Errors);
-        rules.Complete(change.Device, change.ProfileName, change.RuleId, result.Succeeded);
+        rules.Complete(change, result.Succeeded);
         mouse?.InvalidateEdit();
         return result.Succeeded;
     }

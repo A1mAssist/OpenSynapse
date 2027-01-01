@@ -11,7 +11,10 @@ public sealed record DeviceApplicationSwitchDevice(
 public sealed record DeviceApplicationSwitchChange(
     DeviceBindingKey Device,
     string ProfileName,
-    string? RuleId);
+    string? RuleId)
+{
+    public PowerSourceKind? PowerSource { get; init; }
+}
 
 /// <summary>Computes one target per physical device; callers own the device write gate.</summary>
 public sealed class DeviceApplicationSwitchCoordinator
@@ -59,14 +62,15 @@ public sealed class DeviceApplicationSwitchCoordinator
         ProfileDocument profiles,
         string? executablePath,
         bool manualChange = false,
-        bool foregroundChanged = false)
+        bool foregroundChanged = false,
+        PowerSourceKind? powerSource = null)
     {
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(connected);
         ArgumentNullException.ThrowIfNull(profiles);
         lock (_gate)
         {
-            return UpdateLocked(rules, connected, profiles, executablePath, manualChange, foregroundChanged);
+            return UpdateLocked(rules, connected, profiles, executablePath, manualChange, foregroundChanged, powerSource);
         }
     }
 
@@ -76,7 +80,8 @@ public sealed class DeviceApplicationSwitchCoordinator
         ProfileDocument profiles,
         string? executablePath,
         bool manualChange,
-        bool foregroundChanged)
+        bool foregroundChanged,
+        PowerSourceKind? powerSource)
     {
         var online = connected.Select(device => device.Binding).ToHashSet();
         var changes = new List<DeviceApplicationSwitchChange>();
@@ -87,6 +92,7 @@ public sealed class DeviceApplicationSwitchCoordinator
             {
                 state.ActiveRuleId = null;
                 state.AppliedProfileName = null;
+                state.AppliedPowerSource = null;
                 state.FallbackProfileName = null;
                 state.HasManualOverride = false;
                 state.Status = DeviceApplicationSwitchStatus.DeviceOffline;
@@ -99,6 +105,7 @@ public sealed class DeviceApplicationSwitchCoordinator
             {
                 state.ActiveRuleId = null;
                 state.AppliedProfileName = null;
+                state.AppliedPowerSource = null;
                 state.FallbackProfileName = null;
                 state.HasManualOverride = false;
                 state.Status = DeviceApplicationSwitchStatus.Suspended;
@@ -158,7 +165,8 @@ public sealed class DeviceApplicationSwitchCoordinator
             }
 
             if (target is not null &&
-                StringComparer.OrdinalIgnoreCase.Equals(state.AppliedProfileName, target))
+                StringComparer.OrdinalIgnoreCase.Equals(state.AppliedProfileName, target) &&
+                state.AppliedPowerSource == powerSource)
             {
                 if (ruleId is not null)
                 {
@@ -182,13 +190,17 @@ public sealed class DeviceApplicationSwitchCoordinator
             if (state.Status == DeviceApplicationSwitchStatus.WaitingForApplication ||
                 state.Status == DeviceApplicationSwitchStatus.Restored)
             {
-                changes.Add(new(device.Binding, target, ruleId));
+                changes.Add(new(device.Binding, target, ruleId) { PowerSource = powerSource });
             }
         }
         return changes;
     }
 
-    public void Complete(DeviceBindingKey device, string profileName, string? ruleId, bool succeeded)
+    public void Complete(DeviceApplicationSwitchChange change, bool succeeded) =>
+        Complete(change.Device, change.ProfileName, change.RuleId, succeeded, change.PowerSource);
+
+    public void Complete(DeviceBindingKey device, string profileName, string? ruleId, bool succeeded,
+        PowerSourceKind? powerSource = null)
     {
         lock (_gate)
         {
@@ -198,6 +210,7 @@ public sealed class DeviceApplicationSwitchCoordinator
                 state.Status = DeviceApplicationSwitchStatus.ApplyFailed;
                 // A partial write invalidates even the previously applied profile.
                 state.AppliedProfileName = null;
+                state.AppliedPowerSource = null;
                 // A failed rule apply is still owned by that rule; otherwise the next
                 // pass would hand lighting back while the game is still foreground.
                 if (ruleId is not null) state.ActiveRuleId = ruleId;
@@ -205,6 +218,7 @@ public sealed class DeviceApplicationSwitchCoordinator
             }
 
             state.AppliedProfileName = profileName;
+            state.AppliedPowerSource = powerSource;
             state.ActiveRuleId = ruleId;
             if (ruleId is null)
             {
@@ -249,6 +263,7 @@ public sealed class DeviceApplicationSwitchCoordinator
         HasManualOverride = state.HasManualOverride,
         Status = state.Status,
         AppliedProfileName = state.AppliedProfileName,
+        AppliedPowerSource = state.AppliedPowerSource,
     };
 
     private static string? ResolveFallback(ProfileDocument profiles, string? fallback)

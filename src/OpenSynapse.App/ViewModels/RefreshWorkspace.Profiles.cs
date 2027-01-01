@@ -80,6 +80,7 @@ public sealed partial class RefreshWorkspace
         List<string>? errors = null, RazerDeviceTelemetry? bladeRead = null)
     {
         if (!IsDisplayAvailable) return false;
+        var powerSource = _currentPowerSource();
         var bladeChanged = false;
         var connections = GetApplicationRuleDevices();
         var foregroundChanged = !StringComparer.OrdinalIgnoreCase.Equals(_lastObservedForegroundExecutablePath, executablePath);
@@ -92,7 +93,7 @@ public sealed partial class RefreshWorkspace
         if (foregroundChanged || documentChanged || devicesChanged || manualChange || errors is not null) _bladeRuleFailure = null;
         var changes = _applicationSwitch.Update(rules, connections, Profile, executablePath,
             foregroundChanged: foregroundChanged,
-            manualChange: manualChange);
+            manualChange: manualChange, powerSource: powerSource);
         _lastObservedForegroundExecutablePath = executablePath;
         var transitionLogLevel = _ruleLogState.Observe(changes,
             foregroundChanged || documentChanged || devicesChanged || manualChange);
@@ -184,7 +185,7 @@ public sealed partial class RefreshWorkspace
                 if (Profile.Profiles.TryGetValue(change.ProfileName, out var changedDefinition) &&
                     ProfileDeviceBindings.IsExcluded(changedDefinition, change.Device))
                 {
-                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded: true);
+                    _applicationSwitch.Complete(change, succeeded: true);
                     continue;
                 }
                 var forceLighting = IsRuleLightingActive?.Invoke() == true &&
@@ -198,8 +199,8 @@ public sealed partial class RefreshWorkspace
                     try
                     {
                         var accessory = headset
-                            ? await _accessories.ApplyHeadsetRuleProfileAsync(change.Device, accessoryProfile, _currentPowerSource(), token)
-                            : await _accessories.ApplyKeyboardRuleProfileAsync(change.Device, accessoryProfile, _currentPowerSource(), token);
+                            ? await _accessories.ApplyHeadsetRuleProfileAsync(change.Device, accessoryProfile, powerSource, token)
+                            : await _accessories.ApplyKeyboardRuleProfileAsync(change.Device, accessoryProfile, powerSource, token);
                         succeeded = accessory.Status != ProfileDeviceApplyStatus.Failed && accessory.Items.All(item => item.Error is null);
                         switchErrors.AddRange(accessory.Items.Select(item => item.Error).OfType<string>());
                     }
@@ -213,7 +214,7 @@ public sealed partial class RefreshWorkspace
                         if (switchErrors.Count == 0)
                             switchErrors.Add(AppStrings.Text("ProfileRuleState_ApplyFailed"));
                     }
-                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
+                    _applicationSwitch.Complete(change, succeeded);
                     continue;
                 }
                 if (DeviceProtocolFamilies.IsBlade(device.Descriptor.ProtocolFamily))
@@ -229,7 +230,7 @@ public sealed partial class RefreshWorkspace
                         switchErrors.Add(error ?? AppStrings.Text("ProfileRuleState_ApplyFailed"));
                         hadFailure = true;
                     }
-                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, succeeded);
+                    _applicationSwitch.Complete(change, succeeded);
                     continue;
                 }
 
@@ -244,12 +245,12 @@ public sealed partial class RefreshWorkspace
                 {
                     switchErrors.Add(RuntimeErrors.Format(exception));
                     hadFailure = true;
-                    _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, false);
+                    _applicationSwitch.Complete(change, false);
                     continue;
                 }
                 var selected = DeviceProfileSelection.For(Profile, change.ProfileName);
                 var result = await _razerHidProfileApplier.ApplyAsync(
-                    selected, [device.Descriptor], _currentPowerSource(), token,
+                    selected, [device.Descriptor], powerSource, token,
                     forceLighting: forceLighting, isAutomatic: true, mouseDpiReplay: MouseDpiReplayKind.Rule);
                 switchErrors.AddRange(result.Errors);
                 if (!result.Succeeded) hadFailure = true;
@@ -278,7 +279,7 @@ public sealed partial class RefreshWorkspace
                         hadFailure = true;
                     }
                 }
-                _applicationSwitch.Complete(change.Device, change.ProfileName, change.RuleId, applied);
+                _applicationSwitch.Complete(change, applied);
                 if (result.Devices.Any(RazerHidProfileApplier.ShouldRefreshMappings))
                     _razerHid.InvalidateMappings(change.Device.InstanceId);
             }

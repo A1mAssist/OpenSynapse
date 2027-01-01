@@ -1,3 +1,5 @@
+using OpenSynapse.Core.Sensors;
+
 namespace OpenSynapse.Core.Profiles;
 
 public enum DeviceApplicationSwitchStatus
@@ -20,4 +22,5 @@ public sealed class DeviceApplicationSwitchState
     public bool HasManualOverride { get; internal set; }
     public DeviceApplicationSwitchStatus Status { get; internal set; }
     public string? AppliedProfileName { get; internal set; }
+    public PowerSourceKind? AppliedPowerSource { get; internal set; }
 }
