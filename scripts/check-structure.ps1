@@ -13,7 +13,7 @@ $DefaultGroupPatterns = @(
     'src/OpenSynapse.App/ViewModels/Shell/MainViewModel*.cs',
     'src/OpenSynapse.App/Workspaces/Telemetry/RefreshWorkspace*.cs',
     'src/OpenSynapse.App/ViewModels/RazerHidWorkspace*.cs',
-    'src/OpenSynapse.App/ViewModels/RazerHidDeviceViewModel*.cs',
+    'src/OpenSynapse.App/ViewModels/Devices/Hid/RazerHidDeviceViewModel*.cs',
     'src/OpenSynapse.App/ViewModels/RazerHeadsetAudioViewModel*.cs',
     'src/OpenSynapse.App/ViewModels/Devices/Ble/RazerBleDeviceViewModel*.cs',
     'src/OpenSynapse.App/ViewModels/Devices/Gamepad/RazerGamepadViewModel*.cs',

@@ -42,12 +42,15 @@ sessions, reconnect logic, shared transport gates, and shutdown coordination
 belong in an app-level session/service object, not in view-only state.
 
 Under `src/OpenSynapse.App`, `ViewModels` groups presentation by device or
-feature, including `Devices/Ble`, `Devices/Gamepad`, `Devices/Cooling`,
+feature, including `Devices/Hid`, `Devices/Ble`, `Devices/Gamepad`,
+`Devices/Cooling`, `Devices/Accessories`,
 `Blade`, `Macros`, `Profiles`, and `Shell`. UI-bound aggregates live in
 `Workspaces` by responsibility: for example, `Telemetry/RefreshWorkspace.cs`
 coordinates readouts and `Profiles/ProfilesWorkspace.cs` owns profile editing.
 Independent execution state belongs in `Runtime`; asset retrieval and parsing
-belong in `Services`, such as `Mapping/RazerMappingAssetService.cs`. A factory
+belong in `Services`, such as `Mapping/RazerMappingAssetService.cs` and
+`Images/DeviceCardImage.cs`. Card-image publication stays with the Shell
+presentation because it updates device rows on the UI dispatcher. A factory
 that creates an editor stays beside that editor. Directory grouping preserves
 existing namespaces and XAML contracts; it does not itself separate lifetimes.
 
