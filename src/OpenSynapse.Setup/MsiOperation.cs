@@ -76,11 +76,18 @@ internal sealed class MsiProgress
             "InstallOpenSynapseService" or "InstallServices" => "正在注册后台服务",
             "StartServices" => "正在启动后台服务",
             "DeleteServices" => "正在移除后台服务",
-            "StopServices" or "CloseOpenSynapseApp" or "CloseOpenSynapseForUninstall" => "正在停止后台服务",
+            "StopServices" => "正在停止后台服务",
+            "CloseOpenSynapseApp" or "CloseOpenSynapseForUninstall" => "正在关闭应用并停止后台服务",
+            "SnapshotOpenSynapseObjects" => "正在保存后台服务和任务状态",
+            "RollbackOpenSynapseObjects" => "正在恢复后台服务和任务状态",
+            "CommitOpenSynapseObjects" => "正在移除后台服务和任务",
+            "SetInstallHookData" => "正在准备应用系统集成",
+            "SetUninstallHookData" => "正在准备卸载回调",
+            "InstallHookDeferred" => "正在配置应用系统集成",
+            "UninstallHookDeferred" => "正在清理应用系统集成",
             "CreateShortcuts" => "正在创建快捷方式",
-            "PatchChannelDeferred" or "InstallHookDeferred" or "RegisterProduct" or "WriteRegistryValues" or
+            "SetOpenSynapseLocation" or "PatchChannelDeferred" or "RegisterProduct" or "WriteRegistryValues" or
             "PublishFeatures" or "PublishProduct" or "RegisterUser" => "正在注册应用",
-            "UninstallHookDeferred" or "CommitOpenSynapseObjects" => "正在清理旧版注册信息",
             "InstallFinalize" => "正在提交安装更改",
             _ => _uninstall ? "正在处理卸载事务" : "正在处理安装事务"
         };
