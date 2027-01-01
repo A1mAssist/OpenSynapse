@@ -118,6 +118,7 @@ public sealed partial class RazerHidKrakenViewModel
     private async Task RefreshThxCoreAsync(CancellationToken cancellationToken)
     {
         _thxBusy = true;
+        await Task.Yield(); // Publish _thxRefresh before synchronous notification handlers can re-enter.
         _thxErrorText = string.Empty;
         NotifyStateChanged();
         try

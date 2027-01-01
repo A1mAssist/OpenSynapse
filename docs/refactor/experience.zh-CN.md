@@ -62,4 +62,5 @@ dotnet test tests/OpenSynapse.Core.Tests/OpenSynapse.Core.Tests.csproj --no-rest
 
 - Cooling Pad 绑定后由 MainViewModel 观察刷新完成和异常；与 Kiyo 复用同一观察入口，以应用寿命完成 rediscovery、初始化及原有回放。晚到的断开仅更新设备列表，不直接切换页面。Kraken 的导航选择与初始化令牌分开，省略新参数时保留原取消契约；附加 THX 检查由 workspace 观察，不参与导航等待。THX 属性只呈现已取得的状态，冷检查在 worker 完成，同一检查不重复启动；旧 VM 的错误不改当前页提示。
 - 原私有导航入口 `CheckDeviceRace` 已通过，进程退出码 0；包含 Cooling Pad 慢连接期间可切页、控件保持禁用、离页不取消初始化，以及 Kraken 附加 THX 阻塞不挡导航、晚到失败不改当前页的新增用例。使用同一冻结候选的统一 Debug 构建；没有新增公开测试或验证平台。
+- 收尾发现 THX 首次状态通知可同步重入刷新：现在先置忙，再让出一次 UI 执行，确保本次任务先发布到 `_thxRefresh`，之后才发通知。最终候选通过主线程统一 x64 Debug 构建，0 警告、0 错误；原导航入口附加 `OPENSSYNAPSE_NAVIGATION_QA_CASE=kraken-thx`，只复测同步重入返回同一个未完成任务、THX 阻塞及晚到失败，结果 `PASS CheckDeviceRace`、进程退出码 0。
 - 结构预算未提高：`DevicesPage.RazerHid.cs` 为 599/600，`RazerHidWorkspace` 类族为 4458/4458，`LightingStudioViewModel` 类族为 5021/5025；本组 `MainViewModel.Devices.cs` 净减 5 行，MainViewModel 类族剩余 3 行已由主线程收敛。Release 关闭私有 QA 的最终构建由主线程执行；真机拔插、断网和休眠仍待实机验收。
