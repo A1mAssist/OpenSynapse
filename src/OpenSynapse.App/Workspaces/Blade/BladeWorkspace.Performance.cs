@@ -473,6 +473,7 @@ public sealed partial class BladeWorkspace
             {
                 await _fan().ReapplyAfterPerformanceModeChangeAsync(cancellationToken);
             }
+            await ReapplyCustomMaxFanAsync(actual, cancellationToken);
             var clearedFan = ClearFixedFanWhenLeavingCustom(actual, target);
             // The EC applies the mode's own levels when the fan write touches the mode
             // byte, so the profile's Custom levels must be the last write of the switch.
@@ -687,6 +688,50 @@ public sealed partial class BladeWorkspace
         {
             throw new InvalidOperationException(
                 $"The performance mode changed, but the custom power levels could not be replayed: {string.Join("; ", failures)}.");
+        }
+    }
+
+    /// <summary>
+    /// Leaving Custom clears the EC Max Fan bit, and entering Custom through the
+    /// normal performance-mode path does not restore it from the profile. Re-send
+    /// the saved Custom Max Fan choice after the mode write so a round trip through
+    /// another preset does not silently disable it.
+    /// </summary>
+    private async Task ReapplyCustomMaxFanAsync(
+        BladePerformanceMode actual,
+        CancellationToken cancellationToken)
+    {
+        if (actual != BladePerformanceMode.Custom || !_blade.SupportsMaxFan) return;
+        var profile = ResolvedPerformanceProfile(CurrentPowerSource);
+        var manualFan = profile.ResolvedFanControlMode is
+            BladeFanControlMode.Curve or BladeFanControlMode.Fixed;
+        var desired = manualFan ? BladeMaxFanMode.Disabled :
+            profile.MaxFanMode is byte raw && Enum.IsDefined(typeof(BladeMaxFanMode), raw)
+                ? (BladeMaxFanMode)raw : (BladeMaxFanMode?)null;
+        if (desired is not { } mode) return;
+
+        try
+        {
+            if (mode == BladeMaxFanMode.Enabled)
+            {
+                await PrepareFanForMaxFanAsync(cancellationToken);
+            }
+            var actualMode = await _deviceTelemetryReader.SetBladeMaxFanModeAsync(
+                ActiveDescriptors, mode, cancellationToken);
+            _maxFanExpected = actualMode;
+            Volatile.Write(ref _maxFanHoldUntil, Environment.TickCount64 + PerformanceUiHoldMs);
+            if (IsSelectedPerformancePowerActive) SetMaxFan(actualMode);
+            else _blade.ConfirmMaxFan(actualMode);
+            _diagnosticLog.TryWrite("blade-performance",
+                $"Max Fan replay after Custom entry: {actualMode}.");
+        }
+        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+        {
+            _diagnosticLog.TryWrite("blade-performance",
+                $"Max Fan replay after Custom entry failed: {exception.Message}");
+            throw new InvalidOperationException(
+                $"The performance mode changed, but Max Fan could not be replayed: {exception.Message}",
+                exception);
         }
     }
 

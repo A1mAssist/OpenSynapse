@@ -29,6 +29,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Blade Max Fan**: returning to Custom after switching through another performance mode now restores the saved Max Fan setting instead of leaving the EC Max Fan bit cleared. Manual fan curves and fixed speeds still keep Max Fan off.
 - **Headset microphones**: adjusting volume no longer resends an unchanged or unavailable mute setting. Failed saves restore only the changed settings and preserve unset profile values. Known THX microphone enhancements stay visible but disabled after a failed read, with a refresh prompt.
 - **Headset wake recovery**: restoring display lighting no longer replays EQ or audio processing. Profile replay on load or reconnection uses the current power source and device profile selection.
 - **Macro import and export**: use a desktop file picker that also supports elevated windows. File dialog errors now appear on the macro page, and repeated clicks cannot open overlapping dialogs.
