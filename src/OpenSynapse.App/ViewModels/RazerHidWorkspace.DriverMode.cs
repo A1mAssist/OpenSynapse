@@ -422,7 +422,7 @@ public sealed partial class RazerHidWorkspace
             }
             if (IsDeviceIoPaused) return false;
             // The OBM readback includes pending edits that have not been persisted yet.
-            (int X, int Y)? clutchRestore = null;
+            var clutch = _deviceService.CreateMouseDpiClutchAction(connection);
             var session = await RazerMouseHostMappingSession.StartAsync(
                 connection.DevicePath!, productId, connection.InstanceId, all.Values.ToArray(), profileMappings, privateInputCompletion,
                 (input, down, layer) => MouseHostInputHandler(input, down, layer),
@@ -434,16 +434,7 @@ public sealed partial class RazerHidWorkspace
                     var data = assignment.Data;
                     if (assignment.FunctionId == RazerHidMappingFunctions.Dpi && data.Count == 5 && data[0] == 5)
                     {
-                        if (down)
-                        {
-                            clutchRestore = await _deviceService.GetDpiAsync(connection, token).ConfigureAwait(false);
-                            await _deviceService.SetDpiAsync(connection, data[1] << 8 | data[2], data[3] << 8 | data[4], token).ConfigureAwait(false);
-                        }
-                        else if (clutchRestore is { } previous)
-                        {
-                            await _deviceService.SetDpiAsync(connection, previous.X, previous.Y, token).ConfigureAwait(false);
-                            clutchRestore = null;
-                        }
+                        await clutch(assignment, down, token).ConfigureAwait(false);
                         return;
                     }
                     if (assignment.FunctionId == RazerHidMappingFunctions.Profile)

@@ -142,7 +142,7 @@ public sealed partial class RazerHidDeviceService
                 ? await factory(connection, assignments, cancellationToken).ConfigureAwait(false)
                 : RazerLegacyMouseMappingCatalog.Find(connection.Definition.ProductId) is not null
                 ? await RazerKeypadMappingSession.StartLegacyMouseAsync(connection, assignments,
-                    RaiseHostMappingInput, CreateLegacyMouseNativeAction(connection),
+                    RaiseHostMappingInput, CreateMouseDpiClutchAction(connection),
                     message => WriteDiagnostic(connection.Definition.ProductId, message), cancellationToken,
                     _mappingInputFallback).ConfigureAwait(false)
                 : await RazerKeypadMappingSession.StartAsync(connection, _transport, assignments,

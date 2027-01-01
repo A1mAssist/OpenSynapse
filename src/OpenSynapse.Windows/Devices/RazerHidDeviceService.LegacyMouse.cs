@@ -79,11 +79,11 @@ public sealed partial class RazerHidDeviceService
             throw new NotSupportedException("DPI clutch requires a readable and writable DPI channel on this connection.");
     }
 
-    private Func<RazerHidButtonAssignment, bool, CancellationToken, Task> CreateLegacyMouseNativeAction(
+    internal Func<RazerHidButtonAssignment, bool, CancellationToken, Task> CreateMouseDpiClutchAction(
         RazerHidDeviceConnection connection)
     {
         (int X, int Y)? clutchRestore = null;
-        var clutches = new Dictionary<byte, (int X, int Y)>();
+        var clutches = new List<(byte Button, int X, int Y)>();
         return async (assignment, down, token) =>
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -96,16 +96,15 @@ public sealed partial class RazerHidDeviceService
             {
                 if (down)
                 {
-                    var previous = await GetDpiAsync(connection, token).ConfigureAwait(false);
-                    clutchRestore ??= (previous.X, previous.Y);
-                    clutches.Remove(assignment.ButtonId);
-                    clutches.Add(assignment.ButtonId, (data[1] << 8 | data[2], data[3] << 8 | data[4]));
+                    clutchRestore ??= await GetDpiAsync(connection, token).ConfigureAwait(false);
+                    clutches.RemoveAll(item => item.Button == assignment.ButtonId);
+                    clutches.Add((assignment.ButtonId, data[1] << 8 | data[2], data[3] << 8 | data[4]));
                     await SetDpiAsync(connection, data[1] << 8 | data[2], data[3] << 8 | data[4], token).ConfigureAwait(false);
                 }
                 else if (clutchRestore is { } previous)
                 {
-                    clutches.Remove(assignment.ButtonId);
-                    var target = clutches.Count > 0 ? clutches.Last().Value : previous;
+                    clutches.RemoveAll(item => item.Button == assignment.ButtonId);
+                    var target = clutches.Count > 0 ? (clutches[^1].X, clutches[^1].Y) : previous;
                     await SetDpiAsync(connection, target.X, target.Y, token).ConfigureAwait(false);
                     if (clutches.Count == 0) clutchRestore = null;
                 }
