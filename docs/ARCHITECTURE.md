@@ -41,6 +41,16 @@ ViewModels own presentation state and user commands. Long-lived hardware
 sessions, reconnect logic, shared transport gates, and shutdown coordination
 belong in an app-level session/service object, not in view-only state.
 
+Under `src/OpenSynapse.App`, `ViewModels` groups presentation by device or
+feature, including `Devices/Ble`, `Devices/Gamepad`, `Devices/Cooling`,
+`Blade`, `Macros`, `Profiles`, and `Shell`. UI-bound aggregates live in
+`Workspaces` by responsibility: for example, `Telemetry/RefreshWorkspace.cs`
+coordinates readouts and `Profiles/ProfilesWorkspace.cs` owns profile editing.
+Independent execution state belongs in `Runtime`; asset retrieval and parsing
+belong in `Services`, such as `Mapping/RazerMappingAssetService.cs`. A factory
+that creates an editor stays beside that editor. Directory grouping preserves
+existing namespaces and XAML contracts; it does not itself separate lifetimes.
+
 ## Device data and protocols
 
 The [device repository](../CONTRIBUTING.md#device-catalog) supplies vendor wire codecs,

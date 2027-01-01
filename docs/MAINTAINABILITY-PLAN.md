@@ -33,7 +33,8 @@ same change as the extraction.
    ownership out of `UsbAccessoriesWorkspace`. Keep ViewModels responsible for
    commands and observable state.
 2. **Profile orchestration.** Split application-rule, Blade, RazerHid, and
-   accessory profile transitions out of `RefreshWorkspace.Profiles` into
+   accessory profile transitions out of
+   `src/OpenSynapse.App/Workspaces/Telemetry/RefreshWorkspace.Profiles.cs` into
    focused coordinators. Preserve the existing resolver/applier/readback split.
 3. **Hot partial families.** Reduce the aggregate budget in this order:
    `RazerHidDeviceViewModel`, `RazerHidDeviceService`,

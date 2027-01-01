@@ -9,7 +9,7 @@ profile persistence remain in `OpenSynapse.Core`.
 
 `MainViewModel` is a UI aggregate. Device operations are kept in partial
 files grouped by workflow (for example, shortcut-cycle persistence in
-`MainViewModel.Shortcuts.cs`). A partial file may share the aggregate's
+`src/OpenSynapse.App/ViewModels/Shell/MainViewModel.Shortcuts.cs`). A partial file may share the aggregate's
 private state, but it must contain one cohesive workflow and must not create a
 second source of truth.
 

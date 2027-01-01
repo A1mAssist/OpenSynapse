@@ -35,20 +35,20 @@
       "maxLines": 707
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/BladeWorkspace.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Blade/BladeWorkspace.cs",
       "maxLines": 1108,
       "maxPublicMembers": 123
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/BladeWorkspace.Performance.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Blade/BladeWorkspace.Performance.cs",
       "maxLines": 1036
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/FanWorkspace.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Blade/FanWorkspace.cs",
       "maxLines": 825
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/HelpViewModel.cs",
+      "path": "src/OpenSynapse.App/ViewModels/Shell/HelpViewModel.cs",
       "maxLines": 710,
       "maxPublicMembers": 109
     },
@@ -69,11 +69,11 @@
       "maxLines": 690
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/MacroWorkspace.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Macros/MacroWorkspace.cs",
       "maxLines": 1041
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/MainViewModel.cs",
+      "path": "src/OpenSynapse.App/ViewModels/Shell/MainViewModel.cs",
       "maxLines": 809
     },
     {
@@ -81,11 +81,11 @@
       "maxLines": 704
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/PresetEditorViewModel.cs",
+      "path": "src/OpenSynapse.App/ViewModels/Profiles/PresetEditorViewModel.cs",
       "maxLines": 715
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/ProfilesWorkspace.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Profiles/ProfilesWorkspace.cs",
       "maxLines": 761
     },
     {
@@ -105,11 +105,11 @@
       "maxLines": 951
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/RazerCoolingPadViewModel.Curve.cs",
+      "path": "src/OpenSynapse.App/ViewModels/Devices/Cooling/RazerCoolingPadViewModel.Curve.cs",
       "maxLines": 630
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/RazerDriverWorkspace.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Devices/RazerDriverWorkspace.cs",
       "maxLines": 736
     },
     {
@@ -214,11 +214,11 @@
       "maxLines": 969
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/RefreshWorkspace.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Telemetry/RefreshWorkspace.cs",
       "maxLines": 1019
     },
     {
-      "path": "src/OpenSynapse.App/ViewModels/RefreshWorkspace.Profiles.cs",
+      "path": "src/OpenSynapse.App/Workspaces/Telemetry/RefreshWorkspace.Profiles.cs",
       "maxLines": 600
     },
     {
@@ -608,12 +608,12 @@
   ],
   "groups": [
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/MainViewModel*.cs",
+      "pattern": "src/OpenSynapse.App/ViewModels/Shell/MainViewModel*.cs",
       "maxLines": 2949,
       "maxPublicMembers": 59
     },
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/RefreshWorkspace*.cs",
+      "pattern": "src/OpenSynapse.App/Workspaces/Telemetry/RefreshWorkspace*.cs",
       "maxLines": 2155,
       "maxPublicMembers": 6
     },
@@ -633,12 +633,12 @@
       "maxPublicMembers": 338
     },
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/RazerBleDeviceViewModel*.cs",
+      "pattern": "src/OpenSynapse.App/ViewModels/Devices/Ble/RazerBleDeviceViewModel*.cs",
       "maxLines": 3074,
       "maxPublicMembers": 136
     },
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/RazerGamepadViewModel*.cs",
+      "pattern": "src/OpenSynapse.App/ViewModels/Devices/Gamepad/RazerGamepadViewModel*.cs",
       "maxLines": 2420,
       "maxPublicMembers": 111
     },
@@ -648,7 +648,7 @@
       "maxPublicMembers": 15
     },
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/BladeWorkspace*.cs",
+      "pattern": "src/OpenSynapse.App/Workspaces/Blade/BladeWorkspace*.cs",
       "maxLines": 5552,
       "maxPublicMembers": 217
     },
@@ -658,7 +658,7 @@
       "maxPublicMembers": 129
     },
     {
-      "pattern": "src/OpenSynapse.App/ViewModels/MacroWorkspace*.cs",
+      "pattern": "src/OpenSynapse.App/Workspaces/Macros/MacroWorkspace*.cs",
       "maxLines": 4047,
       "maxPublicMembers": 120
     },
