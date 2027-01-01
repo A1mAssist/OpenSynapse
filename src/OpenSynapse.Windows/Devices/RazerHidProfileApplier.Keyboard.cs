@@ -21,23 +21,7 @@ public sealed partial class RazerHidProfileApplier
         var lighting = context.Profile.Lighting;
         var extras = ProfileResolver.ResolveDeviceExtras(context.Document, context.Device, context.Document.ActiveProfileName);
         if (profile.PollingRateHertz is { } polling)
-        {
-            if (!connection.EffectivePollingRates.Contains(polling))
-            {
-                results.Add(new("keyboard.polling-rate", ProfileSettingApplyStatus.Skipped,
-                    $"Polling rate {polling} Hz is not supported by this keyboard connection."));
-            }
-            else
-            {
-                await ApplySettingAsync(
-                    results, "keyboard.polling-rate", connection,
-                    RazerHidBackendCapability.PollingRateRead,
-                    RazerHidBackendCapability.PollingRateWrite,
-                    token => _service.GetPollingRateAsync(connection, token),
-                    async (value, token) => _ = await _service.SetPollingRateAsync(connection, value, token),
-                    polling, (left, right) => left == right, cancellationToken);
-            }
-        }
+            results.Add(await HidPollingRateReplay.ApplyAsync(_service, connection, polling, cancellationToken));
 
         if (TryParseKeyswitch(profile.SwitchType, out var keyswitch))
         {
