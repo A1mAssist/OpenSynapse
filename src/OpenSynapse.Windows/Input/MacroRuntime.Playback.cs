@@ -65,7 +65,8 @@ internal sealed partial class MacroRuntime
         MacroTrigger? trigger = null,
         bool usesDeviceLayer = false,
         IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride = null,
-        CancellationToken pressRelease = default)
+        CancellationToken pressRelease = default,
+        long? inputGeneration = null)
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
@@ -74,7 +75,7 @@ internal sealed partial class MacroRuntime
         {
             await PlayCoreAsync(
                 macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
-                shortcutGeneration: null, macroMapOverride, pressRelease).ConfigureAwait(false);
+                shortcutGeneration: null, macroMapOverride, pressRelease, inputGeneration).ConfigureAwait(false);
             return;
         }
 
@@ -94,7 +95,7 @@ internal sealed partial class MacroRuntime
             await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
             await PlayCoreAsync(
                 macro, triggerModifiers, cancellationToken, trigger, usesDeviceLayer,
-                generation, macroMapOverride, pressRelease).ConfigureAwait(false);
+                generation, macroMapOverride, pressRelease, inputGeneration).ConfigureAwait(false);
         }
         finally
         {
@@ -110,7 +111,8 @@ internal sealed partial class MacroRuntime
         bool usesDeviceLayer,
         long? shortcutGeneration,
         IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride,
-        CancellationToken pressRelease)
+        CancellationToken pressRelease,
+        long? inputGeneration)
     {
         ArgumentNullException.ThrowIfNull(macro);
         cancellationToken.ThrowIfCancellationRequested();
@@ -121,7 +123,11 @@ internal sealed partial class MacroRuntime
         if (ProfileSwitchActionCatalog.TryParse(macro.Id, out var profileRequest))
         {
             Task request;
-            lock (_gate) request = QueueProfileSwitchLocked(profileRequest, cancellationToken);
+            lock (_gate)
+            {
+                if (inputGeneration is { } expected && expected != _inputGeneration) return;
+                request = QueueProfileSwitchLocked(profileRequest, cancellationToken);
+            }
             await request.ConfigureAwait(false);
             return;
         }
@@ -162,6 +168,7 @@ internal sealed partial class MacroRuntime
         if (!plan.ContainsHeldInputs) pressRelease = default;
         PlaybackSession playback;
         Task previous;
+        Task drain;
         bool hookStarted;
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
@@ -172,6 +179,8 @@ internal sealed partial class MacroRuntime
             {
                 return;
             }
+            if (inputGeneration is { } expected && expected != _inputGeneration) return;
+            drain = _outputDrain;
             if (_recording is not null || _recordingPending)
             {
                 throw new InvalidOperationException(
@@ -225,6 +234,7 @@ internal sealed partial class MacroRuntime
         {
             // Even a cancelled replacement waits for the earlier owner's key-up.
             await previous.ConfigureAwait(false);
+            await drain.ConfigureAwait(false);
             playback.Cancellation.Token.ThrowIfCancellationRequested();
             if (Volatile.Read(ref _deviceIoPaused) != 0)
             {
@@ -485,7 +495,8 @@ internal sealed partial class MacroRuntime
         MacroInput? holdInput,
         MacroTrigger? trigger,
         bool usesDeviceLayer,
-        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride)
+        IReadOnlyDictionary<string, MacroDefinition>? macroMapOverride,
+        long inputGeneration)
     {
         var holdMonitor = holdCancellation is { IsCancellationRequested: false } hold &&
             holdInput is { } input && MacroInputHook.SupportsPhysicalState(input)
@@ -496,7 +507,7 @@ internal sealed partial class MacroRuntime
             var release = holdCancellation?.Token ?? CancellationToken.None;
             var press = trigger?.Mode == MacroTriggerMode.Press;
             await PlayAsync(macro, triggerModifiers, press ? default : release, trigger,
-                usesDeviceLayer, macroMapOverride, pressRelease: press ? release : default).ConfigureAwait(false);
+                usesDeviceLayer, macroMapOverride, pressRelease: press ? release : default, inputGeneration: inputGeneration).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

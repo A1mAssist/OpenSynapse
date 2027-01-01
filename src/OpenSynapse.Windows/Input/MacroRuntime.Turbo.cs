@@ -10,21 +10,28 @@ internal sealed partial class MacroRuntime
     private readonly object _turboGate = new();
     private readonly Dictionary<string, CancellationTokenSource> _turboRepeats =
         new(StringComparer.Ordinal);
+    private readonly Dictionary<CancellationTokenSource, TaskCompletionSource> _turboCompletions = [];
+    private Task TurboCompletion
+    {
+        get { lock (_turboGate) return Task.WhenAll(_turboCompletions.Values.Select(value => value.Task)); }
+    }
 
     internal Func<MacroInput, bool, RazerTurboBinding?>? TurboResolver { get; set; }
 
-    private void StartTurbo(MacroInput trigger, RazerTurboBinding binding)
+    private void StartTurbo(MacroInput trigger, RazerTurboBinding binding, long? inputGeneration = null)
     {
         if (Volatile.Read(ref _deviceIoPaused) != 0)
         {
             return;
         }
         var key = TurboKey(trigger);
+        var drain = OutputCompletion;
         CancellationTokenSource? previous;
         CancellationTokenSource? fresh = null;
         lock (_turboGate)
         {
-            if (_disposed || Volatile.Read(ref _deviceIoPaused) != 0)
+            if (_disposed || Volatile.Read(ref _deviceIoPaused) != 0 ||
+                inputGeneration is { } expected && expected != Volatile.Read(ref _inputGeneration))
             {
                 return;
             }
@@ -37,6 +44,7 @@ internal sealed partial class MacroRuntime
                 previous = null;
                 fresh = new CancellationTokenSource();
                 _turboRepeats[key] = fresh;
+                _turboCompletions[fresh] = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
         }
 
@@ -58,7 +66,7 @@ internal sealed partial class MacroRuntime
         };
         _log?.Invoke(
             $"turbo started: {key} button={binding.MouseButton} interval={binding.IntervalMilliseconds}ms");
-        _ = Task.Run(() => RunTurboAsync(key, binding, fresh!));
+        _ = Task.Run(() => RunTurboAsync(key, binding, fresh!, drain));
     }
 
     private void StopTurbo(MacroInput trigger) => StopTurbo(TurboKey(trigger));
@@ -96,7 +104,7 @@ internal sealed partial class MacroRuntime
     private async Task RunTurboAsync(
         string key,
         RazerTurboBinding binding,
-        CancellationTokenSource cancellation)
+        CancellationTokenSource cancellation, Task drain)
     {
         var target = new MacroInput
         {
@@ -112,6 +120,7 @@ internal sealed partial class MacroRuntime
         var held = false;
         try
         {
+            await drain.ConfigureAwait(false);
             var interval = TimeSpan.FromMilliseconds(
                 Math.Max(1, binding.IntervalMilliseconds));
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -177,6 +186,8 @@ internal sealed partial class MacroRuntime
                 {
                     _turboRepeats.Remove(key);
                 }
+                _turboCompletions.Remove(cancellation, out var completed);
+                completed?.TrySetResult();
             }
 
             cancellation.Dispose();

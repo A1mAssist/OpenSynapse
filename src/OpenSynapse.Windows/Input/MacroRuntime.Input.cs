@@ -60,6 +60,7 @@ internal sealed partial class MacroRuntime
 
     private bool HandleInputCore(MacroInputEvent value, ref bool refreshHooks)
     {
+        var inputGeneration = Volatile.Read(ref _inputGeneration);
         // While the session is locked or the user is idle, neither physical
         // triggers nor reports replayed by a device runtime may start output.
         // Releases are already flushed by SetDeviceIoPaused; allowing them back
@@ -170,7 +171,7 @@ internal sealed partial class MacroRuntime
         var key = KeyOf(value.Input);
         lock (_gate)
         {
-            if (_disposed) return false;
+            if (_disposed || Volatile.Read(ref _deviceIoPaused) != 0 || inputGeneration != _inputGeneration) return false;
             var canUsePlaybackShortcuts =
                 _recording is null &&
                 _stepCapture is null &&
@@ -210,7 +211,7 @@ internal sealed partial class MacroRuntime
 
         lock (_gate)
         {
-            if (_disposed)
+            if (_disposed || Volatile.Read(ref _deviceIoPaused) != 0 || inputGeneration != _inputGeneration)
             {
                 return false;
             }
@@ -495,7 +496,7 @@ internal sealed partial class MacroRuntime
                     playMacro is null &&
                     TurboResolver?.Invoke(value.Input, value.HyperShiftLayer ?? _hyperShiftHeld) is { } turbo)
                 {
-                    StartTurbo(value.Input, turbo);
+                    StartTurbo(value.Input, turbo, inputGeneration);
                 }
             }
         }
@@ -519,7 +520,7 @@ internal sealed partial class MacroRuntime
             // would stall until the plan finishes.
             _ = Task.Run(() => ObservePlaybackAsync(
                 playMacro, playModifiers, holdCancellation, holdInput, playTrigger,
-                value.HyperShiftLayer.HasValue, scopedMacroMap));
+                value.HyperShiftLayer.HasValue, scopedMacroMap, inputGeneration));
         }
         if (unhandledRazerKey is not null)
         {
@@ -628,7 +629,6 @@ internal sealed partial class MacroRuntime
         if (binding is null) return true;
         if (value.HyperShiftLayer is null)
             return !Devices.RazerMouseHostMappingSession.RequiresTiltHost(binding.ProductId, trigger.Input);
-        if (!trigger.HyperShiftLayer && !value.Input.WheelHorizontal) return true;
         return value.Input.DeviceId is > 0 and <= ushort.MaxValue &&
             RazerProductAliases.Canonical(binding.ProductId) ==
                 RazerProductAliases.Canonical((ushort)value.Input.DeviceId) &&

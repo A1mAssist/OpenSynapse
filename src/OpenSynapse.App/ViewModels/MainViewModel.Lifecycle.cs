@@ -108,6 +108,7 @@ public sealed partial class MainViewModel
             return;
         }
 
+        Macros.SetDeviceIoPaused(true);
         PackMice.Dispose();
         CapsLockLights.Dispose();
         WindowsGipHeadsetDiscovery.DevicesChanged -= OnGipHeadsetsChanged;
@@ -127,7 +128,7 @@ public sealed partial class MainViewModel
             hidService.HostMappingInput -= Macros.HandleDeviceMappingInput;
         }
         await CoolingPad.DisposeAsync().ConfigureAwait(true);
-        Macros.Dispose();
+        await Macros.DisposeAsync().ConfigureAwait(true);
         _hue?.Dispose();
         Kiyo.Dispose();
 

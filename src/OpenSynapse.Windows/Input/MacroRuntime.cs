@@ -3,7 +3,7 @@ using OpenSynapse.Core.Macros;
 
 namespace OpenSynapse.Windows.Input;
 
-internal sealed partial class MacroRuntime : IDisposable
+internal sealed partial class MacroRuntime : IDisposable, IAsyncDisposable
 {
     private const int DefaultStopPlaybackVirtualKey = 0x79;
     private const int HoldReleaseCheckMilliseconds = 100;
@@ -40,6 +40,9 @@ internal sealed partial class MacroRuntime : IDisposable
     private bool _isPaused;
     private bool _isHolding;
     private int _deviceIoPaused;
+    private long _inputGeneration;
+    private Task _outputDrain = Task.CompletedTask;
+    internal Task OutputCompletion { get { lock (_gate) return _outputDrain; } }
     private IReadOnlyList<MacroInput>? _heldInputs;
     private string? _activePlaybackMacroId;
     private bool _disposed;
@@ -505,8 +508,6 @@ internal sealed partial class MacroRuntime : IDisposable
     {
         PlaybackSession? playback;
         MacroInputHook? hookToDispose;
-        var heldInputs = 0;
-        var pendingReleases = false;
         lock (_gate)
         {
             if (_disposed)
@@ -515,6 +516,8 @@ internal sealed partial class MacroRuntime : IDisposable
             }
 
             _disposed = true;
+            Volatile.Write(ref _deviceIoPaused, 1);
+            _inputGeneration++;
             _triggerCapture?.TrySetResult(null);
             _triggerCapture = null;
             _stepCapture?.TrySetResult(null);
@@ -523,30 +526,40 @@ internal sealed partial class MacroRuntime : IDisposable
             _hyperShiftHeld = false;
             _isPaused = false;
             _isHolding = false;
-            heldInputs = _heldInputs?.Count ?? 0;
             _heldInputs = null;
-            pendingReleases = _output.HasPendingReleases;
             _resumePlayback?.TrySetResult();
             _resumePlayback = null;
             playback = _playback;
             if (playback is not null) playback.StopReason ??= "disposed";
             _playback = null;
             hookToDispose = DetachHookLocked();
+            BeginOutputDrainLocked(shutdown: true);
         }
         StopAllTurbo();
         _profileSwitchCancellation.Cancel();
         _profileSwitchCancellation.Dispose();
         try { playback?.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
         DisposeHook(hookToDispose);
-        if (heldInputs > 0 || pendingReleases)
-        {
-            // Shutdown is the one path where the playback task may never run
-            // its own cleanup. Retry failed key-ups first, then drop whatever
-            // the sink still holds.
-            _log?.Invoke(
-                $"release on dispose keys={heldInputs} pending={pendingReleases}");
-            _ = Task.Run(() => _output.FlushPendingOutputReleasesAsync(shutdown: true));
-        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        await OutputCompletion.ConfigureAwait(false);
+    }
+
+    private async Task DrainOutputAsync(Task playback, Task turbo, Task previous, bool shutdown = false)
+    {
+        await Task.WhenAll(playback, turbo, previous).ConfigureAwait(false);
+        await _output.FlushPendingOutputReleasesAsync(shutdown).ConfigureAwait(false);
+    }
+
+    private void BeginOutputDrainLocked(bool shutdown = false)
+    {
+        var previous = _outputDrain;
+        var playback = _playbackCompletion;
+        var turbo = TurboCompletion;
+        _outputDrain = Task.Run(() => DrainOutputAsync(playback, turbo, previous, shutdown));
     }
 
     private bool HasTrigger(IReadOnlyList<MacroDefinition> macros) =>

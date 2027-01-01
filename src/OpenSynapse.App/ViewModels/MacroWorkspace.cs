@@ -541,6 +541,12 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
         _macroRuntime.Dispose();
     }
 
+    internal async ValueTask DisposeAsync()
+    {
+        Dispose();
+        await _macroRuntime.DisposeAsync();
+    }
+
     internal void SetMacroDispatcher(DispatcherQueue dispatcherQueue) =>
         _macroDispatcherQueue = dispatcherQueue;
 

@@ -29,6 +29,8 @@ internal sealed partial class MacroRuntime
             hook = _disposed ? null : _hook;
             if (paused)
             {
+                _inputGeneration++;
+                BeginOutputDrainLocked();
                 // A private HID read can stay pending at the kernel even after
                 // its managed stream is disposed. Tear the whole hook down so
                 // the receiver handle is closed before the display idle timer
