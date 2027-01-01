@@ -21,6 +21,11 @@ public static partial class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Contains("--msi-uninstall", StringComparer.OrdinalIgnoreCase))
+        {
+            PrepareUninstall(preserveSystemObjects: true);
+            return;
+        }
         var installServiceIndex = Array.FindIndex(
             args,
             argument => argument.Equals("--install-service", StringComparison.OrdinalIgnoreCase));
@@ -139,20 +144,7 @@ public static partial class Program
                 }
             })
             .OnBeforeUpdateFastCallback(_ => StopOpenSynapseService())
-            .OnBeforeUninstallFastCallback(_ =>
-            {
-                RemoveOpenSynapseService();
-                RemoveMacroAgentTask();
-                if (CanUpdateUserIntegration())
-                {
-                    if (!SetupAccount.WizardOwnsStartup()) RemoveStartupRegistration();
-                    RemoveShortcuts();
-                }
-                MigrateChromaShim();
-                // MSI runs this same hook during upgrades, before rollback is possible.
-                if (Environment.ProcessPath is { } path && !OpenSynapseServiceInstaller.IsMachineInstallPath(path))
-                    OfferUserDataCleanup();
-            })
+            .OnBeforeUninstallFastCallback(_ => PrepareUninstall(preserveSystemObjects: false))
             .Run();
 
         if (ProcessIntegrityLevel.IsElevated(ProcessIntegrityLevel.Current()) &&
@@ -308,6 +300,27 @@ public static partial class Program
         {
             // Logging must never turn an optional service registration into a failed MSI.
         }
+    }
+
+    private static void PrepareUninstall(bool preserveSystemObjects)
+    {
+        // New MSI transactions retain definitions until commit. Older cached
+        // packages and portable uninstall keep their original cleanup contract.
+        if (preserveSystemObjects && OpenSynapseServiceInstaller.IsMachineInstallPath(Environment.ProcessPath))
+            StopOpenSynapseService();
+        else
+        {
+            RemoveOpenSynapseService();
+            RemoveMacroAgentTask();
+        }
+        if (CanUpdateUserIntegration())
+        {
+            if (!SetupAccount.WizardOwnsStartup()) RemoveStartupRegistration();
+            RemoveShortcuts();
+        }
+        MigrateChromaShim();
+        if (Environment.ProcessPath is { } path && !OpenSynapseServiceInstaller.IsMachineInstallPath(path))
+            OfferUserDataCleanup();
     }
 
     private static void StopOpenSynapseService()

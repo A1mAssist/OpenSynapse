@@ -42,6 +42,22 @@ function Verify([string]$sql, [string]$expected) {
     if ($actual -cne $expected) { throw "$sql returned '$actual', expected '$expected'." }
 }
 
+function Add-Action([string]$name, [int]$type, [string]$target, [int]$sequence, [string]$condition) {
+    Invoke-Query "DELETE FROM ``InstallExecuteSequence`` WHERE ``Action`` = '$name'"
+    Invoke-Query "DELETE FROM ``CustomAction`` WHERE ``Action`` = '$name'"
+    $view = $db.OpenView('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`')
+    $record = $installer.CreateRecord(4)
+    try {
+        $record.StringData(1) = $name
+        $record.IntegerData(2) = $type
+        $record.StringData(3) = ''
+        $record.StringData(4) = $target
+        $null = $view.Execute()
+        $null = $view.Modify(1, $record)
+    } finally { $null = $view.Close(); Release-Com $record; Release-Com $view }
+    Invoke-Query "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('$name', '$condition', $sequence)"
+}
+
 try {
     $db = $installer.OpenDatabase($path, 1)
     try {
@@ -68,8 +84,105 @@ try {
         Invoke-Query "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('SetOpenSynapseLocation', 51, 'ARPINSTALLLOCATION', '[INSTALLFOLDER]')"
         Invoke-Query "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('SetOpenSynapseLocation', 'NOT REMOVE', 1001)"
 
+        # Keep definitions until commit. Recreating an arbitrary service at
+        # rollback cannot recover its account password.
+        $uninstallCondition = 'Installed AND REMOVE="ALL"'
+        $closeCondition = '(Installed OR WIX_UPGRADE_DETECTED) AND NOT REMOVE="ALL"'
+        $close = One 'SELECT `Target` FROM `CustomAction` WHERE `Action` = ''CloseOpenSynapseApp'''
+        $close = $close.Replace('Session.Property("ProgramFiles64Folder")', 'Session.Property("CustomActionData")')
+        $snapshot = @'
+Set doc = CreateObject("Msxml2.DOMDocument.6.0")
+doc.resolveExternals = False
+Set root = doc.createElement("state")
+doc.appendChild root
+Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+For Each service In wmi.ExecQuery("SELECT Name,PathName,State FROM Win32_Service WHERE Name='OpenSynapseService' OR Name='OpenSynapseGpuMode'")
+  Set node = doc.createElement("service")
+  node.setAttribute "name", service.Name
+  node.setAttribute "path", service.PathName
+  node.setAttribute "running", CStr(service.State = "Running")
+  root.appendChild node
+Next
+Set scheduler = CreateObject("Schedule.Service")
+scheduler.Connect
+Set taskRoot = scheduler.GetFolder("\")
+Set task = Nothing
+On Error Resume Next
+Set task = taskRoot.GetTask("OpenSynapseMacroAgent")
+Err.Clear
+On Error GoTo 0
+If Not task Is Nothing Then
+  Set node = doc.createElement("task")
+  Set definition = doc.createElement("definition")
+  definition.text = task.Xml
+  node.appendChild definition
+  node.setAttribute "running", CStr(task.State = 2 Or task.State = 4)
+  root.appendChild node
+End If
+Session.Property("RollbackOpenSynapseObjects") = doc.xml
+Session.Property("CommitOpenSynapseObjects") = doc.xml
+Session.Property("CloseOpenSynapseForUninstall") = Session.Property("ProgramFiles64Folder")
+'@
+        $finish = @'
+On Error Resume Next
+Set doc = CreateObject("Msxml2.DOMDocument.6.0")
+doc.resolveExternals = False
+If Not doc.loadXML(Session.Property("CustomActionData")) Then Err.Raise 1603, , "Missing uninstall rollback state"
+Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+For Each node In doc.selectNodes("/state/service")
+  Set service = Nothing
+  Set service = wmi.Get("Win32_Service.Name='" & node.getAttribute("name") & "'")
+  If Not service Is Nothing Then
+    If service.PathName = node.getAttribute("path") Then
+      If __COMMIT__ Then
+        result = service.Delete()
+      ElseIf node.getAttribute("running") = "True" Then
+        result = service.StartService()
+      End If
+    End If
+  End If
+Next
+Set scheduler = CreateObject("Schedule.Service")
+scheduler.Connect
+Set taskRoot = scheduler.GetFolder("\")
+For Each node In doc.selectNodes("/state/task")
+  Set task = Nothing
+  Set task = taskRoot.GetTask("OpenSynapseMacroAgent")
+  If Not task Is Nothing Then
+    If Replace(task.Xml, vbCrLf, vbLf) = Replace(node.selectSingleNode("definition").text, vbCrLf, vbLf) Then
+      If __COMMIT__ Then
+        taskRoot.DeleteTask "OpenSynapseMacroAgent", 0
+      ElseIf node.getAttribute("running") = "True" Then
+        task.Run Null
+      End If
+    End If
+  End If
+Next
+If Err.Number <> 0 Then
+  Set record = Session.Installer.CreateRecord(1)
+  record.StringData(0) = "[1]"
+  record.StringData(1) = "OpenSynapse uninstall object cleanup/restore: " & Err.Description
+  Session.Message &H04000000, record
+End If
+'@
+        Add-Action 'SnapshotOpenSynapseObjects' 38 $snapshot 1501 $uninstallCondition
+        Add-Action 'RollbackOpenSynapseObjects' 3366 ($finish.Replace('__COMMIT__', 'False')) 1502 $uninstallCondition
+        # Commit + no impersonation + continue: cleanup must not delete the
+        # definitions in the forward path while file rollback is still possible.
+        Add-Action 'CommitOpenSynapseObjects' 3686 ($finish.Replace('__COMMIT__', 'True')) 1503 $uninstallCondition
+        Add-Action 'CloseOpenSynapseForUninstall' 3110 $close 1504 $uninstallCondition
+        Invoke-Query "UPDATE ``InstallExecuteSequence`` SET ``Condition`` = '$closeCondition' WHERE ``Action`` = 'CloseOpenSynapseApp'"
+        $uninstallHook = @'
+Set shell = CreateObject("WScript.Shell")
+shell.Run Chr(34) & Session.Property("CustomActionData") & Chr(34) & " --msi-uninstall", 0, True
+'@
+        # This app callback runs before RemoveFiles, not during rollback.
+        # The explicit entry preserves legacy cached-MSI/portable hook behavior.
+        Add-Action 'UninstallHookDeferred' 3174 $uninstallHook 3499 $uninstallCondition
+        Invoke-Query 'UPDATE `CustomAction` SET `Target` = ''[INSTALLFOLDER]current\OpenSynapse.App.exe'' WHERE `Action` = ''SetUninstallHookData'''
+
         # Name-based UUID (v5). vpk generates a new ProductCode for each new payload.
-        $revision = 'wizard-3'
+        $revision = 'wizard-4'
         $name = [Text.Encoding]::UTF8.GetBytes("$version|$revision")
         $bytes = [Security.Cryptography.SHA1]::HashData([byte[]](([guid]$code).ToByteArray($true) + $name))
         $bytes[6] = ($bytes[6] -band 15) -bor 80
@@ -111,10 +224,15 @@ try {
         Verify "SELECT ``DefaultDir`` FROM ``Directory`` WHERE ``Directory`` = '$dir' AND ``Directory_Parent`` = 'INSTALLFOLDER'" 'current'
         Verify "SELECT ``Target`` FROM ``CustomAction`` WHERE ``Action`` = 'SetQuietDefaultInstallFolder'" '[ProgramFiles64Folder][ApplicationFolderName]'
         Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'SetQuietDefaultInstallFolder'" '1'
-        Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'CloseOpenSynapseApp'" 'Installed OR WIX_UPGRADE_DETECTED'
+        Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'CloseOpenSynapseApp'" $closeCondition
+        foreach ($action in @{'SnapshotOpenSynapseObjects'=38;'RollbackOpenSynapseObjects'=3366;'CommitOpenSynapseObjects'=3686;'CloseOpenSynapseForUninstall'=3110;'UninstallHookDeferred'=3174}.GetEnumerator()) {
+            Verify "SELECT ``Type`` FROM ``CustomAction`` WHERE ``Action`` = '$($action.Key)'" $action.Value
+            Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = '$($action.Key)'" $uninstallCondition
+        }
         Verify "SELECT ``Target`` FROM ``CustomAction`` WHERE ``Action`` = 'SetOpenSynapseLocation' AND ``Source`` = 'ARPINSTALLLOCATION' AND ``Type`` = 51" '[INSTALLFOLDER]'
         Verify "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'SetOpenSynapseLocation'" 'NOT REMOVE'
         foreach ($item in @{'CostFinalize'=1000;'SetOpenSynapseLocation'=1001;'CloseOpenSynapseApp'=1399;'RemoveExistingProducts'=1401;'InstallInitialize'=1500;
+            'SnapshotOpenSynapseObjects'=1501;'RollbackOpenSynapseObjects'=1502;'CommitOpenSynapseObjects'=1503;'CloseOpenSynapseForUninstall'=1504;
             'RemoveShortcuts'=3200;'SetUninstallHookData'=3498;'UninstallHookDeferred'=3499;
             'SetInstallHookData'=4003;'InstallHookDeferred'=4004;'InstallOpenSynapseService'=4005;'InstallFinalize'=6600}.GetEnumerator()) {
             Verify "SELECT ``Sequence`` FROM ``InstallExecuteSequence`` WHERE ``Action`` = '$($item.Key)'" $item.Value
