@@ -682,7 +682,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             // A missing enhancement is a failed read, not a missing capability.
             // Preserve known values and disable settings until their read succeeds.
             _thxErrorText = state.SoundNormalization is null || state.VoiceClarity is null || state.BassBoost is null ||
-                state.SelectedPresetId is null || state.EqualizerBands.Count != 10
+                state.SelectedPresetId is null || state.EqualizerBands.Count != 10 || HasUnreadThxCapture
                 ? AppStrings.Text("RazerHeadsetThxPartialRead")
                 : string.Empty;
         }
@@ -733,6 +733,11 @@ public sealed partial class RazerHeadsetAudioViewModel
     private void ApplyThxState(ThxAudioState state)
     {
         _thxState = state;
+        // Only successful reads establish capture visibility; null can also mean unsupported.
+        _hasThxCaptureNormalization |= state.CaptureNormalization is not null;
+        _hasThxCaptureVocalClarity |= state.CaptureVocalClarity is not null;
+        _hasThxCaptureNoiseReduction |= state.CaptureNoiseReduction is not null;
+        _hasThxCaptureVoiceGate |= state.CaptureVoiceGate is not null;
         SyncThxPresetOptions(notify: false);
         _thxSpatialEnabled = state.SpatialEnabled;
         _thxEqualizerEnabled = state.EqualizerEnabled;
@@ -821,6 +826,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         OnPropertyChanged(nameof(ThxBassBoostVisibility));
         OnPropertyChanged(nameof(ThxSidetoneVisibility));
         OnPropertyChanged(nameof(ThxCaptureVisibility));
+        OnPropertyChanged(nameof(ThxCaptureStatusText));
         OnPropertyChanged(nameof(ThxCaptureNormalizationVisibility));
         OnPropertyChanged(nameof(ThxCaptureVocalClarityVisibility));
         OnPropertyChanged(nameof(ThxCaptureNoiseReductionVisibility));

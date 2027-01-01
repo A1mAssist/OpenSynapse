@@ -24,6 +24,10 @@ public sealed partial class RazerHeadsetAudioViewModel
     private int _thxCaptureNoiseReductionLevel;
     private bool _thxCaptureVoiceGateEnabled;
     private int _thxCaptureVoiceGateLevel;
+    private bool _hasThxCaptureNormalization;
+    private bool _hasThxCaptureVocalClarity;
+    private bool _hasThxCaptureNoiseReduction;
+    private bool _hasThxCaptureVoiceGate;
 
     public bool CanApplyThxNormalization => CanApplyThx && _thxState?.SoundNormalization is not null;
     public bool CanApplyThxVoiceClarity => CanApplyThx && _thxState?.VoiceClarity is not null;
@@ -125,14 +129,19 @@ public sealed partial class RazerHeadsetAudioViewModel
             : Visibility.Collapsed;
 
     public Visibility ThxCaptureVisibility =>
-        _thxStatus.Availability == ThxHeadsetAvailability.Available &&
-        _thxState is { } state &&
-        (state.CaptureNormalization is not null ||
-         state.CaptureVocalClarity is not null ||
-         state.CaptureNoiseReduction is not null ||
-         state.CaptureVoiceGate is not null)
+        _hasThxCaptureNormalization || _hasThxCaptureVocalClarity ||
+        _hasThxCaptureNoiseReduction || _hasThxCaptureVoiceGate
             ? Visibility.Visible
             : Visibility.Collapsed;
+
+    private bool HasUnreadThxCapture =>
+        (_hasThxCaptureNormalization && _thxState?.CaptureNormalization is null) ||
+        (_hasThxCaptureVocalClarity && _thxState?.CaptureVocalClarity is null) ||
+        (_hasThxCaptureNoiseReduction && _thxState?.CaptureNoiseReduction is null) ||
+        (_hasThxCaptureVoiceGate && _thxState?.CaptureVoiceGate is null);
+
+    public string ThxCaptureStatusText => _thxState is null ? ThxStatusText :
+        HasUnreadThxCapture ? AppStrings.Text("RazerHeadsetThxPartialRead") : string.Empty;
 
     public bool ThxCaptureNormalizationEnabled
     {
@@ -152,8 +161,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public string ThxCaptureNormalizationText => $"{ThxCaptureNormalizationLevel}%";
     public Visibility ThxCaptureNormalizationVisibility =>
-        _thxStatus.Availability == ThxHeadsetAvailability.Available &&
-        _thxState?.CaptureNormalization is not null
+        _hasThxCaptureNormalization
             ? Visibility.Visible
             : Visibility.Collapsed;
 
@@ -175,8 +183,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public string ThxCaptureVocalClarityText => $"{ThxCaptureVocalClarityLevel}%";
     public Visibility ThxCaptureVocalClarityVisibility =>
-        _thxStatus.Availability == ThxHeadsetAvailability.Available &&
-        _thxState?.CaptureVocalClarity is not null
+        _hasThxCaptureVocalClarity
             ? Visibility.Visible
             : Visibility.Collapsed;
 
@@ -198,8 +205,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public string ThxCaptureNoiseReductionText => $"{ThxCaptureNoiseReductionLevel}%";
     public Visibility ThxCaptureNoiseReductionVisibility =>
-        _thxStatus.Availability == ThxHeadsetAvailability.Available &&
-        _thxState?.CaptureNoiseReduction is not null
+        _hasThxCaptureNoiseReduction
             ? Visibility.Visible
             : Visibility.Collapsed;
 
@@ -221,8 +227,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public string ThxCaptureVoiceGateText => $"{ThxCaptureVoiceGateLevel}%";
     public Visibility ThxCaptureVoiceGateVisibility =>
-        _thxStatus.Availability == ThxHeadsetAvailability.Available &&
-        _thxState?.CaptureVoiceGate is not null
+        _hasThxCaptureVoiceGate
             ? Visibility.Visible
             : Visibility.Collapsed;
 

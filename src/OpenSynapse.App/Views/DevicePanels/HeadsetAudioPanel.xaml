@@ -147,6 +147,7 @@
                   <Border Style="{StaticResource CardStyle}" Padding="16" Visibility="{Binding ThxCaptureVisibility}" Tag="DeviceGroupMicrophone">
                     <StackPanel Spacing="12">
                       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerHeadsetThxCaptureTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
+                      <TextBlock x:Name="ThxCaptureStatus" Text="{Binding ThxCaptureStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                       <StackPanel x:Name="ThxCaptureNormalizationGroup" Spacing="4" Visibility="{Binding ThxCaptureNormalizationVisibility}">
                         <ToggleSwitch local:Localized.Uid="RazerHeadsetThxCaptureNormalizationToggle" IsOn="{Binding ThxCaptureNormalizationEnabled, Mode=TwoWay}" IsEnabled="{Binding CanApplyThxCaptureNormalization}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><Slider Minimum="0" Maximum="100" StepFrequency="1" Value="{Binding ThxCaptureNormalizationLevel, Mode=TwoWay}" IsEnabled="{Binding CanApplyThxCaptureNormalization}" /><TextBlock Grid.Column="1" Text="{Binding ThxCaptureNormalizationText}" VerticalAlignment="Center" FontFamily="Cascadia Mono,Consolas" FontSize="11" /></Grid>
