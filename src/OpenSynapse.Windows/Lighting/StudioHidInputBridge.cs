@@ -131,7 +131,7 @@ internal sealed class StudioHidInputBridge : IDisposable
     private static string ResolvePhysicalKey(string devicePath)
     {
         // Keyboard input and lighting control usually use different MI interfaces.
-        var identity = RazerFilterInfBinder.TryGetHidRegistryInstanceId(devicePath) is { } instanceId
+        var identity = WindowsHidDiscovery.TryGetHidRegistryInstanceId(devicePath) is { } instanceId
             ? WindowsHidDiscovery.GetDeviceIdentity(instanceId)
             : default;
         return WindowsHidDiscovery.GetPhysicalDeviceKey(devicePath,

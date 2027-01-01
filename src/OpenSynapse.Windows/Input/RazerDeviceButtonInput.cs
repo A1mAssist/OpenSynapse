@@ -298,7 +298,7 @@ internal sealed class RazerDeviceButtonInput : IDisposable
         string? physicalKey = null;
         if (isNaga)
         {
-            var identity = RazerFilterInfBinder.TryGetHidRegistryInstanceId(devicePath) is { } instanceId
+            var identity = WindowsHidDiscovery.TryGetHidRegistryInstanceId(devicePath) is { } instanceId
                 ? WindowsHidDiscovery.GetDeviceIdentity(instanceId) : default;
             physicalKey = WindowsHidDiscovery.GetPhysicalDeviceKey(devicePath,
                 Guid.TryParse(identity.ContainerId, out var container) ? container : null,

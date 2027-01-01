@@ -33,7 +33,7 @@ internal sealed class RawInputMouseMovementSource : IMouseDpiMovementSource
 
             if (!_identities.TryGetValue(frame.DevicePath, out var identity))
             {
-                identity = RazerDpiMatcherIdentity.Resolve(frame.DevicePath);
+                identity = WindowsHidDiscovery.ResolveInputDeviceKey(frame.DevicePath);
                 // Cache only stable PnP identities: a path fallback may become a
                 // container/usb-parent key once the device node is readable.
                 if (!string.IsNullOrWhiteSpace(identity) &&
@@ -52,31 +52,6 @@ internal sealed class RawInputMouseMovementSource : IMouseDpiMovementSource
                 frame.DeltaX,
                 (long)(Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency)));
         }, includeMouse: true);
-    }
-}
-
-internal static class RazerDpiMatcherIdentity
-{
-    public static string Resolve(string devicePath)
-    {
-        if (string.IsNullOrWhiteSpace(devicePath))
-        {
-            return string.Empty;
-        }
-        try
-        {
-            var identity = RazerFilterInfBinder.TryGetHidRegistryInstanceId(devicePath) is { } instanceId
-                ? WindowsHidDiscovery.GetDeviceIdentity(instanceId)
-                : default;
-            return WindowsHidDiscovery.GetPhysicalDeviceKey(
-                devicePath,
-                Guid.TryParse(identity.ContainerId, out var container) ? container : null,
-                identity.UsbParentDeviceId);
-        }
-        catch
-        {
-            return string.Empty;
-        }
     }
 }
 

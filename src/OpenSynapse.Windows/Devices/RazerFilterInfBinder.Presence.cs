@@ -154,24 +154,8 @@ internal static partial class RazerFilterInfBinder
         }
     }
 
-    internal static string? TryGetHidRegistryInstanceId(string devicePath)
-    {
-        if (string.IsNullOrWhiteSpace(devicePath))
-        {
-            return null;
-        }
-
-        var parts = devicePath.Split('#');
-        for (var index = 0; index + 2 < parts.Length; index++)
-        {
-            if (parts[index].EndsWith("hid", StringComparison.OrdinalIgnoreCase))
-            {
-                return HidInstancePath(parts[index + 1], parts[index + 2]);
-            }
-        }
-
-        return null;
-    }
+    internal static string? TryGetHidRegistryInstanceId(string devicePath) =>
+        WindowsHidDiscovery.TryGetHidRegistryInstanceId(devicePath);
 
     private static bool IsPresentInstance(
         IReadOnlySet<string>? presentInstanceIds,

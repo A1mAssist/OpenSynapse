@@ -7,6 +7,29 @@ public sealed partial class WindowsHidDiscovery
     private static readonly Guid SystemContainerId =
         new("00000000-0000-0000-FFFF-FFFFFFFFFFFF");
 
+    internal static string? TryGetHidRegistryInstanceId(string devicePath)
+    {
+        if (string.IsNullOrWhiteSpace(devicePath)) return null;
+        var parts = devicePath.Split('#');
+        for (var index = 0; index + 2 < parts.Length; index++)
+            if (parts[index].EndsWith("hid", StringComparison.OrdinalIgnoreCase))
+                return $@"HID\{parts[index + 1]}\{parts[index + 2]}";
+        return null;
+    }
+
+    internal static string ResolveInputDeviceKey(string devicePath)
+    {
+        if (string.IsNullOrWhiteSpace(devicePath)) return string.Empty;
+        try
+        {
+            var identity = TryGetHidRegistryInstanceId(devicePath) is { } instanceId
+                ? GetDeviceIdentity(instanceId) : default;
+            return GetPhysicalDeviceKey(devicePath,
+                Guid.TryParse(identity.ContainerId, out var container) ? container : null, identity.UsbParentDeviceId);
+        }
+        catch { return string.Empty; }
+    }
+
     internal static string GetPhysicalDeviceKey(string devicePath)
     {
         return GetPhysicalDeviceKey(devicePath, null, null);
