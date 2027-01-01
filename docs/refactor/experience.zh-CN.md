@@ -51,5 +51,9 @@ dotnet test tests/OpenSynapse.Core.Tests/OpenSynapse.Core.Tests.csproj --no-rest
 - `StudioManifestService.GetAsync` 从资源 worker 开始，避免磁盘缓存和同步完成的 HTTP 结果把清单解析留在 UI。`StudioDeviceVisualLoader` 的离线解包、SVG/LED 构建和旧布局冷加载也在 worker 上完成；Core 的同步 builder 和离线清单入口保留，供已有非 UI 调用者使用。
 - Studio 批量加载先给所有设备补齐可编辑网格，再依次升级离线图和在线图。发布前核对请求取消、VM 寿命及设备选项引用；同实例的版本替换也不能接收旧结果。Edition 回退只借资源，不丢失请求实例、名称和版本。单区设备不借多灯位图，Cooling Pad 条带异步升级；设备包和 ARGB 保留已有布局。
 - 独立输出的 `.work/experience-tests` 已通过首轮 85 项；新增真实 loader 的定向 7 项通过，覆盖冷清单不阻塞调用线程、破损离线包修复后重试、同型号实例隔离、版本回退、内容替换和取消。卡图裁剪整体移到 worker 后，卡图合并和原图失效的 2 项复测通过，UI 仍只负责创建位图。未写入生产构建目录。
+- 主线程对冻结候选统一执行 Debug `--no-incremental` 构建，0 警告、0 错误；原设置自动入口十项全 PASS、进程退出码 0，其中 `QaStudioResources` 覆盖所有网格先显、离线解包、同实例换版本和晚到结果，`QaStudioLifetime` 验证 36/36 个旧对象释放。旧 Cooling Pad 图形用例已迁到异步入口；私有测试不加入 Git。
 
-- 本机私有离屏入口增加 `QaStudioResources`，覆盖所有网格先显、离线解包、同实例换版本和晚到结果；旧 Cooling Pad 图形用例已迁到异步入口。由主线程统一构建 App、运行原设置自动入口，结果待回传；私有测试不加入 Git。
+### 10：草稿与旧完成结果分开
+
+- `SettingAutoApply` 仍在 UI 校验输入和捕获提交，不把 VM 委托整个搬到线程池。`CanRefreshValues` 阻止回读覆盖排队、在途及失败待重试的草稿；较新编辑进入防抖后，旧完成不能恢复成功、错误或重试反馈。硬件指令继续走既有 Windows 调度入口。
+- 本机私有 `QaDraftBoundary` 已随原设置自动入口通过，覆盖排队时回读保护、慢写期间继续编辑、新草稿与旧失败反馈隔离；连同原分组输入、防抖、换设备、卸载、队列及失败重试共十项全 PASS，进程退出码 0。使用上述统一 Debug 构建，不另建验证平台。

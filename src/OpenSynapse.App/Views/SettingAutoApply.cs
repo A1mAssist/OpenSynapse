@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -14,6 +15,7 @@ namespace OpenSynapse.App.Views;
 /// <summary>Commit boundaries for device settings; the caller compares drafts to confirmed state.</summary>
 internal sealed class SettingAutoApply
 {
+    private static readonly ConditionalWeakTable<FrameworkElement, SettingAutoApply> Editors = new();
     private readonly StackPanel _group;
     private readonly SettingApplyQueue _queue;
     private readonly Func<object?> _getContext;
@@ -59,6 +61,7 @@ internal sealed class SettingAutoApply
         _queue = queue;
         _getContext = getContext;
         _prepareApply = prepareApply;
+        Editors.AddOrUpdate(group, this);
         _feedback.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         _feedback.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _status.Foreground = (Brush)Application.Current.Resources["MutedBrush"];
@@ -367,10 +370,14 @@ internal sealed class SettingAutoApply
         return false;
     }
 
-    // A focused NumberBox can have uncommitted text before its bound value changes.
+    // Readback must not replace a queued/retryable draft or a NumberBox's uncommitted text.
     internal static bool CanRefreshValues(FrameworkElement editor)
     {
         if (!editor.IsLoaded || editor.XamlRoot is not { } root || !IsVisible(editor)) return false;
+        for (DependencyObject? current = editor; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (current is FrameworkElement group && Editors.TryGetValue(group, out var apply) &&
+                (apply._applying || apply._submittedValues is not null || apply._scheduledInputs.Length > 0 ||
+                 apply._retryApply is not null)) return false;
         if (FocusManager.GetFocusedElement(root) is not TextBox text || FindInput(text) is not NumberBox number)
             return true;
         return double.TryParse(text.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture,
@@ -410,6 +417,12 @@ internal sealed class SettingAutoApply
     private void Schedule(TimeSpan delay, bool userEdit = false)
     {
         if (!_group.IsLoaded || !IsVisible(_group) || (_applying && !userEdit) || _pointerDown) return;
+        if (userEdit)
+        {
+            _retryContext = null;
+            _retryApply = null;
+            _retry.Visibility = Visibility.Collapsed;
+        }
         _scheduledContext = _getContext();
         _scheduledUserEdit = userEdit;
         var inputs = _hooked.Where(input => input is FrameworkElement { IsLoaded: true } && IsVisible(input)).ToArray();
@@ -481,6 +494,7 @@ internal sealed class SettingAutoApply
     private void Submit(object? context, Func<Task<string?>> apply, (DependencyObject Input, object Value)[]? values = null)
     {
         var revision = ++_revision;
+        var scheduleRevision = _scheduleRevision;
         _submittedValues = values ?? CaptureValues();
         Show(AppStrings.Text("SettingAutoApplyApplying"), retry: false);
         _queue.Enqueue(this, async () =>
@@ -500,6 +514,8 @@ internal sealed class SettingAutoApply
             if (revision != _revision) return;
             if (!Equals(context, _getContext())) { Reset(); return; }
             _submittedValues = null;
+            // A newer draft can still be in its debounce window when this write completes.
+            if (scheduleRevision != _scheduleRevision) return;
             // Committed writes still finish off-page; their UI feedback must not restart a timer there.
             if (!_group.IsLoaded) return;
             if (!string.IsNullOrEmpty(error) && FailureHandledByPanel?.Invoke() == true) { Reset(); return; }
