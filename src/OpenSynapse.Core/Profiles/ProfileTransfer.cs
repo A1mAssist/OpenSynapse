@@ -15,6 +15,7 @@ public static class ProfileTransfer
         var macros = result.Profiles[name].Macros;
         var used = macros.Where(macro => macro.AllTriggers.Any() || macro.SoftwareBinding is not null)
             .Select(macro => macro.Id).ToHashSet(StringComparer.Ordinal);
+        used.UnionWith(MonitorStandSettings(result.Profiles[name]).Select(stand => stand.MacroId).OfType<string>());
         var pending = new Queue<string>(used);
         while (pending.TryDequeue(out var id))
         {
@@ -56,10 +57,8 @@ public static class ProfileTransfer
             foreach (var macro in profile.Macros)
             {
                 macro.Id = ids[macro.Id];
-                foreach (var step in MacroStepTree.Enumerate(macro.Steps))
-                    if (step.MacroId is { } reference && ids.TryGetValue(reference, out var replacement))
-                        step.MacroId = replacement;
             }
+            RewriteMacroReferences(profile, ids);
             foreach (var macro in profile.SystemMacros)
             {
                 if (ProfileSwitchActionCatalog.TargetOf(macro.Id) is { } target &&
@@ -76,4 +75,19 @@ public static class ProfileTransfer
         MacroLibrary.NormalizeOnSave(result);
         return result;
     }
+
+    internal static void RewriteMacroReferences(ProfileDefinition profile, IReadOnlyDictionary<string, string> ids)
+    {
+        foreach (var step in profile.Macros.Concat(profile.SystemMacros).SelectMany(macro => MacroStepTree.Enumerate(macro.Steps)))
+            if (step.MacroId is { } reference && ids.TryGetValue(reference, out var replacement))
+                step.MacroId = replacement;
+        foreach (var stand in MonitorStandSettings(profile))
+            if (stand.MacroId is { } reference && ids.TryGetValue(reference, out var replacement))
+                stand.MacroId = replacement;
+    }
+
+    private static IEnumerable<MonitorStandProfileSettings> MonitorStandSettings(ProfileDefinition profile) =>
+        new[] { profile.Global.MonitorStand, profile.PluggedIn.MonitorStand,
+            profile.OnBattery.MonitorStand, profile.LowPowerAdapter.MonitorStand }
+        .Concat(profile.Devices.Values.Select(device => device.MonitorStand));
 }
