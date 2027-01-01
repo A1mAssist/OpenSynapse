@@ -61,10 +61,7 @@ public sealed partial class MainViewModel
             .ThenBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    /// <summary>
-    /// A headset whose lighting connection matches an audio page shows that lighting on
-    /// the audio page, so a lighting-only row would be the same device twice.
-    /// </summary>
+    // Lighting shown on an audio page must not create a duplicate device row.
     private bool IsKrakenCoveredByAudioPage(RazerHidKrakenDeviceRowViewModel kraken) =>
         Accessories.HeadsetAudioDevices.Any(audio =>
             StringComparer.OrdinalIgnoreCase.Equals(

@@ -724,11 +724,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             _powerSourceProvider.IsPluggedIn,
             Refresh?.LastTelemetry?.BladeAdapterPower);
 
-    /// <summary>
-    /// The profile changed, so everything that follows the active profile is refreshed here:
-    /// the shortcut cycle, the Blade editors, and the macro bindings. The profile page has
-    /// already rebuilt its own lists before calling this.
-    /// </summary>
+    // The profile page has already rebuilt its lists; refresh the dependent editors and bindings.
     private void ApplyProfileShortcuts(
         HashSet<BladePerformanceMode> cycleModes,
         IReadOnlyList<int>? refreshRates)

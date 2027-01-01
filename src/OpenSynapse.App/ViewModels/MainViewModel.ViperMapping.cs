@@ -7,10 +7,7 @@ using OpenSynapse.Windows.Input;
 
 namespace OpenSynapse.App.ViewModels;
 
-/// <summary>
-/// The Viper keeps its Product 184 mapping transport and its profile-level button
-/// assignments, but now lives inside the shared RazerHid device page.
-/// </summary>
+// The shared HID page retains Viper's Product 184 transport and profile assignments.
 public sealed partial class MainViewModel
 {
     private string _viperMappingFingerprint = string.Empty;

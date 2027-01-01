@@ -411,7 +411,6 @@ internal sealed partial class MacroRuntime
     }
 
     public void StopPlayback() => StopPlayback("stop-requested");
-
     private void StopPlayback(string reason)
     {
         PlaybackSession? playback;

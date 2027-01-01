@@ -74,7 +74,6 @@ public sealed partial class RefreshWorkspace
             .DistinctBy(device => device.Binding)
             .ToArray();
     }
-
     [NotProfileScoped]
     private async Task<bool> ApplyDeviceApplicationRulesCoreAsync(string? executablePath, CancellationToken token,
         List<string>? errors = null, RazerDeviceTelemetry? bladeRead = null)

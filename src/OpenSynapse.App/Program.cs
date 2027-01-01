@@ -527,11 +527,7 @@ public static partial class Program
     }
 #pragma warning restore CS0618
 
-    /// <summary>
-    /// Retargets the shortcuts the legacy per-user install left behind to the
-    /// machine-wide executable. Velopack's Shortcuts only knows the current
-    /// install root, so the legacy .lnk files are read and rewritten directly.
-    /// </summary>
+    // Velopack only knows its current root; migrate legacy per-user links directly.
     private static void MigrateLegacyShortcuts()
     {
         var machineExecutable = Environment.ProcessPath;
@@ -596,11 +592,7 @@ public static partial class Program
         }
     }
 
-    /// <summary>
-    /// True when the shortcut still points into the legacy per-user install.
-    /// A shortcut that already points at the machine-wide install is left
-    /// alone so repeated launches do not rewrite it.
-    /// </summary>
+    // Leave machine-wide shortcuts alone on repeated launches.
     private static bool IsLegacyTarget(string target) =>
         LegacyPerUserInstallMigrator.IsUnderLegacyRoot(target);
 }
