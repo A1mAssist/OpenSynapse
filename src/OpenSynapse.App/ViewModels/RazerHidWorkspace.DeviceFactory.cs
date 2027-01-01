@@ -9,38 +9,24 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHidWorkspace
 {
-    private RazerHidDeviceViewModel CreateDeviceViewModel(
-        RazerHidDeviceConnection connection)
+    private RazerHidDeviceViewModel CreateDeviceViewModel(RazerHidDeviceConnection connection)
     {
         RazerHidDeviceViewModel device = new(
             _deviceService ?? throw new InvalidOperationException("RazerHid service is unavailable."),
-            connection,
-            _currentPowerSource,
+            connection, _currentPowerSource,
             (powerState, zone) => ProfileResolver.ResolveRazerHidLighting(
-                GetDeviceProfileDocument(connection),
-                connection.ToDescriptor(),
-                powerState,
+                GetDeviceProfileDocument(connection), connection.ToDescriptor(), powerState,
                 ((byte)zone).ToString(CultureInfo.InvariantCulture),
                 ((byte)connection.Definition.DefaultLedZone).ToString(CultureInfo.InvariantCulture)),
             (powerState, zone, profile, token) => SaveLightingAsync(
-                connection,
-                powerState,
-                zone,
-                profile,
-                token),
-            () => IsLightingEnabled(connection),
-            () => IsChromaOverrideEnabled(connection),
+                connection, powerState, zone, profile, token),
+            () => IsLightingEnabled(connection), () => IsChromaOverrideEnabled(connection),
             (lightingEnabled, chromaOverrideEnabled, token) => SaveLightingSettingsAsync(
-                connection,
-                lightingEnabled,
-                chromaOverrideEnabled,
-                token),
+                connection, lightingEnabled, chromaOverrideEnabled, token),
             _chromaIntegrationEnabled(),
             () => GetDeviceProfileDefinition(connection).Macros,
             () => GetDeviceProfileDefinition(connection),
-            _saveProfileAsync,
-            _getMachineSettings,
-            _saveMachineSettingsAsync,
+            _saveProfileAsync, _getMachineSettings, _saveMachineSettingsAsync,
             () => GetDeviceProfileDocument(connection),
             message => _diagnosticLog.TryWrite("mapping", message),
             (apply, token) => ChromaLightingSettingsApplier?.Invoke(connection.InstanceId, apply, token) ?? apply(),
@@ -76,8 +62,7 @@ public sealed partial class RazerHidWorkspace
         device.KeyboardMappingPolicy = KeyboardMappingPolicy;
         if (CommandDialHost is { } commandDialHost)
         {
-            device.AttachCommandDial(
-                commandDialHost,
+            device.AttachCommandDial(commandDialHost,
                 token => LoadCommandDialSettingsAsync(connection, token),
                 (settings, token) => SaveCommandDialSettingsAsync(connection, settings, token));
         }

@@ -16,10 +16,8 @@ public sealed partial class RazerHidWorkspace
     internal void InvalidateInitialLightingRestore() => _restoredLightingEndpoints.Clear();
 
     internal async Task RestoreInitialLightingAsync(
-        IReadOnlyList<RazerHidDeviceConnection> connections,
-        CancellationToken cancellationToken,
-        IReadOnlySet<string>? excludedInstanceIds = null,
-        PowerSourceKind? powerSource = null)
+        IReadOnlyList<RazerHidDeviceConnection> connections, CancellationToken cancellationToken,
+        IReadOnlySet<string>? excludedInstanceIds = null, PowerSourceKind? powerSource = null)
     {
         if (LightingHardwareControlPolicy.IsDisabled)
         {
@@ -64,8 +62,7 @@ public sealed partial class RazerHidWorkspace
         {
             // A tray start has no selected device, so nothing used to replay the
             // saved lighting profiles until the user clicked a row.
-            _diagnosticLog.TryWrite(
-                "razer-hid",
+            _diagnosticLog.TryWrite("razer-hid",
                 $"initial lighting restore for {pending.Length} new device(s): " +
                 string.Join(",", pending.Select(connection => $"{connection.Definition.ProductId:X4}")) +
                 $"; power={powerSource?.ToString() ?? "unknown"}");
@@ -76,8 +73,7 @@ public sealed partial class RazerHidWorkspace
                 failedEndpoints.AddRange(pending
                     .Where(connection => failedInstanceIds.Contains(connection.InstanceId))
                     .Select(EndpointKey));
-                _diagnosticLog.TryWrite(
-                    "razer-hid",
+                _diagnosticLog.TryWrite("razer-hid",
                     $"initial lighting restore failed for {failedEndpoints.Count} device(s); will retry");
             }
         }
@@ -114,11 +110,8 @@ public sealed partial class RazerHidWorkspace
         selected.HasRunningSoftwareLighting;
 
     private async Task<bool> SaveLightingAsync(
-        RazerHidDeviceConnection connection,
-        PowerSourceKind powerState,
-        RazerHidLedZone zone,
-        LightingProfile profile,
-        CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, PowerSourceKind powerState, RazerHidLedZone zone,
+        LightingProfile profile, CancellationToken cancellationToken)
     {
         var active = GetDeviceProfileDefinition(connection);
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
@@ -187,11 +180,8 @@ public sealed partial class RazerHidWorkspace
     }
 
     private async Task<bool> SaveLightingBrightnessAsync(
-        RazerHidDeviceConnection connection,
-        PowerSourceKind powerState,
-        RazerHidLedZone zone,
-        LightingProfile editorProfile,
-        CancellationToken cancellationToken)
+        RazerHidDeviceConnection connection, PowerSourceKind powerState, RazerHidLedZone zone,
+        LightingProfile editorProfile, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!editorProfile.Parameters.TryGetValue("brightness", out var rawBrightness) ||
@@ -225,11 +215,8 @@ public sealed partial class RazerHidWorkspace
     /// the inverse edit for a failed or cancelled persistence attempt.
     /// </summary>
     internal static Action SetLightingBrightness(
-        ProfileDefinition active,
-        RazerHidDeviceConnection connection,
-        PowerSourceKind powerState,
-        RazerHidLedZone zone,
-        byte brightness,
+        ProfileDefinition active, RazerHidDeviceConnection connection, PowerSourceKind powerState,
+        RazerHidLedZone zone, byte brightness,
         LightingProfile? fallbackProfile = null)
     {
         var key = ProfileResolver.GetDeviceKey(connection.ToDescriptor());
@@ -375,9 +362,7 @@ public sealed partial class RazerHidWorkspace
     private LightingProfile? ResolveLightingProfile(
         RazerHidDeviceConnection connection, RazerHidLedZone zone) =>
         ProfileResolver.ResolveRazerHidLighting(
-            GetDeviceProfileDocument(connection),
-            connection.ToDescriptor(),
-            _currentPowerSource(),
+            GetDeviceProfileDocument(connection), connection.ToDescriptor(), _currentPowerSource(),
             ((byte)zone).ToString(CultureInfo.InvariantCulture),
             ((byte)connection.Definition.DefaultLedZone).ToString(CultureInfo.InvariantCulture));
 
@@ -388,10 +373,8 @@ public sealed partial class RazerHidWorkspace
          bool.TryParse(raw, out var enabled) && !enabled);
 
     private static void MigrateLegacyLighting(
-        LightingProfile legacy,
-        IDictionary<string, LightingProfile> zones,
-        string zoneKey,
-        string defaultZoneKey)
+        LightingProfile legacy, IDictionary<string, LightingProfile> zones,
+        string zoneKey, string defaultZoneKey)
     {
         if (legacy is null ||
             legacy.Parameters is null ||
