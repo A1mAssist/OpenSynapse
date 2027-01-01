@@ -86,8 +86,9 @@ internal static class HidEndpointGate
     {
         var pending = (Worker: task, Since: Environment.TickCount64);
         Pending[devicePath] = pending;
-        _ = task.ContinueWith(_ =>
+        _ = task.ContinueWith(completed =>
         {
+            _ = completed.Exception;
             Pending.TryRemove(new(devicePath, pending));
             maintenance.Dispose();
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
