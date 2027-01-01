@@ -196,7 +196,6 @@ public sealed partial class RazerHidDeviceService
         }
 
         var buttonList = RazerHidMappingProtocol.GetButtonList();
-        var unsupported = false;
         var candidate = definition.Category == DeviceCategory.Keyboard &&
             RazerHostKeyboardCatalog.IsCandidate(definition.ProductId);
         var listRejected = false;
@@ -207,7 +206,6 @@ public sealed partial class RazerHidDeviceService
                 cancellationToken,
                 observed: (_, error) =>
                 {
-                    unsupported = error is NotSupportedException;
                     listRejected = error is RazerCommandUnsupportedException;
                 })
                 .ConfigureAwait(false))
@@ -224,7 +222,6 @@ public sealed partial class RazerHidDeviceService
                 // Some keyboards answer the key-assignment table, not the button-list GET.
                 return true;
             }
-            unsupported |= keyProbe.Unsupported;
             keysRejected = keyProbe.AllRejected;
         }
 
@@ -248,7 +245,8 @@ public sealed partial class RazerHidDeviceService
         // Only three explicit 0x05 responses justify taking over input. Retry ambiguous probes.
         if (candidate && listRejected && keysRejected && assignmentRejected)
             _mappingProbeUnavailable.TryAdd(probeKey, MissingMapping.HostKeyboard);
-        else if (!candidate && !assignmentProbe && unsupported)
+        else if (!candidate && listRejected && assignmentRejected &&
+                 (definition.Category != DeviceCategory.Keyboard || keysRejected))
             _mappingProbeUnavailable.TryAdd(probeKey, MissingMapping.Unavailable);
 
         return assignmentProbe;

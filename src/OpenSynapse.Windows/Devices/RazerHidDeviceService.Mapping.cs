@@ -696,12 +696,11 @@ public sealed partial class RazerHidDeviceService
         }
     }
 
-    private async Task<(bool Supported, bool Unsupported, bool AllRejected)> ProbeKeyAssignmentAsync(
+    private async Task<(bool Supported, bool AllRejected)> ProbeKeyAssignmentAsync(
         RazerHidDeviceDefinition definition,
         string devicePath,
         CancellationToken cancellationToken)
     {
-        var unsupported = false;
         var allRejected = true;
 
         var analog = definition.ProductId is 0x0266 or 0x0282;
@@ -762,16 +761,15 @@ public sealed partial class RazerHidDeviceService
                     }, cancellationToken,
                     observed: (_, error) =>
                     {
-                        unsupported |= error is NotSupportedException;
                         allRejected &= error is RazerCommandUnsupportedException;
                     })
                     .ConfigureAwait(false))
             {
-                return (true, unsupported, false);
+                return (true, false);
             }
         }
 
-        return (false, unsupported, allRejected);
+        return (false, allRejected);
     }
 
     public async Task<IReadOnlyList<byte>> GetMappingButtonIdsAsync(
