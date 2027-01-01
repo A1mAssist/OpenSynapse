@@ -12,14 +12,13 @@ public sealed partial class RazerHidKrakenViewModel
 {
     private ThxHeadsetStatus? _thxStatus;
     private bool _thxBusy;
+    private Task _thxRefresh = Task.CompletedTask;
     private string _thxErrorText = string.Empty;
 
     public DownloadProgressState ThxProgress { get; } = new();
 
-    private ThxHeadsetStatus ThxStatus => _thxStatus ??=
-        ThxHeadsetAdmission.IsSupported(Connection.ProductId)
-            ? ThxHeadsetAdmission.Check(Connection.ProductId)
-            : new ThxHeadsetStatus(ThxHeadsetAvailability.UnsupportedDevice, null);
+    private ThxHeadsetStatus ThxStatus => _thxStatus ??
+        new ThxHeadsetStatus(ThxHeadsetAvailability.UnsupportedDevice, null);
 
     public Visibility ThxVisibility => ThxHeadsetAdmission.IsSupported(Connection.ProductId)
         ? Visibility.Visible
@@ -48,6 +47,7 @@ public sealed partial class RazerHidKrakenViewModel
         };
 
     public Visibility ThxInstallerVisibility =>
+        _thxStatus is not null &&
         (ThxStatus.Availability is not (ThxHeadsetAvailability.Available or
             ThxHeadsetAvailability.InstalledButInactive) ||
             (ThxStatus.Availability == ThxHeadsetAvailability.InstalledButInactive &&
@@ -57,7 +57,7 @@ public sealed partial class RazerHidKrakenViewModel
             : Visibility.Collapsed;
 
     public bool CanInstallThx =>
-        !_thxBusy &&
+        !_thxBusy && _thxStatus is not null &&
         (ThxStatus.Availability is not (ThxHeadsetAvailability.Available or
             ThxHeadsetAvailability.InstalledButInactive) ||
             (ThxStatus.Availability == ThxHeadsetAvailability.InstalledButInactive &&
@@ -112,23 +112,36 @@ public sealed partial class RazerHidKrakenViewModel
         }
     }
 
-    public async Task RefreshThxAsync(CancellationToken cancellationToken = default)
-    {
-        _thxErrorText = string.Empty;
-        if (ThxHeadsetAdmission.Check(Connection.ProductId) is { RebootRequired: true } rebootStatus)
-        {
-            _thxStatus = await ThxHeadsetAdmission.TryClearPendingRebootAsync(
-                Connection.ProductId,
-                Connection.ContainerId,
-                diagnostic: null,
-                cancellationToken).ConfigureAwait(true) ?? rebootStatus;
-            NotifyStateChanged();
-            return;
-        }
+    public Task RefreshThxAsync(CancellationToken cancellationToken = default) =>
+        _thxBusy ? _thxRefresh : _thxRefresh = RefreshThxCoreAsync(cancellationToken);
 
-        _thxStatus = await ThxHeadsetAdmission
-            .CheckAsync(Connection.ProductId, cancellationToken)
-            .ConfigureAwait(true);
+    private async Task RefreshThxCoreAsync(CancellationToken cancellationToken)
+    {
+        _thxBusy = true;
+        _thxErrorText = string.Empty;
         NotifyStateChanged();
+        try
+        {
+            var status = await Task.Run(async () =>
+            {
+                if (ThxHeadsetAdmission.Check(Connection.ProductId) is { RebootRequired: true } rebootStatus)
+                    return await ThxHeadsetAdmission.TryClearPendingRebootAsync(
+                        Connection.ProductId, Connection.ContainerId, diagnostic: null, cancellationToken)
+                        .ConfigureAwait(false) ?? rebootStatus;
+                return await ThxHeadsetAdmission.CheckAsync(Connection.ProductId, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _thxStatus = status;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _thxErrorText = error.Message;
+            throw;
+        }
+        finally
+        {
+            _thxBusy = false;
+            NotifyStateChanged();
+        }
     }
 }

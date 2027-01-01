@@ -57,3 +57,9 @@ dotnet test tests/OpenSynapse.Core.Tests/OpenSynapse.Core.Tests.csproj --no-rest
 
 - `SettingAutoApply` 仍在 UI 校验输入和捕获提交，不把 VM 委托整个搬到线程池。`CanRefreshValues` 阻止回读覆盖排队、在途及失败待重试的草稿；较新编辑进入防抖后，旧完成不能恢复成功、错误或重试反馈。硬件指令继续走既有 Windows 调度入口。
 - 本机私有 `QaDraftBoundary` 已随原设置自动入口通过，覆盖排队时回读保护、慢写期间继续编辑、新草稿与旧失败反馈隔离；连同原分组输入、防抖、换设备、卸载、队列及失败重试共十项全 PASS，进程退出码 0。使用上述统一 Debug 构建，不另建验证平台。
+
+### 10：Cooling Pad 与 Kraken 附加刷新不挡导航
+
+- Cooling Pad 绑定后由 MainViewModel 观察刷新完成和异常；与 Kiyo 复用同一观察入口，以应用寿命完成 rediscovery、初始化及原有回放。晚到的断开仅更新设备列表，不直接切换页面。Kraken 的导航选择与初始化令牌分开，省略新参数时保留原取消契约；附加 THX 检查由 workspace 观察，不参与导航等待。THX 属性只呈现已取得的状态，冷检查在 worker 完成，同一检查不重复启动；旧 VM 的错误不改当前页提示。
+- 原私有导航入口 `CheckDeviceRace` 已通过，进程退出码 0；包含 Cooling Pad 慢连接期间可切页、控件保持禁用、离页不取消初始化，以及 Kraken 附加 THX 阻塞不挡导航、晚到失败不改当前页的新增用例。使用同一冻结候选的统一 Debug 构建；没有新增公开测试或验证平台。
+- 结构预算未提高：`DevicesPage.RazerHid.cs` 为 599/600，`RazerHidWorkspace` 类族为 4458/4458，`LightingStudioViewModel` 类族为 5021/5025；本组 `MainViewModel.Devices.cs` 净减 5 行，MainViewModel 类族剩余 3 行已由主线程收敛。Release 关闭私有 QA 的最终构建由主线程执行；真机拔插、断网和休眠仍待实机验收。

@@ -231,35 +231,30 @@ public sealed partial class MainViewModel
         await RefreshAccessoryAsync("ap-ble", RefreshApBleAsync, cancellationToken);
     }
 
-    // Camera initialization can replay settings. Only device membership, never a page,
-    // should change if the read finishes after the user navigates away.
-    internal async Task RefreshSelectedKiyoAsync(CancellationToken lifetime)
-    {
-        if (Kiyo.IsBusy || lifetime.IsCancellationRequested) return;
-        var identity = Kiyo.Identity;
-        try { await RefreshAccessoryAsync("kiyo", Kiyo.RefreshAsync, lifetime); }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
-        if (!lifetime.IsCancellationRequested && Volatile.Read(ref _disposed) == 0 &&
-            (!Kiyo.IsConnected || Kiyo.Identity != identity)) RefreshDeviceLists();
-    }
+    internal Task RefreshSelectedKiyoAsync(CancellationToken lifetime) =>
+        Kiyo.IsBusy ? Task.CompletedTask : RefreshAccessoryAsync(
+            "kiyo", Kiyo.RefreshAsync, lifetime, () => Kiyo.IsConnected ? Kiyo.Identity : null);
+
+    internal Task RefreshSelectedCoolingPadAsync(CancellationToken lifetime) =>
+        CoolingPad.IsBusy ? Task.CompletedTask : RefreshAccessoryAsync(
+            "cooling-pad", CoolingPad.RefreshAsync, lifetime, () => CoolingPad.IsConnected ? CoolingPad.Identity : null);
 
     private async Task RefreshAccessoryAsync(
         string label,
         Func<CancellationToken, Task> refresh,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<string?>? getIdentity = null)
     {
-        try
-        {
-            await refresh(cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception)
+        if (getIdentity is not null && cancellationToken.IsCancellationRequested) return;
+        var identity = getIdentity?.Invoke();
+        try { await refresh(cancellationToken); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && getIdentity is not null) { return; }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _diagnosticLog.TryWrite("devices", $"{label} refresh failed: {exception}");
         }
+        // Initialization may replay settings; late completion only changes device membership.
+        if (getIdentity is not null && !cancellationToken.IsCancellationRequested && Volatile.Read(ref _disposed) == 0 &&
+            (getIdentity() is not { } current || current != identity)) RefreshDeviceLists();
     }
 
     private IEnumerable<AccessoryDiagnostic> ReadAccessoryDiagnostics()

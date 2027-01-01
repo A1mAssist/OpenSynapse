@@ -84,10 +84,10 @@ public sealed partial class DevicesPage : UserControl
                 break;
             case RazerHidKrakenDeviceRowViewModel row:
                 SelectDevice("kraken");
-                await ViewModel.RazerHid.SelectKrakenAsync(row, token);
+                await ViewModel.RazerHid.SelectKrakenAsync(row, token, Lifetime);
                 token.ThrowIfCancellationRequested();
                 if (ViewModel.RazerHid.SelectedKraken is { } kraken && ReferenceEquals(kraken.Connection, row.Connection))
-                    await kraken.RefreshThxAsync(token);
+                    _ = ViewModel.RazerHid.RefreshKrakenThxAsync(kraken, Lifetime);
                 break;
             case BlackSharkDeviceRowViewModel row:
                 SelectDevice("blackshark");
@@ -128,10 +128,9 @@ public sealed partial class DevicesPage : UserControl
                 await ViewModel.SelectApBleHeadsetAsync(row, token);
                 break;
             case RazerCoolingPadViewModel pad:
+                if (!ReferenceEquals(pad, ViewModel.CoolingPad) || !pad.IsConnected) { SelectDevice("none"); break; }
                 SelectDevice("coolingpad");
-                await pad.RefreshAsync(token);
-                token.ThrowIfCancellationRequested();
-                if (!pad.IsConnected) SelectDevice("none");
+                _ = ViewModel.RefreshSelectedCoolingPadAsync(Lifetime);
                 break;
             case RazerKiyoViewModel kiyo:
                 if (!ReferenceEquals(kiyo, ViewModel.Kiyo) || !kiyo.IsConnected) { SelectDevice("none"); break; }
@@ -175,7 +174,8 @@ public sealed partial class DevicesPage : UserControl
         await (SelectedRazerHidKraken?.InstallThxComponentsAsync(Lifetime) ?? Task.CompletedTask);
 
     private async void RazerHidKrakenRefreshThxClick(object sender, RoutedEventArgs e) =>
-        await (SelectedRazerHidKraken?.RefreshThxAsync(Lifetime) ?? Task.CompletedTask);
+        await (SelectedRazerHidKraken is { } device
+            ? ViewModel.RazerHid.RefreshKrakenThxAsync(device, Lifetime) : Task.CompletedTask);
 
     private RazerHidDeviceViewModel? SelectedRazerHidDevice =>
         (DataContext as MainViewModel)?.RazerHid?.SelectedDevice;

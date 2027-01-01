@@ -517,23 +517,14 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             {
                 var selectedKrakenId = SelectedKraken?.InstanceId;
                 KrakenDevices.Clear();
-                foreach (var connection in krakenConnections)
-                {
-                    KrakenDevices.Add(new RazerHidKrakenDeviceRowViewModel(connection));
-                }
+                foreach (var connection in krakenConnections) KrakenDevices.Add(new RazerHidKrakenDeviceRowViewModel(connection));
                 var selectedKraken = KrakenDevices.FirstOrDefault(row =>
                     StringComparer.OrdinalIgnoreCase.Equals(row.Connection.InstanceId, selectedKrakenId));
                 SelectedKraken = selectedKraken is null
                     ? null
-                    : new RazerHidKrakenViewModel(
-                        _specialLightingService,
-                        selectedKraken.Connection,
-                        _getProfile,
-                        _saveProfileAsync);
+                    : new(_specialLightingService, selectedKraken.Connection, _getProfile, _saveProfileAsync);
                 if (SelectedKraken is { } kraken)
-                {
                     await kraken.LoadSerialAsync(cancellationToken);
-                }
             }
         }
 
@@ -624,7 +615,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         }
     }
 
-    public async Task SelectKrakenAsync(RazerHidKrakenDeviceRowViewModel row, CancellationToken token = default)
+    public async Task SelectKrakenAsync(RazerHidKrakenDeviceRowViewModel row,
+        CancellationToken token = default, CancellationToken? initializationToken = null)
     {
         if (_specialLightingService is null) return;
         RazerHidKrakenViewModel selected;
@@ -637,7 +629,15 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             SelectedKraken = selected = new(_specialLightingService, row.Connection, _getProfile, _saveProfileAsync);
         }
         finally { _selectionGate.Release(); }
-        await selected.LoadSerialAsync(token);
+        // Serial discovery also replays the saved profile; leaving the page only cancels selection.
+        await selected.LoadSerialAsync(initializationToken ?? token);
+    }
+
+    internal async Task RefreshKrakenThxAsync(RazerHidKrakenViewModel device, CancellationToken lifetime)
+    {
+        try { await device.RefreshThxAsync(lifetime); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception error) { _diagnosticLog.TryWrite("kraken", $"THX refresh failed: {error}"); }
     }
 
     [NotProfileScoped]
