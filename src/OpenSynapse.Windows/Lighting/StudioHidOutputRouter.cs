@@ -114,7 +114,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (Volatile.Read(ref _stopped) != 0 || !IsSelected(instanceId)) return false;
+            if (Volatile.Read(ref _shutdown) != 0 || Volatile.Read(ref _stopped) != 0 || !IsSelected(instanceId)) return false;
             // Keep the desired value even while the endpoint is asleep or not yet
             // enumerated. A later output inherits it instead of reverting to 100%.
             _desiredBrightness[instanceId] = brightness;
@@ -646,7 +646,7 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
         _connections().Any(current => current.IsReady && MatchesEndpoint(current, target));
 
     private bool IsTarget(RazerHidDeviceConnection connection) =>
-        IsSelected(connection.InstanceId) &&
+        Volatile.Read(ref _shutdown) == 0 && IsSelected(connection.InstanceId) &&
         connection.IsReady && !connection.IsDisconnected &&
         _isEnabled(connection) &&
         _isOverrideEnabled(connection) &&

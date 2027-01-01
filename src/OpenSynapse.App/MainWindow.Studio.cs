@@ -438,9 +438,9 @@ public sealed partial class MainWindow
             inputProvider: (rows, columns) => sampler.Sample(rows, columns),
             brightnessProvider: _viewModel.RazerHid.GetSavedLightingBrightness);
         router.BeforeTakeOverAsync = _viewModel.RazerHid.PrepareStudioLightingAsync;
+        _viewModel.RazerHid.StopStudioLightingForShutdownAsync = router.StopForShutdownAsync;
         router.UseBaselineAsync = _viewModel.RazerHid.UseStudioBaselineAsync;
-        router.IsOutputSuspended = id =>
-            _viewModel.Refresh.IsMouseLightingSuspended(id) ||
+        router.IsOutputSuspended = id => _viewModel.Refresh.IsMouseLightingSuspended(id) ||
             _viewModel.Accessories.IsKeyboardWirelessIdle(id);
         _viewModel.RazerHid.BrightnessStudioApplier = async (instanceId, zone, brightness, token) =>
         {

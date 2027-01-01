@@ -4,6 +4,18 @@ namespace OpenSynapse.Windows.Lighting;
 
 public sealed partial class StudioHidOutputRouter
 {
+    private int _shutdown;
+
+    /// <summary>Drain frames without restoring a lit baseline during confirmed session end.</summary>
+    public async Task StopForShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        Volatile.Write(ref _shutdown, 1);
+        await Task.WhenAll(_outputs.Values.Select(output =>
+            output.Queue?.StopAsync() ?? Task.CompletedTask)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _applyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _applyGate.Release();
+    }
+
     public IReadOnlyCollection<string> OwnedInstanceIds =>
         _outputs.Where(pair => pair.Value.Touched).Select(pair => pair.Key).ToArray();
 
@@ -40,13 +52,15 @@ public sealed partial class StudioHidOutputRouter
     private async Task<bool> RestoreTargetAsync(RazerHidDeviceConnection current,
         RazerHidLightingBaseline? baseline, bool applyFallback, List<string> failures, CancellationToken cancellationToken)
     {
+        if (Volatile.Read(ref _shutdown) != 0) return true;
         var restore = RestoreTargetsAsync;
         if (restore is not null)
         {
             var useBaseline = UseBaselineAsync is { } lookup && await lookup(current).ConfigureAwait(false);
             // The card lookup may yield to the UI while the endpoint changes or sleeps.
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsCurrentEndpoint(current) || IsOutputSuspended?.Invoke(current.InstanceId) == true) return false;
+            if (Volatile.Read(ref _shutdown) != 0 || !IsCurrentEndpoint(current) ||
+                IsOutputSuspended?.Invoke(current.InstanceId) == true) return false;
             if (!useBaseline)
             {
                 await restore([current.InstanceId]).ConfigureAwait(false);

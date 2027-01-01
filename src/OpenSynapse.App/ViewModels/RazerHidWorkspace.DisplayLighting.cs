@@ -35,6 +35,7 @@ public sealed partial class RazerHidWorkspace
         await _displayLightingGate.WaitAsync().ConfigureAwait(true);
         try
         {
+            if (_lightingShutdown) return;
             _displayLightingAvailable = available;
             if (!available && _mouseDockLighting is not null)
                 await _mouseDockLighting.SuspendAsync(null).ConfigureAwait(false);

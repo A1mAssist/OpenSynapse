@@ -29,6 +29,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Shutdown lighting**: stop Lighting Studio and Chroma frames before turning peripherals off, without restoring a lit effect afterward. A stalled stop no longer consumes the entire shutdown lighting timeout.
 - **Blade GPU tuning**: restoring an already-unlocked GPU clock ceiling no longer runs an unnecessary NVIDIA reset command. Resetting an existing ceiling still works, and tuning failures retain the driver's error details.
 - **Blade 18 (2025)**: restored the supported Max CPU level in Custom mode, including profile saving and replay. Other models keep their existing CPU levels.
 - **Blade Intel XTU**: fixed disappearing XTU controls on Blade 18 (2025) and premature write failures while the firmware was still applying changes. If Windows repeatedly denies access, OpenSynapse uses its installed service to reach XTU. Auto returns power-limit control to the EC instead of replaying saved watt readings. Leaving manual tuning also restores saved XTU controls without overwriting the EC's limits.

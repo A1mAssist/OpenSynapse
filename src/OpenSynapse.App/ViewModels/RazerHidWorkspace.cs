@@ -20,6 +20,8 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
 {
     /// <summary>Set while the Lighting Studio output pump owns the devices.</summary>
     internal Func<bool>? StudioLightingActive { get; set; }
+    internal Func<CancellationToken, Task>? StopStudioLightingForShutdownAsync { get; set; }
+    private volatile bool _lightingShutdown;
     internal Func<string, RazerHidLedZone, byte, CancellationToken, Task<bool>>?
         BrightnessStudioApplier { get; set; }
 
@@ -704,7 +706,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             if (SelectedDevice is { } selected && ids.Contains(selected.InstanceId))
                 await selected.StopLightingRuntimeAsync(CancellationToken.None, restore: false);
             await _softwareLightingOwner.StopAllAsync(CancellationToken.None, restore: false, instanceIds: ids);
-            if (LightingHardwareControlPolicy.IsDisabled ||
+            if (_lightingShutdown || LightingHardwareControlPolicy.IsDisabled ||
                 _deviceService is null ||
                 CurrentConnections.FirstOrDefault(connection =>
                     connection.IsReady && ids.Contains(connection.InstanceId)) is not { } connection) return;
@@ -801,21 +803,16 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
             ? Task.CompletedTask
             : _chromaFrameSink?.RestoreAsync(cancellationToken, restoreLighting) ?? Task.CompletedTask;
 
-    /// <summary>
-    /// Session ending runs on the UI thread, so the HID writes happen on a worker
-    /// with a bounded wait. A device that does not answer must not delay shutdown.
-    /// </summary>
+    /// <summary>Session-end HID writes run on a worker with a bounded wait, never delaying shutdown indefinitely.</summary>
     internal void TurnOffLightingForShutdown(TimeSpan timeout)
     {
-        if (LightingHardwareControlPolicy.IsDisabled)
-        {
-            return;
-        }
-        if (_deviceService is null)
+        if (LightingHardwareControlPolicy.IsDisabled || _deviceService is null)
         {
             return;
         }
 
+        _lightingShutdown = true;
+        _displayLightingAvailable = false;
         var connections = CurrentConnections;
         var selected = SelectedDevice;
         var cancellation = new CancellationTokenSource(timeout);
@@ -861,20 +858,21 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         var turnedOff = 0;
         try
         {
-            await RunShutdownStepAsync(
+            await Task.WhenAll(RunShutdownStepAsync(
                 "mouse dock lighting suspend",
                 TimeSpan.FromMilliseconds(350),
-                async token =>
-                {
-                    if (_mouseDockLighting is not null)
-                        await _mouseDockLighting.SuspendAsync(null, token).ConfigureAwait(false);
-                },
-                cancellationToken).ConfigureAwait(false);
-            await RunShutdownStepAsync(
+                token => _mouseDockLighting?.SuspendAsync(null, token) ?? Task.CompletedTask, cancellationToken),
+            RunShutdownStepAsync(
+                "Studio lighting stop", TimeSpan.FromMilliseconds(700),
+                token => StopStudioLightingForShutdownAsync?.Invoke(token) ?? Task.CompletedTask, cancellationToken),
+            RunShutdownStepAsync(
+                "Chroma lighting stop", TimeSpan.FromMilliseconds(700),
+                token => RestoreChromaFrameSinkAsync(token, restoreLighting: false), cancellationToken),
+            RunShutdownStepAsync(
                 "software lighting stop",
                 TimeSpan.FromMilliseconds(700),
                 token => _softwareLightingOwner.StopAllAsync(token, restore: false),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken)).ConfigureAwait(false);
             if (selected is not null)
             {
                 await RunShutdownStepAsync(
@@ -949,7 +947,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
         stepTimeout.CancelAfter(timeout);
         try
         {
-            await step(stepTimeout.Token).ConfigureAwait(false);
+            await step(stepTimeout.Token).WaitAsync(stepTimeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stepTimeout.IsCancellationRequested)
         {
@@ -1155,7 +1153,7 @@ public sealed partial class RazerHidWorkspace : INotifyPropertyChanged, IAsyncDi
     }
 
     internal bool IsLightingEnabled(RazerHidDeviceConnection connection) =>
-        GetDeviceSettings(connection).LightingEnabled ?? true;
+        !_lightingShutdown && (GetDeviceSettings(connection).LightingEnabled ?? true);
 
     internal bool IsChromaOverrideEnabled(RazerHidDeviceConnection connection) =>
         GetDeviceSettings(connection).ChromaOverrideEnabled ?? true;
