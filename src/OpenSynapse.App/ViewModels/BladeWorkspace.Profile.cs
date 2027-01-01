@@ -151,13 +151,25 @@ public sealed partial class BladeWorkspace
 
     internal BladeProfileSettings EffectiveCpuPowerProfile => ResolvedPerformanceProfile(CurrentPowerSource);
 
-    internal Task<CpuPowerLimitApplyResult> ApplyCpuPowerIntentAsync(CpuPowerLimitProfileIntent intent,
+    internal async Task<CpuPowerLimitApplyResult> ApplyCpuPowerIntentAsync(CpuPowerLimitProfileIntent intent,
         BladePerformanceMode? mode, CancellationToken token, bool replay = false, bool firmwareReset = false)
     {
-        var devices = ActiveDescriptors.Where(d => d.ProductId == BladeProductId).ToArray();
+        var pid = BladeProductId;
+        var confirmed = ConfirmedPerformanceMode;
+        var version = PerformanceModeEditVersion;
+        var devices = ActiveDescriptors.Where(d => d.ProductId == pid).ToArray();
         var pad = CoolingPadConnected;
-        return CpuPowerLimitApplication.ApplyAsync(BladeProductId, mode, intent, token,
-            (current, ct) => CpuPowerLimitApplication.ResetAutomaticAsync(_deviceTelemetryReader, devices, current, pad, ct),
-            replay, firmwareReset);
+        // EC restoration also writes the mode, levels and fan targets.
+        await _deviceOperationGate.WaitAsync(token);
+        try
+        {
+            if (IsDisposed || pid != BladeProductId || confirmed != ConfirmedPerformanceMode ||
+                version != PerformanceModeEditVersion || !devices.SequenceEqual(ActiveDescriptors.Where(d => d.ProductId == pid)))
+                throw new InvalidOperationException(AppStrings.Text("CpuPowerLimitUnavailable"));
+            return await CpuPowerLimitApplication.ApplyAsync(pid, mode, intent, token,
+                (current, ct) => CpuPowerLimitApplication.ResetAutomaticAsync(_deviceTelemetryReader, devices, current, pad, ct),
+                replay, firmwareReset);
+        }
+        finally { _deviceOperationGate.Release(); }
     }
 }
