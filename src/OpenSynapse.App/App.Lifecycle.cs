@@ -256,7 +256,11 @@ public partial class App
         }
     }
 
-    internal async Task ApplyUpdateAndRestartAsync(UpdateManager updateManager, VelopackAsset release)
+    internal Task ApplyUpdateAndRestartAsync(UpdateManager updateManager, VelopackAsset release) =>
+        (_window ?? throw new InvalidOperationException("The update window is unavailable."))
+            .PrepareUpdateAsync(() => ApplyUpdateCoreAsync(updateManager, release));
+
+    private async Task ApplyUpdateCoreAsync(UpdateManager updateManager, VelopackAsset release)
     {
         if (_audioMuteViewModel is null)
         {

@@ -226,5 +226,6 @@ public sealed partial class SettingsPage
             SetUpdateBusy(false);
             SetUpdateStatus(AppStrings.FormatText("UpdateApplyFailed", exception.Message));
         }
+        finally { SetUpdateBusy(false); }
     }
 }

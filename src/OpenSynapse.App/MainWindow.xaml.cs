@@ -259,6 +259,25 @@ public sealed partial class MainWindow : Window
         finally { _exitPreparing = false; }
     });
 
+    internal Task PrepareUpdateAsync(Func<Task> apply)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_dispatcherQueue.TryEnqueue(async () =>
+        {
+            if (_exitRequested || _exitPreparing) { completion.SetResult(); return; }
+            _exitPreparing = true;
+            try
+            {
+                if (_macroEditorWindow is not { } editor || await editor.PrepareCloseAsync())
+                    await apply();
+                completion.SetResult();
+            }
+            catch (Exception error) { completion.SetException(error); }
+            finally { _exitPreparing = false; }
+        })) completion.SetException(new InvalidOperationException("The window is closing; the update was not started."));
+        return completion.Task;
+    }
+
     private void RestoreAndActivate()
     {
         AppWindow.IsShownInSwitchers = true;
