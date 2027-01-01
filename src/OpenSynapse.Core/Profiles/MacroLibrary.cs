@@ -34,24 +34,23 @@ public static class MacroLibrary
 
         foreach (var profile in OrderedProfiles(document, skipActive: true))
         {
-            foreach (var macro in profile.Macros)
+            // Remapping a callee can also split an otherwise identical caller, including cycles.
+            while (true)
             {
-                var existing = Find(document.MacroLibrary, macro.Id);
-                if (existing is null)
+                var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var macro in profile.Macros)
                 {
-                    document.MacroLibrary.Add(ClonePayload(macro, macro.Id));
-                    continue;
+                    if (Find(document.MacroLibrary, macro.Id) is not { } existing || SamePayload(existing, macro)) continue;
+                    var replacement = Guid.NewGuid().ToString("N");
+                    ids.Add(macro.Id, replacement);
+                    macro.Id = replacement;
                 }
-
-                if (SamePayload(existing, macro))
-                {
-                    continue;
-                }
-
-                // Same id, different steps: an older per-profile setup. Keep both.
-                macro.Id = Guid.NewGuid().ToString("N");
-                document.MacroLibrary.Add(ClonePayload(macro, macro.Id));
+                if (ids.Count == 0) break;
+                ProfileTransfer.RewriteMacroReferences(profile, ids);
             }
+            foreach (var macro in profile.Macros)
+                if (Find(document.MacroLibrary, macro.Id) is null)
+                    document.MacroLibrary.Add(ClonePayload(macro, macro.Id));
         }
 
         Rebuild(document);
