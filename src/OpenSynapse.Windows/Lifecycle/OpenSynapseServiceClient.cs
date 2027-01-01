@@ -229,7 +229,11 @@ public static partial class OpenSynapseServiceClient
     public static async Task<bool> TrySetGpuClockOffsetAsync(
         int coreOffsetMhz,
         int memoryOffsetMhz,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        (await ApplyGpuClockOffsetAsync(coreOffsetMhz, memoryOffsetMhz, cancellationToken).ConfigureAwait(false)).Applied;
+
+    public static async Task<(bool Applied, string? Error)> ApplyGpuClockOffsetAsync(
+        int coreOffsetMhz, int memoryOffsetMhz, CancellationToken cancellationToken = default)
     {
         var request = new OpenSynapseServiceRequest(
             OpenSynapseServiceProtocol.Version,
@@ -239,7 +243,7 @@ public static partial class OpenSynapseServiceClient
             MemoryOffsetMhz: memoryOffsetMhz);
 
         var response = await SendForResponseAsync(request, cancellationToken).ConfigureAwait(false);
-        return response?.Outcome == DedicatedGpuSwitchOutcome.Success;
+        return (response?.Outcome == DedicatedGpuSwitchOutcome.Success, response?.Error);
     }
 
     /// <summary>
@@ -268,7 +272,11 @@ public static partial class OpenSynapseServiceClient
     /// <summary>Applies the GPU core clock ceiling through the machine-wide service.</summary>
     public static async Task<bool> TrySetGpuClockLimitAsync(
         int megahertz,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        (await ApplyGpuClockLimitAsync(megahertz, cancellationToken).ConfigureAwait(false)).Applied;
+
+    public static async Task<(bool Applied, string? Error)> ApplyGpuClockLimitAsync(
+        int megahertz, CancellationToken cancellationToken = default)
     {
         var request = new OpenSynapseServiceRequest(
             OpenSynapseServiceProtocol.Version,
@@ -277,7 +285,7 @@ public static partial class OpenSynapseServiceClient
             ClockLimitMhz: megahertz);
 
         var response = await SendForResponseAsync(request, cancellationToken).ConfigureAwait(false);
-        return response?.Outcome == DedicatedGpuSwitchOutcome.Success;
+        return (response?.Outcome == DedicatedGpuSwitchOutcome.Success, response?.Error);
     }
 
     /// <summary>

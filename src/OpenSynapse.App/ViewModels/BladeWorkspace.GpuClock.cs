@@ -298,10 +298,11 @@ public sealed partial class BladeWorkspace
                 {
                     try
                     {
-                        if (!await OpenSynapseServiceClient.TrySetGpuClockOffsetAsync(
-                                core, memory, cancellationToken))
+                        var result = await OpenSynapseServiceClient.ApplyGpuClockOffsetAsync(
+                            core, memory, cancellationToken);
+                        if (!result.Applied)
                         {
-                            throw new InvalidOperationException(AppStrings.Text("BladeGpuClockOffsetFailed"));
+                            throw new InvalidOperationException(result.Error ?? AppStrings.Text("BladeGpuClockOffsetFailed"));
                         }
 
                         await ApplyGpuClockLimitAsync(limit, cancellationToken);
@@ -355,10 +356,11 @@ public sealed partial class BladeWorkspace
         }
 
         var serviceValue = megahertz <= 0 ? NvApiGpuClockLimit.MaximumMhz : megahertz;
-        if (!await OpenSynapseServiceClient.TrySetGpuClockLimitAsync(
-                serviceValue, cancellationToken))
+        var result = await OpenSynapseServiceClient.ApplyGpuClockLimitAsync(
+            serviceValue, cancellationToken);
+        if (!result.Applied)
         {
-            throw new InvalidOperationException(AppStrings.Text("BladeGpuClockOffsetFailed"));
+            throw new InvalidOperationException(result.Error ?? AppStrings.Text("BladeGpuClockOffsetFailed"));
         }
     }
 

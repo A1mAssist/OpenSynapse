@@ -96,8 +96,20 @@ public static class NvApiGpuClockLimit
     }
 
     /// <summary>Applies the ceiling through nvidia-smi; the maximum means reset.</summary>
-    public static bool TryApply(int megahertz, out string? error)
+    public static bool TryApply(int megahertz, out string? error) =>
+        TryApply(megahertz, () => TryRead(out var current, out _) ? current : null,
+            Process.Start, out error);
+
+    internal static bool TryApply(int megahertz, Func<int?> read,
+        Func<ProcessStartInfo, Process?> start, out string? error)
     {
+        // Skip only a freshly verified match; zero still resets an existing ceiling.
+        if (read() == (megahertz >= MaximumMhz ? 0 : Clamp(megahertz)))
+        {
+            error = null;
+            return true;
+        }
+
         var startInfo = new ProcessStartInfo(ResolveNvidiaSmi())
         {
             UseShellExecute = false,
@@ -112,7 +124,7 @@ public static class NvApiGpuClockLimit
 
         try
         {
-            using var process = Process.Start(startInfo);
+            using var process = start(startInfo);
             if (process is null)
             {
                 error = "nvidia-smi could not be started.";
