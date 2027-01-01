@@ -23,7 +23,9 @@ public interface ICpuPowerLimitEditorTarget : INotifyPropertyChanged
     string ReadbackText { get; }
     string DetailText { get; }
     string StatusText { get; }
-    Visibility AmdDownloadVisibility { get; }
+    Visibility AmdInstallVisibility { get; }
+    bool CanInstallAmd { get; }
+    Task InstallAmdAsync(CancellationToken cancellationToken);
     Visibility PawnIoInstallVisibility { get; }
     bool CanInstallPawnIo { get; }
     Task ApplyCpuPowerLimitAsync(CancellationToken cancellationToken);

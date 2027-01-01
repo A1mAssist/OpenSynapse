@@ -54,8 +54,9 @@
         <Button local:Localized.Uid="CpuXtuInstall" Click="InstallXtuClick"
                 Visibility="{Binding XtuInstallVisibility, FallbackValue=Collapsed}" IsEnabled="{Binding CanInstallXtu}"
                 Style="{StaticResource RazerHidSaveButtonStyle}" />
-        <Button local:Localized.Uid="CpuPowerLimitAmdDownload" Click="DownloadAmdClick"
-                Visibility="{Binding AmdDownloadVisibility}" Style="{StaticResource RazerHidSaveButtonStyle}" />
+        <Button local:Localized.Uid="CpuPowerLimitAmdInstall" Click="InstallAmdClick"
+                Visibility="{Binding AmdInstallVisibility}" IsEnabled="{Binding CanInstallAmd}"
+                Style="{StaticResource RazerHidSaveButtonStyle}" />
         <Button local:Localized.Uid="CpuPowerLimitPawnIoInstall" Click="InstallPawnIoClick"
                 Visibility="{Binding PawnIoInstallVisibility}" IsEnabled="{Binding CanInstallPawnIo}"
                 Style="{StaticResource RazerHidSaveButtonStyle}" />

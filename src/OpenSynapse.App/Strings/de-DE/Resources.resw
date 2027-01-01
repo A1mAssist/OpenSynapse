@@ -2104,7 +2104,8 @@
   <data name="CpuXtuUnsupported" xml:space="preserve"><value>Intel XTU unterstützt diese Einstellungen nicht. Komponenten, Leistungsgrenzen und Firmware-Sperren prüfen.</value></data>
   <data name="CpuXtuUnavailable" xml:space="preserve"><value>Intel XTU ist vorübergehend nicht verfügbar. Gespeicherte Einstellungen bleiben erhalten. Aktualisieren Sie die Ansicht später erneut.</value></data>
   <data name="CpuXtuMissing" xml:space="preserve"><value>Razer XTU bietet alle unterstützten Einstellungen. Wenn Sie nur die Leistungsgrenzen ändern möchten, können Sie auch PawnIO verwenden.</value></data>
-  <data name="CpuPowerLimitAmdDownload" xml:space="preserve"><value>AMD-Komponente herunterladen</value></data>
+  <data name="CpuPowerLimitAmdInstall" xml:space="preserve"><value>Razer AMD OverClock installieren</value></data>
+  <data name="CpuPowerLimitAmdInstallBody" xml:space="preserve"><value>Die AMD-OverClock-Komponente für dieses Modell von Razer herunterladen und installieren. Windows fordert Administratorrechte an. Ein Neustart kann erforderlich sein.</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO herunterladen</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>Die Firmware hat die Energiegrenze gesperrt.</value></data>
   <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 Dauerleistung</value></data>

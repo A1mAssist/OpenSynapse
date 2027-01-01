@@ -14,10 +14,6 @@ namespace OpenSynapse.App.ViewModels;
 /// </summary>
 public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLimitEditorTarget
 {
-    /// <summary>The component Razer ships with Synapse for AMD PPT control.</summary>
-    internal const string AmdOverClockDownloadUri =
-        "https://app-assets.razer.com/files/synapse/devices/common/blades/RazerAMDOverClockSetup-v1.0.4.0.exe";
-
     internal const string PawnIoDownloadUri =
         "https://github.com/namazso/PawnIo.Setup/releases/latest";
 
@@ -28,9 +24,10 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     private readonly Func<bool> _isBusy;
     private readonly Func<ushort> _getProductId;
     private bool _installing;
-    private Task<RazerDriverInstallResult>? _xtuInstallation;
-    private ushort _xtuInstallProductId;
-    private event Action<RazerDriverInstallProgress>? XtuInstallProgress;
+    private Task<RazerDriverInstallResult>? _driverInstallation;
+    private ushort _driverInstallProductId;
+    private bool _amdInstallation;
+    private event Action<RazerDriverInstallProgress>? DriverInstallProgress;
     private string _installStatus = string.Empty;
     private Task _refresh = Task.CompletedTask;
     private (ushort ProductId, BladePerformanceMode? Mode, bool Capture) _requestedRead;
@@ -195,6 +192,9 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     public Visibility XtuInstallVisibility => _cpuPowerLimitReport?.CanInstallXtu == true
         ? Visibility.Visible : Visibility.Collapsed;
     public bool CanInstallXtu => !_isBusy() && !_installing && _cpuPowerLimitReport?.CanInstallXtu == true;
+    public bool CanInstallAmd => !_isBusy() && !_installing &&
+        _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.AmdDriverMissing &&
+        RazerAmdOverClockInstaller.Package(_getProductId()) is not null;
 
     public async Task InstallXtuAsync(CancellationToken cancellationToken)
     {
@@ -203,55 +203,78 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
-    internal async Task<RazerDriverInstallResult> InstallXtuComponentsAsync(ushort productId,
+    public async Task InstallAmdAsync(CancellationToken cancellationToken)
+    {
+        if (!CanInstallAmd) return;
+        try { await InstallAmdComponentsAsync(_getProductId(), null, cancellationToken); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
+
+    internal Task<RazerDriverInstallResult> InstallXtuComponentsAsync(ushort productId,
+        IProgress<RazerDriverInstallProgress>? observer, CancellationToken token) =>
+        InstallComponentsAsync(productId, false, observer, token);
+
+    internal Task<RazerDriverInstallResult> InstallAmdComponentsAsync(ushort productId,
+        IProgress<RazerDriverInstallProgress>? observer, CancellationToken token) =>
+        InstallComponentsAsync(productId, true, observer, token);
+
+    private async Task<RazerDriverInstallResult> InstallComponentsAsync(ushort productId, bool amd,
         IProgress<RazerDriverInstallProgress>? observer, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (productId != _getProductId() || _installing && productId != _xtuInstallProductId)
+        if (productId != _getProductId() || _installing &&
+            (productId != _driverInstallProductId || amd != _amdInstallation))
             return new(false, RazerDriverInstallFailure.InvalidPackage);
         if (!_installing)
         {
-            _xtuInstallProductId = productId;
-            _xtuInstallation = InstallXtuCoreAsync(productId);
+            _driverInstallProductId = productId;
+            _amdInstallation = amd;
+            _driverInstallation = InstallComponentsCoreAsync(productId, amd);
         }
         Action<RazerDriverInstallProgress>? report = observer is null ? null : observer.Report;
-        XtuInstallProgress += report;
-        try { return await _xtuInstallation!.WaitAsync(token); }
-        finally { XtuInstallProgress -= report; }
+        DriverInstallProgress += report;
+        try { return await _driverInstallation!.WaitAsync(token); }
+        finally { DriverInstallProgress -= report; }
     }
 
-    private async Task<RazerDriverInstallResult> InstallXtuCoreAsync(ushort productId)
+    private async Task<RazerDriverInstallResult> InstallComponentsCoreAsync(ushort productId, bool amd)
     {
         _installing = true;
         _installStatus = AppStrings.Text("RazerDriverChecking");
         // Publish the shared task before notifications can synchronously re-enter.
         await Task.Yield();
-        var operation = _xtuInstallation;
+        var operation = _driverInstallation;
         NotifyStateChanged();
         try
         {
             var progress = new Progress<RazerDriverInstallProgress>(p =>
             {
-                if (!_installing || !ReferenceEquals(operation, _xtuInstallation)) return;
-                _installStatus = AppStrings.FormatText(p.Stage == RazerDriverInstallStage.Downloading
-                    ? "RazerDriverDownloading" : "RazerDriverInstalling", p.PackageName);
-                OnPropertyChanged(nameof(StatusText));
-                XtuInstallProgress?.Invoke(p);
+                if (!_installing || !ReferenceEquals(operation, _driverInstallation)) return;
+                if (_getProductId() == productId)
+                {
+                    _installStatus = AppStrings.FormatText(p.Stage == RazerDriverInstallStage.Downloading
+                        ? "RazerDriverDownloading" : "RazerDriverInstalling", p.PackageName);
+                    OnPropertyChanged(nameof(StatusText));
+                }
+                DriverInstallProgress?.Invoke(p);
             });
             // Observers may leave; only the owner controls the installation lifetime.
-            var result = await Task.Run(() => RazerIntelXtuInstaller.InstallAsync(productId, progress, CancellationToken.None));
-            _installStatus = !result.Success ? RazerDriverWorkspace.DescribeFailure(result) :
-                result.RequiresRestart ? AppStrings.Text("RazerDriverRestartRequired") : string.Empty;
+            var result = await Task.Run(() => amd
+                ? RazerAmdOverClockInstaller.InstallAsync(productId, progress, CancellationToken.None)
+                : RazerIntelXtuInstaller.InstallAsync(productId, progress, CancellationToken.None));
+            if (_getProductId() == productId)
+                _installStatus = !result.Success ? RazerDriverWorkspace.DescribeFailure(result) :
+                    result.RequiresRestart ? AppStrings.Text("RazerDriverRestartRequired") : string.Empty;
             return result;
         }
         catch (OperationCanceledException)
         {
-            _installStatus = AppStrings.Text("RazerDriverInstallTimeout");
+            if (_getProductId() == productId) _installStatus = AppStrings.Text("RazerDriverInstallTimeout");
             return new(false, RazerDriverInstallFailure.Timeout);
         }
         catch (Exception error)
         {
-            _installStatus = AppStrings.FormatText("RazerDriverInstallFailed", error.Message);
+            if (_getProductId() == productId) _installStatus = AppStrings.FormatText("RazerDriverInstallFailed", error.Message);
             return new(false, RazerDriverInstallFailure.StartFailed, Error: error.Message);
         }
         finally
@@ -262,8 +285,9 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         }
     }
 
-    public Visibility AmdDownloadVisibility =>
-        _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.AmdDriverMissing
+    public Visibility AmdInstallVisibility =>
+        _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.AmdDriverMissing &&
+        RazerAmdOverClockInstaller.Package(_getProductId()) is not null
             ? Visibility.Visible
             : Visibility.Collapsed;
 
@@ -472,6 +496,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         OnPropertyChanged(nameof(CanSetCpuPowerLimit));
         OnPropertyChanged(nameof(CanInstallPawnIo));
         OnPropertyChanged(nameof(CanInstallXtu));
+        OnPropertyChanged(nameof(CanInstallAmd));
         OnPropertyChanged(nameof(CanEditNumbers));
         OnPropertyChanged(nameof(CanEditPl2));
         OnPropertyChanged(nameof(CanApply));

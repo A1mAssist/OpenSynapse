@@ -27,7 +27,6 @@ internal static partial class DeviceComponents
 
         var amd = CpuVendor.IsAmd(out _);
         var intel = !amd && RazerIntelXtu.IsIntel;
-        var amdPackage = AmdPackage(pid);
         if (SupportsPawnIo(pid, amd, intel))
         {
             if (File.Exists(Path.Combine(AppContext.BaseDirectory, amd ? "RyzenSMU.bin" : "IntelMSR.bin")))
@@ -38,12 +37,14 @@ internal static partial class DeviceComponents
             else options.Add(new(ComponentKind.PawnIo, name, ComponentStatus.Unavailable,
                 Detail: AppStrings.Text("CpuPowerLimitModuleMissing")));
         }
-        if (amd && amdPackage is not null)
-            options.Add(ManualDriver(ComponentKind.Amd, RazerAmdPowerLimitController.IsInstalled, amdPackage));
+        if (amd && RazerAmdOverClockInstaller.Package(pid) is not null)
+            options.Add(await CheckOptionAsync(ComponentKind.Amd, name, Present,
+                ct => Task.Run(() => CheckAmd(pid), ct),
+                (report, ct) => InstallCpuAsync(model.CpuPower, pid, true, report, ct), token));
         else if (intel && IntelXtuPlatform.For(pid) is { } platform)
             options.Add(await CheckOptionAsync(ComponentKind.Xtu, name, Present,
                 ct => Task.Run(() => CheckXtu(pid, platform), ct),
-                (report, ct) => InstallXtuAsync(model.CpuPower, pid, report, ct), token));
+                (report, ct) => InstallCpuAsync(model.CpuPower, pid, false, report, ct), token));
 
         // A normal color read starts CTR and can temporarily change the selected ICC profile.
         if (WindowsBladeDisplayColorController.UsesFactoryEngine(pid) || model.Display.CanInstallColor || BladeFactoryCalibration.HasData)
@@ -59,15 +60,7 @@ internal static partial class DeviceComponents
 
     // Earlier Ryzen Blades use the SMU module for sensors, not Razer AMD OverClock.
     private static bool SupportsPawnIo(ushort pid, bool amd, bool intel) => BladeModelCapabilities.AllowsControlWrites(pid) &&
-        (AmdPackage(pid) is not null || pid is 0x0270 or 0x028C ? amd : intel);
-
-    // The 2023/24 and 2025 middleware manifests pin different AMD packages.
-    private static string? AmdPackage(ushort pid) => pid switch
-    {
-        0x029D or 0x02B6 => "https://app-assets.razer.com/files/synapse/devices/common/blades/RazerAMDOverClockSetup-v1.0.1.0.exe",
-        0x02C5 or 0x02C6 => CpuPowerLimitWorkspace.AmdOverClockDownloadUri,
-        _ => null,
-    };
+        (RazerAmdOverClockInstaller.Package(pid) is not null || pid is 0x0270 or 0x028C ? amd : intel);
 
     private static ComponentResult DriverRestart() => new(ComponentStatus.Restart, AppStrings.Text("RazerDriverRestartRequired"));
 
@@ -116,12 +109,17 @@ internal static partial class DeviceComponents
         }
     }
 
-    private static async Task<ComponentResult> InstallXtuAsync(CpuPowerLimitWorkspace cpu, ushort pid,
+    private static ComponentResult CheckAmd(ushort pid) => RazerAmdOverClockInstaller.RestartPending(pid)
+        ? DriverRestart() : new(RazerAmdOverClockInstaller.IsInstalled(pid) ? ComponentStatus.Installed :
+            RazerAmdPowerLimitController.IsInstalled ? ComponentStatus.Repair : ComponentStatus.Missing);
+
+    private static async Task<ComponentResult> InstallCpuAsync(CpuPowerLimitWorkspace cpu, ushort pid, bool amd,
         ReportDownload report, CancellationToken token)
     {
         var progress = new Progress<RazerDriverInstallProgress>(p => report(p.BytesReceived, p.TotalBytes,
             p.BytesPerSecond, p.Stage == RazerDriverInstallStage.Installing));
-        var result = await cpu.InstallXtuComponentsAsync(pid, progress, token);
+        var result = amd ? await cpu.InstallAmdComponentsAsync(pid, progress, token)
+            : await cpu.InstallXtuComponentsAsync(pid, progress, token);
         if (!result.Success) return new(ComponentStatus.Failed, RazerDriverWorkspace.DescribeFailure(result) +
             (result.RequiresRestart ? Environment.NewLine + AppStrings.Text("RazerDriverRestartRequired") : string.Empty));
         return result.RequiresRestart ? DriverRestart() : new(ComponentStatus.Installed);

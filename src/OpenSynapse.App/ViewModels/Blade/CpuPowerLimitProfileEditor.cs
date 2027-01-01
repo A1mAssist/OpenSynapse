@@ -113,6 +113,9 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
     public bool CanInstallXtu => !_saving && _device?.CanInstallXtu == true;
     public Task InstallXtuAsync(CancellationToken cancellationToken) =>
         _device?.InstallXtuAsync(cancellationToken) ?? Task.CompletedTask;
+    public bool CanInstallAmd => !_saving && _device?.CanInstallAmd == true;
+    public Task InstallAmdAsync(CancellationToken cancellationToken) =>
+        _device?.InstallAmdAsync(cancellationToken) ?? Task.CompletedTask;
 
     public double StepWatts =>
         _report?.StepWatts is > 0 and var step ? step : 0.1;
@@ -172,10 +175,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
 
     public string StatusText => _device?.StatusText is { Length: > 0 } status ? status : _statusText;
 
-    public Visibility AmdDownloadVisibility =>
-        _report?.Availability == CpuPowerLimitAvailability.AmdDriverMissing
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+    public Visibility AmdInstallVisibility => _device?.AmdInstallVisibility ?? Visibility.Collapsed;
 
     public Visibility PawnIoInstallVisibility =>
         _report?.Availability == CpuPowerLimitAvailability.PawnIoMissing
@@ -192,7 +192,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         device.PropertyChanged += (_, args) =>
         {
             if (string.IsNullOrEmpty(args.PropertyName)) ReportChanged();
-            else if (args.PropertyName is nameof(StatusText) or nameof(CanInstallXtu))
+            else if (args.PropertyName is nameof(StatusText) or nameof(CanInstallXtu) or nameof(CanInstallAmd))
                 OnPropertyChanged(args.PropertyName);
         };
     }
