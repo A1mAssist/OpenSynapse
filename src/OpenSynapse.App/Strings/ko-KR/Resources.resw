@@ -6256,5 +6256,6 @@
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: 해당 장치(PID {1})를 한 대만 연결하고 새로 고친 후 다시 시도하세요.</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>한 번에 최대 32개 파일과 총 128개 프로필을 선택할 수 있습니다. 파일당 최대 8 MB입니다.</value></data>
   <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>최대</value></data>
+  <data name="PerformanceCycleKeepHyperboost.Header" xml:space="preserve"><value>Razer 쿨링 패드가 사용할 수 없을 때도 HyperBoost 유지</value></data>
   <data name="CoolingPadStatusPoweredOff" xml:space="preserve"><value>전원 꺼짐</value></data>
 </root>

@@ -18,6 +18,13 @@ internal sealed class DeviceOperationGate
 
     internal int CurrentCount => _semaphore.CurrentCount;
 
+    /// <summary>
+    /// A dispatcher continuation inherits this flow's gate ownership. A deferred
+    /// pad-loss fallback that must wait for the current refresh to finish calls
+    /// this first so it acquires the gate normally instead of re-entering the pass.
+    /// </summary>
+    internal void DetachInheritedOwnership() => Held.Value = null;
+
     internal Awaiter WaitAsync(CancellationToken cancellationToken = default) =>
         new(this, cancellationToken);
 

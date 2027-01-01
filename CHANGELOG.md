@@ -12,6 +12,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Caps Lock indicator**: on supported Huntsman V3 keyboards, the Caps Lock key can go dark, show a solid color or follow the current effect while Caps Lock is on. This works with per-key lighting from Lighting Studio, software effects and Chroma. Holding Fn gives the keyboard's own shortcut lighting priority.
 - **Onboard keyboard presets**: switch between FPS Rapid Trigger, Analog WASD, Racing and other presets on the Huntsman V3 Pro Tenkeyless 8KHz. Key mappings and actuation settings follow the selected preset. Factory default is read-only.
 - **Tray menu**: hide performance mode shortcuts under Settings → Display & notifications.
+- **HyperBoost availability**: the HyperBoost entry in the performance-mode cycle now follows the Razer cooling pad and a new “Keep HyperBoost when the Razer cooling pad is unavailable” policy, which defaults off. Turning the policy on first shows the existing pad-less cooling warning. While the pad is unavailable and the policy is off, HyperBoost is hidden from the performance page, the effective cycle skips it, and the cycle checkbox is disabled without changing its saved selection. An active HyperBoost falls back to Custom. With the pad connected or the policy on, HyperBoost stays available and the cycle checkbox remains editable.
 
 ### Changed
 

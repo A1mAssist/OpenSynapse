@@ -27,6 +27,7 @@ public sealed partial class ProfileShortcutsPanel : UserControl
                 Enum.TryParse<BladePerformanceMode>(tag, out var mode) &&
                 ViewModel.Blade.PerformanceCycleModes.Contains(mode);
         }
+        PerformanceCycleKeepHyperboostToggle.IsOn = ViewModel.Blade.KeepHyperboostWhenCoolingPadUnavailableEnabled;
         RebuildRefreshRateCycleOptions();
         _behaviorUiReady = true;
     }
@@ -43,6 +44,14 @@ public sealed partial class ProfileShortcutsPanel : UserControl
             });
         }
         if (propertyName == nameof(BladeWorkspace.PerformanceCycleModes))
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _behaviorUiReady = false;
+                InitializeBehaviorSettingsUi();
+            });
+        }
+        if (propertyName == nameof(BladeWorkspace.KeepHyperboostWhenCoolingPadUnavailableEnabled))
         {
             DispatcherQueue.TryEnqueue(() =>
             {
@@ -124,6 +133,17 @@ public sealed partial class ProfileShortcutsPanel : UserControl
         }
 
         if (!await ViewModel.Blade.SavePerformanceCycleModesAsync(selected, Lifetime))
+        {
+            _behaviorUiReady = false;
+            InitializeBehaviorSettingsUi();
+        }
+    }
+
+    private async void PerformanceCycleKeepHyperboostToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_behaviorUiReady) return;
+        if (!await ViewModel.Blade.SaveKeepHyperboostWhenCoolingPadUnavailableAsync(
+                PerformanceCycleKeepHyperboostToggle.IsOn, Lifetime))
         {
             _behaviorUiReady = false;
             InitializeBehaviorSettingsUi();

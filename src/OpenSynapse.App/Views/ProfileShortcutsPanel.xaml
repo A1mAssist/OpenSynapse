@@ -18,8 +18,9 @@
                         <CheckBox x:Name="PerformanceCyclePerformanceCheckBox" local:Localized.Uid="PerformanceCyclePerformance" Grid.Column="1" Tag="Performance" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
                         <CheckBox local:Localized.Uid="PerformanceCycleCustom" Grid.Column="2" Tag="Custom" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
                         <CheckBox local:Localized.Uid="PerformanceCycleSilent" Grid.Column="3" Tag="Silent" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
-                        <CheckBox Grid.Column="4" Tag="Hyperboost" Content="HyperBoost" Visibility="{Binding Blade.HyperboostOptionVisibility}" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
+                        <CheckBox Grid.Column="4" Tag="Hyperboost" Content="HyperBoost" IsEnabled="{Binding Blade.CanEditHyperboostCycle}" Visibility="{Binding Blade.HyperboostSupportedVisibility}" Checked="PerformanceCycleModeChanged" Unchecked="PerformanceCycleModeChanged" />
                       </Grid>
+                      <ToggleSwitch x:Name="PerformanceCycleKeepHyperboostToggle" local:Localized.Uid="PerformanceCycleKeepHyperboost" IsOn="{Binding Blade.KeepHyperboostWhenCoolingPadUnavailableEnabled, Mode=OneWay}" Visibility="{Binding Blade.HyperboostSupportedVisibility}" Toggled="PerformanceCycleKeepHyperboostToggled" />
                     </StackPanel>
                     <Border Height="1" Background="{StaticResource LineBrush}" />
                     <StackPanel x:Name="RefreshRateCycleSection" Spacing="8" Visibility="Collapsed">

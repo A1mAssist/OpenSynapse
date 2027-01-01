@@ -37,7 +37,7 @@
     {
       "path": "src/OpenSynapse.App/Workspaces/Blade/BladeWorkspace.cs",
       "maxLines": 1108,
-      "maxPublicMembers": 123
+      "maxPublicMembers": 124
     },
     {
       "path": "src/OpenSynapse.App/Workspaces/Blade/BladeWorkspace.Performance.cs",
@@ -299,8 +299,8 @@
     },
     {
       "path": "src/OpenSynapse.Core/Profiles/ProfileModels.cs",
-      "maxLines": 911,
-      "maxPublicMembers": 109
+      "maxLines": 913,
+      "maxPublicMembers": 110
     },
     {
       "path": "src/OpenSynapse.Core/Profiles/ProfileModels.DeviceSettings.cs",
@@ -649,8 +649,8 @@
     },
     {
       "pattern": "src/OpenSynapse.App/Workspaces/Blade/BladeWorkspace*.cs",
-      "maxLines": 5552,
-      "maxPublicMembers": 217
+      "maxLines": 5663,
+      "maxPublicMembers": 220
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/Studio/LightingStudioViewModel*.cs",

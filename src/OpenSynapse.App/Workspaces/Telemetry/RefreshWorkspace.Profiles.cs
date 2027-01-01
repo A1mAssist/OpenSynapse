@@ -386,7 +386,7 @@ public sealed partial class RefreshWorkspace
         var evidence = PowerSourceResolver.ResolveEvidence(_powerSourceProvider.IsPluggedIn, telemetry.BladeAdapterPower);
         var selected = DeviceProfileSelection.For(Profile, profileName);
         return await _bladeProfileReplay.ApplyRuleAsync(selected, blade, telemetry, evidence,
-            IsDisplayAvailable, forceLighting, _blade.CoolingPadConnected, _blade.PadlessHyperBoostAccepted,
+            IsDisplayAvailable, forceLighting, _blade.HyperboostPadPolicyAvailable, _blade.PadlessHyperBoostAllowed,
             displayController: _liteMode ? null : _display.Controller,
             applyTuning: _liteMode ? null : _blade.ApplyProfileTuningAsync, token: token);
     }
@@ -487,8 +487,8 @@ public sealed partial class RefreshWorkspace
             powerState,
             cancellationToken,
             displayAvailable: IsDisplayAvailable,
-            coolingPadConnected: _blade.CoolingPadConnected,
-            padlessHyperBoostAccepted: _blade.PadlessHyperBoostAccepted,
+            coolingPadConnected: _blade.HyperboostPadPolicyAvailable,
+            padlessHyperBoostAccepted: _blade.PadlessHyperBoostAllowed,
             adapterPowerVerified: PowerSourceResolver.IsVerifiedFullPower(powerEvidence),
             displayController: _liteMode ? null : _display.Controller,
             applyTuning: _liteMode ? null : _blade.ApplyProfileTuningAsync,
