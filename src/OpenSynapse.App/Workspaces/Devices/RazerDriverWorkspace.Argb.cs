@@ -58,7 +58,7 @@ public sealed partial class RazerDriverWorkspace
                 throw new InvalidDataException(AppStrings.Text("RazerDriverInstallInvalidPackage"));
             // The PID package creates a child device; RzCommon exposes its RZCONTROL interface.
             var common = await InstallCommonAsync();
-            if (common.Failure == RazerDriverInstallFailure.Cancelled)
+            if (common.StopUnconfirmed || common.Failure == RazerDriverInstallFailure.Cancelled)
                 return Finish(new(ComponentStatus.Failed, DescribeFailure(common)));
             if (common.RequiresRestart) MarkRestart();
             if (!connected()) return Finish(new(ComponentStatus.Unavailable, AppStrings.Text("ComponentsChanged")));
