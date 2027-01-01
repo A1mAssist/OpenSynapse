@@ -14,6 +14,9 @@ internal sealed class RazerKeyboardMappingTransaction(
     private readonly KeyboardProfileSettings? _originalHost = service.AnalogHosts.Active(device);
     private bool _hostChanged;
     private byte _slot = original;
+    private readonly long _generation = service.GetCalibrationConnectionGeneration(device);
+    private bool IsCurrent => !device.IsDisconnected && !service.IsCalibrationLinkDown(device) &&
+        _generation == service.GetCalibrationConnectionGeneration(device);
 
     internal byte Original { get; } = original;
 
@@ -71,6 +74,7 @@ internal sealed class RazerKeyboardMappingTransaction(
 
     public async ValueTask DisposeAsync()
     {
+        if (!IsCurrent) { Commit(); return; }
         if (!_selectionAttempted && _undo.Count == 0 && !_hostChanged) return;
         var failures = new List<Exception>();
         await service.RunExclusiveAsync(device, async token =>
@@ -79,6 +83,7 @@ internal sealed class RazerKeyboardMappingTransaction(
             // slot. A failed destination recovery must not prevent the latter.
             foreach (var group in _undo.AsEnumerable().Reverse().GroupBy(entry => entry.Slot))
             {
+                if (!IsCurrent) return;
                 try
                 {
                     await RestoreSelectionAsync(group.Key, token);
@@ -86,6 +91,7 @@ internal sealed class RazerKeyboardMappingTransaction(
                     {
                         foreach (var (_, backup, action) in group)
                         {
+                            if (!IsCurrent) return;
                             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                             if (action)
                                 try
@@ -97,6 +103,7 @@ internal sealed class RazerKeyboardMappingTransaction(
                             if (backup.Actuation is { } band)
                                 try
                                 {
+                                    if (!IsCurrent) return;
                                     await service.SetMappingActuationAsync(device, backup.ButtonId, backup.Mode,
                                         band, timeout.Token);
                                 }
@@ -121,7 +128,9 @@ internal sealed class RazerKeyboardMappingTransaction(
 
     private async Task RestoreSelectionAsync(byte slot, CancellationToken token)
     {
+        if (!IsCurrent) return;
         if (await service.GetActiveOnboardProfileIdAsync(device, token) == slot) return;
+        if (!IsCurrent) return;
         await SelectAsync(slot, token);
         if (await service.GetActiveOnboardProfileIdAsync(device, token) != slot)
             throw new IOException($"Could not restore keyboard profile {slot}.");

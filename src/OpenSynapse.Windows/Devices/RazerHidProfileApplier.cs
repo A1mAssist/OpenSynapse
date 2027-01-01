@@ -595,8 +595,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
 
         try
         {
-            var resolved = new List<(byte ButtonId, byte Mode, string Key,
-                byte FunctionId, byte[] Data, RazerAnalogActuation? Actuation)>();
+            var resolved = new List<RazerHidButtonAssignment>();
             foreach (var mapping in mappings)
             {
                 if (!RazerHuntsmanV3ProKeys.TryResolveProfileButtonId(
@@ -632,7 +631,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
                 }
                 RazerAnalogActuation? actuation = mapping.AnalogActuationThreshold is { } press &&
                     mapping.AnalogReleaseThreshold is { } release ? new(press, release) : null;
-                resolved.Add((buttonId, mode, key, functionId, data, actuation));
+                resolved.Add(new(buttonId, mode, functionId, data) { Actuation = actuation });
             }
 
             // Do not enter driver mode just to discover that no saved entry has
@@ -642,74 +641,8 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
             if (transaction is not null && resolved.DistinctBy(item => (item.Mode, item.ButtonId)).Count() != resolved.Count)
                 throw new InvalidDataException("The saved mappings contain duplicate keyboard keys.");
 
-            // A profile sync writes several keys; one mode transition for the
-            // whole set keeps the wheel from clicking after every assignment.
-            await _service.RunMappingModeSessionAsync(
-                connection,
-                async token =>
-                {
-                    var currentAssignments = await ReadCurrentAssignmentsAsync(
-                        connection, resolved.Select(item => (item.Mode, item.ButtonId)).ToArray(), token)
-                        .ConfigureAwait(false);
-                    var currentActuations = await ReadCurrentActuationsAsync(
-                        connection,
-                        resolved.Where(item => item.Actuation.HasValue)
-                            .Select(item => item.ButtonId).ToArray(),
-                        token).ConfigureAwait(false);
-
-                    foreach (var item in resolved)
-                    {
-                        try
-                        {
-                            var current = currentAssignments.TryGetValue(
-                                (item.Mode, item.ButtonId), out var preloaded)
-                                ? preloaded
-                                : await _service.GetButtonAssignmentAsync(
-                                    connection, item.ButtonId, item.Mode, token).ConfigureAwait(false);
-                            var actionChanged = current.FunctionId != item.FunctionId ||
-                                !current.Data.SequenceEqual(item.Data);
-                            RazerAnalogActuation? actual = RazerHidDeviceService.UsesAnalogKeyAssignments(connection)
-                                ? new(current.ThresholdL, current.ThresholdH)
-                                : currentActuations.TryGetValue(item.ButtonId, out var band) ? band : null;
-                            var actuationChanged = item.Actuation is { } desired && actual != desired;
-
-                            if (transaction is not null && (actionChanged || actuationChanged))
-                            {
-                                if (actuationChanged && actual is null)
-                                    throw new InvalidDataException("The original actuation point could not be read.");
-                                transaction.Record(item.ButtonId, item.Mode, current, actionChanged, actuationChanged ? actual : null);
-                            }
-
-                            if (actionChanged)
-                            {
-                                await _service.SetButtonAssignmentAsync(
-                                    connection, item.ButtonId, item.Mode, item.FunctionId, item.Data, token)
-                                    .ConfigureAwait(false);
-                            }
-                            if (actuationChanged)
-                            {
-                                await _service.SetMappingActuationAsync(
-                                    connection, item.ButtonId, item.Mode, item.Actuation!.Value, token)
-                                    .ConfigureAwait(false);
-                            }
-
-                            results.Add(actionChanged || actuationChanged
-                                ? Applied(item.Key)
-                                : Applied(item.Key) with { Changed = false });
-                        }
-                        catch (OperationCanceledException) when (token.IsCancellationRequested)
-                        {
-                            throw;
-                        }
-                        catch (Exception exception)
-                        {
-                            results.Add(Failed(item.Key, exception));
-                            if (transaction is not null) return;
-                        }
-                    }
-                },
-                cancellationToken,
-                forWrite: true).ConfigureAwait(false);
+            results.AddRange(await _service.ApplyMappingBatchAsync(
+                connection, resolved, cancellationToken, transaction, continueOnFailure: true).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -718,58 +651,6 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         catch (Exception exception)
         {
             results.Add(Failed("mapping", exception));
-        }
-    }
-
-    private async Task<Dictionary<(byte Mode, byte ButtonId), RazerHidButtonAssignment>>
-        ReadCurrentAssignmentsAsync(
-            RazerHidDeviceConnection connection,
-            IReadOnlyList<(byte Mode, byte ButtonId)> requested,
-            CancellationToken cancellationToken)
-    {
-        var assignments = new Dictionary<(byte Mode, byte ButtonId), RazerHidButtonAssignment>();
-        foreach (var group in requested.GroupBy(item => item.Mode))
-        {
-            try
-            {
-                var batch = await _service.GetButtonAssignmentsAsync(
-                    connection,
-                    group.Select(item => item.ButtonId).Distinct().ToArray(),
-                    group.Key,
-                    cancellationToken).ConfigureAwait(false);
-                if (batch is null) continue;
-                foreach (var (buttonId, assignment) in batch)
-                {
-                    assignments[(group.Key, buttonId)] = assignment;
-                }
-            }
-            catch (Exception exception) when (IsOptionalReadFailure(exception) || exception is InvalidDataException)
-            {
-                // Multi-key reads are an optimization. A firmware that rejects
-                // them falls back to the per-key path below.
-            }
-        }
-
-        return assignments;
-    }
-
-    private async Task<Dictionary<byte, RazerAnalogActuation>> ReadCurrentActuationsAsync(
-        RazerHidDeviceConnection connection,
-        IReadOnlyList<byte> buttons,
-        CancellationToken cancellationToken)
-    {
-        if (buttons.Count == 0) return [];
-
-        try
-        {
-            var actuations = await _service.GetMappingActuationsAsync(
-                connection, buttons.Distinct().ToArray(), cancellationToken).ConfigureAwait(false);
-            return actuations.ToDictionary(pair => pair.Key, pair => pair.Value);
-        }
-        catch (Exception exception) when (IsOptionalReadFailure(exception) || exception is InvalidDataException)
-        {
-            // Without a read-back the safe choice is to write the requested band.
-            return [];
         }
     }
 
