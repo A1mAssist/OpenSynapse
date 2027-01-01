@@ -180,7 +180,7 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
                 connection, message => _diagnosticLog.TryWrite("headset-audio", message),
                 _razerHid.CreateKrakenLighting(connection), _getProfile, _saveProfile,
                 performanceMonitor: _performanceMonitor)
-                { ProfileNameOverride = () => HeadsetRuleProfileName?.Invoke(connection) };
+                { ProfileNameOverride = () => HeadsetRuleProfileName?.Invoke(connection), CurrentPowerSource = _currentPowerSource };
             if (!_headsetSessions.Add(connection, candidate.Runtime))
             {
                 await candidate.Runtime.DisposeAsync();

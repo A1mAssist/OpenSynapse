@@ -27,6 +27,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
 
     private readonly RazerHeadsetAudioConnection _connection;
     internal RazerHeadsetAudioConnection Connection => _connection;
+    internal Func<PowerSourceKind>? CurrentPowerSource { get; set; }
     private readonly Action<string>? _diagnostic;
     private bool _isBusy;
     private string _errorText = string.Empty;
@@ -393,7 +394,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
                 {
                     ApplyMatrixLighting(await OpenChromaService().ReadStateAsync(cancellationToken));
                 }
-                await ApplyPersistedProfileAsync(PowerSourceKind.Unknown, cancellationToken);
+                await ApplyPersistedProfileAsync(CurrentPowerSource?.Invoke() ?? PowerSourceKind.Unknown, cancellationToken);
                 if (IsSeirenV3Pro && !_seirenV3ProParametricEqLoaded)
                 {
                     await RefreshSeirenV3ProParametricEqAsync(cancellationToken);

@@ -6,6 +6,14 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class RazerHeadsetAudioViewModel
 {
+    internal async Task RestoreLightingForDisplayAsync(
+        PowerSourceKind powerSource, CancellationToken cancellationToken)
+    {
+        if ((!IsJolie && !IsNariUltimate) || CurrentHeadsetProfile() is not { } document) return;
+        var profile = ProfileResolver.Resolve(document, CreateProfileDescriptor(_connection), powerSource).Headset;
+        await ApplyPersistedMatrixLightingAsync(profile, cancellationToken);
+    }
+
     internal async Task RestoreLightingAfterExternalAsync(
         PowerSourceKind powerSource, CancellationToken cancellationToken)
     {

@@ -184,8 +184,8 @@ public sealed partial class UsbAccessoriesWorkspace
                     new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
                 await WithHeadsetAsync(connection, async (headset, token) =>
                 {
-                    await headset.ApplyPersistedProfileAsync(
-                            PowerSourceKind.Unknown, token)
+                    await headset.RestoreLightingForDisplayAsync(
+                            _currentPowerSource?.Invoke() ?? PowerSourceKind.Unknown, token)
                         .ConfigureAwait(true);
                     return true;
                 }, headsetTimeout.Token).ConfigureAwait(true);
