@@ -44,7 +44,8 @@ internal sealed record RazerDriverInstallResult(
     RazerDriverInstallFailure Failure = RazerDriverInstallFailure.None,
     int ExitCode = 0,
     bool RequiresRestart = false,
-    string? Error = null);
+    string? Error = null,
+    bool StopUnconfirmed = false);
 
 /// <summary>
 /// Downloads an official Razer per-device driver package, verifies its
@@ -243,7 +244,7 @@ internal static partial class RazerDriverInstaller
         }
         finally
         {
-            DeleteStaged(staged);
+            if (!result.StopUnconfirmed) DeleteStaged(staged);
         }
     }
 
@@ -489,11 +490,22 @@ internal static partial class RazerDriverInstaller
             WindowStyle = ProcessWindowStyle.Hidden,
         };
 
-        Process process;
         try
         {
-            process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Razer driver installer did not start.");
+            var result = await InstallerProcess.RunAsync(startInfo, TimeSpan.FromMinutes(5), cancellationToken)
+                .ConfigureAwait(false);
+            return new RazerDriverInstallResult(
+                IsSuccessfulExitCode(result.ExitCode),
+                IsSuccessfulExitCode(result.ExitCode) ? RazerDriverInstallFailure.None : result.ExitCode switch
+                {
+                    InstallerProcess.TimedOut => RazerDriverInstallFailure.Timeout,
+                    InstallerProcess.Cancelled => RazerDriverInstallFailure.Cancelled,
+                    _ => RazerDriverInstallFailure.ExitCode,
+                },
+                result.ExitCode,
+                RequiresRestart: result.ExitCode is 3010 or 1641,
+                Error: result.StandardError,
+                StopUnconfirmed: result.ExitCode == InstallerProcess.Unconfirmed);
         }
         catch (Win32Exception exception) when (exception.NativeErrorCode == 1223)
         {
@@ -505,30 +517,6 @@ internal static partial class RazerDriverInstaller
                 false, RazerDriverInstallFailure.StartFailed, Error: exception.Message);
         }
 
-        using (process)
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromMinutes(5));
-            try
-            {
-                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return new RazerDriverInstallResult(false, RazerDriverInstallFailure.Timeout);
-            }
-
-            return IsSuccessfulExitCode(process.ExitCode)
-                ? new RazerDriverInstallResult(
-                    true,
-                    RazerDriverInstallFailure.None,
-                    process.ExitCode,
-                    RequiresRestart: process.ExitCode is 3010 or 1641)
-                : new RazerDriverInstallResult(
-                    false,
-                    RazerDriverInstallFailure.ExitCode,
-                    process.ExitCode);
-        }
     }
 
     internal static void VerifyPackage(string path, bool requireRazerPublisher = true)

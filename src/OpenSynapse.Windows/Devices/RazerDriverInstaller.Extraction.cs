@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using OpenSynapse.Windows.Lifecycle;
 
 namespace OpenSynapse.Windows.Devices;
 
@@ -70,13 +71,8 @@ internal static partial class RazerDriverInstaller
 
         try
         {
-            using var process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return null;
-            }
-
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            var process = await InstallerProcess.RunAsync(startInfo, TimeSpan.FromSeconds(45), cancellationToken,
+                machineLease: false).ConfigureAwait(false);
             return process.ExitCode is 0 or 1 ? outputDirectory : null;
         }
         catch (Exception exception) when (
