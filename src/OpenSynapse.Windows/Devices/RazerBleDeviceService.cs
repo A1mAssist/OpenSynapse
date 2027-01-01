@@ -21,8 +21,7 @@ public sealed partial class RazerBleDeviceService : IDisposable
     private static bool LightingHardwareControlDisabled =>
         OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled;
 
-    private const byte BleProfileId = 0;
-    private const byte BatteryId = 0;
+    private const byte BleProfileId = 0, BatteryId = 0;
     private readonly RazerBleSession _session;
     private readonly Action<string>? _diagnostic;
     private readonly bool _requiresMappingMode;
