@@ -1,4 +1,14 @@
 <Project>
+  <!-- Query the evaluated helper output, including SDK artifacts/custom output layouts. -->
+  <Target Name="GetOpenSynapseHelperFiles" DependsOnTargets="GetTargetPath" Returns="@(_OpenSynapseHelperFiles)">
+    <ItemGroup>
+      <_OpenSynapseHelperFiles Include="$(TargetDir)$(AssemblyName).exe" />
+      <_OpenSynapseHelperFiles Include="$(TargetDir)$(AssemblyName).exe.config" Condition="'$(TargetFramework)' == 'net48'" />
+      <_OpenSynapseHelperFiles Include="$(TargetPath);$(TargetDir)$(AssemblyName).deps.json;$(TargetDir)$(AssemblyName).runtimeconfig.json"
+                              Condition="'$(TargetFramework)' != 'net48'" />
+      <_OpenSynapseHelperFiles Include="$(TargetDir)OpenSynapse.ChromaSdk.Protocol.dll" Condition="'$(MSBuildProjectName)' == 'OpenSynapse.ChromaBroker'" />
+    </ItemGroup>
+  </Target>
   <Import Project="..\tests\PrivateQa\PrivateQa.targets"
           Condition="Exists('$(MSBuildThisFileDirectory)..\tests\PrivateQa\PrivateQa.targets') and
                      (('$(Configuration)' == 'Debug' and '$(OpenSynapsePrivateQa)' != 'false') or
