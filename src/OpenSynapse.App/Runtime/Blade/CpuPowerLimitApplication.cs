@@ -81,6 +81,10 @@ internal static class CpuPowerLimitApplication
                 LocalDiagnosticLog.Default.TryWrite("cpu-power",
                     $"apply pid={productId:X4} mode={mode} queueMs={acquired - started} readMs={elapsed} backend={previous.Backend}");
             Validate(previous, intent);
+            LocalDiagnosticLog.Default.TryWrite("cpu-power",
+                $"write pid={productId:X4} mode={mode} source={(replay ? "profile" : "ui")} auto={intent.IsAuto} " +
+                $"target={(intent.IsAuto ? "EC" : $"{intent.Pl1Watts}/{intent.Pl2Watts} W")} " +
+                $"before={previous.Pl1Watts}/{previous.Pl2Watts} W backend={previous.Backend} viaService={previous.XtuViaService}");
             var baseline = CpuPowerBaselineStore.ForReport(mode.Value, previous);
             var controls = previous.Xtu is null ? null : CpuPowerBaselineStore.ForXtuControls(productId);
             var saved = controls?.Current ?? baseline.Current;
@@ -169,11 +173,18 @@ internal static class CpuPowerLimitApplication
                     applied.Detail ?? AppStrings.Text("CpuPowerLimitUnavailable"));
             }
 
+            LocalDiagnosticLog.Default.TryWrite("cpu-power",
+                $"verified pid={productId:X4} mode={mode} auto={intent.IsAuto} read={applied.Pl1Watts}/{applied.Pl2Watts} W");
             return new CpuPowerLimitApplyResult(previous, applied with
             {
                 BladeProductId = previous.BladeProductId, CanInstallXtu = previous.CanInstallXtu,
                 Detail = applied.Detail ?? previous.Detail,
             });
+        }
+        catch (Exception error)
+        {
+            LocalDiagnosticLog.Default.TryWrite("cpu-power", $"write failed pid={productId:X4} mode={mode}: {error.Message}");
+            throw;
         }
         finally
         {

@@ -108,6 +108,7 @@ internal static partial class RazerIntelXtu
     internal static async Task<CpuPowerLimitReport> ApplyAsync(CpuPowerLimitReport previous, CpuPowerLimitBaseline target,
         bool restore, CancellationToken token, bool extrasOnly = false)
     {
+        await BladeFanTelemetryReader.ThermalTransactionGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             var request = new IntelXtuRequest
@@ -124,6 +125,7 @@ internal static partial class RazerIntelXtu
         {
             throw new InvalidOperationException($"Intel XTU: {error.Message}", error);
         }
+        finally { BladeFanTelemetryReader.ThermalTransactionGate.Release(); }
     }
 
     internal static async Task<CpuPowerLimitReport> RunAsync(IntelXtuRequest request, CancellationToken token, bool viaService)

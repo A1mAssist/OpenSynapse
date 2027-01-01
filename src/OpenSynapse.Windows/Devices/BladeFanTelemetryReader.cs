@@ -8,7 +8,7 @@ internal sealed partial class BladeFanTelemetryReader
 {
     private readonly RazerDeviceResolver _resolver;
     private readonly RazerCapabilityClient _client;
-    private readonly SemaphoreSlim _thermalTransactionGate = new(1, 1);
+    internal static readonly SemaphoreSlim ThermalTransactionGate = new(1, 1);
 
     public BladeFanTelemetryReader(RazerDeviceResolver resolver, RazerCapabilityClient client)
     {
@@ -16,20 +16,20 @@ internal sealed partial class BladeFanTelemetryReader
         _client = client ?? throw new ArgumentNullException(nameof(client));
     }
 
-    // Both performance and fan controls write the same two EC registers. Keep
-    // the pair, its verification and any rollback together across HID requests.
+    // Fan/preset writes can reset XTU limits, including from background runtimes
+    // using another reader. Share the gate with the entire XTU write/verify/rollback.
     internal async ValueTask<T> RunThermalTransactionAsync<T>(
         Func<ValueTask<T>> operation,
         CancellationToken cancellationToken)
     {
-        await _thermalTransactionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await ThermalTransactionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             return await operation().ConfigureAwait(false);
         }
         finally
         {
-            _thermalTransactionGate.Release();
+            ThermalTransactionGate.Release();
         }
     }
 
@@ -159,6 +159,8 @@ internal sealed partial class BladeFanTelemetryReader
             var modeChanged = original.Thermal.Fan.Mode != mode ||
                 original.Thermal.PerformanceModeByte != performanceModeByte ||
                 forceModeWrite;
+            // Reapplying Automatic would reset an already-verified manual XTU wall.
+            if (!writeTargets && !modeChanged) return original;
             // A thermal-zone write makes the EC re-apply the mode's own CPU/GPU
             // levels. Synapse re-sends the Custom levels right after the fan mode;
             // do the same so a curve or fixed speed cannot drop the power setting.
