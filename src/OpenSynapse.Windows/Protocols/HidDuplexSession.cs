@@ -28,57 +28,61 @@ internal sealed class HidDuplexSession : IAsyncDisposable
         _gate = HidEndpointGate.For(path);
         _enterOperation = enterOperation;
         using var lease = enterOperation(path);
-        HidEndpointGate.ThrowIfNativeCallPending(path);
-        _channel = open is null ? new HidDuplexChannel(path, inputLength) : open(path, inputLength);
+        _gate.Wait();
+        try
+        {
+            HidEndpointGate.ThrowIfNativeCallPending(path);
+            _channel = open is null ? new HidDuplexChannel(path, inputLength) : open(path, inputLength);
+        }
+        finally { _gate.Release(); }
     }
 
     internal Task<byte[]?> QueryAsync(byte[] report, Func<byte[], byte[]?> extract, TimeSpan timeout, CancellationToken token) =>
         ExchangeAsync(report, token, async (_, _) =>
             new(await ReceiveAsync(extract, timeout, token, finishBatch: true).ConfigureAwait(false)));
 
-    internal async Task<byte[]?> ExchangeAsync(byte[] report, CancellationToken token,
+    internal Task<byte[]?> ExchangeAsync(byte[] report, CancellationToken token,
         Func<byte[], int, ValueTask<HidReply>>? afterWrite = null, int sends = 1)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var request = report.ToArray();
-        await _gate.WaitAsync(token).ConfigureAwait(false);
-        IDisposable? lease = null;
-        try
+        return HidEndpointGate.RunAsync<byte[]?>(_path, _gate, token, () => _enterOperation(_path),
+            reserveWhileQueued: false, async onPending =>
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfControlInterrupted();
-            HidEndpointGate.ThrowIfNativeCallPending(_path);
-            lease = _enterOperation(_path);
-            var engine = new HidReportEngine(sends, 1);
-            byte[]? result = null;
-            async ValueTask<HidReply> Attempt()
+            try
             {
-                // A fixed pre-command delay precedes the drain; minimum inter-write spacing follows it.
-                if (_beforeWriteMs > 0) await Task.Delay(_beforeWriteMs, token).ConfigureAwait(false);
-                while (_channel.Reports.TryRead(out _)) { token.ThrowIfCancellationRequested(); }
-                if (_writeInterval > TimeSpan.Zero)
+                var engine = new HidReportEngine(sends, 1);
+                byte[]? result = null;
+                async ValueTask<HidReply> Attempt()
                 {
-                    var remaining = _writeInterval - (DateTimeOffset.UtcNow - _lastWrite);
-                    if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token).ConfigureAwait(false);
-                    _lastWrite = DateTimeOffset.UtcNow;
+                    // A fixed pre-command delay precedes the drain; minimum inter-write spacing follows it.
+                    if (_beforeWriteMs > 0) await Task.Delay(_beforeWriteMs, token).ConfigureAwait(false);
+                    while (_channel.Reports.TryRead(out _)) { token.ThrowIfCancellationRequested(); }
+                    if (_writeInterval > TimeSpan.Zero)
+                    {
+                        var remaining = _writeInterval - (DateTimeOffset.UtcNow - _lastWrite);
+                        if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token).ConfigureAwait(false);
+                        _lastWrite = DateTimeOffset.UtcNow;
+                    }
+                    await _channel.WriteAsync(request, token).ConfigureAwait(false);
+                    if (afterWrite is null) return new([]);
+                    var reply = await afterWrite(request, engine.Attempt).ConfigureAwait(false);
+                    if (reply.Resend) return reply;
+                    // A terminal timeout is distinct from a valid empty payload. Only an explicit
+                    // SendAgain may repeat the output, even on channels which allow several sends.
+                    result = reply.Data;
+                    return new(result ?? []);
                 }
-                await _channel.WriteAsync(request, token).ConfigureAwait(false);
-                if (afterWrite is null) return new([]);
-                var reply = await afterWrite(request, engine.Attempt).ConfigureAwait(false);
-                if (reply.Resend) return reply;
-                // A terminal timeout is distinct from a valid empty payload. Only an explicit
-                // SendAgain may repeat the output, even on channels which allow several sends.
-                result = reply.Data;
-                return new(result ?? []);
+                await engine.ExchangeAsync(null, Attempt, token).ConfigureAwait(false);
+                return result;
             }
-            await engine.ExchangeAsync(null, Attempt, token).ConfigureAwait(false);
-            return result;
-        }
-        finally
-        {
-            var pending = lease is null ? null : _pendingControl ?? _channel.WriteCompletion;
-            HidEndpointGate.Release(_path, _gate, lease, pending);
-        }
+            finally
+            {
+                onPending(Task.WhenAll(_pendingControl ?? Task.CompletedTask, _channel.WriteCompletion, _channel.StopCompletion));
+            }
+        });
     }
 
     // Arm the deadline only after the write and any status phase. Unsolicited reports do not

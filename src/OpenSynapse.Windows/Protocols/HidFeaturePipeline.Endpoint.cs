@@ -71,57 +71,58 @@ internal sealed partial class HidFeaturePipeline
         internal Task OpenAsync(CancellationToken token) =>
             RunAsync(null, token, static (_, _, _) => Task.FromResult(true));
 
-        private async Task<T> RunAsync<T>(byte[]? request, CancellationToken token,
+        private Task<T> RunAsync<T>(byte[]? request, CancellationToken token,
             Func<SafeFileHandle, Action<Task>, Action, Task<T>> execute)
         {
             ThrowIfDisposed();
-            var lease = owner._enterOperation(path);
-            Task? pending = null;
-            var acquired = false;
-            var invalidate = false;
-            try
+            async ValueTask CheckPending()
             {
-                await _gate.WaitAsync(token).ConfigureAwait(false);
-                acquired = true;
                 ThrowIfDisposed();
-                token.ThrowIfCancellationRequested();
                 if (request is not null && _profile.DrainReadMs != 0 && owner.Retry.IsRead(request))
                 {
                     await HidEndpointGate.DrainAsync(path, _profile.DrainReadMs, token).ConfigureAwait(false);
                     if (HidEndpointGate.IsNativeCallPending(path)) throw owner._failure(Failure.PendingRead, string.Empty);
                 }
                 else HidEndpointGate.ThrowIfNativeCallPending(path);
+            }
 
-                if (!persistent && request is not null)
+            return HidEndpointGate.RunAsync(path, _gate, token, () => owner._enterOperation(path),
+                reserveWhileQueued: true, async onPending =>
+            {
+                Task? pending = null;
+                var invalidate = false;
+                try
                 {
-                    if (_profile.OverrideReportId is { } id) request[0] = id;
-                    if (_profile.DedicatedSequence)
+                    if (!persistent && request is not null)
                     {
-                        var counter = owner._dedicatedSequences.GetOrAdd(path, static _ => [-1]);
-                        request[owner.Frame.TransactionOffset] = owner._routing.Next(ref counter[0]);
+                        if (_profile.OverrideReportId is { } id) request[0] = id;
+                        if (_profile.DedicatedSequence)
+                        {
+                            var counter = owner._dedicatedSequences.GetOrAdd(path, static _ => [-1]);
+                            request[owner.Frame.TransactionOffset] = owner._routing.Next(ref counter[0]);
+                        }
+                        else Prepare(request, ref _handleSequence, fresh: true);
                     }
-                    else Prepare(request, ref _handleSequence, fresh: true);
+                    if (_handle is null)
+                    {
+                        _handle = await (openHandle is null ? OpenHandleAsync(path, token) : openHandle(token)).ConfigureAwait(false);
+                        _handleSequence = -1;
+                    }
+                    if (persistent && request is not null) Prepare(request, ref _handleSequence);
+                    return await execute(_handle, task => pending = task, () => invalidate = true).ConfigureAwait(false);
                 }
-                if (_handle is null)
+                catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
                 {
-                    _handle = await (openHandle is null ? OpenHandleAsync(path, token) : openHandle(token)).ConfigureAwait(false);
-                    _handleSequence = -1;
+                    if (request is not null && (!persistent || invalidate))
+                        diagnostic?.Invoke(request, $"{(persistent ? "session invalidated" : "failed")}: {ex.GetType().Name}: {ex.Message}");
+                    throw;
                 }
-                if (persistent && request is not null) Prepare(request, ref _handleSequence);
-                return await execute(_handle, task => pending = task, () => invalidate = true).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
-            {
-                if (request is not null && (!persistent || invalidate))
-                    diagnostic?.Invoke(request, $"{(persistent ? "session invalidated" : "failed")}: {ex.GetType().Name}: {ex.Message}");
-                throw;
-            }
-            finally
-            {
-                if (acquired && (!persistent || invalidate || pending is not null)) pending = CloseHandle(pending);
-                if (acquired) HidEndpointGate.Release(path, _gate, lease, pending);
-                else lease.Dispose();
-            }
+                finally
+                {
+                    if (!persistent || invalidate || pending is not null) pending = CloseHandle(pending);
+                    if (pending is not null) onPending(pending);
+                }
+            }, checkPending: CheckPending);
         }
 
         internal Task SendAsync(ReadOnlyMemory<byte> request, CancellationToken token)

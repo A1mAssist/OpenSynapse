@@ -28,8 +28,14 @@ internal sealed class HidFeatureSession : IHidReportTransport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         using var maintenance = enterOperation();
-        HidEndpointGate.ThrowIfNativeCallPending(path);
-        return new(route, new HidFeatureChannel(path, route.ReadLength, route.ReportId), path, enterOperation);
+        var gate = HidEndpointGate.For(path);
+        gate.Wait();
+        try
+        {
+            HidEndpointGate.ThrowIfNativeCallPending(path);
+            return new(route, new HidFeatureChannel(path, route.ReadLength, route.ReportId), path, enterOperation);
+        }
+        finally { gate.Release(); }
     }
 
     internal HidFeatureSession(HidSessionRoute route, IHidFeatureChannel io, string? path = null,
@@ -109,21 +115,15 @@ internal sealed class HidFeatureSession : IHidReportTransport
         return true;
     }, token);
 
-    private async Task<byte[]?> WithChannelAsync(Func<Task<byte[]?>> execute, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        IDisposable? lease = null;
-        try
+    private Task<byte[]?> WithChannelAsync(Func<Task<byte[]?>> execute, CancellationToken cancellationToken) =>
+        HidEndpointGate.RunAsync(_path, _gate, cancellationToken, _enterOperation, reserveWhileQueued: false, async onPending =>
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_pending is not null || _interrupted is not null)
                 throw new IOException("Reopen the HID session after an interrupted native call.", _interrupted);
-            if (_path is not null) HidEndpointGate.ThrowIfNativeCallPending(_path);
-            lease = _enterOperation?.Invoke();
-            return await execute().ConfigureAwait(false);
-        }
-        finally { HidEndpointGate.Release(_path, _gate, lease, _pending); }
-    }
+            try { return await execute().ConfigureAwait(false); }
+            finally { if (_pending is not null) onPending(_pending); }
+        });
 
     private Task<bool> SendRequestAsync(byte[] request, CancellationToken token) => RunNativeAsync(worker =>
     {

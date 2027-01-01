@@ -50,3 +50,12 @@ dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~B
 ```
 
 **02** 复用本机 Debug 的 `HidWireQa.RunAsync`，重点是 FeatureExchange、OutputTransport、FeatureEndpoint 和 Duplex。现有自动入口经 `DevicesPage.VerifyDpiRegressionAsync` 调用：给独立 App 进程设置唯一 `OPENSSYNAPSE_UI_TEST_INSTANCE`、`OPENSSYNAPSE_DPI_STAGES_QA=1` 和指向新结果文件的 `OPENSSYNAPSE_DPI_QA_RESULT`。要求结果以 `PASS DPI stages` 开头且进程退出码为 0；只借用入口，不修改 DPI。
+
+## 实施记录
+
+### 02 后续：持久通道（2027-01-01）
+
+- 首批 `13b97420` 已接短交换及 pending 租约，本批不重复实现。持久 Feature pipeline、Feature session 与 Duplex 现共用 `HidEndpointGate.RunAsync` 的等门、取消、准入与租约移交；pipeline 保留排队预约及读请求剩余等待，其他 session 仍在准入后预约。同步打开持久句柄也在同一路径门内检查 pending。
+- Duplex 的写入已完成但中断读者尚未关闭时，pending 覆盖整个 `StopCompletion`，维护不能提前进入。保留 Feature 句柄失效、延迟关闭、原报文与重试次数。
+- 多路径 `UsbPackMouse` 已按忽略大小写的固定顺序加锁、反序释放，原生任务实际结束才退出；OLED 仍按独立 upload 锁 → 维护预约 → 每包端点门进入，没有反向取锁路径，不合并 upload 与 endpoint 锁。
+- 定向验证：`tools/HardwareLifecycleQa` 及私有 `HidWireQa` 在 `.isolated-build/hardware-followup` 独立 obj/bin 运行，退出 0。覆盖跨通道竞争、排队取消/超时零发包、pending 期间维护阻塞、句柄延迟关闭、协议发送次数，以及新增“写已完成、读者仍关闭中”的维护阻塞断言。测试源和设备数据保留本机。

@@ -10,20 +10,26 @@ internal static class HidEndpointGate
     internal static SemaphoreSlim For(string devicePath) => Gates.GetOrAdd(devicePath, static _ => new(1, 1));
 
     // Output reserves maintenance while queued; short features reserve it only after admission.
-    internal static async Task<byte[]> ExchangeAsync(string path, TimeSpan wait, string occupied,
+    internal static Task<byte[]> ExchangeAsync(string path, TimeSpan wait, string occupied,
         CancellationToken token, Func<string, IDisposable> enterOperation, bool reserveWhileQueued,
-        Func<Action<Task>, Task<byte[]>> exchange)
+        Func<Action<Task>, Task<byte[]>> exchange) =>
+        RunAsync(path, For(path), token, () => enterOperation(path), reserveWhileQueued, exchange, wait, occupied);
+
+    internal static async Task<T> RunAsync<T>(string? path, SemaphoreSlim gate, CancellationToken token,
+        Func<IDisposable>? enterOperation, bool reserveWhileQueued, Func<Action<Task>, Task<T>> exchange,
+        TimeSpan? wait = null, string? occupied = null, Func<ValueTask>? checkPending = null)
     {
-        var gate = For(path);
-        var lease = reserveWhileQueued ? enterOperation(path) : null;
+        var lease = reserveWhileQueued ? enterOperation?.Invoke() : null;
         Task? pending = null;
         var acquired = false;
         try
         {
-            acquired = await gate.WaitAsync(wait, token).ConfigureAwait(false);
+            acquired = await gate.WaitAsync(wait ?? Timeout.InfiniteTimeSpan, token).ConfigureAwait(false);
             if (!acquired) throw new TimeoutException(occupied);
-            ThrowIfNativeCallPending(path);
-            lease ??= enterOperation(path);
+            token.ThrowIfCancellationRequested();
+            if (checkPending is not null) await checkPending().ConfigureAwait(false);
+            else if (path is not null) ThrowIfNativeCallPending(path);
+            lease ??= enterOperation?.Invoke();
             return await exchange(worker => pending = worker).ConfigureAwait(false);
         }
         finally
@@ -32,7 +38,7 @@ internal static class HidEndpointGate
             else if (reserveWhileQueued && pending is null)
             {
                 gate.Release();
-                lease!.Dispose();
+                lease?.Dispose();
             }
             else Release(path, gate, lease, pending);
         }

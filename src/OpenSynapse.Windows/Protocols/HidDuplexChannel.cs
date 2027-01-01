@@ -10,6 +10,7 @@ internal interface IHidDuplexChannel : IAsyncDisposable
 {
     ChannelReader<byte[]> Reports { get; }
     Task WriteCompletion { get; }
+    Task StopCompletion => Task.CompletedTask;
     Task WriteAsync(byte[] report, CancellationToken token);
     bool ReadControl(byte[] report, CancellationToken token);
 }
@@ -66,6 +67,7 @@ internal sealed class HidDuplexChannel : IHidDuplexChannel
 
     public ChannelReader<byte[]> Reports => _reports.Reader;
     public Task WriteCompletion => _writeTask;
+    public Task StopCompletion { get { lock (_stopGate) return _stopTask ?? Task.CompletedTask; } }
 
     // A synchronous control read must not block or share the interrupt handle. No write access or fallback.
     public bool ReadControl(byte[] report, CancellationToken token)
