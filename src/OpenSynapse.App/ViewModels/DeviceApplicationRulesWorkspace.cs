@@ -53,6 +53,7 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     private readonly Action _changed;
     private readonly DispatcherQueue? _dispatcher;
     private DeviceApplicationRuleDocument _document = new(1, true, []);
+    private readonly SemaphoreSlim _mutationGate = new(1, 1);
     private DeviceBindingKey? _selected;
     private DeviceBindingKey? _renderedSelected;
     private bool _renderedEnabled;
@@ -98,20 +99,28 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     }
     internal DeviceApplicationRuleDocument Document => _document;
 
-    internal async Task LoadAsync(CancellationToken token) =>
-        await UpdateAsync(await _store.LoadAsync(token));
+    internal async Task LoadAsync(CancellationToken token)
+    {
+        await _mutationGate.WaitAsync(token);
+        try { await UpdateAsync(await _store.LoadAsync(token)); }
+        finally { _mutationGate.Release(); }
+    }
 
     internal async Task MigrateAsync(CancellationToken token)
     {
-        var result = DeviceApplicationRuleMigration.Migrate(_document, _profiles());
-        if (ReferenceEquals(result.Document, _document)) return;
-        if (result.Added > 0)
+        var added = 0;
+        await MutateAsync(document =>
+        {
+            var result = DeviceApplicationRuleMigration.Migrate(document, _profiles());
+            added = result.Added;
+            return result.Document;
+        }, token);
+        if (added > 0)
         {
             _migrationNotice = AppStrings.Get(
                 "Legacy application bindings were migrated to app-wide profile rules.");
             Refresh();
         }
-        await SaveAsync(result.Document, token);
     }
 
     internal void Select(DeviceBindingKey? key)
@@ -121,7 +130,7 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     }
 
     internal Task AddAsync(string executablePath, string profileName, CancellationToken token) =>
-        SaveAsync(DeviceApplicationRuleCatalog.AddOrUpdate(_document,
+        MutateAsync(document => DeviceApplicationRuleCatalog.AddOrUpdate(document,
             new DeviceApplicationRule(Guid.NewGuid().ToString("N"), profileName, executablePath, true)), token);
 
     internal async Task SaveAsync(DeviceApplicationRuleRowViewModel row, CancellationToken token)
@@ -134,35 +143,50 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
             return;
         }
 
-        await SaveAsync(DeviceApplicationRuleCatalog.AddOrUpdate(_document,
-            row.Rule with
+        var edited = row.Rule with
+        {
+            ProfileName = profileName,
+            Enabled = row.Enabled,
+            ApplyLighting = row.ApplyLighting,
+        };
+        await MutateAsync(document =>
+        {
+            var latest = document.Rules.FirstOrDefault(rule => rule.Id == row.Id);
+            if (latest is null) return document;
+            return DeviceApplicationRuleCatalog.AddOrUpdate(document, latest with
             {
-                ProfileName = profileName,
-                Enabled = row.Enabled,
-                ApplyLighting = row.ApplyLighting,
-            }), token);
+                ProfileName = edited.ProfileName != row.Rule.ProfileName ? edited.ProfileName : latest.ProfileName,
+                Enabled = edited.Enabled != row.Rule.Enabled ? edited.Enabled : latest.Enabled,
+                ApplyLighting = edited.ApplyLighting != row.Rule.ApplyLighting ? edited.ApplyLighting : latest.ApplyLighting,
+            });
+        }, token);
     }
 
     internal async Task RemoveAsync(string id, CancellationToken token) =>
-        await SaveAsync(DeviceApplicationRuleCatalog.Remove(_document, id), token);
+        await MutateAsync(document => DeviceApplicationRuleCatalog.Remove(document, id), token);
 
     internal Task EditAsync(string? id, string executablePath, string profile,
         bool enabled, bool applyLighting, CancellationToken token) =>
-        SaveAsync(DeviceApplicationRuleCatalog.AddOrUpdate(
-            id is null ? _document : DeviceApplicationRuleCatalog.Remove(_document, id),
+        MutateAsync(document =>
+        {
+            if (id is not null && !document.Rules.Any(rule => rule.Id == id))
+                throw new InvalidOperationException("The application rule was deleted. Reopen the editor before saving.");
+            return DeviceApplicationRuleCatalog.AddOrUpdate(
+            id is null ? document : DeviceApplicationRuleCatalog.Remove(document, id),
             new DeviceApplicationRule(id ?? Guid.NewGuid().ToString("N"), profile, executablePath, enabled)
             {
                 ApplyLighting = applyLighting,
-            }), token);
+            });
+        }, token);
 
     [NotProfileScoped]
     internal async Task SetEnabledAsync(bool enabled, CancellationToken token = default)
     {
-        await SaveAsync(_document with { Enabled = enabled }, token);
+        await MutateAsync(document => document with { Enabled = enabled }, token);
     }
 
     internal async Task RenameProfile(string oldName, string newName, CancellationToken token = default) =>
-        await SaveAsync(DeviceApplicationRuleCatalog.RenameProfileReferences(_document, oldName, newName), token);
+        await MutateAsync(document => DeviceApplicationRuleCatalog.RenameProfileReferences(document, oldName, newName), token);
 
     internal int CountProfileReferences(string profileName) =>
         DeviceApplicationRuleCatalog.CountProfileReferences(_document, profileName);
@@ -189,11 +213,19 @@ public sealed partial class DeviceApplicationRulesWorkspace : INotifyPropertyCha
     internal void RefreshRunningApplications() =>
         RefreshRunningApplications(new WindowsActiveApplicationProvider().RunningExecutablePaths());
 
-    private async Task SaveAsync(DeviceApplicationRuleDocument document, CancellationToken token)
+    private async Task MutateAsync(Func<DeviceApplicationRuleDocument, DeviceApplicationRuleDocument> update, CancellationToken token)
     {
-        DeviceApplicationRuleCatalog.Validate(document);
-        await _store.SaveAsync(document, token);
-        await UpdateAsync(document);
+        await _mutationGate.WaitAsync(token);
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var document = update(_document);
+            if (ReferenceEquals(document, _document)) return;
+            DeviceApplicationRuleCatalog.Validate(document);
+            await _store.SaveAsync(document, token);
+            await UpdateAsync(document);
+        }
+        finally { _mutationGate.Release(); }
     }
 
     private Task UpdateAsync(DeviceApplicationRuleDocument document)
