@@ -2135,7 +2135,7 @@
   <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>Saved and applied.</value></data>
   <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>A power-source or device override has higher priority; this profile-wide value is saved but not applied while the override exists.</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn key takeover needs the Razer driver</value></data>
-  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn shortcut takeover depends on Razer's keyboard filter driver. Download the package for this model, install it as administrator, then restart OpenSynapse.</value></data>
+  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn shortcut control needs the official Razer driver. Choose Install to download and install the driver for this model. Administrator permission or a restart may be required.</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU temperature needs PawnIO</value></data>
   <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>Fan curves and temperature cards read CPU sensors through PawnIO. OpenSynapse checks again after installation; restart the computer if prompted.</value></data>
   <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>Install PawnIO</value></data>

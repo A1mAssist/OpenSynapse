@@ -2121,7 +2121,7 @@
   <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>저장하고 적용했습니다.</value></data>
   <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>전원 모드 또는 장치 계층의 재정의가 우선합니다. 이 프로필 전체 값은 저장되지만 재정의가 있는 동안에는 적용되지 않습니다.</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn 키 대체에는 Razer 드라이버가 필요합니다</value></data>
-  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn 바로 가기 대체는 Razer 키보드 필터 드라이버에 의존합니다. 이 모델용 패키지를 다운로드하여 관리자 권한으로 설치한 후 OpenSynapse를 다시 시작하세요.</value></data>
+  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn 단축키 제어에는 공식 Razer 드라이버가 필요합니다. 설치를 선택하면 이 모델의 드라이버를 다운로드하고 설치합니다. 관리자 권한이나 다시 시작이 필요할 수 있습니다.</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 온도에는 PawnIO가 필요합니다</value></data>
   <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>팬 곡선과 온도 카드는 PawnIO를 통해 CPU 센서를 읽습니다. 설치 후 다시 감지합니다. 다시 시작하라는 메시지가 표시되면 컴퓨터를 다시 시작하세요.</value></data>
   <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>PawnIO 설치</value></data>

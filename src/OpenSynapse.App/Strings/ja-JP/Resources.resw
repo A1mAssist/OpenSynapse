@@ -2121,7 +2121,7 @@
   <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>保存して適用しました。</value></data>
   <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>電源モードまたはデバイス層の上書きが優先されます。このプロファイル全体の値は保存されますが、上書きが存在する間は適用されません。</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn キーの引き継ぎには Razer ドライバーが必要です</value></data>
-  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn ショートカットの引き継ぎには、Razer のキーボード フィルター ドライバーが必要です。このモデル用のパッケージをダウンロードし、管理者としてインストールしてから OpenSynapse を再起動してください。</value></data>
+  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn ショートカットの制御には Razer 公式ドライバーが必要です。「インストール」を選択すると、このモデル用のドライバーをダウンロードしてインストールします。管理者権限や再起動が必要になる場合があります。</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 温度には PawnIO が必要です</value></data>
   <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>ファンカーブと温度カードは PawnIO 経由で CPU センサーを読み取ります。インストール後に再検出します。再起動を求められた場合は、PC を再起動してください。</value></data>
   <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>PawnIO をインストール</value></data>

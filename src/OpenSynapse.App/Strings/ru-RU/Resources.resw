@@ -3695,7 +3695,7 @@
     <value>Для замены клавиши Fn нужен драйвер Razer</value>
   </data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve">
-    <value>Управление ярлыками Fn зависит от драйвера фильтра клавиатуры Razer. Загрузите пакет для этой модели, установите его от имени администратора, затем перезапустите OpenSynapse.</value>
+    <value>Для управления сочетаниями Fn нужен официальный драйвер Razer. Нажмите «Установить», чтобы загрузить и установить драйвер этой модели. Могут потребоваться права администратора или перезагрузка.</value>
   </data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve">
     <value>Температура процессора требует PawnIO</value>

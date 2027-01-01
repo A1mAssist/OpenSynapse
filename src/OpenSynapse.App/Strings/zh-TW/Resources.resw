@@ -2503,7 +2503,7 @@
   <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>已儲存並套用。</value></data>
   <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>電源模式或裝置層已有更高優先順序的覆寫；這裡只儲存設定值，覆寫存在時不會寫入硬體。</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn 按鍵接管需要 Razer 驅動</value></data>
-  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn 快速鍵接管依賴 Razer 的鍵盤過濾驅動。下載對應機型的驅動包，以管理員身份安裝後重啟 OpenSynapse。</value></data>
+  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn 快捷鍵接管需要雷蛇官方驅動程式。點選「安裝」，OpenSynapse 會下載並安裝本機型號的驅動程式，可能需要系統管理員權限或重新啟動電腦。</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 溫度需要 PawnIO</value></data>
   <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>風扇曲線和溫度卡片透過 PawnIO 讀取 CPU 感測器。安裝後會自動重新偵測；若提示需要重新啟動，請重新啟動電腦。</value></data>
   <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>安裝 PawnIO</value></data>

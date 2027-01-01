@@ -2121,7 +2121,7 @@
   <data name="CpuPowerLimitProfileSaved" xml:space="preserve"><value>Enregistré et appliqué.</value></data>
   <data name="CpuPowerLimitProfileOverridePriority" xml:space="preserve"><value>Une priorité supérieure existe au niveau de l’alimentation ou du périphérique ; cette valeur du profil est enregistrée mais n’est pas appliquée tant que cette priorité existe.</value></data>
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>La prise en charge des touches Fn nécessite le pilote Razer</value></data>
-  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>La prise en charge des raccourcis Fn dépend du pilote de filtre clavier de Razer. Téléchargez le paquet pour ce modèle, installez-le en tant qu’administrateur, puis redémarrez OpenSynapse.</value></data>
+  <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Le contrôle des raccourcis Fn nécessite le pilote officiel Razer. Choisissez Installer pour télécharger et installer le pilote de ce modèle. Des droits administrateur ou un redémarrage peuvent être nécessaires.</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>La température du CPU nécessite PawnIO</value></data>
   <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>Les courbes de ventilation et les cartes de température lisent les capteurs CPU via PawnIO. La détection reprend après l’installation. Redémarrez l’ordinateur si cela est demandé.</value></data>
   <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>Installer PawnIO</value></data>
