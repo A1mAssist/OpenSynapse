@@ -1,5 +1,5 @@
 #requires -Version 7.4
-# Bootstrap clean clones from the last public catalog. Never update an existing data checkout.
+# Bootstrap the public catalog and repair known legacy policy errors without replacing local sources.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
@@ -18,9 +18,25 @@ function Assert-ProtocolSources([string] $directory) {
     }
 }
 
+function Repair-LightingPolicy([string] $directory) {
+    # The frozen baseline wrongly assigned frame-only dimming to hardware-brightness Basilisks.
+    $lightingPath = Join-Path $directory 'src/OpenSynapse.Core/DevicePacks/TrustedHid/razer-lighting.json'
+    $lighting = Get-Content -LiteralPath $lightingPath -Raw | ConvertFrom-Json
+    $changed = $false
+    foreach ($product in $lighting.products) {
+        if ($product.softwareBrightness -eq $true -and $product.ids.Count -eq 6 -and
+            @($product.ids | Where-Object { $_ -notin @('00AA', '00AB', '00CC', '00CD', '00D6', '00D7') }).Count -eq 0) {
+            $product.PSObject.Properties.Remove('softwareBrightness')
+            $changed = $true
+        }
+    }
+    if ($changed) { $lighting | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $lightingPath -Encoding utf8 }
+}
+
 if (Test-Path -LiteralPath $target) {
     Assert-ProtocolSources $target
-    Write-Host 'Device data: existing local sources (not updated).'
+    Repair-LightingPolicy $target
+    Write-Host 'Device data: existing local sources; legacy lighting policy checked.'
     return
 }
 
@@ -51,6 +67,7 @@ try {
     $staging = Join-Path $root ('.work/catalog-' + [guid]::NewGuid().ToString('N'))
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
     Assert-ProtocolSources $staging
+    Repair-LightingPolicy $staging
     [IO.Directory]::Move($staging, $target)
     Write-Host "Device data: public baseline $baseline."
 } finally { Remove-Item -LiteralPath $zip }
