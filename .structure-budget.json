@@ -24,7 +24,7 @@
     },
     {
       "path": "src/OpenSynapse.App/Runtime/BladeFnRuntime.cs",
-      "maxLines": 630
+      "maxLines": 626
     },
     {
       "path": "src/OpenSynapse.App/Runtime/ChromaDeviceRouter.cs",
@@ -70,11 +70,11 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/MacroWorkspace.cs",
-      "maxLines": 1045
+      "maxLines": 1041
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/MainViewModel.cs",
-      "maxLines": 815
+      "maxLines": 809
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/OledContentViewModel.cs",
@@ -183,7 +183,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerHidWorkspace.cs",
-      "maxLines": 1299
+      "maxLines": 1251
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RazerIotWorkspace.cs",
@@ -215,7 +215,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RefreshWorkspace.cs",
-      "maxLines": 1021
+      "maxLines": 1019
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/RefreshWorkspace.Profiles.cs",
@@ -223,7 +223,7 @@
     },
     {
       "path": "src/OpenSynapse.App/ViewModels/UsbAccessoriesWorkspace.cs",
-      "maxLines": 1024
+      "maxLines": 1023
     },
     {
       "path": "src/OpenSynapse.App/Views/DevicesPage.Blade.cs",
@@ -453,11 +453,11 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Devices/RazerHidProfileApplier.cs",
-      "maxLines": 1060
+      "maxLines": 954
     },
     {
       "path": "src/OpenSynapse.Windows/Devices/RazerHidProfileApplier.Keyboard.cs",
-      "maxLines": 682
+      "maxLines": 626
     },
     {
       "path": "src/OpenSynapse.Windows/Devices/RazerHidSpecialLightingService.cs",
@@ -533,7 +533,7 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Input/MacroRuntime.Playback.cs",
-      "maxLines": 877
+      "maxLines": 874
     },
     {
       "path": "src/OpenSynapse.Windows/Input/RazerFilterMacroInputSink.cs",
@@ -566,7 +566,7 @@
     },
     {
       "path": "src/OpenSynapse.Windows/Lighting/StudioHidOutputRouter.cs",
-      "maxLines": 711
+      "maxLines": 706
     },
     {
       "path": "src/OpenSynapse.Windows/Lighting/WasapiAudioMeterAdapter.cs",
@@ -614,7 +614,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RefreshWorkspace*.cs",
-      "maxLines": 2186,
+      "maxLines": 2155,
       "maxPublicMembers": 6
     },
     {
@@ -624,7 +624,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/RazerHidDeviceViewModel*.cs",
-      "maxLines": 13465,
+      "maxLines": 13422,
       "maxPublicMembers": 788
     },
     {
@@ -644,7 +644,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/UsbAccessoriesWorkspace*.cs",
-      "maxLines": 1774,
+      "maxLines": 1773,
       "maxPublicMembers": 15
     },
     {
@@ -654,7 +654,7 @@
     },
     {
       "pattern": "src/OpenSynapse.App/ViewModels/LightingStudioViewModel*.cs",
-      "maxLines": 5025,
+      "maxLines": 5021,
       "maxPublicMembers": 129
     },
     {
@@ -679,7 +679,7 @@
     },
     {
       "pattern": "src/OpenSynapse.Windows/Devices/RazerHidProfileApplier*.cs",
-      "maxLines": 2627,
+      "maxLines": 2594,
       "maxPublicMembers": 4
     },
     {

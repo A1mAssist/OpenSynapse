@@ -669,11 +669,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
 
         if (failures.Count > 0)
-        {
-            throw new InvalidOperationException(
-                string.Join(Environment.NewLine, failures.Select(failure => failure.Message)),
+            throw new InvalidOperationException(string.Join(Environment.NewLine, failures.Select(failure => failure.Message)),
                 new AggregateException(failures));
-        }
     }
 
     internal bool StartupScanPending
