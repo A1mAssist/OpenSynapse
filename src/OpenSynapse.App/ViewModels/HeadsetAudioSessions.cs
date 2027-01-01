@@ -2,10 +2,12 @@ using OpenSynapse.Windows.Devices;
 
 namespace OpenSynapse.App.ViewModels;
 
-// Discovery and power polling share the workspace refresh gate. Lighting and shutdown
+// Discovery, power polling and shutdown share this owner's refresh gate. Lighting
 // can read the published snapshot from another thread while an old session drains.
 internal sealed class HeadsetAudioSessions
 {
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<string, (RazerHeadsetAudioConnection Connection, bool? Connected)> _receivers =
         new(StringComparer.OrdinalIgnoreCase);
     private sealed class Snapshot(HeadsetAudioSession[] sessions)
@@ -22,7 +24,29 @@ internal sealed class HeadsetAudioSessions
     internal HeadsetAudioSession? Find(RazerHeadsetAudioConnection connection) =>
         Active.FirstOrDefault(s => s.ViewModel.Connection == connection);
 
-    internal void Add(RazerHeadsetAudioViewModel viewModel) => _active = new([.. Active, new HeadsetAudioSession(viewModel)]);
+    internal bool Add(RazerHeadsetAudioViewModel viewModel)
+    {
+        if (_lifetime.IsCancellationRequested) return false;
+        _active = new([.. Active, new HeadsetAudioSession(viewModel)]);
+        return true;
+    }
+
+    internal async Task RunAsync(Func<CancellationToken, Task> refresh, CancellationToken token, bool wait)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime.Token);
+        try
+        {
+            if (wait) await _refreshGate.WaitAsync(linked.Token);
+            else if (!await _refreshGate.WaitAsync(0, linked.Token)) return;
+            try
+            {
+                linked.Token.ThrowIfCancellationRequested();
+                await refresh(linked.Token);
+            }
+            finally { _refreshGate.Release(); }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested && !token.IsCancellationRequested) { }
+    }
 
     internal IEnumerable<RazerHeadsetAudioConnection> MissingFrom(IReadOnlyList<RazerHeadsetAudioConnection> connections)
     {
@@ -54,11 +78,18 @@ internal sealed class HeadsetAudioSessions
         return session.StopAsync();
     }
 
-    internal Task StopAsync()
+    internal async Task StopAsync()
     {
-        var sessions = Active;
-        _active = new([]);
-        _receivers.Clear();
-        return Task.WhenAll(sessions.Select(session => session.StopAsync()));
+        _lifetime.Cancel();
+        foreach (var session in Active) session.CancelOperations();
+        await _refreshGate.WaitAsync();
+        try
+        {
+            var sessions = Active;
+            _active = new([]);
+            _receivers.Clear();
+            await Task.WhenAll(sessions.Select(session => session.StopAsync()));
+        }
+        finally { _refreshGate.Release(); }
     }
 }

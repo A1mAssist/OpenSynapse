@@ -82,7 +82,6 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     private bool _disposed;
     private RazerHeadsetAudioConnection? _preferredHeadsetConnection;
     private readonly HeadsetAudioSessions _headsetSessions = new();
-    private readonly SemaphoreSlim _headsetRefreshGate = new(1, 1);
     private long _lastHeadsetPowerCheck;
     private readonly Dictionary<string, long> _carolMaintenanceAt = new(StringComparer.OrdinalIgnoreCase);
     internal Action<string>? ForgetAccessoryDiagnostic { get; set; }
@@ -112,13 +111,8 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
          connection.Transport == RazerHeadsetAudioTransport.KrakenBase37 &&
          _razerHid.FindKrakenConnection(connection) is { IsReady: true });
 
-    internal async Task RefreshHeadsetAudioAsync(CancellationToken cancellationToken)
-    {
-        if (_disposed) return;
-        await _headsetRefreshGate.WaitAsync(cancellationToken);
-        try { if (!_disposed) await RefreshHeadsetAudioCoreAsync(cancellationToken); }
-        finally { _headsetRefreshGate.Release(); }
-    }
+    internal Task RefreshHeadsetAudioAsync(CancellationToken cancellationToken) =>
+        _headsetSessions.RunAsync(RefreshHeadsetAudioCoreAsync, cancellationToken, wait: true);
 
     private async Task RefreshHeadsetAudioCoreAsync(CancellationToken cancellationToken)
     {
@@ -177,11 +171,16 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
         if (_disposed) return;
         if (row is null)
         {
-            _headsetSessions.Add(new RazerHeadsetAudioViewModel(
+            var candidate = new RazerHeadsetAudioViewModel(
                 connection, message => _diagnosticLog.TryWrite("headset-audio", message),
                 _razerHid.CreateKrakenLighting(connection), _getProfile, _saveProfile,
                 performanceMonitor: _performanceMonitor)
-                { ProfileNameOverride = () => HeadsetRuleProfileName?.Invoke(connection) });
+                { ProfileNameOverride = () => HeadsetRuleProfileName?.Invoke(connection) };
+            if (!_headsetSessions.Add(candidate))
+            {
+                await candidate.DisposeAsync();
+                return;
+            }
             row = new RazerHeadsetAudioDeviceRowViewModel(connection);
             HeadsetAudioDevices.Add(row);
             _refreshDeviceUi?.Invoke();
@@ -285,45 +284,45 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
 
     internal Task PollHeadsetPowerAsync(CancellationToken token) => PollHeadsetPowerAsync(token, thxOnly: false);
 
-    internal async Task PollHeadsetPowerAsync(CancellationToken cancellationToken, bool thxOnly)
+    internal Task PollHeadsetPowerAsync(CancellationToken cancellationToken, bool thxOnly)
     {
         if (_disposed || Environment.TickCount64 - _lastHeadsetPowerCheck < 5000 ||
-            SelectedHeadsetAudio is { IsBusy: true }) return;
-        if (!await _headsetRefreshGate.WaitAsync(0, cancellationToken)) return;
-        try
+            SelectedHeadsetAudio is { IsBusy: true }) return Task.CompletedTask;
+        return _headsetSessions.RunAsync(token => PollHeadsetPowerCoreAsync(token, thxOnly), cancellationToken, wait: false);
+    }
+
+    private async Task PollHeadsetPowerCoreAsync(CancellationToken cancellationToken, bool thxOnly)
+    {
+        _lastHeadsetPowerCheck = Environment.TickCount64;
+        foreach (var (connection, previous) in _headsetSessions.Receivers)
         {
-            _lastHeadsetPowerCheck = Environment.TickCount64;
-            foreach (var (connection, previous) in _headsetSessions.Receivers)
+            if (_disposed) return;
+            if (thxOnly && !WindowsThxHeadsetController.IsSupported(connection.ProductId)) continue;
+            try
             {
+                var connected = await TryReadHeadsetPowerAsync(connection, cancellationToken);
                 if (_disposed) return;
-                if (thxOnly && !WindowsThxHeadsetController.IsSupported(connection.ProductId)) continue;
-                try
+                if (connected is null) continue;
+                if (connected == false) await RemoveHeadsetAsync(connection);
+                else if (previous != true)
                 {
-                    var connected = await TryReadHeadsetPowerAsync(connection, cancellationToken);
-                    if (_disposed) return;
-                    if (connected is null) continue;
-                    if (connected == false) await RemoveHeadsetAsync(connection);
-                    else if (previous != true)
-                    {
-                        await _razerHid.ResetSpecialLightingSessionAsync(connection.DevicePath, cancellationToken);
-                        await UpsertHeadsetAsync(connection, cancellationToken);
-                    }
-                    if (_disposed) return;
-                    _headsetSessions.RecordPower(connection, connected);
-                    if (connected == true && !thxOnly) await MaintainCarolPowerAsync(connection, cancellationToken);
-                    if (connected == true) await RecoverThxAsync(connection, cancellationToken);
+                    await _razerHid.ResetSpecialLightingSessionAsync(connection.DevicePath, cancellationToken);
+                    await UpsertHeadsetAsync(connection, cancellationToken);
                 }
-                catch (Exception exception) when (IsExpectedRuntimeException(exception))
-                {
-                    _diagnosticLog.TryWrite("headset-audio",
-                        $"power refresh pid={connection.ProductId:X4} failed: {exception.Message}");
-                }
+                if (_disposed) return;
+                _headsetSessions.RecordPower(connection, connected);
+                if (connected == true && !thxOnly) await MaintainCarolPowerAsync(connection, cancellationToken);
+                if (connected == true) await RecoverThxAsync(connection, cancellationToken);
             }
-            foreach (var connection in HeadsetAudioConnections.Where(c => !c.SupportsWirelessPowerSignal))
-                await RecoverThxAsync(connection, cancellationToken);
-            if (!thxOnly) await RefreshSelectedHeadsetBatteryAsync(cancellationToken);
+            catch (Exception exception) when (IsExpectedRuntimeException(exception))
+            {
+                _diagnosticLog.TryWrite("headset-audio",
+                    $"power refresh pid={connection.ProductId:X4} failed: {exception.Message}");
+            }
         }
-        finally { _headsetRefreshGate.Release(); }
+        foreach (var connection in HeadsetAudioConnections.Where(c => !c.SupportsWirelessPowerSignal))
+            await RecoverThxAsync(connection, cancellationToken);
+        if (!thxOnly) await RefreshSelectedHeadsetBatteryAsync(cancellationToken);
     }
 
     private async Task RecoverThxAsync(RazerHeadsetAudioConnection connection, CancellationToken token)
