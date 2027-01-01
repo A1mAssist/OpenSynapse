@@ -384,48 +384,11 @@ public sealed partial class RefreshWorkspace
 
         if (telemetry is null || !CanReadTelemetry) return (false, null, false);
         var evidence = PowerSourceResolver.ResolveEvidence(_powerSourceProvider.IsPluggedIn, telemetry.BladeAdapterPower);
-        var powerState = evidence.Kind;
         var selected = DeviceProfileSelection.For(Profile, profileName);
-        var configuredMode = ProfileResolver.Resolve(selected, blade, powerState).Blade.PerformanceMode;
-        if (configuredMode is byte rawMode &&
-            Enum.IsDefined(typeof(BladePerformanceMode), rawMode) &&
-            BladeModelCapabilities.RequiresAutomaticFanControl(
-                blade.ProductId, (BladePerformanceMode)rawMode) &&
-            telemetry.BladePerformanceMode is not null &&
-            powerState == PowerSourceKind.FullPowerAdapter &&
-            PowerSourceResolver.IsVerifiedFullPower(evidence) &&
-            (_blade.CoolingPadConnected || _blade.PadlessHyperBoostAccepted))
-        {
-            var stopError = await _fan.StopAsync("hyperboost-profile", restoreAutomatic: true);
-            if (stopError is not null) return (false, stopError, false);
-        }
-        var result = await _profileApplier.ApplyAsync(
-            selected,
-            [blade],
-            telemetry,
-            _deviceTelemetryReader,
-            powerState,
-            token,
-            applyKeyboardBrightness: IsDisplayAvailable,
-            coolingPadConnected: _blade.CoolingPadConnected,
-            padlessHyperBoostAccepted: _blade.PadlessHyperBoostAccepted,
-            adapterPowerVerified: PowerSourceResolver.IsVerifiedFullPower(evidence),
+        return await _bladeProfileReplay.ApplyRuleAsync(selected, blade, telemetry, evidence,
+            IsDisplayAvailable, forceLighting, _blade.CoolingPadConnected, _blade.PadlessHyperBoostAccepted,
             displayController: _liteMode ? null : _display.Controller,
-            applyBladeTuningAsync: _liteMode ? null : _blade.ApplyProfileTuningAsync);
-        var lightingError = await _lighting.ApplyLoadedProfileAsync(
-            blade, powerState, token,
-            restoreFromStudio: forceLighting, document: selected, bladeOnly: true);
-        var fan = _liteMode
-            ? new BladeFanProfileApplyResult(null, Changed: false)
-            : await _fan.ApplyProfileAsync(
-                blade, powerState, token, document: selected,
-                effectivePerformanceMode:
-                    result.EffectiveBladePerformanceMode ?? telemetry.BladePerformanceMode);
-        var text = string.Join("; ", result.Errors.Select(DeviceErrorPresenter.FormatBladeModes)
-            .Concat(lightingError is null ? Array.Empty<string>() : new[] { lightingError })
-            .Concat(fan.Error is null ? Array.Empty<string>() : new[] { fan.Error }));
-        return (result.Succeeded && lightingError is null && fan.Error is null,
-            text.Length == 0 ? null : text, result.AppliedCount > 0 || fan.Changed);
+            applyTuning: _liteMode ? null : _blade.ApplyProfileTuningAsync, token: token);
     }
 
     /// <summary>

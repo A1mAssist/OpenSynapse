@@ -56,6 +56,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
     private readonly Func<PowerSourceKind, CancellationToken, Task>? _applyAccessoryProfiles;
     private readonly bool _liteMode;
     private readonly VerifiedProfileApplier _profileApplier = new();
+    private readonly BladeProfileReplay _bladeProfileReplay;
     private readonly SemaphoreSlim _deviceWatchSignal = new(0, 1);
     internal Func<bool, IReadOnlyCollection<string>?, Task>? SetRuleLighting { get; set; }
     internal Func<StudioLightingTarget?, bool, Task<string?>>? SetStudioLightingTarget { get; set; }
@@ -191,6 +192,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
         _applyBleProfile = applyBleProfile;
         _applyAccessoryProfiles = applyAccessoryProfiles;
         _liteMode = liteMode;
+        _bladeProfileReplay = new(_profileApplier, deviceTelemetryReader, fan, lighting, liteMode);
         _applicationSwitch = applicationSwitch ?? new DeviceApplicationSwitchCoordinator();
         _rulesDocument = rulesDocument ?? (() => new DeviceApplicationRuleDocument(1, true, []));
         _rulesChanged = rulesChanged ?? (() => { });
@@ -698,24 +700,12 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             var profileOutputErrors = new List<string>();
             if (!_liteMode && blade is not null && !ruleTargets.Contains(blade.Id))
             {
-                var configuredMode = ProfileResolver.Resolve(Profile, blade, powerState).Blade.PerformanceMode;
                 var evidence = PowerSourceResolver.ResolveEvidence(
                     _powerSourceProvider.IsPluggedIn, telemetry.BladeAdapterPower);
-                if (configuredMode is byte rawMode &&
-                    Enum.IsDefined(typeof(BladePerformanceMode), rawMode) &&
-                    BladeModelCapabilities.RequiresAutomaticFanControl(
-                        blade.ProductId, (BladePerformanceMode)rawMode) &&
-                    telemetry.BladePerformanceMode is not null &&
-                    powerState == PowerSourceKind.FullPowerAdapter &&
-                    PowerSourceResolver.IsVerifiedFullPower(evidence) &&
-                    (_blade.CoolingPadConnected || _blade.PadlessHyperBoostAccepted))
-                {
-                    // The profile is about to hand the fans to HyperBoost. Stop the
-                    // fixed/curve owner first so its next tick cannot race the EC preset.
-                    var stopError = await _fan.StopAsync("hyperboost-profile", restoreAutomatic: true);
-                    if (stopError is not null)
-                        profileOutputErrors.Add(AppStrings.FormatText("FanControlError", stopError));
-                }
+                var stopError = powerState == evidence.Kind ?
+                    await _bladeProfileReplay.PrepareFansAsync(Profile, blade, telemetry, evidence,
+                        _blade.CoolingPadConnected, _blade.PadlessHyperBoostAccepted) : null;
+                if (stopError is not null) profileOutputErrors.Add(AppStrings.FormatText("FanControlError", stopError));
             }
             if (applyDisplayProfile && StudioLightingActive?.Invoke() != true)
             {
