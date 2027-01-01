@@ -163,7 +163,7 @@ public partial class Wizard : Window
         _progress = new MsiProgress(_context.Uninstall, _log);
         _progress.Report("正在检查安装环境", "版本：" + VersionLine.Text + "；目标：" + _context.Folder);
         _progress.Note("MSI 详细日志：" + _log);
-        Details.Visibility = OperationDetail.Visibility = Visibility.Visible;
+        Details.Visibility = Visibility.Visible;
         RefreshDetails();
         OperationBar.Value = ProgressTrack.Opacity = 0;
         OperationBar.IsIndeterminate = true;
@@ -257,10 +257,6 @@ public partial class Wizard : Window
         var percent = _finished ? 100 : _cancel.IsCancellationRequested ? -1 : _progress.Percent;
         if (!_finished) Working.Text = _cancel.IsCancellationRequested && _progress.Stage != "正在回滚更改"
             ? "正在取消，等待当前操作结束" : _progress.Stage;
-        OperationDetail.Text = _finished ? "操作已完成，可展开安装详情查看日志" :
-            (percent < 0 ? "此步骤不提供百分比" : "当前事务 " + percent + "%") + " · " +
-            _progress.Detail + " · 已用时 " + _clock.Elapsed.ToString(@"mm\:ss");
-        OperationDetail.ToolTip = OperationDetail.Text;
         if (Details.IsExpanded) RefreshDetails();
         if (OperationBar.IsIndeterminate != (percent < 0)) OperationBar.IsIndeterminate = percent < 0;
         Sweep.Visibility = percent < 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -298,7 +294,6 @@ public partial class Wizard : Window
         Form.Opacity = Zoom.ScaleX = Zoom.ScaleY = 1;
         Form.IsEnabled = true;
         Offset.X = Offset.Y = Ring.Opacity = Working.Opacity = Done.Opacity = 0;
-        OperationDetail.Visibility = Visibility.Collapsed;
         Working.Text = _context.Uninstall ? "正在卸载" : _context.Upgrade ? "正在升级" : "正在安装";
     }
 

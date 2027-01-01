@@ -113,9 +113,7 @@
       </Path>
       <TextBlock x:Name="Working" Width="730" Canvas.Top="300" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
       <TextBlock x:Name="Done" Width="730" Canvas.Top="300" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
-      <TextBlock x:Name="OperationDetail" Canvas.Left="40" Canvas.Top="337" Width="650" TextAlignment="Center"
-                 FontSize="12" Foreground="#ADB5B6" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-      <Grid x:Name="ProgressTrack" Canvas.Left="205" Canvas.Top="365" Width="320" Height="6" Visibility="Collapsed">
+      <Grid x:Name="ProgressTrack" Canvas.Left="205" Canvas.Top="348" Width="320" Height="6" Visibility="Collapsed">
         <ProgressBar x:Name="OperationBar" Foreground="{StaticResource Accent}" AutomationProperties.LabeledBy="{Binding ElementName=Working}">
           <ProgressBar.Template>
             <ControlTemplate TargetType="ProgressBar">
