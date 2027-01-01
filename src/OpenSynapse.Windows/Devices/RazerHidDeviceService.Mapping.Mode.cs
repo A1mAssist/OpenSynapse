@@ -351,8 +351,7 @@ public sealed partial class RazerHidDeviceService
                     .ConfigureAwait(false);
             }
             catch (Exception exception) when (
-                exception is InvalidDataException or NotSupportedException or
-                    RazerCommandRejectedException or RazerDeviceTimeoutException)
+                exception is NotSupportedException or RazerCommandRejectedException)
             {
                 if (!UsesBlindMappingDriverMode(connection))
                 {
