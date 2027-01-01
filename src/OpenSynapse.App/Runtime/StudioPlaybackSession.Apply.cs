@@ -29,8 +29,7 @@ internal sealed partial class StudioPlaybackSession
         var wasApplied = IsApplied;
         var logicalScope = (resumeScope ?? requested?.SelectedProfile?.OutputScope ?? PendingScope).Clone();
         if (_profileLighting is null && _replay is null)
-            FreezeManualOutput(StudioProjectCodec.Deserialize(
-                StudioProjectCodec.SerializePlayback(_project, logicalScope, _activeScene)));
+            FreezeManualOutput(StudioProjectCodec.ClonePlayback(_project, logicalScope, _activeScene));
         IsBusy = true;
         await _outputUpdateGate.WaitAsync();
         try

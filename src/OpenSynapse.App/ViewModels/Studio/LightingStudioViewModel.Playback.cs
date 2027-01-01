@@ -26,8 +26,7 @@ public sealed partial class LightingStudioViewModel
         if (userInitiated && !EditorReady) return;
         var project = _project;
         var profile = SelectedProfile;
-        var snapshot = userInitiated ? StudioProjectCodec.Deserialize(
-            StudioProjectCodec.SerializePlayback(project, PendingScope, _activeScene)) : null;
+        var snapshot = userInitiated ? StudioProjectCodec.ClonePlayback(project, PendingScope, _activeScene) : null;
         if (userInitiated && BeforeApply is { } before) await before();
         if (_disposed != 0 || userInitiated && (project != _project || profile != SelectedProfile)) return;
         _playback.OnboardBindingTarget = OnboardBindingTarget;

@@ -437,8 +437,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
 
     private Task ApplyOutputCoreAsync(StudioOutputScope? scope, StudioProject? requested = null)
     {
-        var snapshot = requested ?? StudioProjectCodec.Deserialize(
-            StudioProjectCodec.SerializePlayback(_project, scope ?? PendingScope, _activeScene));
+        var snapshot = requested ?? StudioProjectCodec.ClonePlayback(_project, scope ?? PendingScope, _activeScene);
         _playback.UseManualSnapshot(snapshot);
         return _playback.ApplyOutputCoreAsync(scope);
     }

@@ -34,6 +34,9 @@ public static partial class StudioProjectCodec
     public static string SerializePlayback(StudioProject project, StudioOutputScope scope, StudioScene? scene) =>
         SerializeCore(project, null, false, scope, scene);
 
+    public static StudioProject ClonePlayback(StudioProject project, StudioOutputScope scope, StudioScene? scene) =>
+        Deserialize(SerializePlayback(project, scope, scene), stored: true);
+
     private static string SerializeCore(StudioProject project, IReadOnlyCollection<string>? profileIds,
         bool export, StudioOutputScope? scope, StudioScene? scene)
     {
