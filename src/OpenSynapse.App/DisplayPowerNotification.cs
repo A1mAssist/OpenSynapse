@@ -187,6 +187,7 @@ internal sealed partial class DisplayPowerNotification
                 Interlocked.Increment(ref _displayTransitionVersion);
                 if (!locked)
                 {
+                    DisplayCaptureLifecycle.Shared.TopologyChanged();
                     QueueDisplayTransition(suspending: false);
                 }
             }
