@@ -29,6 +29,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Headset microphones**: adjusting volume no longer resends an unchanged or unavailable mute setting. Failed saves restore only the changed settings and preserve unset profile values. Known THX microphone enhancements stay visible but disabled after a failed read, with a refresh prompt.
+- **Headset wake recovery**: restoring display lighting no longer replays EQ or audio processing. Profile replay on load or reconnection uses the current power source and device profile selection.
 - **Macro import and export**: use a desktop file picker that also supports elevated windows. File dialog errors now appear on the macro page, and repeated clicks cannot open overlapping dialogs.
 - **Font import**: select only a family contained in a successfully imported file, and report when it is not yet available instead of claiming success. Re-importing reloads a registered font when needed. Startup fallback no longer overwrites your saved font preference; resetting to the bundled font still clears it.
 - **Shutdown lighting**: stop Lighting Studio and Chroma frames before turning peripherals off, without restoring a lit effect afterward. A stalled stop no longer consumes the entire shutdown lighting timeout.
