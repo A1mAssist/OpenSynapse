@@ -351,7 +351,8 @@ public sealed partial class RazerHidDeviceService
                     .ConfigureAwait(false);
             }
             catch (Exception exception) when (
-                exception is NotSupportedException or RazerCommandRejectedException)
+                exception is NotSupportedException or RazerCommandRejectedException ||
+                UsesBlindMappingDriverMode(connection) && exception is InvalidDataException or RazerDeviceTimeoutException)
             {
                 if (!UsesBlindMappingDriverMode(connection))
                 {
@@ -367,7 +368,8 @@ public sealed partial class RazerHidDeviceService
                 // Tartarus V2 Pro and the Huntsman V3 Pro family need driver mode even when
                 // their firmware does not implement the 00:84 read.
                 blind = true;
-                _mappingModeBlind.TryAdd(connection.InstanceId, true);
+                if (exception is NotSupportedException or RazerCommandRejectedException)
+                    _mappingModeBlind.TryAdd(connection.InstanceId, true);
                 WriteDiagnostic(connection.Definition.ProductId,
                     $"mapping device mode read unavailable; switching without read-back: {exception.Message}");
             }

@@ -15,8 +15,8 @@ public sealed partial class RazerHidDeviceService
     // The explicit mapping read clears this so a user-initiated retry still works.
     private readonly ConcurrentDictionary<string, bool> _mappingReadUnavailable =
         new(StringComparer.OrdinalIgnoreCase);
-    // Tartarus firmware can answer the 00:84 mode read with a payload that cannot be
-    // parsed, but still switches modes through 00:04. Remember that so later rows skip it.
+    // Known blind-mode firmware still accepts 00:04. Only a conclusive rejection
+    // suppresses later 00:84 reads; a transient or malformed reply must be retried.
     private readonly ConcurrentDictionary<string, bool> _mappingModeBlind =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, bool> _mappingProfileReadUnavailable =
