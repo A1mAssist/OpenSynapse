@@ -178,10 +178,11 @@ internal sealed partial class StudioPlaybackSession : IAsyncDisposable
         {
             if (_disposed != 0) return;
             if (device.IsSingleZone || device.PackPort is not null || device.Layout is not null) continue;
-            if (_visuals.Any(v => v.InstanceId == device.EffectiveInstanceId && v.UsesSvg)) continue;
+            if (_visuals.Any(v => v.InstanceId == device.EffectiveInstanceId && v.ProductId == device.EffectiveProductId &&
+                v.EditionId == device.EditionId && v.UsesSvg)) continue;
             var visual = await _visualLoader.LoadOfflineVisualAsync(device.EffectiveProductId,
                 device.EffectiveInstanceId ?? string.Empty, device.Name, _lifetime.Token, device.EditionId);
-            if (_disposed != 0 || !Devices.Any(d => d.HasSameIdentity(device))) return;
+            if (_disposed != 0 || !Devices.Contains(device)) return;
             if (visual is null) continue;
             _visuals.RemoveAll(v => v.InstanceId == visual.InstanceId);
             _visuals.Add(visual);
