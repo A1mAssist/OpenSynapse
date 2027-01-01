@@ -119,10 +119,9 @@ internal static partial class DeviceComponents
     private static async Task<ComponentResult> InstallXtuAsync(CpuPowerLimitWorkspace cpu, ushort pid,
         ReportDownload report, CancellationToken token)
     {
-        if (cpu.IsInstalling) return new(ComponentStatus.Unavailable);
         var progress = new Progress<RazerDriverInstallProgress>(p => report(p.BytesReceived, p.TotalBytes,
             p.BytesPerSecond, p.Stage == RazerDriverInstallStage.Installing));
-        var result = await Task.Run(() => RazerIntelXtuInstaller.InstallAsync(pid, progress, token), token);
+        var result = await cpu.InstallXtuComponentsAsync(pid, progress, token);
         if (!result.Success) return new(ComponentStatus.Failed, RazerDriverWorkspace.DescribeFailure(result) +
             (result.RequiresRestart ? Environment.NewLine + AppStrings.Text("RazerDriverRestartRequired") : string.Empty));
         return result.RequiresRestart ? DriverRestart() : new(ComponentStatus.Installed);

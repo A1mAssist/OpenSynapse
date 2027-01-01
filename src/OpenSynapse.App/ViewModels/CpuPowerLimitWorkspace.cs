@@ -28,6 +28,9 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     private readonly Func<bool> _isBusy;
     private readonly Func<ushort> _getProductId;
     private bool _installing;
+    private Task<RazerDriverInstallResult>? _xtuInstallation;
+    private ushort _xtuInstallProductId;
+    private event Action<RazerDriverInstallProgress>? XtuInstallProgress;
     private string _installStatus = string.Empty;
     private Task _refresh = Task.CompletedTask;
     private (ushort ProductId, BladePerformanceMode? Mode, bool Capture) _requestedRead;
@@ -196,35 +199,65 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     public async Task InstallXtuAsync(CancellationToken cancellationToken)
     {
         if (!CanInstallXtu || _cpuPowerLimitReport?.BladeProductId != _getProductId()) return;
+        try { await InstallXtuComponentsAsync(_getProductId(), null, cancellationToken); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
+
+    internal async Task<RazerDriverInstallResult> InstallXtuComponentsAsync(ushort productId,
+        IProgress<RazerDriverInstallProgress>? observer, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (productId != _getProductId() || _installing && productId != _xtuInstallProductId)
+            return new(false, RazerDriverInstallFailure.InvalidPackage);
+        if (!_installing)
+        {
+            _xtuInstallProductId = productId;
+            _xtuInstallation = InstallXtuCoreAsync(productId);
+        }
+        Action<RazerDriverInstallProgress>? report = observer is null ? null : observer.Report;
+        XtuInstallProgress += report;
+        try { return await _xtuInstallation!.WaitAsync(token); }
+        finally { XtuInstallProgress -= report; }
+    }
+
+    private async Task<RazerDriverInstallResult> InstallXtuCoreAsync(ushort productId)
+    {
         _installing = true;
         _installStatus = AppStrings.Text("RazerDriverChecking");
+        // Publish the shared task before notifications can synchronously re-enter.
+        await Task.Yield();
+        var operation = _xtuInstallation;
         NotifyStateChanged();
         try
         {
             var progress = new Progress<RazerDriverInstallProgress>(p =>
             {
-                if (!_installing) return;
+                if (!_installing || !ReferenceEquals(operation, _xtuInstallation)) return;
                 _installStatus = AppStrings.FormatText(p.Stage == RazerDriverInstallStage.Downloading
                     ? "RazerDriverDownloading" : "RazerDriverInstalling", p.PackageName);
                 OnPropertyChanged(nameof(StatusText));
+                XtuInstallProgress?.Invoke(p);
             });
-            var result = await RazerIntelXtuInstaller.InstallAsync(_getProductId(), progress, cancellationToken);
+            // Observers may leave; only the owner controls the installation lifetime.
+            var result = await Task.Run(() => RazerIntelXtuInstaller.InstallAsync(productId, progress, CancellationToken.None));
             _installStatus = !result.Success ? RazerDriverWorkspace.DescribeFailure(result) :
                 result.RequiresRestart ? AppStrings.Text("RazerDriverRestartRequired") : string.Empty;
+            return result;
         }
         catch (OperationCanceledException)
         {
-            _installStatus = AppStrings.Text(cancellationToken.IsCancellationRequested
-                ? "RazerDriverInstallCancelled" : "RazerDriverInstallTimeout");
+            _installStatus = AppStrings.Text("RazerDriverInstallTimeout");
+            return new(false, RazerDriverInstallFailure.Timeout);
         }
         catch (Exception error)
         {
             _installStatus = AppStrings.FormatText("RazerDriverInstallFailed", error.Message);
+            return new(false, RazerDriverInstallFailure.StartFailed, Error: error.Message);
         }
         finally
         {
-            _installing = false;
             await RefreshCpuPowerLimitSafelyAsync();
+            _installing = false;
             NotifyStateChanged();
         }
     }
