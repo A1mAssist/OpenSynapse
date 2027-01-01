@@ -27,8 +27,9 @@ public sealed partial class MainViewModel
         finally { _deviceOperationGate.Release(); }
     }
 
-    internal async Task ResumePeripheralLightingForDisplayAsync()
+    internal async Task ResumePeripheralLightingForDisplayAsync(Func<bool>? isCurrent = null)
     {
+        if (isCurrent?.Invoke() == false) return;
         if (!_peripheralLightingSuspended)
         {
             // Sleep never suspends the studio pump, so the routers still believe
@@ -40,13 +41,16 @@ public sealed partial class MainViewModel
 
         _peripheralLightingSuspended = false;
         await RunDisplayLightingStepAsync(
-                "razorhid restore", () => RazerHid.SetDisplayLightingAvailableAsync(true))
+                "razorhid restore", () => RazerHid.SetDisplayLightingAvailableAsync(true, isCurrent))
             .ConfigureAwait(true);
+        if (isCurrent?.Invoke() == false) { _peripheralLightingSuspended = true; return; }
         await RunDisplayLightingStepAsync(
                 "chroma restore", () => Accessories.SetDisplayLightingAvailableAsync(true))
             .ConfigureAwait(true);
+        if (isCurrent?.Invoke() == false) { _peripheralLightingSuspended = true; return; }
         await RunDisplayLightingStepAsync("studio resume", ResumeStudioLightingForDisplay)
             .ConfigureAwait(true);
+        if (isCurrent?.Invoke() == false) { _peripheralLightingSuspended = true; return; }
         await RunDisplayLightingStepAsync("studio invalidate", InvalidateStudioLightingState)
             .ConfigureAwait(true);
     }

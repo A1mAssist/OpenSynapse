@@ -38,6 +38,8 @@ internal sealed partial class DisplayPowerNotification
     private nint _suspendResumeNotificationHandle;
     private bool _displayStateOn = true;
     private bool _systemSuspended;
+    private bool _sessionLocked;
+    private long _displayTransitionVersion;
     private readonly object _powerTransitionGate = new();
     private Task _powerTransition = Task.CompletedTask;
 
@@ -179,6 +181,15 @@ internal sealed partial class DisplayPowerNotification
         {
             _diagnostic?.Invoke(locked ? "Session locked." : "Session unlocked.");
             _viewModel.SetSessionLocked(locked);
+            lock (_powerTransitionGate)
+            {
+                _sessionLocked = locked;
+                Interlocked.Increment(ref _displayTransitionVersion);
+                if (!locked)
+                {
+                    QueueDisplayTransition(suspending: false);
+                }
+            }
         }
 
         if (message == WmPowerBroadcast)
@@ -306,19 +317,28 @@ internal sealed partial class DisplayPowerNotification
     private void QueueDisplayTransition(bool suspending)
     {
         var available = _displayStateOn && !_systemSuspended;
-        _dispatcherQueue.TryEnqueue(() => _viewModel.PackMice.SetDisplayAvailable(available));
+        var version = Interlocked.Increment(ref _displayTransitionVersion);
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            if (version != Volatile.Read(ref _displayTransitionVersion)) return;
+            _viewModel.PackMice.SetDisplayAvailable(available);
+            if (!available) _viewModel.Refresh.SetDisplayAvailableFlag(false);
+        });
         DisplayCaptureLifecycle.Shared.SetDisplayAvailable(available);
         _powerTransition = _powerTransition.ContinueWith(
-            _ => RunDisplayTransitionAsync(available, suspending),
+            _ => RunDisplayTransitionAsync(available, suspending, version),
             CancellationToken.None,
             TaskContinuationOptions.None,
             TaskScheduler.Default).Unwrap();
     }
 
-    private async Task RunDisplayTransitionAsync(bool available, bool suspending)
+    private async Task RunDisplayTransitionAsync(bool available, bool suspending, long version)
     {
+        bool Current() => version == Volatile.Read(ref _displayTransitionVersion) &&
+            !_sessionLocked && !_lifetime.IsCancellationRequested;
         try
         {
+            if (available && !Current()) return;
             _diagnostic?.Invoke($"Display transition: available={available}, suspend={suspending}, peripheralOff={_turnOffPeripheralLightingOnDisplayOff?.Invoke() == true}.");
             // Block profile refreshes before stopping frame pumps or writing Off.
             if (!available)
@@ -333,9 +353,11 @@ internal sealed partial class DisplayPowerNotification
             else if (available)
             {
                 // Restore snapshots even if the preference changed while the display was off.
-                await RunOnDispatcherAsync(_viewModel.ResumePeripheralLightingForDisplayAsync)
+                await RunOnDispatcherAsync(() => Current()
+                        ? _viewModel.ResumePeripheralLightingForDisplayAsync(Current) : Task.CompletedTask)
                     .ConfigureAwait(false);
-                await _viewModel.Lighting.SetDisplayAvailableAsync(true).ConfigureAwait(false);
+                if (!Current()) return;
+                await _viewModel.Lighting.SetDisplayAvailableAsync(true, Current).ConfigureAwait(false);
             }
             else if (_turnOffPeripheralLightingOnDisplayOff?.Invoke() == true)
             {
@@ -343,9 +365,11 @@ internal sealed partial class DisplayPowerNotification
                     .ConfigureAwait(false);
             }
 
+            if (available && !Current()) return;
             if (available && Application.Current is App resumingApp)
                 await resumingApp.SetChromaDisplayAvailableAsync(true).ConfigureAwait(false);
 
+            if (available && !Current()) return;
             if (_setBladeIndicatorDisplayAvailable is not null)
             {
                 await _setBladeIndicatorDisplayAvailable(available)

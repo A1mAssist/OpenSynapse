@@ -5,15 +5,18 @@ namespace OpenSynapse.App.ViewModels;
 
 public sealed partial class LightingWorkspace
 {
-    public async Task SetDisplayAvailableAsync(bool available)
+    public async Task SetDisplayAvailableAsync(bool available, Func<bool>? isCurrent = null)
     {
+        bool Stale() => available && isCurrent?.Invoke() == false;
+        if (Stale()) return;
         // Display transitions run on a worker thread, while the flag updates
         // UI-bound error state; keep the flag transition on the lighting dispatcher.
         await _runLightingOnDispatcherAsync(() =>
         {
-            _setDisplayAvailable(available);
+            if (!Stale()) _setDisplayAvailable(available);
             return Task.CompletedTask;
         }).ConfigureAwait(false);
+        if (Stale()) return;
         if (OpenSynapse.Core.Storage.LightingHardwareControlPolicy.IsDisabled)
         {
             return;
@@ -54,9 +57,11 @@ public sealed partial class LightingWorkspace
             }
         }
 
+        if (Stale()) return;
         await _deviceOperationGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (Stale()) return;
             try
             {
                 if (!available &&
@@ -92,7 +97,7 @@ public sealed partial class LightingWorkspace
             _deviceOperationGate.Release();
         }
 
-        if (available)
+        if (available && !Stale())
         {
             await RestoreBladeLightingAfterExternalAsync().ConfigureAwait(false);
             _requestDeviceRefresh();

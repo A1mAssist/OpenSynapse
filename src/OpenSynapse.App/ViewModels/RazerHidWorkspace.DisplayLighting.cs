@@ -24,7 +24,7 @@ public sealed partial class RazerHidWorkspace
     internal Func<string, bool>? MouseLightingSuspended { get; set; }
     internal Func<RazerHidDeviceConnection, string>? MouseLightingProfileName { get; set; }
 
-    internal async Task SetDisplayLightingAvailableAsync(bool available)
+    internal async Task SetDisplayLightingAvailableAsync(bool available, Func<bool>? isCurrent = null)
     {
         if (LightingHardwareControlPolicy.IsDisabled)
         {
@@ -35,13 +35,13 @@ public sealed partial class RazerHidWorkspace
         await _displayLightingGate.WaitAsync().ConfigureAwait(true);
         try
         {
-            if (_lightingShutdown) return;
+            if (_lightingShutdown || available && isCurrent?.Invoke() == false) return;
             _displayLightingAvailable = available;
             if (!available && _mouseDockLighting is not null)
                 await _mouseDockLighting.SuspendAsync(null).ConfigureAwait(false);
             if (available)
             {
-                await RestoreDisplayLightingAsync().ConfigureAwait(false);
+                await RestoreDisplayLightingAsync(isCurrent).ConfigureAwait(false);
             }
             else
             {
@@ -229,7 +229,7 @@ public sealed partial class RazerHidWorkspace
             $"{_displayLightingSnapshots.Count} device snapshot(s).");
     }
 
-    private async Task RestoreDisplayLightingAsync()
+    private async Task RestoreDisplayLightingAsync(Func<bool>? isCurrent = null)
     {
         var service = _deviceService;
         if (service is null || _displayLightingSnapshots.Count == 0)
@@ -246,7 +246,7 @@ public sealed partial class RazerHidWorkspace
         var stateRestores = new List<(RazerHidDeviceConnection Connection, DisplayZoneSnapshot Zone)>();
         foreach (var (instanceId, snapshot) in _displayLightingSnapshots.ToArray())
         {
-            if (_lightingShutdown) return;
+            if (_lightingShutdown || isCurrent?.Invoke() == false) return;
             if (snapshot.HadSoftwareLighting || snapshot.NeedsFallback)
                 configuredRestore.Add(instanceId);
             var connection = connections.FirstOrDefault(candidate =>
@@ -302,6 +302,7 @@ public sealed partial class RazerHidWorkspace
                 }
             }
         }
+        if (isCurrent?.Invoke() == false) return;
         _displayLightingSnapshots.Clear();
         if (configuredRestore.Count > 0)
         {
@@ -310,7 +311,7 @@ public sealed partial class RazerHidWorkspace
                 using var restoreTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2 * configuredRestore.Count));
                 await RunOnDispatcherAsync(async () =>
                 {
-                    if (_lightingShutdown) return;
+                    if (_lightingShutdown || isCurrent?.Invoke() == false) return;
                     failed += (await _softwareLightingOwner.RestoreAsync(
                         connections, SelectedDevice, restoreTimeout.Token, configuredRestore, requireRestore: true)).Count;
                 })
@@ -332,7 +333,7 @@ public sealed partial class RazerHidWorkspace
         // Apply captured switches last so replaying the card cannot turn on a previously disabled zone.
         foreach (var (connection, zone) in stateRestores)
         {
-            if (_lightingShutdown) return;
+            if (_lightingShutdown || isCurrent?.Invoke() == false) return;
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
