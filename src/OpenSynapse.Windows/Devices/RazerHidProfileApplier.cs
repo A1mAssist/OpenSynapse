@@ -90,11 +90,11 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
 
         var connection = _resolveConnection(context.Device);
         if (connection is null || !connection.IsReady || connection.IsDisconnected ||
+            connection.Definition.ProductId != context.Device.ProductId ||
+            context.Device.InstanceId is { Length: > 0 } instance &&
+            !StringComparer.OrdinalIgnoreCase.Equals(connection.InstanceId, instance) ||
             context.Device.Category == DeviceCategory.Mouse &&
-            (connection.Definition.ProductId != context.Device.ProductId ||
-             !StringComparer.OrdinalIgnoreCase.Equals(connection.ToDescriptor().Id, context.Device.Id) ||
-             context.Device.InstanceId is { Length: > 0 } instance &&
-             !StringComparer.OrdinalIgnoreCase.Equals(connection.InstanceId, instance)) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(connection.ToDescriptor().Id, context.Device.Id) ||
             RazerPeripheralFirmwareMaintenance.IsMaintained(connection.Definition.ProductId, connection.InstanceId))
         {
             _keyboardMappingReplays.TryRemove(context.Device.Id, out _);
@@ -191,8 +191,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
         var results = new List<ProfileSettingApplyResult>();
         var preserveSlot = context.Device.Category == DeviceCategory.Mouse &&
             context.MouseDpiReplay is MouseDpiReplayKind.Reconnect or MouseDpiReplayKind.Wake;
-        if (connection.IsDisconnected || context.Device.Category == DeviceCategory.Mouse &&
-            !ReferenceEquals(connection, _resolveConnection(context.Device)))
+        if (connection.IsDisconnected || !ReferenceEquals(connection, _resolveConnection(context.Device)))
             return new(context.Device.Id, ProfileDeviceApplyStatus.Skipped,
                 [new("device", ProfileSettingApplyStatus.Skipped, ConnectionNotReadyMessage)]);
         if (preserveSlot || context.PreserveOnboardSelection &&
@@ -916,7 +915,7 @@ public sealed partial class RazerHidProfileApplier : IDeviceProfileApplier
     }
 
     private static bool Has(RazerHidDeviceConnection connection, RazerHidBackendCapability capability) =>
-        connection.Capabilities.Contains(capability);
+        connection.EffectiveCapabilities.Contains(capability);
 
     private static bool TryParseScrollMode(string? value, out byte mode)
     {
