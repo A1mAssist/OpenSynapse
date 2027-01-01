@@ -265,6 +265,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     public Visibility MicCardVisibility =>
         _hasMicMuted || _hasMicVolume ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MicMuteVisibility => _hasMicMuted ? Visibility.Visible : Visibility.Collapsed;
 
     public bool MicMuted
     {

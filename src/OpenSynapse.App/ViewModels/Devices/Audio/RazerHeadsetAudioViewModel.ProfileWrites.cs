@@ -274,7 +274,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 await ApplySeirenMiniAsync(change, cancellationToken);
             return;
         }
-        if (IsJolie) return;
+        if (IsJolie || IsGip || IsNxp) return;
         if (IsSimpleServiceAudio)
         {
             await WriteSimpleServiceMicrophoneAsync(cancellationToken);
@@ -282,95 +282,69 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
         var (previousMuted, previousVolume) = ConfirmedAudioValue(
             HeadsetAudioSetting.Microphone, (MicMuted, MicVolume));
-        var writesVolume = IsFeature91 ||
+        var targetMuted = MicMuted;
+        var targetVolume = (byte)Math.Round(MicVolume);
+        var writesMute = _hasMicMuted && targetMuted != previousMuted;
+        var writesVolume = _hasMicVolume && targetVolume != (byte)Math.Round(previousVolume) && (IsFeature91 ||
             (IsProtocol25 && RazerProtocol25FeatureProtocol.SupportsHidMicVolume(_connection.ProductId)) ||
-            _connection.Transport == RazerHeadsetAudioTransport.CamyT1;
-        var applied = _connection.Transport switch
+            _connection.Transport == RazerHeadsetAudioTransport.CamyT1);
+        if (!writesMute && !writesVolume) return;
+        var settingsBefore = ResolveHeadsetProfileSettings();
+        var savedMuted = settingsBefore?.MicrophoneMute;
+        var savedVolume = settingsBefore?.MicrophoneVolumePercent;
+        if (!await RunWriteCoreAsync(async token =>
         {
-            RazerHeadsetAudioTransport.Mxic64 or RazerHeadsetAudioTransport.ValkyrieT3Feature64 or RazerHeadsetAudioTransport.Jolie64 =>
-                await RunMxicWriteAsync((service, token) => service.SetMicMuteAsync(MicMuted, token), cancellationToken),
-            RazerHeadsetAudioTransport.Valkyrie64 or RazerHeadsetAudioTransport.Billie64 =>
-                await RunValkyrieWriteAsync((service, token) => service.SetMicMuteAsync(MicMuted, token), cancellationToken),
-            // Native GIP: the eight identities either have no mute command or expose
-            // it only through a devIndex/type tuple this card does not model.
-            RazerHeadsetAudioTransport.Gip60 => false,
-            RazerHeadsetAudioTransport.Protocol25Feature65 =>
-                await RunWriteAsync(async (service, token) =>
+            if (writesMute) await WriteMicMuteAsync(targetMuted, token);
+            try
+            {
+                if (writesVolume) await OpenService().SetMicVolumeAsync(targetVolume, token);
+            }
+            catch
+            {
+                if (writesMute)
                 {
-                    await service.SetMicMuteAsync(MicMuted, token);
-                    if (writesVolume)
+                    try { await WriteMicMuteAsync(previousMuted, CancellationToken.None); }
+                    catch (Exception exception) when (IsExpectedException(exception))
                     {
-                        try
-                        {
-                            await service.SetMicVolumeAsync((byte)Math.Round(MicVolume), token);
-                        }
-                        catch
-                        {
-                            await service.SetMicMuteAsync(previousMuted, CancellationToken.None);
-                            throw;
-                        }
+                        _diagnostic?.Invoke($"headset microphone mute rollback failed: {exception.Message}");
                     }
-                }, cancellationToken),
-            _ => await RunWriteAsync(async (service, token) =>
-                {
-                    await service.SetMicMuteAsync(MicMuted, token);
-                    await service.SetMicVolumeAsync((byte)Math.Round(MicVolume), token);
-                }, cancellationToken),
-        };
-        if (!applied) return;
-
+                }
+                throw;
+            }
+        }, cancellationToken))
+        {
+            MicMuted = previousMuted;
+            MicVolume = previousVolume;
+            return;
+        }
+        ConfirmAudioSetting(HeadsetAudioSetting.Microphone,
+            (writesMute ? targetMuted : previousMuted, writesVolume ? (double)targetVolume : previousVolume));
         await SaveHeadsetSettingAsync(
             settings =>
             {
-                if (writesVolume)
-                {
-                    settings.MicrophoneVolumePercent = (int)Math.Round(MicVolume);
-                }
-                settings.MicrophoneMute = MicMuted;
+                if (writesVolume) settings.MicrophoneVolumePercent = targetVolume;
+                if (writesMute) settings.MicrophoneMute = targetMuted;
             },
             settings =>
             {
-                if (writesVolume)
-                {
-                    settings.MicrophoneVolumePercent = (int)Math.Round(previousVolume);
-                }
-                settings.MicrophoneMute = previousMuted;
+                if (writesVolume) settings.MicrophoneVolumePercent = savedVolume;
+                if (writesMute) settings.MicrophoneMute = savedMuted;
             },
             () =>
             {
                 MicMuted = previousMuted;
                 MicVolume = previousVolume;
+                ConfirmAudioSetting(HeadsetAudioSetting.Microphone, (previousMuted, previousVolume));
             },
             async token =>
             {
-                if (IsFeature91)
+                try
                 {
-                    var service = OpenService();
-                    await service.SetMicMuteAsync(previousMuted, token);
-                    await service.SetMicVolumeAsync((byte)Math.Round(previousVolume), token);
+                    if (writesMute) await WriteMicMuteAsync(previousMuted, token);
                 }
-                else if (IsProtocol25)
+                finally
                 {
-                    var service = OpenService();
-                    await service.SetMicMuteAsync(previousMuted, token);
-                    if (writesVolume)
-                    {
-                        await service.SetMicVolumeAsync((byte)Math.Round(previousVolume), token);
-                    }
-                }
-                else if (IsMxic && !IsGip)
-                {
-                    await using var service = OpenMxicService();
-                    await service.SetMicMuteAsync(previousMuted, token);
-                }
-                else if (IsGip)
-                {
-                    // The card exposes no microphone mute for native GIP headsets.
-                }
-                else
-                {
-                    await using var service = OpenValkyrieService();
-                    await service.SetMicMuteAsync(previousMuted, token);
+                    if (writesVolume) await OpenService().SetMicVolumeAsync((byte)Math.Round(previousVolume), token);
                 }
             },
             cancellationToken);

@@ -92,7 +92,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             _hasMicMuted ? RazerHeadsetProbeState.Partial :
             _seirenMiniNeedsComponents ? RazerHeadsetProbeState.NotAvailable : RazerHeadsetProbeState.Failed);
         foreach (var property in new[] { nameof(SelectedSeirenSampleRateIndex), nameof(SeirenSampleRateVisibility),
-                     nameof(SeirenMiniSetupVisibility), nameof(CanInstallSeirenMini), nameof(MicCardVisibility), nameof(MicVolumeVisibility) })
+                     nameof(SeirenMiniSetupVisibility), nameof(CanInstallSeirenMini), nameof(MicCardVisibility), nameof(MicVolumeVisibility), nameof(MicMuteVisibility) })
             OnPropertyChanged(property);
     }
 

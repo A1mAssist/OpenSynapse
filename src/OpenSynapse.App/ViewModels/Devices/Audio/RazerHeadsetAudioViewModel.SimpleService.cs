@@ -46,6 +46,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             ConfirmAudioSetting(HeadsetAudioSetting.Microphone, (MicMuted, MicVolume));
             OnPropertyChanged(nameof(MicVolumeVisibility));
             OnPropertyChanged(nameof(MicCardVisibility));
+            OnPropertyChanged(nameof(MicMuteVisibility));
             OnPropertyChanged(nameof(ProtocolAvailableCount));
             OnPropertyChanged(nameof(CapabilityText));
         }
@@ -149,10 +150,14 @@ public sealed partial class RazerHeadsetAudioViewModel
         if (_simpleServiceAudio is null) return;
         (bool Muted, double Volume) previous = ConfirmedAudioValue(
             HeadsetAudioSetting.Microphone, (MicMuted, MicVolume));
-        var targetMuted = MicMuted;
-        var targetVolume = _hasMicVolume
+        bool? targetMuted = _hasMicMuted && MicMuted != previous.Muted ? MicMuted : null;
+        var targetVolume = _hasMicVolume && Math.Round(MicVolume) != Math.Round(previous.Volume)
             ? (byte?)Math.Clamp((int)Math.Round(MicVolume), 0, 100)
             : null;
+        if (targetMuted is null && targetVolume is null) return;
+        var settingsBefore = ResolveHeadsetProfileSettings();
+        var savedMuted = settingsBefore?.MicrophoneMute;
+        var savedVolume = settingsBefore?.MicrophoneVolumePercent;
         var previousVolume = (byte)Math.Clamp((int)Math.Round(previous.Volume), 0, 100);
         if (!await RunWriteCoreAsync(
                 token => WriteSimpleServiceMicrophoneStateAsync(
@@ -166,11 +171,11 @@ public sealed partial class RazerHeadsetAudioViewModel
 
         var confirmedVolume = targetVolume ?? previousVolume;
         ConfirmAudioSetting(HeadsetAudioSetting.Microphone,
-            (targetMuted, (double)confirmedVolume));
+            (targetMuted ?? previous.Muted, (double)confirmedVolume));
         await SaveHeadsetSettingAsync(
             settings =>
             {
-                settings.MicrophoneMute = targetMuted;
+                if (targetMuted is not null) settings.MicrophoneMute = targetMuted;
                 if (targetVolume is byte writtenVolume)
                 {
                     settings.MicrophoneVolumePercent = writtenVolume;
@@ -178,8 +183,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             },
             settings =>
             {
-                settings.MicrophoneMute = previous.Muted;
-                settings.MicrophoneVolumePercent = (int)Math.Round(previous.Volume);
+                if (targetMuted is not null) settings.MicrophoneMute = savedMuted;
+                if (targetVolume is not null) settings.MicrophoneVolumePercent = savedVolume;
             },
             () =>
             {
@@ -188,8 +193,8 @@ public sealed partial class RazerHeadsetAudioViewModel
                 ConfirmAudioSetting(HeadsetAudioSetting.Microphone, previous);
             },
             token => WriteSimpleServiceMicrophoneStateAsync(
-                previous.Muted,
-                _hasMicVolume ? previousVolume : null,
+                targetMuted is not null ? previous.Muted : null,
+                targetVolume is not null ? previousVolume : null,
                 previous.Muted,
                 previousVolume,
                 token),

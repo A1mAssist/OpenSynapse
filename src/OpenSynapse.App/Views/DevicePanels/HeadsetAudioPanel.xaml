@@ -217,7 +217,7 @@
                     <StackPanel Spacing="12">
                       <TextBlock local:Localized.Uid="RazerHeadsetMicTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" />
                       <StackPanel x:Name="MicrophoneGroup" Spacing="8">
-                        <ToggleSwitch local:Localized.Uid="RazerHeadsetMicMuteToggle" IsOn="{Binding MicMuted, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="MicrophoneMute" />
+                        <ToggleSwitch local:Localized.Uid="RazerHeadsetMicMuteToggle" IsOn="{Binding MicMuted, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Visibility="{Binding MicMuteVisibility}" AutomationProperties.AutomationId="MicrophoneMute" />
                         <TextBlock x:Name="MicrophoneVolumeLabel" local:Localized.Uid="AccessoryAudioMicVolume" Visibility="{Binding MicVolumeVisibility}" />
                         <Slider Value="{Binding MicVolume, Mode=TwoWay}" Minimum="0" Maximum="100" StepFrequency="1" Visibility="{Binding MicVolumeVisibility}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding Text, ElementName=MicrophoneVolumeLabel}" AutomationProperties.AutomationId="MicrophoneVolume" />
                         <TextBlock Text="{Binding MicVolumeText}" FontFamily="Cascadia Mono,Consolas" Foreground="{StaticResource MutedBrush}" Visibility="{Binding MicVolumeVisibility}" />

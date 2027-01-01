@@ -557,6 +557,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
             MicMuted = muted;
             _hasMicMuted = !IsT3;
             OnPropertyChanged(nameof(MicCardVisibility));
+            OnPropertyChanged(nameof(MicMuteVisibility));
         }
         if (state.Dnd is bool dnd) { Dnd = dnd; _hasDnd = true; OnPropertyChanged(nameof(DndVisibility)); }
         if (state.SilenceDetectionPeriod is ushort period) _silenceDetectionPeriod = period;
