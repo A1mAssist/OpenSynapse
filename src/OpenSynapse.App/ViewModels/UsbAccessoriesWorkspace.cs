@@ -902,88 +902,10 @@ public sealed partial class UsbAccessoriesWorkspace : INotifyPropertyChanged, IA
     }
 
     [NotProfileScoped]
-    private async Task ApplyPwmProfileCoreAsync(
-        RazerPwmThermalSession session,
-        PowerSourceKind powerSource,
-        CancellationToken cancellationToken,
-        bool applyDefaultIfInactive)
-    {
-        if (_getProfile?.Invoke() is not { } document) return;
-        var active = ActiveProfileDefinition(document);
-        var powerLayer = powerSource switch
-        {
-            PowerSourceKind.FullPowerAdapter => active.PluggedIn,
-            PowerSourceKind.LowPowerAdapter => active.LowPowerAdapter,
-            PowerSourceKind.Battery => active.OnBattery,
-            _ => null,
-        };
-        var deviceSettings = FindProfileDevice(active, session.DeviceKey);
-        var explicitConfigured =
-            RazerPwmThermalDefaults.IsExplicitlyConfigured(powerLayer?.Thermal) ||
-            RazerPwmThermalDefaults.IsExplicitlyConfigured(deviceSettings?.Thermal) ||
-            RazerPwmThermalDefaults.IsExplicitlyConfigured(active.Global?.Thermal);
-        if (!explicitConfigured &&
-            !(applyDefaultIfInactive && session.Runtime.HasAppliedSettings))
-        {
-            return;
-        }
-
-        var target = explicitConfigured
-            ? ProfileResolver.ResolveWithDeviceKey(
-                document,
-                new DeviceDescriptor(
-                    session.Connection.DevicePath,
-                    session.Connection.Name,
-                    0x1532,
-                    session.Connection.ProductId,
-                    DeviceAccessState.Available,
-                    DeviceCapabilityState.PendingValidation,
-                    65,
-                    0,
-                    0,
-                    "thermal",
-                    DeviceCategory.Accessory,
-                    session.Connection.InstanceId),
-                powerSource,
-                session.DeviceKey).Thermal
-            : RazerPwmThermalDefaults.Create();
-        await session.Runtime.ApplySettingsAsync(target, cancellationToken).ConfigureAwait(true);
-    }
-
-    private static ProfileDefinition ActiveProfileDefinition(ProfileDocument document)
-    {
-        if (document.Profiles.TryGetValue(document.ActiveProfileName, out var active) &&
-            active is not null)
-        {
-            return active;
-        }
-        return new ProfileDefinition
-        {
-            Global = document.Global,
-            Devices = document.Devices,
-            PluggedIn = document.PluggedIn,
-            LowPowerAdapter = document.LowPowerAdapter,
-            OnBattery = document.OnBattery,
-        };
-    }
-
-    private static DeviceProfileSettings? FindProfileDevice(
-        ProfileDefinition profile,
-        string deviceKey)
-    {
-        if (profile.Devices.TryGetValue(deviceKey, out var exact))
-        {
-            return exact;
-        }
-        foreach (var pair in profile.Devices)
-        {
-            if (StringComparer.OrdinalIgnoreCase.Equals(pair.Key, deviceKey))
-            {
-                return pair.Value;
-            }
-        }
-        return null;
-    }
+    private Task ApplyPwmProfileCoreAsync(RazerPwmThermalSession session, PowerSourceKind powerSource,
+        CancellationToken cancellationToken, bool applyDefaultIfInactive) =>
+        _getProfile?.Invoke() is { } document
+            ? session.ApplyProfileAsync(document, powerSource, cancellationToken, applyDefaultIfInactive) : Task.CompletedTask;
 
     private bool HandleMonitorStandInput(MacroInput input, bool isDown, bool isCancellation)
     {
