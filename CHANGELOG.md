@@ -29,6 +29,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Font import**: select only a family contained in a successfully imported file, and report when it is not yet available instead of claiming success. Re-importing reloads a registered font when needed. Startup fallback no longer overwrites your saved font preference; resetting to the bundled font still clears it.
 - **Shutdown lighting**: stop Lighting Studio and Chroma frames before turning peripherals off, without restoring a lit effect afterward. A stalled stop no longer consumes the entire shutdown lighting timeout.
 - **Blade GPU tuning**: restoring an already-unlocked GPU clock ceiling no longer runs an unnecessary NVIDIA reset command. Resetting an existing ceiling still works, and tuning failures retain the driver's error details.
 - **Blade 18 (2025)**: restored the supported Max CPU level in Custom mode, including profile saving and replay. Other models keep their existing CPU levels.

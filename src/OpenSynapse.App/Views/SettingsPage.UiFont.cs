@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using OpenSynapse.Core.Diagnostics;
 using OpenSynapse.Windows.Fonts;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -45,7 +46,8 @@ public sealed partial class SettingsPage
     {
         var family = AppFontService.SelectedFamily;
         UiFontCurrent.Text = AppStrings.FormatText("UiFontCurrent", family.Length == 0 ? AppStrings.Text("UiFontBuiltInOption") : family);
-        UiFontResetButton.Visibility = family.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UiFontResetButton.Visibility = family.Length == 0 && AppUiFontSettings.Load().Length == 0
+            ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void RestoreUiFontSelection(IReadOnlyList<UiFontOption>? options = null)
@@ -85,7 +87,6 @@ public sealed partial class SettingsPage
 
     private bool ApplyUiFont(string family)
     {
-        if (StringComparer.OrdinalIgnoreCase.Equals(family, AppFontService.SelectedFamily)) return true;
         if (!AppFontService.TrySelect(family, out var error))
         {
             RestoreUiFontSelection();
@@ -157,21 +158,24 @@ public sealed partial class SettingsPage
         picker.FileTypeFilter.Add(".ttf");
         picker.FileTypeFilter.Add(".otf");
         picker.FileTypeFilter.Add(".ttc");
-        Host.InitializePicker(picker);
-
-        IReadOnlyList<StorageFile>? files;
+        _uiFontImportBusy = true;
+        UiFontImportButton.IsEnabled = false;
         try
         {
-            files = await picker.PickMultipleFilesAsync();
+            Host.InitializePicker(picker);
+            var files = await picker.PickMultipleFilesAsync();
+            if (files is not null && files.Count > 0) await ImportUiFontsAsync(files);
         }
         catch (Exception exception)
         {
+            LocalDiagnosticLog.Default.TryWrite("ui-font", $"opening font picker failed: {exception}");
             ShowUiFontStatus(AppStrings.FormatText("UiFontPickerError", exception.Message), isError: true);
-            return;
         }
-
-        if (files is null || files.Count == 0) return;
-        await ImportUiFontsAsync(files);
+        finally
+        {
+            _uiFontImportBusy = false;
+            UiFontImportButton.IsEnabled = true;
+        }
     }
 
     private async Task ImportUiFontsAsync(IReadOnlyList<StorageFile> files)
@@ -184,7 +188,6 @@ public sealed partial class SettingsPage
         ShowUiFontStatus(AppStrings.Text("UiFontImporting"), isError: false);
         try
         {
-            var before = _uiFontFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var inputs = files.Select(file =>
             {
                 var path = file.Path;
@@ -196,62 +199,21 @@ public sealed partial class SettingsPage
             var batch = await Task.Run(() =>
             {
                 var outcomes = inputs
-                    .Select(input => new
+                    .Select(input =>
                     {
-                        input.Name,
-                        Status = InstalledFontLibrary.ImportForCurrentUser(input.Path),
+                        var status = InstalledFontLibrary.ImportForCurrentUser(input.Path, out var families);
+                        LocalDiagnosticLog.Default.TryWrite("ui-font", $"import status={status}; families={string.Join(", ", families)}");
+                        return (input.Name, Status: status, Families: families);
                     })
                     .ToArray();
                 return (Attempts: outcomes, Families: AppFontService.RefreshInstalledFonts(
-                    notifyWindows: outcomes.Any(outcome => outcome.Status == FontImportStatus.Imported)));
+                    notifyWindows: outcomes.Any(outcome => IsAcceptedImport(outcome.Status))));
             });
-            var attempts = batch.Attempts;
-            _uiFontFamilies = batch.Families;
-            var added = _uiFontFamilies.Where(family => !before.Contains(family)).ToArray();
-            var accepted = attempts.Count(attempt => IsAcceptedImport(attempt.Status));
-            var failed = attempts.Where(attempt => !IsAcceptedImport(attempt.Status)).ToArray();
-            var chosen = added.FirstOrDefault();
-            Exception? selectionError = null;
-            var selected = false;
-            if (chosen is not null)
-            {
-                selected = AppFontService.TrySelect(chosen, out selectionError);
-                if (selected) ((App)Application.Current).RefreshUiFontAfterChange();
-            }
-
-            RefreshUiFontOptions(clearSearch: selected);
-            if (accepted == 0)
-            {
-                ShowUiFontStatus(DescribeUiFontImportFailure(failed[0].Name, failed[0].Status), isError: true);
-            }
-            else if (failed.Length > 0)
-            {
-                ShowUiFontStatus(AppStrings.FormatText(
-                    "UiFontImportPartial",
-                    accepted,
-                    attempts.Length,
-                    DescribeUiFontImportFailure(failed[0].Name, failed[0].Status)), isError: true);
-            }
-            else if (selected && chosen is not null)
-            {
-                ShowUiFontStatus(
-                    AppStrings.FormatText("UiFontImportSuccess", accepted, chosen), isError: false);
-            }
-            else if (chosen is not null)
-            {
-                ShowUiFontStatus(
-                    selectionError is null
-                        ? AppStrings.Text("UiFontUnavailable")
-                        : AppStrings.FormatText("UiFontApplyError", selectionError.Message),
-                    isError: true);
-            }
-            else
-            {
-                ShowUiFontStatus(AppStrings.Text("UiFontImportAlreadyAvailable"), isError: false);
-            }
+            CompleteUiFontImport(batch.Attempts, batch.Families);
         }
         catch (Exception exception)
         {
+            LocalDiagnosticLog.Default.TryWrite("ui-font", $"font import failed: {exception}");
             RefreshUiFontOptions();
             ShowUiFontStatus(AppStrings.FormatText("UiFontImportError", exception.Message), isError: true);
         }
@@ -265,11 +227,48 @@ public sealed partial class SettingsPage
         }
     }
 
+    private void CompleteUiFontImport(
+        (string Name, FontImportStatus Status, IReadOnlyList<string> Families)[] results,
+        IReadOnlyList<string> installedFamilies)
+    {
+        _uiFontFamilies = installedFamilies;
+        var installed = _uiFontFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var attempts = results.Select(attempt => (attempt.Name, attempt.Status,
+            Families: IsAcceptedImport(attempt.Status)
+                ? attempt.Families.Where(installed.Contains).ToArray() : [])).ToArray();
+        var accepted = attempts.Count(attempt => attempt.Families.Length > 0);
+        var failed = attempts.Where(attempt => attempt.Families.Length == 0).ToArray();
+        var chosen = attempts.SelectMany(attempt => attempt.Families).FirstOrDefault();
+        LocalDiagnosticLog.Default.TryWrite("ui-font", $"import available={accepted}/{attempts.Length}; selection={chosen ?? "none"}");
+        Exception? selectionError = null;
+        var selected = false;
+        if (chosen is not null)
+        {
+            selected = AppFontService.TrySelect(chosen, out selectionError);
+            if (selected) ((App)Application.Current).RefreshUiFontAfterChange();
+        }
+
+        RefreshUiFontOptions(clearSearch: selected);
+        if (accepted == 0)
+            ShowUiFontStatus(DescribeUiFontImportFailure(failed[0].Name, failed[0].Status), isError: true);
+        else if (!selected)
+        {
+            LocalDiagnosticLog.Default.TryWrite("ui-font", $"applying imported font failed: {selectionError?.ToString() ?? "font unavailable"}");
+            ShowUiFontStatus(selectionError is null ? AppStrings.Text("UiFontUnavailable") :
+                AppStrings.FormatText("UiFontApplyError", selectionError.Message), isError: true);
+        }
+        else if (failed.Length > 0)
+            ShowUiFontStatus(AppStrings.FormatText("UiFontImportPartial", accepted, attempts.Length,
+                DescribeUiFontImportFailure(failed[0].Name, failed[0].Status)), isError: true);
+        else
+            ShowUiFontStatus(AppStrings.FormatText("UiFontImportSuccess", accepted, chosen!), isError: false);
+    }
+
     private static bool IsAcceptedImport(FontImportStatus status) =>
         status is FontImportStatus.Imported or FontImportStatus.AlreadyRegistered;
 
     private static string DescribeUiFontImportFailure(string fileName, FontImportStatus status) =>
-        AppStrings.FormatText(status switch
+        IsAcceptedImport(status) ? AppStrings.Text("UiFontUnavailable") : AppStrings.FormatText(status switch
         {
             FontImportStatus.UnsupportedFormat => "UiFontImportUnsupported",
             FontImportStatus.FileTooLarge => "UiFontImportTooLarge",

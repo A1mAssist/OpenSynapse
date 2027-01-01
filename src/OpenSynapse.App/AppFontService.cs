@@ -48,7 +48,7 @@ internal static class AppFontService
         var selected = ResolveInstalledFamily(saved);
         if (selected is null)
         {
-            log?.Invoke($"Saved UI font '{saved}' is not installed; using the bundled font.");
+            log?.Invoke($"Saved UI font '{saved}' is unavailable; using the bundled font without changing the preference.");
             selected = AppUiFontSettings.BuiltInFamily;
         }
 
@@ -75,15 +75,6 @@ internal static class AppFontService
         _current = target;
         SelectedFamily = selected;
         _initialized = true;
-        if (!StringComparer.Ordinal.Equals(saved, selected))
-        {
-            try { AppUiFontSettings.Save(selected); }
-            catch (Exception exception) when (
-                exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                log?.Invoke($"Rewriting the normalized UI font preference failed: {exception.Message}");
-            }
-        }
     }
 
     public static IReadOnlyList<string> RefreshInstalledFonts(bool notifyWindows = false) =>
@@ -110,9 +101,7 @@ internal static class AppFontService
         var requested = AppUiFontSettings.Normalize(family);
         var selected = ResolveInstalledFamily(requested);
         if (selected is null) return false;
-        if (StringComparer.Ordinal.Equals(selected, SelectedFamily)) return true;
-
-        var previousSelected = SelectedFamily;
+        var previousPreference = AppUiFontSettings.Load();
         var previousSet = _current;
         FontSet target;
         try
@@ -134,6 +123,7 @@ internal static class AppFontService
             error = exception;
             return false;
         }
+        if (StringComparer.Ordinal.Equals(selected, SelectedFamily)) return true;
 
         try
         {
@@ -147,7 +137,7 @@ internal static class AppFontService
             {
                 System.Diagnostics.Debug.WriteLine($"UI font rollback failed: {rollbackException}");
             }
-            try { AppUiFontSettings.Save(previousSelected); }
+            try { AppUiFontSettings.Save(previousPreference); }
             catch (Exception saveException) when (
                 saveException is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {

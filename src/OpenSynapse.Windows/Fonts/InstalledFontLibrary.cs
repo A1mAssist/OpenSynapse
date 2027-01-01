@@ -40,6 +40,7 @@ public static class InstalledFontLibrary
     };
     private static readonly object CacheGate = new();
     private static readonly object ImportGate = new();
+    private static readonly HashSet<string> LoadedPaths = new(StringComparer.OrdinalIgnoreCase);
     private static IReadOnlyList<string>? _families;
 
     public static IReadOnlyList<string> GetFontFamilies()
@@ -93,8 +94,13 @@ public static class InstalledFontLibrary
     /// Copies a font to the per-user Windows Fonts folder and registers it for
     /// the current user. The operation is idempotent for the same file content.
     /// </summary>
-    public static FontImportStatus ImportForCurrentUser(string fontFilePath)
+    public static FontImportStatus ImportForCurrentUser(string fontFilePath) =>
+        ImportForCurrentUser(fontFilePath, out _);
+
+    /// <summary>Returns verified family names and localized aliases from this file only.</summary>
+    public static FontImportStatus ImportForCurrentUser(string fontFilePath, out IReadOnlyList<string> families)
     {
+        families = Array.Empty<string>();
         if (string.IsNullOrWhiteSpace(fontFilePath)) return FontImportStatus.Failed;
 
         string sourcePath;
@@ -112,6 +118,7 @@ public static class InstalledFontLibrary
         if (!IsSupportedExtension(extension)) return FontImportStatus.UnsupportedFormat;
 
         string hash;
+        IReadOnlyList<string> fileFamilies;
         try
         {
             var info = new FileInfo(sourcePath);
@@ -121,6 +128,8 @@ public static class InstalledFontLibrary
             using var stream = new FileStream(
                 sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
             hash = Convert.ToHexString(SHA256.HashData(stream));
+            fileFamilies = DirectWriteFontMetadata.ReadFamilies(sourcePath);
+            if (fileFamilies.Count == 0) return FontImportStatus.InvalidFont;
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or SecurityException)
@@ -173,8 +182,6 @@ public static class InstalledFontLibrary
                 if (key is null) throw new InvalidOperationException("The current-user font registry key is unavailable.");
                 var registeredPath = key.GetValue(valueName) as string;
                 var alreadyRegistered = !string.IsNullOrEmpty(registeredPath) && PathsEqual(registeredPath, destination);
-                if (alreadyRegistered && !createdFile) return FontImportStatus.AlreadyRegistered;
-
                 if (!alreadyRegistered)
                 {
                     hadPreviousValue = registeredPath is not null;
@@ -183,13 +190,18 @@ public static class InstalledFontLibrary
                     registryChanged = true;
                 }
 
-                if (AddFontResourceW(destination) == 0)
+                if (!LoadedPaths.Contains(destination))
                 {
-                    invalidFont = true;
-                    throw new InvalidDataException("Windows could not load the font file.");
+                    if (AddFontResourceW(destination) == 0)
+                    {
+                        invalidFont = true;
+                        throw new InvalidDataException("Windows could not load the font file.");
+                    }
+                    resourceAdded = true;
+                    LoadedPaths.Add(destination);
                 }
-                resourceAdded = true;
-                return FontImportStatus.Imported;
+                families = fileFamilies;
+                return alreadyRegistered && !createdFile ? FontImportStatus.AlreadyRegistered : FontImportStatus.Imported;
             }
             catch (Exception exception) when (
                 exception is IOException or UnauthorizedAccessException or SecurityException or
@@ -197,7 +209,11 @@ public static class InstalledFontLibrary
             {
                 try
                 {
-                    if (resourceAdded) _ = RemoveFontResourceW(destination);
+                    if (resourceAdded)
+                    {
+                        _ = RemoveFontResourceW(destination);
+                        LoadedPaths.Remove(destination);
+                    }
                 }
                 catch (Exception cleanupException) when (
                     cleanupException is EntryPointNotFoundException or DllNotFoundException)
