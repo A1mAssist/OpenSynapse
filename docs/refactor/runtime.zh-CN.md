@@ -69,3 +69,9 @@ dotnet test tests/OpenSynapse.Core.Tests -c Debug --filter 'FullyQualifiedName~S
 - Blade 各方言的自定义调色板 Wave/Spectrum 均走软件渲染，不再由 LedMatrixBlade 固件效果静默丢色；无自定义调色板的普通效果仍固件优先。核对并保留明确拒绝才降级、超时不改能力、Fn 模式租约独立，以及熄屏关灯、唤醒核实 Fn、禁灯仍恢复 Fn 的路径。
 - 使用本机 `.work/runtime/Runtime.Tests.csproj`，04/08 合集 317 项通过，退出码 0；最后的宏输入代次与 Fn 停止任务发布修改另跑受影响组 173 项，通过且退出码 0。新增模拟覆盖接管回调期间暂停后零写入且不误恢复、单设备恢复失败后继续其他设备、四种方言保留自定义调色板；测试与设备数据留在本机。
 - 生产 Windows/App 构建权已交还主线程；共享交还入口的 App 集成由其统一构建。实际合盖、热拔插、Fn 长按及固件快捷键仍待实机验收。
+
+### 2027-01-01 · 04/08 结构预算收尾
+
+- 合并 Studio 软件亮度的相同分支、宏错误的状态更新与重复选中通知；宏保持阶段改为等待取消，不再为单纯等待释放周期唤醒，并简化快捷键代次判定。Fn 诊断直接统计非零表项，释放顺序和失败记录不变。
+- 未调整预算：`BladeFnRuntime.cs` 626/630、`MacroWorkspace.cs` 1041/1045、其族 4047/4047、`MacroRuntime.Playback.cs` 874/877、`StudioHidOutputRouter.cs` 706/711，定向结构检查通过。
+- 复用本机 runtime 测试项目，将全部项目的中间及最终产物隔离到 `.work/runtime/budget-artifacts`，未占用生产 Windows/App 输出。宏运行时/所有权、Fn 输出/显示、Studio 路由与本组新增回归共 182 项通过，退出码 0；MacroWorkspace 的 UI 编译仍由主线程统一覆盖。

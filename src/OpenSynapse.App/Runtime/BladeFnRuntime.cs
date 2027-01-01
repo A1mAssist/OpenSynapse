@@ -148,17 +148,8 @@ internal sealed class BladeFnRuntime : IAsyncDisposable
             return;
         }
 
-        var nonZero = 0;
-        foreach (var value in table)
-        {
-            if (value != 0)
-            {
-                nonZero++;
-            }
-        }
-
         WriteDiagnostic(
-            $"dkm table readable; nonZero={nonZero}; head={Convert.ToHexString(table.AsSpan(0, 16))}");
+            $"dkm table readable; nonZero={table.Count(static value => value != 0)}; head={Convert.ToHexString(table.AsSpan(0, 16))}");
     }
 
     internal async Task StartAsync(CancellationToken cancellationToken = default)

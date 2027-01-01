@@ -136,16 +136,8 @@ public sealed partial class StudioHidOutputRouter : IAsyncDisposable
                 (output?.Connection is null || MatchesEndpoint(connection, output.Connection)));
             if (current is null) return true;
             if (!IsTarget(current)) return false;
-            if (UsesSoftwareBrightness(current))
-            {
-                if (output is not null)
-                {
-                    Volatile.Write(ref output.Brightness, brightness);
-                    output.Frame = null;
-                }
-                return true;
-            }
-            if (current.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness != true)
+            if (UsesSoftwareBrightness(current) ||
+                current.LightingZones.GetValueOrDefault(zone)?.CanWriteBrightness != true)
             {
                 if (output is not null)
                 {

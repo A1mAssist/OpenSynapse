@@ -187,14 +187,9 @@ internal sealed partial class MacroRuntime
                     "A macro recording is in progress; playback cannot start.");
             }
 
-            if (shortcutGeneration is long expectedGeneration)
-            {
-                if (expectedGeneration != _systemShortcutPlaybackGeneration)
-                {
-                    return;
-                }
-            }
-            else
+            if (shortcutGeneration is long expectedGeneration &&
+                expectedGeneration != _systemShortcutPlaybackGeneration) return;
+            if (shortcutGeneration is null)
             {
                 // A regular macro keeps the existing replace behavior and invalidates
                 // system shortcuts that were queued behind the previous playback.
@@ -310,11 +305,7 @@ internal sealed partial class MacroRuntime
                     _sink is not RazerFilterMacroInputSink { NativeKeyboardRepeatActive: true };
                 if (!needsRepeat)
                 {
-                    while (true)
-                    {
-                        await Task.Delay(HoldReleaseCheckMilliseconds, playback.Cancellation.Token)
-                            .ConfigureAwait(false);
-                    }
+                    await Task.Delay(Timeout.Infinite, playback.Cancellation.Token).ConfigureAwait(false);
                 }
                 else
                 {
@@ -328,12 +319,7 @@ internal sealed partial class MacroRuntime
                     {
                         if (_sink is RazerFilterMacroInputSink { NativeKeyboardRepeatActive: true })
                         {
-                            while (true)
-                            {
-                                await Task.Delay(
-                                    HoldReleaseCheckMilliseconds,
-                                    playback.Cancellation.Token).ConfigureAwait(false);
-                            }
+                            await Task.Delay(Timeout.Infinite, playback.Cancellation.Token).ConfigureAwait(false);
                         }
                         playback.Cancellation.Token.ThrowIfCancellationRequested();
                         foreach (var input in repeatable)

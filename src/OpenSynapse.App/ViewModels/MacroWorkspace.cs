@@ -112,7 +112,6 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
             RefreshMacroSteps(0);
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedStep));
-            OnPropertyChanged(nameof(MacroReferenceCandidates));
             NotifySelectedMacroChanged();
         }
     }
@@ -903,14 +902,10 @@ public sealed partial class MacroWorkspace : INotifyPropertyChanged
     private void SetMacroRuntimeError(string message)
     {
         _diagnosticLog.TryWrite("macro", $"runtime error: {message}");
+        void UpdateStatus() => StatusText = AppStrings.FormatText("MacroRuntimeError", message);
         if (_macroDispatcherQueue is { HasThreadAccess: false } dispatcher)
-        {
-            dispatcher.TryEnqueue(() =>
-                StatusText = AppStrings.FormatText("MacroRuntimeError", message));
-            return;
-        }
-
-        StatusText = AppStrings.FormatText("MacroRuntimeError", message);
+            dispatcher.TryEnqueue(UpdateStatus);
+        else UpdateStatus();
     }
 
     private MacroRowViewModel CreateMacroRow(MacroDefinition macro)
