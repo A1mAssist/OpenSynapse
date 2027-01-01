@@ -418,6 +418,7 @@ internal sealed partial class MacroRuntime
         var pendingReleases = false;
         lock (_gate)
         {
+            _inputGeneration++;
             _systemShortcutPlaybackGeneration++;
             _playbackCountdown?.Cancel();
             playback = _playback;
