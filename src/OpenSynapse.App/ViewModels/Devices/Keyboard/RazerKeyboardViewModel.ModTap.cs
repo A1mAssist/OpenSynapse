@@ -249,9 +249,7 @@ public sealed partial class RazerKeyboardViewModel
                 OnPropertyChanged(nameof(ModTapEnabled));
             },
             wrote
-                ? async token =>
-                {
-                    await RunWriteResultAsync(async (service, restoreToken) =>
+                ? token => RunWriteResultAsync(async (service, restoreToken) =>
                     {
                         await service.SetModTapAssignmentsAsync(
                             appliedProfile, restoreAssignments!, restoreToken)
@@ -263,8 +261,7 @@ public sealed partial class RazerKeyboardViewModel
                             throw new InvalidDataException(
                                 "Mod Tap restore readback did not match the previous state.");
                         }
-                    }, token, edit.IsCurrent).ConfigureAwait(false);
-                }
+                    }, token, edit.IsCurrent)
                 : null,
             cancellationToken).ConfigureAwait(true);
         if (edit.IsCurrent()) OnPropertyChanged(nameof(CanEditModTap));

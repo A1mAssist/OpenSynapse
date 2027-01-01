@@ -538,7 +538,7 @@ public sealed partial class RazerKeyboardViewModel
         KeyboardEditTarget target,
         Action<KeyboardProfileSettings> edit,
         Action? revertUi,
-        Func<CancellationToken, Task>? revertHardware,
+        Func<CancellationToken, Task<bool>>? revertHardware,
         CancellationToken cancellationToken)
     {
         var document = target.Profile;
@@ -572,7 +572,7 @@ public sealed partial class RazerKeyboardViewModel
         {
             try
             {
-                await revertHardware(CancellationToken.None);
+                rollbackFailed = !await revertHardware(CancellationToken.None);
             }
             catch
             {

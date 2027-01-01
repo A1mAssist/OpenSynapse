@@ -509,9 +509,10 @@ public sealed partial class RazerKeyboardViewModel : INotifyPropertyChanged
             },
             async token =>
             {
-                await RunWriteResultAsync(
+                var restored = await RunWriteResultAsync(
                     (service, rollbackToken) => service.SetGameModeAsync(previous, rollbackToken), token, target.IsCurrent);
                 if (target.IsCurrent()) AdvanceGameModeVersion();
+                return restored;
             },
             cancellationToken);
         if (target.IsCurrent()) UpdateGameModeSuppression();

@@ -716,16 +716,18 @@ public sealed partial class RazerKeyboardViewModel
         return result;
     }
 
-    private async Task RestoreOledHardwareAsync(OledProfileSettings previous, Func<bool>? current = null)
+    private async Task<bool> RestoreOledHardwareAsync(OledProfileSettings previous, Func<bool>? current = null)
     {
         try
         {
             using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             await ApplyOledSettingsToHardwareAsync(previous, null, recovery.Token, current).ConfigureAwait(false);
+            return true;
         }
         catch (Exception exception)
         {
             _diagnostic?.Invoke($"keyboard OLED rollback failed: {exception.Message}");
+            return false;
         }
     }
 

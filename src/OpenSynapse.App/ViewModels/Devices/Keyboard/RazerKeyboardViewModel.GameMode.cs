@@ -104,13 +104,14 @@ public sealed partial class RazerKeyboardViewModel
             },
             async token =>
             {
-                await RunWriteResultAsync(
+                var restored = await RunWriteResultAsync(
                     (service, rollbackToken) => service.SetGameModeOptionsAsync(
                         new RazerKeyboardGameModeOptions(
                             previous.DisableWindowsKey, previous.DisableAltTab, previous.DisableAltF4),
                         rollbackToken, preset),
                     token, target.IsCurrent);
                 if (target.IsCurrent()) AdvanceGameModeVersion();
+                return restored;
             },
             cancellationToken);
     }
