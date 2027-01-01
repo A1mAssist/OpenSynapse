@@ -86,7 +86,7 @@ public static class ProfileTransfer
                 stand.MacroId = replacement;
     }
 
-    private static IEnumerable<MonitorStandProfileSettings> MonitorStandSettings(ProfileDefinition profile) =>
+    internal static IEnumerable<MonitorStandProfileSettings> MonitorStandSettings(ProfileDefinition profile) =>
         new[] { profile.Global.MonitorStand, profile.PluggedIn.MonitorStand,
             profile.OnBattery.MonitorStand, profile.LowPowerAdapter.MonitorStand }
         .Concat(profile.Devices.Values.Select(device => device.MonitorStand));

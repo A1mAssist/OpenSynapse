@@ -123,9 +123,15 @@ public static class MacroLibrary
         return document.Profiles
             .Where(pair =>
                 !StringComparer.OrdinalIgnoreCase.Equals(pair.Key, exceptProfileName) &&
-                pair.Value.Macros.Any(macro =>
+                (pair.Value.Macros.Any(macro =>
                     StringComparer.Ordinal.Equals(macro.Id, macroId) &&
-                    macro.AllTriggers.Any()))
+                    (macro.AllTriggers.Any() || macro.SoftwareBinding is not null)) ||
+                 ProfileTransfer.MonitorStandSettings(pair.Value).Any(stand =>
+                     StringComparer.Ordinal.Equals(stand.MacroId, macroId)) ||
+                 pair.Value.Macros.Concat(pair.Value.SystemMacros)
+                     .Where(macro => !StringComparer.Ordinal.Equals(macro.Id, macroId))
+                     .SelectMany(macro => MacroStepTree.Enumerate(macro.Steps))
+                     .Any(step => StringComparer.Ordinal.Equals(step.MacroId, macroId))))
             .Select(pair => pair.Key)
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
