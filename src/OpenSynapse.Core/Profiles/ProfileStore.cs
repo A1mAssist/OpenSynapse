@@ -74,6 +74,7 @@ public sealed class ProfileStore
             {
                 throw new InvalidDataException("Profile file is empty.");
             }
+            MacroLibrary.ValidateCapacity(document);
             if (!TryUpgrade(document, moveLegacyMachineSettings: false, out _))
             {
                 throw new InvalidDataException(
@@ -148,6 +149,7 @@ public sealed class ProfileStore
         }
 
         var sourceVersion = document.Version;
+        MacroLibrary.ValidateCapacity(document);
         document.ApplyLoadDefaults();
         if (!TryUpgrade(document, moveLegacyMachineSettings: true, out var legacyGpuMode))
         {
@@ -361,6 +363,7 @@ public sealed class ProfileStore
             throw new ArgumentException($"Profile version must be {CurrentVersion}.", nameof(document));
         }
 
+        MacroLibrary.ValidateCapacity(document);
         document.ApplySafeDefaults();
         MacroLibrary.NormalizeOnSave(document);
         var directory = Path.GetDirectoryName(FilePath);

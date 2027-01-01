@@ -23,6 +23,7 @@ public static class MacroLibrary
     public static void NormalizeOnLoad(ProfileDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ValidateCapacity(document);
         document.EnsureProfileCatalog();
         document.MacroLibrary ??= [];
 
@@ -63,6 +64,7 @@ public static class MacroLibrary
     public static void NormalizeOnSave(ProfileDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ValidateCapacity(document);
         document.EnsureProfileCatalog();
         document.MacroLibrary ??= [];
 
@@ -148,7 +150,6 @@ public static class MacroLibrary
             .Where(macro => macro is not null)
             .GroupBy(macro => macro.Id, StringComparer.Ordinal)
             .Select(group => group.First())
-            .Take(MaxMacros)
             .ToList();
 
         // An entry no profile references is a leftover (rolled-back import, or a
@@ -159,6 +160,8 @@ public static class MacroLibrary
             .Select(macro => macro.Id)
             .ToHashSet(StringComparer.Ordinal);
         library.RemoveAll(macro => !referenced.Contains(macro.Id));
+        if (library.Count > MaxMacros)
+            throw new InvalidDataException($"The migrated macro library exceeds {MaxMacros} macros. The original file must be retained.");
         document.MacroLibrary = library;
 
         var order = library
@@ -186,6 +189,13 @@ public static class MacroLibrary
 
             profile.Macros.Sort((left, right) => order[left.Id].CompareTo(order[right.Id]));
         }
+    }
+
+    internal static void ValidateCapacity(ProfileDocument document)
+    {
+        if (document.MacroLibrary?.Count > MaxMacros ||
+            document.Profiles?.Values.Any(profile => profile?.Macros?.Count > MaxMacros) == true)
+            throw new InvalidDataException($"The macro library exceeds {MaxMacros} macros. Reduce it in a copy before importing; the original file is protected.");
     }
 
     private static void Upsert(ProfileDocument document, MacroDefinition macro)
