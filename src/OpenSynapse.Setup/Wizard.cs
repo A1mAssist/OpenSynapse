@@ -323,7 +323,8 @@ public partial class Wizard : Window
     private void RefreshDetails()
     {
         if (_progress == null) return;
-        var text = _progress.History + Environment.NewLine + Environment.NewLine +
+        var text = "当前阶段：" + _progress.Stage + Environment.NewLine + "当前操作：" + _progress.Detail +
+            Environment.NewLine + Environment.NewLine + _progress.History + Environment.NewLine + Environment.NewLine +
             "MSI 详细日志：" + _log + Environment.NewLine + "向导日志：" + _progress.DiagnosticLog;
         if (DetailsText.Text == text) return;
         DetailsText.Text = text;
