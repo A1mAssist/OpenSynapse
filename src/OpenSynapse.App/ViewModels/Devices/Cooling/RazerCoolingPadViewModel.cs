@@ -61,7 +61,8 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     public string CategoryText => AppStrings.Text("CoolingPadCategory");
     public string Identity => _service is null ? string.Empty : $"VID_1532 / PID_{_service.ProductId:X4}";
     public string IconGlyph => "\uE7F8";
-    public string StatusText => AppStrings.Text(IsConnected ? "CoolingPadStatusConnected" : "CoolingPadStatusNotConnected");
+    public string StatusText => AppStrings.Text(!IsConnected ? "CoolingPadStatusNotConnected" :
+        _isPadPoweredOn ? "CoolingPadStatusConnected" : "CoolingPadStatusPoweredOff");
     public Brush StatusBrush { get; } = new SolidColorBrush(Color.FromArgb(255, 68, 214, 44));
     public int ProtocolTotalCount => 3;
     public int ProtocolAvailableCount =>
@@ -114,7 +115,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     private bool FanLocked => _hyperBoostActive || _service?.HyperBoostActive == true ||
         _getBladePerformanceMode?.Invoke() == BladePerformanceMode.Hyperboost;
-    public bool CanApply => IsConnected && !IsBusy && !_disposed && !FanLocked;
+    public bool CanApply => IsConnected && _isPadPoweredOn && !IsBusy && !_disposed && !FanLocked;
     public bool CanRefresh => !IsBusy && !_disposed;
 
     public Task RefreshAsync(CancellationToken cancellationToken = default) =>
@@ -134,6 +135,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         IsBusy = true;
         try
         {
+            if (!_isPadPoweredOn) return;
             await _curveTask;
             if (_disposed) return;
             SyncFanOwnership();
@@ -366,6 +368,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         _buttonShutdown = SyncButtonsAsync(refresh: true, CancellationToken.None);
         RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
         RazerPrivateKeyInput.CoolingPadLightingCycleHint -= OnCoolingPadLightingCycleHint;
+        RazerPrivateKeyInput.CoolingPadPowerStateChanged -= OnCoolingPadPowerStateHint;
         CancelFanAutoApply();
         try { StopCurveTimer(); }
         catch (System.Runtime.InteropServices.COMException) { /* Dispatcher already closing. */ }
@@ -443,6 +446,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     private void SetConnected(bool connected)
     {
+        _isPadPoweredOn = true;
         if (!SetField(ref _isConnected, connected, nameof(IsConnected)))
         {
             return;
@@ -452,6 +456,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
             RazerPrivateKeyInput.CoolingPadLightingCycleHint -= OnCoolingPadLightingCycleHint;
+            RazerPrivateKeyInput.CoolingPadPowerStateChanged -= OnCoolingPadPowerStateHint;
             CancelFanAutoApply();
             _hasFixedMode = false;
             OnPropertyChanged(nameof(FixedModeVisibility));
@@ -466,6 +471,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             RazerPrivateKeyInput.CoolingPadCycleHint += OnCoolingPadCycleHint;
             RazerPrivateKeyInput.CoolingPadLightingCycleHint += OnCoolingPadLightingCycleHint;
+            RazerPrivateKeyInput.CoolingPadPowerStateChanged += OnCoolingPadPowerStateHint;
             // The ticker stays on while the pad answers: it detects the EC entering
             // HyperBoost, not just a user-started curve.
             EnsureCurveTimer();
@@ -502,10 +508,15 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     private void SetReady(bool ready)
     {
+        if (!_isPadPoweredOn) ready = false;
         if (!ready) ClearDeviceTarget();
         if (!SetField(ref _isReady, ready, nameof(IsReady))) return;
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(CapabilityText));
+        OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanApplyFixedMode));
+        OnPropertyChanged(nameof(CanApplyCurve));
+        OnPropertyChanged(nameof(CanEditCurvePoints));
     }
 
     // Losing a confirmed setpoint during a write does not signal pad removal to HyperBoost.

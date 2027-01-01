@@ -90,7 +90,7 @@ public sealed partial class RazerCoolingPadViewModel
     /// completion can leave its RepeatButton repeating clicks on hover, editing
     /// the value again and starting another save indefinitely.
     /// </summary>
-    public bool CanEditCurvePoints => IsConnected && !_disposed && !FanLocked && _performanceMonitor is not null;
+    public bool CanEditCurvePoints => IsConnected && _isPadPoweredOn && !_disposed && !FanLocked && _performanceMonitor is not null;
 
     private static ObservableCollection<CoolingPadCurvePointViewModel> CreateDefaultCurvePoints()
     {
@@ -304,7 +304,7 @@ public sealed partial class RazerCoolingPadViewModel
     {
         SyncFanOwnership();
         var customCurve = _activeCustomCurve.Count > 0;
-        if (_disposed || IsBusy || _service is null ||
+        if (_disposed || IsBusy || !_isPadPoweredOn || _service is null ||
             _curveCancellation is null || _curveCancellation.IsCancellationRequested ||
             _curveTimer is not { IsEnabled: true })
         {

@@ -6256,4 +6256,5 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0} : connectez un seul appareil correspondant (PID {1}), actualisez et réessayez.</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>Sélectionnez au maximum 32 fichiers et 128 profils au total, avec une limite de 8 Mo par fichier.</value></data>
   <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>Max</value></data>
+  <data name="CoolingPadStatusPoweredOff" xml:space="preserve"><value>Éteint</value></data>
 </root>

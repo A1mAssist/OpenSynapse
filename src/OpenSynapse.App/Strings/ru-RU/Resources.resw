@@ -11927,4 +11927,5 @@
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}: подключите только одно подходящее устройство (PID {1}), обновите список и повторите попытку.</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>Выберите до 32 файлов по 8 МБ каждый, не более 128 профилей в сумме.</value></data>
   <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>Максимум</value></data>
+  <data name="CoolingPadStatusPoweredOff" xml:space="preserve"><value>Выключено</value></data>
 </root>

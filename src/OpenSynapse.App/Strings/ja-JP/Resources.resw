@@ -6277,4 +6277,5 @@
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}：該当するデバイス（PID {1}）を 1 台だけ接続し、更新してから再試行してください。</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>一度に最大 32 ファイル、合計 128 プロファイルまで選択できます。各ファイルの上限は 8 MB です。</value></data>
   <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>最大</value></data>
+  <data name="CoolingPadStatusPoweredOff" xml:space="preserve"><value>電源オフ</value></data>
 </root>
