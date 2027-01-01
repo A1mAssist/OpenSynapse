@@ -2081,13 +2081,13 @@
   <data name="CpuCurveUnavailable" xml:space="preserve"><value>Cette plate-forme ne prend pas en charge Curve Optimizer.</value></data>
   <data name="CpuCurveApply.Content" xml:space="preserve"><value>Appliquer</value></data>
   <data name="CpuCurveTimeout" xml:space="preserve"><value>Le service système n’a pas répondu.</value></data>
-  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO est requis pour le chemin Ryzen SMU. Ouvrez sa page de téléchargement depuis la carte de limite de puissance du CPU.</value></data>
+  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO est requis. Installez-le depuis la carte de puissance du CPU ou les composants.</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin est manquant ; réinstallez l’application.</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>L’écriture a échoué ; consultez le message ci-dessus.</value></data>
   <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Réglez la puissance du processeur par mode de performances. Les plages de réglage manuel de PL1 et PL2 dépendent du matériel et du pilote. Le mode automatique rétablit les valeurs du micrologiciel pour ce mode.</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>Automatique (micrologiciel)</value></data>
-  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO n’est pas installé. Choisissez Télécharger PawnIO, installez-le, puis redémarrez OpenSynapse.</value></data>
+  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO n’est pas installé. Choisissez Installer PawnIO pour le télécharger et l’installer ici.</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>Un module PawnIO est manquant (IntelMSR.bin / RyzenSMU.bin) ; redéployez OpenSynapse.</value></data>
   <data name="CpuPowerLimitAccessDenied" xml:space="preserve"><value>Des droits d’administrateur ou le service système OpenSynapse sont requis.</value></data>
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>Installez d’abord le composant Razer AMD OverClock (y compris le pilote AMD Ryzen Master).</value></data>
@@ -2106,7 +2106,8 @@
   <data name="CpuXtuMissing" xml:space="preserve"><value>Installez Razer XTU pour accéder à tous les réglages pris en charge. Pour la puissance seule, vous pouvez aussi utiliser PawnIO.</value></data>
   <data name="CpuPowerLimitAmdInstall" xml:space="preserve"><value>Installer Razer AMD OverClock</value></data>
   <data name="CpuPowerLimitAmdInstallBody" xml:space="preserve"><value>Télécharger et installer le composant AMD OverClock de Razer pour ce modèle. Windows demandera les droits administrateur. Un redémarrage peut être nécessaire.</value></data>
-  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>Télécharger PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>Installer PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstallBody" xml:space="preserve"><value>OpenSynapse téléchargera et vérifiera le programme officiel de PawnIO, puis demandera les droits administrateur pour l’installer. Un redémarrage peut être nécessaire.</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>Le micrologiciel a verrouillé la limite de puissance.</value></data>
   <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 puissance continue</value></data>
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 puissance temporaire</value></data>
@@ -2122,8 +2123,8 @@
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>La prise en charge des touches Fn nécessite le pilote Razer</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>La prise en charge des raccourcis Fn dépend du pilote de filtre clavier de Razer. Téléchargez le paquet pour ce modèle, installez-le en tant qu’administrateur, puis redémarrez OpenSynapse.</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>La température du CPU nécessite PawnIO</value></data>
-  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>La courbe de ventilateur et les tuiles de température lisent le capteur CPU via PawnIO. Son installation bascule l’échantillonnage sur le capteur réel sans redémarrage.</value></data>
-  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>Télécharger PawnIO</value></data>
+  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>Les courbes de ventilation et les cartes de température lisent les capteurs CPU via PawnIO. La détection reprend après l’installation. Redémarrez l’ordinateur si cela est demandé.</value></data>
+  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>Installer PawnIO</value></data>
   <data name="BladeFilterDriverDownload.Content" xml:space="preserve"><value>Télécharger le pilote Fn</value></data>
   <data name="BladeFilterDriverUninstallHint.Text" xml:space="preserve"><value>Le pilote reste dans Windows après l’installation ; Synapse n’a pas besoin de rester installé.</value></data>
   <data name="BladeFilterDriverRecoveryHint.Text" xml:space="preserve"><value>Si le pilote est supprimé (dans le Gestionnaire de périphériques ou après une réinitialisation du système), exécutez ce qui suit en tant qu’administrateur :</value></data>
@@ -6207,7 +6208,7 @@ Les modifications de macro non enregistrées seront perdues.</value></data>
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (intégrée)</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Impossible de confirmer le profil actif. Dans « Profils embarqués », sélectionnez un profil et cliquez sur « Activer », puis modifiez et enregistrez à nouveau les affectations.</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>Composants</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>Sélectionnez les composants utiles. Une autorisation administrateur peut être requise. Les liens de téléchargement indiquent une installation manuelle.</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>Sélectionnez les composants nécessaires. OpenSynapse les télécharge et les installe. Des droits administrateur ou un redémarrage peuvent être nécessaires.</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>Vérification des composants des appareils connectés…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>Les appareils actuels ne nécessitent aucun composant supplémentaire.</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>Échec de la vérification. Vérifiez la connexion et actualisez la liste.</value></data>

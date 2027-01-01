@@ -14,9 +14,6 @@ namespace OpenSynapse.App.ViewModels;
 /// </summary>
 public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLimitEditorTarget
 {
-    internal const string PawnIoDownloadUri =
-        "https://github.com/namazso/PawnIo.Setup/releases/latest";
-
     private CpuPowerLimitReport? _cpuPowerLimitReport;
     private double _pl1Watts;
     private double _pl2Watts;
@@ -26,7 +23,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
     private bool _installing;
     private Task<RazerDriverInstallResult>? _driverInstallation;
     private ushort _driverInstallProductId;
-    private bool _amdInstallation;
+    private ComponentKind _installationKind;
     private event Action<RazerDriverInstallProgress>? DriverInstallProgress;
     private string _installStatus = string.Empty;
     private Task _refresh = Task.CompletedTask;
@@ -210,26 +207,37 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
+    public async Task InstallPawnIoAsync(CancellationToken cancellationToken)
+    {
+        if (!CanInstallPawnIo) return;
+        try { await InstallPawnIoComponentsAsync(_getProductId(), null, cancellationToken); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
+
     internal Task<RazerDriverInstallResult> InstallXtuComponentsAsync(ushort productId,
         IProgress<RazerDriverInstallProgress>? observer, CancellationToken token) =>
-        InstallComponentsAsync(productId, false, observer, token);
+        InstallComponentsAsync(productId, ComponentKind.Xtu, observer, token);
 
     internal Task<RazerDriverInstallResult> InstallAmdComponentsAsync(ushort productId,
         IProgress<RazerDriverInstallProgress>? observer, CancellationToken token) =>
-        InstallComponentsAsync(productId, true, observer, token);
+        InstallComponentsAsync(productId, ComponentKind.Amd, observer, token);
 
-    private async Task<RazerDriverInstallResult> InstallComponentsAsync(ushort productId, bool amd,
+    internal Task<RazerDriverInstallResult> InstallPawnIoComponentsAsync(ushort productId,
+        IProgress<RazerDriverInstallProgress>? observer, CancellationToken token) =>
+        InstallComponentsAsync(productId, ComponentKind.PawnIo, observer, token);
+
+    private async Task<RazerDriverInstallResult> InstallComponentsAsync(ushort productId, ComponentKind kind,
         IProgress<RazerDriverInstallProgress>? observer, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (productId != _getProductId() || _installing &&
-            (productId != _driverInstallProductId || amd != _amdInstallation))
+            (productId != _driverInstallProductId || kind != _installationKind))
             return new(false, RazerDriverInstallFailure.InvalidPackage);
         if (!_installing)
         {
             _driverInstallProductId = productId;
-            _amdInstallation = amd;
-            _driverInstallation = InstallComponentsCoreAsync(productId, amd);
+            _installationKind = kind;
+            _driverInstallation = InstallComponentsCoreAsync(productId, kind);
         }
         Action<RazerDriverInstallProgress>? report = observer is null ? null : observer.Report;
         DriverInstallProgress += report;
@@ -237,7 +245,7 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
         finally { DriverInstallProgress -= report; }
     }
 
-    private async Task<RazerDriverInstallResult> InstallComponentsCoreAsync(ushort productId, bool amd)
+    private async Task<RazerDriverInstallResult> InstallComponentsCoreAsync(ushort productId, ComponentKind kind)
     {
         _installing = true;
         _installStatus = AppStrings.Text("RazerDriverChecking");
@@ -259,9 +267,12 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
                 DriverInstallProgress?.Invoke(p);
             });
             // Observers may leave; only the owner controls the installation lifetime.
-            var result = await Task.Run(() => amd
-                ? RazerAmdOverClockInstaller.InstallAsync(productId, progress, CancellationToken.None)
-                : RazerIntelXtuInstaller.InstallAsync(productId, progress, CancellationToken.None));
+            var result = await Task.Run(() => kind switch
+            {
+                ComponentKind.Amd => RazerAmdOverClockInstaller.InstallAsync(productId, progress, CancellationToken.None),
+                ComponentKind.PawnIo => PawnIoInstaller.InstallAsync(productId, progress, CancellationToken.None),
+                _ => RazerIntelXtuInstaller.InstallAsync(productId, progress, CancellationToken.None),
+            });
             if (_getProductId() == productId)
                 _installStatus = !result.Success ? RazerDriverWorkspace.DescribeFailure(result) :
                     result.RequiresRestart ? AppStrings.Text("RazerDriverRestartRequired") : string.Empty;
@@ -297,7 +308,8 @@ public sealed class CpuPowerLimitWorkspace : INotifyPropertyChanged, ICpuPowerLi
             : Visibility.Collapsed;
 
     public bool CanInstallPawnIo =>
-        !_isBusy() && _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.PawnIoMissing;
+        !_isBusy() && !_installing && PawnIoInstaller.Supports(_getProductId()) &&
+        (!PawnIoInstaller.IsInstalled || _cpuPowerLimitReport?.Availability == CpuPowerLimitAvailability.PawnIoMissing);
 
     public bool CanSetCpuPowerLimit =>
         !_isBusy() && !_installing && !Xtu.MissingBackend &&

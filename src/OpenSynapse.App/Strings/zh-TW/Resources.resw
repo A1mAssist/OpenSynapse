@@ -2463,13 +2463,13 @@
   <data name="CpuCurveUnavailable" xml:space="preserve"><value>目前平臺不支援 Curve Optimizer。</value></data>
   <data name="CpuCurveApply.Content" xml:space="preserve"><value>套用</value></data>
   <data name="CpuCurveTimeout" xml:space="preserve"><value>機器服務沒有響應。</value></data>
-  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安裝 PawnIO，可在 CPU 功耗牆卡片開啟下載頁。</value></data>
+  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安裝 PawnIO，可在 CPU 功耗牆卡片或元件管理中直接安裝。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>缺少 RyzenSMU.bin，請重新安裝應用程式。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>寫入失敗，詳情見上方提示。</value></data>
   <data name="CpuPowerLimitDescription" xml:space="preserve"><value>各效能模式可分別設定 CPU 功耗。手動設定時，PL1 和 PL2 的可調範圍由目前的裝置和驅動程式決定。自動會還原目前模式的韌體值。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自動（韌體）</value></data>
-  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>未安裝 PawnIO。點“下載 PawnIO”安裝後重啟 OpenSynapse。</value></data>
+  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>尚未安裝 PawnIO。點選「安裝 PawnIO」即可在應用程式內下載並安裝。</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>缺少 PawnIO 模組檔案（IntelMSR.bin / RyzenSMU.bin），請重新部署 OpenSynapse。</value></data>
   <data name="CpuPowerLimitAccessDenied" xml:space="preserve"><value>需要管理員權限，或安裝 OpenSynapse 機器服務。</value></data>
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>需要先安裝 Razer AMD OverClock 元件（含 AMD Ryzen Master 驅動）。</value></data>
@@ -2488,7 +2488,8 @@
   <data name="CpuXtuMissing" xml:space="preserve"><value>安裝 Razer XTU 可使用原廠調校選項。若只調整功耗，也可使用 PawnIO。</value></data>
   <data name="CpuPowerLimitAmdInstall" xml:space="preserve"><value>安裝 Razer AMD OverClock</value></data>
   <data name="CpuPowerLimitAmdInstallBody" xml:space="preserve"><value>從雷蛇下載並安裝此機型的 AMD OverClock 元件。Windows 將要求管理員權限，可能需要重新啟動。</value></data>
-  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>下載 PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>安裝 PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstallBody" xml:space="preserve"><value>OpenSynapse 將下載並驗證官方 PawnIO 安裝程式，然後要求系統管理員權限進行安裝。安裝後可能需要重新啟動電腦。</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>韌體已鎖定功耗牆，目前不可寫。</value></data>
   <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 持續功耗</value></data>
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 短時功耗</value></data>
@@ -2504,8 +2505,8 @@
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn 按鍵接管需要 Razer 驅動</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn 快速鍵接管依賴 Razer 的鍵盤過濾驅動。下載對應機型的驅動包，以管理員身份安裝後重啟 OpenSynapse。</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 溫度需要 PawnIO</value></data>
-  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>風扇曲線和溫度卡片透過 PawnIO 讀取 CPU 感測器。裝上後取樣會自動切到真實溫度，不用重啟。</value></data>
-  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>下載 PawnIO</value></data>
+  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>風扇曲線和溫度卡片透過 PawnIO 讀取 CPU 感測器。安裝後會自動重新偵測；若提示需要重新啟動，請重新啟動電腦。</value></data>
+  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>安裝 PawnIO</value></data>
   <data name="BladeFilterDriverDownload.Content" xml:space="preserve"><value>下載 Fn 驅動</value></data>
   <data name="BladeFilterDriverUninstallHint.Text" xml:space="preserve"><value>驅動裝好後會留在系統裡，不需要讓雷雲常駐。</value></data>
   <data name="BladeFilterDriverRecoveryHint.Text" xml:space="preserve"><value>如果驅動被刪除（裝置管理器刪除驅動或系統重置），請以管理員身份執行：</value></data>
@@ -6658,7 +6659,7 @@
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（內建）</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>無法確認目前的內建設定檔。請在「內建設定檔」中選擇要使用的設定檔，按「切換」，再重新編輯並儲存按鍵。</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>元件管理</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>按需勾選，有下載連結的元件需手動安裝。安裝可能需要系統管理員權限。</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>依需求勾選，由 OpenSynapse 下載並安裝所選元件。安裝可能需要系統管理員權限或重新啟動電腦。</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>正在檢查已連接裝置的元件…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>目前的裝置沒有需要另行安裝的元件。</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>檢查失敗。請確認裝置已連接，再按重新整理。</value></data>

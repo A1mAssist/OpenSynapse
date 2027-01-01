@@ -28,5 +28,6 @@ public interface ICpuPowerLimitEditorTarget : INotifyPropertyChanged
     Task InstallAmdAsync(CancellationToken cancellationToken);
     Visibility PawnIoInstallVisibility { get; }
     bool CanInstallPawnIo { get; }
+    Task InstallPawnIoAsync(CancellationToken cancellationToken);
     Task ApplyCpuPowerLimitAsync(CancellationToken cancellationToken);
 }

@@ -183,7 +183,9 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
             : Visibility.Collapsed;
 
     public bool CanInstallPawnIo =>
-        !_saving && _report?.Availability == CpuPowerLimitAvailability.PawnIoMissing;
+        !_saving && _device?.CanInstallPawnIo == true;
+    public Task InstallPawnIoAsync(CancellationToken cancellationToken) =>
+        _device?.InstallPawnIoAsync(cancellationToken) ?? Task.CompletedTask;
 
     internal void AttachDevice(CpuPowerLimitWorkspace device)
     {
@@ -192,7 +194,7 @@ public sealed class CpuPowerLimitProfileEditor : INotifyPropertyChanged, ICpuPow
         device.PropertyChanged += (_, args) =>
         {
             if (string.IsNullOrEmpty(args.PropertyName)) ReportChanged();
-            else if (args.PropertyName is nameof(StatusText) or nameof(CanInstallXtu) or nameof(CanInstallAmd))
+            else if (args.PropertyName is nameof(StatusText) or nameof(CanInstallXtu) or nameof(CanInstallAmd) or nameof(CanInstallPawnIo))
                 OnPropertyChanged(args.PropertyName);
         };
     }

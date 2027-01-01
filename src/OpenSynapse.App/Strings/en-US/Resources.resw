@@ -2095,13 +2095,13 @@
   <data name="CpuCurveUnavailable" xml:space="preserve"><value>This platform does not support a Curve Optimizer.</value></data>
   <data name="CpuCurveApply.Content" xml:space="preserve"><value>Apply</value></data>
   <data name="CpuCurveTimeout" xml:space="preserve"><value>The machine service did not respond.</value></data>
-  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO is required for the Ryzen SMU path. Open its download page from the CPU power wall card.</value></data>
+  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO is required. Install it from the CPU power limit card or Components.</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin is missing; reinstall the app.</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>The write failed; see the message above.</value></data>
   <data name="CpuPowerLimitDescription" xml:space="preserve"><value>Set CPU power limits per performance mode. Manual PL1 and PL2 ranges depend on the device and driver. Auto restores the firmware limits for this mode.</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>Automatic (firmware)</value></data>
-  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO is not installed. Choose Download PawnIO, install it, then restart OpenSynapse.</value></data>
+  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO is not installed. Choose Install PawnIO to download and install it here.</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>A PawnIO module file is missing (IntelMSR.bin / RyzenSMU.bin); redeploy OpenSynapse.</value></data>
   <data name="CpuPowerLimitAccessDenied" xml:space="preserve"><value>Administrator rights or the OpenSynapse machine service is required.</value></data>
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>Install the Razer AMD OverClock component (including the AMD Ryzen Master driver) first.</value></data>
@@ -2120,7 +2120,8 @@
   <data name="CpuXtuMissing" xml:space="preserve"><value>Install Razer XTU for the full set of supported controls. For power limits alone, PawnIO is an alternative.</value></data>
   <data name="CpuPowerLimitAmdInstall" xml:space="preserve"><value>Install Razer AMD OverClock</value></data>
   <data name="CpuPowerLimitAmdInstallBody" xml:space="preserve"><value>Download and install the AMD OverClock component for this model from Razer. Windows will ask for administrator permission. A restart may be required.</value></data>
-  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>Download PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>Install PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstallBody" xml:space="preserve"><value>OpenSynapse will download and verify the official PawnIO installer, then request administrator permission to install it. A restart may be required.</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>The firmware has locked the power wall.</value></data>
   <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 sustained power</value></data>
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 short-term power</value></data>
@@ -2136,8 +2137,8 @@
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn key takeover needs the Razer driver</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn shortcut takeover depends on Razer's keyboard filter driver. Download the package for this model, install it as administrator, then restart OpenSynapse.</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU temperature needs PawnIO</value></data>
-  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>The fan curve and the temperature tiles read the CPU sensor through PawnIO. Installing it switches sampling to the real sensor without a restart.</value></data>
-  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>Download PawnIO</value></data>
+  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>Fan curves and temperature cards read CPU sensors through PawnIO. OpenSynapse checks again after installation; restart the computer if prompted.</value></data>
+  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>Install PawnIO</value></data>
   <data name="BladeFilterDriverDownload.Content" xml:space="preserve"><value>Download Fn driver</value></data>
   <data name="BladeFilterDriverUninstallHint.Text" xml:space="preserve"><value>The driver stays in Windows after installation; Synapse does not need to stay installed.</value></data>
   <data name="BladeFilterDriverRecoveryHint.Text" xml:space="preserve"><value>If the driver is removed (deleted in Device Manager or after a system reset), run this as administrator:</value></data>
@@ -7186,7 +7187,7 @@
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>High sensitivity</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>The active onboard profile could not be confirmed. Select a profile under Onboard profiles, click Activate, then edit and save your mappings again.</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>Components</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>Select only what you need. Installation may require administrator approval. Use the download links for manual installs.</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>Select the components you need. OpenSynapse downloads and installs them. Administrator permission or a restart may be required.</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>Checking components for connected devices…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>No separate components are needed for the current devices.</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>Check failed. Make sure the device is connected and refresh.</value></data>

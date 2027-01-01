@@ -2482,13 +2482,13 @@
   <data name="CpuCurveUnavailable" xml:space="preserve"><value>当前平台不支持 Curve Optimizer。</value></data>
   <data name="CpuCurveApply.Content" xml:space="preserve"><value>应用</value></data>
   <data name="CpuCurveTimeout" xml:space="preserve"><value>机器服务没有响应。</value></data>
-  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安装 PawnIO，可在 CPU 功耗墙卡片打开下载页。</value></data>
+  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>需要安装 PawnIO，可在 CPU 功耗墙卡片或组件管理中直接安装。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>缺少 RyzenSMU.bin，请重新安装应用。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>写入失败，详情见上方提示。</value></data>
   <data name="CpuPowerLimitDescription" xml:space="preserve"><value>各性能模式可分别设置 CPU 功耗。手动设置时，PL1 和 PL2 的可调范围由当前设备和驱动决定。自动恢复当前模式的固件值。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自动（固件）</value></data>
-  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>未安装 PawnIO。点“下载 PawnIO”安装后重启 OpenSynapse。</value></data>
+  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>未安装 PawnIO。点击“安装 PawnIO”即可在应用内下载并安装。</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>缺少 PawnIO 模块文件（IntelMSR.bin / RyzenSMU.bin），请重新部署 OpenSynapse。</value></data>
   <data name="CpuPowerLimitAccessDenied" xml:space="preserve"><value>需要管理员权限，或安装 OpenSynapse 机器服务。</value></data>
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>需要先安装 Razer AMD OverClock 组件（含 AMD Ryzen Master 驱动）。</value></data>
@@ -2507,7 +2507,8 @@
   <data name="CpuXtuMissing" xml:space="preserve"><value>安装 Razer XTU 可使用原厂调节选项。如果只调功耗，也可使用 PawnIO。</value></data>
   <data name="CpuPowerLimitAmdInstall" xml:space="preserve"><value>安装 Razer AMD OverClock</value></data>
   <data name="CpuPowerLimitAmdInstallBody" xml:space="preserve"><value>从雷蛇下载并安装此机型的 AMD OverClock 组件。Windows 将请求管理员权限，可能需要重启。</value></data>
-  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>下载 PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>安装 PawnIO</value></data>
+  <data name="CpuPowerLimitPawnIoInstallBody" xml:space="preserve"><value>OpenSynapse 将下载并校验官方 PawnIO 安装程序，然后请求管理员权限安装。安装后可能需要重启电脑。</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>固件已锁定功耗墙，当前不可写。</value></data>
   <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 持续功耗</value></data>
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 短时功耗</value></data>
@@ -2523,8 +2524,8 @@
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn 按键接管需要 Razer 驱动</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn 快捷键接管依赖 Razer 的键盘过滤驱动。下载对应机型的驱动包，以管理员身份安装后重启 OpenSynapse。</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 温度需要 PawnIO</value></data>
-  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>风扇曲线和温度卡片通过 PawnIO 读取 CPU 传感器。装上后采样会自动切到真实温度，不用重启。</value></data>
-  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>下载 PawnIO</value></data>
+  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>风扇曲线和温度卡片通过 PawnIO 读取 CPU 传感器。安装后会自动重新检测；若提示需要重启，请重启电脑。</value></data>
+  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>安装 PawnIO</value></data>
   <data name="BladeFilterDriverDownload.Content" xml:space="preserve"><value>下载 Fn 驱动</value></data>
   <data name="BladeFilterDriverUninstallHint.Text" xml:space="preserve"><value>驱动装好后会留在系统里，不需要让雷云常驻。</value></data>
   <data name="BladeFilterDriverRecoveryHint.Text" xml:space="preserve"><value>如果驱动被删除（设备管理器删除驱动或系统重置），请以管理员身份运行：</value></data>
@@ -7627,7 +7628,7 @@
   <data name="Keyboard02D0Preset6" xml:space="preserve"><value>高灵敏度</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>无法确认当前板载配置。请在“板载配置”中选择目标配置，点击“切换”，再重新编辑并保存按键。</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>组件管理</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>按需勾选，带下载链接的组件需手动安装。安装可能需要管理员权限。</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>按需勾选，由 OpenSynapse 下载并安装所选组件。安装可能需要管理员权限或重启电脑。</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>正在检查已连接设备的组件…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>当前设备没有需要单独安装的组件。</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>检查失败。请确认设备已连接，然后刷新。</value></data>

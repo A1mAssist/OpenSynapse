@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
-using Windows.System;
 
 namespace OpenSynapse.App.Views;
 
@@ -34,30 +33,46 @@ public sealed partial class CpuPowerLimitEditor : UserControl
         }
     }
 
-    private async void InstallAmdClick(object sender, RoutedEventArgs e) => await InstallComponentAsync(amd: true);
+    private async void InstallAmdClick(object sender, RoutedEventArgs e) => await InstallComponentAsync(ComponentKind.Amd);
 
-    private async void InstallXtuClick(object sender, RoutedEventArgs e) => await InstallComponentAsync(amd: false);
+    private async void InstallXtuClick(object sender, RoutedEventArgs e) => await InstallComponentAsync(ComponentKind.Xtu);
 
-    private async Task InstallComponentAsync(bool amd)
+    private async Task InstallComponentAsync(ComponentKind kind)
     {
-        if (Editor is not ICpuPowerLimitEditorTarget target || !(amd ? target.CanInstallAmd : target.CanInstallXtu)) return;
-        var title = AppStrings.Text(amd ? "CpuPowerLimitAmdInstall" : "CpuXtuInstall");
-        var dialog = new ContentDialog
+        if (Editor is not ICpuPowerLimitEditorTarget target || !(kind switch
         {
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = AppStrings.Text(amd ? "CpuPowerLimitAmdInstallBody" : "CpuXtuInstallBody"),
-            PrimaryButtonText = title,
-            CloseButtonText = AppStrings.Text("Text_949856B3"),
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && ReferenceEquals(Editor, target))
+            ComponentKind.Amd => target.CanInstallAmd,
+            ComponentKind.PawnIo => target.CanInstallPawnIo,
+            _ => target.CanInstallXtu,
+        })) return;
+        if (await ConfirmInstallationAsync(XamlRoot, kind) && ReferenceEquals(Editor, target))
         {
-            if (amd) await target.InstallAmdAsync(Lifetime);
+            if (kind == ComponentKind.Amd) await target.InstallAmdAsync(Lifetime);
+            else if (kind == ComponentKind.PawnIo) await target.InstallPawnIoAsync(Lifetime);
             else await target.InstallXtuAsync(Lifetime);
         }
     }
 
-    private async void InstallPawnIoClick(object sender, RoutedEventArgs e) =>
-        await Launcher.LaunchUriAsync(new Uri(CpuPowerLimitWorkspace.PawnIoDownloadUri));
+    internal static async Task<bool> ConfirmInstallationAsync(XamlRoot root, ComponentKind kind)
+    {
+        var key = kind switch
+        {
+            ComponentKind.Amd => "CpuPowerLimitAmdInstall",
+            ComponentKind.PawnIo => "CpuPowerLimitPawnIoInstall",
+            _ => "CpuXtuInstall",
+        };
+        var title = AppStrings.Text(key);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = title,
+            Content = AppStrings.Text(key + "Body"),
+            PrimaryButtonText = title,
+            CloseButtonText = AppStrings.Text("Text_949856B3"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private async void InstallPawnIoClick(object sender, RoutedEventArgs e) => await InstallComponentAsync(ComponentKind.PawnIo);
 }

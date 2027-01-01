@@ -3599,7 +3599,7 @@
     <value>Сервисная служба не ответила.</value>
   </data>
   <data name="CpuCurvePawnIoMissing" xml:space="preserve">
-    <value>PawnIO необходим для пути Ryzen SMU. Откройте страницу загрузки с настенной карты питания ЦП.</value>
+    <value>Требуется PawnIO. Установите его из карточки мощности ЦП или раздела компонентов.</value>
   </data>
   <data name="CpuCurveModuleMissing" xml:space="preserve">
     <value>RyzenSMU.bin отсутствует; переустановите приложение.</value>
@@ -3617,7 +3617,7 @@
     <value>Автоматический (прошивка)</value>
   </data>
   <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve">
-    <value>PawnIO не установлен. Выберите «Загрузить PawnIO», установите его, затем перезапустите OpenSynapse.</value>
+    <value>PawnIO не установлен. Выберите «Установить PawnIO», чтобы загрузить и установить его прямо здесь.</value>
   </data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve">
     <value>Отсутствует файл модуля PawnIO (IntelMSR.bin/RyzenSMU.bin); повторно развернуть OpenSynapse.</value>
@@ -3652,8 +3652,9 @@
   <data name="CpuPowerLimitAmdInstall" xml:space="preserve"><value>Установить Razer AMD OverClock</value></data>
   <data name="CpuPowerLimitAmdInstallBody" xml:space="preserve"><value>Загрузить с сайта Razer и установить компонент AMD OverClock для этой модели. Windows запросит права администратора. Может потребоваться перезагрузка.</value></data>
   <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve">
-    <value>Скачать PawnIO</value>
+    <value>Установить PawnIO</value>
   </data>
+  <data name="CpuPowerLimitPawnIoInstallBody" xml:space="preserve"><value>OpenSynapse загрузит и проверит официальный установщик PawnIO, затем запросит права администратора для установки. Может потребоваться перезагрузка.</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve">
     <value>Прошивка заблокировала стену питания.</value>
   </data>
@@ -3700,10 +3701,10 @@
     <value>Температура процессора требует PawnIO</value>
   </data>
   <data name="BladeSensorPromptDescription.Text" xml:space="preserve">
-    <value>Кривая вентилятора и плитки температуры считывают данные датчика процессора через PawnIO. При его установке выборка переключается на реальный датчик без перезапуска.</value>
+    <value>Кривые вентиляторов и карточки температуры считывают датчики ЦП через PawnIO. После установки выполняется повторная проверка. Перезагрузите компьютер, если появится запрос.</value>
   </data>
   <data name="BladeSensorPromptInstall.Text" xml:space="preserve">
-    <value>Скачать PawnIO</value>
+    <value>Установить PawnIO</value>
   </data>
   <data name="BladeFilterDriverDownload.Content" xml:space="preserve">
     <value>Скачать драйвер Fn</value>
@@ -11878,7 +11879,7 @@
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web (встроенный)</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>Не удалось подтвердить активный встроенный профиль. В разделе «Встроенные профили» выберите нужный профиль и нажмите «Активировать». Затем снова измените и сохраните назначения клавиш.</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>Компоненты</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>Выберите нужные компоненты. Могут потребоваться права администратора. Компоненты со ссылкой на загрузку установите вручную.</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>Выберите нужные компоненты. OpenSynapse загрузит и установит их. Могут потребоваться права администратора или перезагрузка.</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>Проверка компонентов подключённых устройств…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>Для этих устройств дополнительные компоненты не требуются.</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>Не удалось выполнить проверку. Проверьте подключение и обновите список.</value></data>

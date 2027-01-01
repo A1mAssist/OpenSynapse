@@ -177,8 +177,15 @@ public sealed partial class DevicesPage : UserControl
         return true;
     }
 
-    private async void CpuPowerLimitInstallPawnIoClick(object sender, RoutedEventArgs e) =>
-        await Launcher.LaunchUriAsync(new Uri(CpuPowerLimitWorkspace.PawnIoDownloadUri));
+    private async void CpuPowerLimitInstallPawnIoClick(object sender, RoutedEventArgs e)
+    {
+        var cpu = ViewModel.CpuPower;
+        var pid = ViewModel.Blade.BladeProductId;
+        if (!cpu.CanInstallPawnIo || !await CpuPowerLimitEditor.ConfirmInstallationAsync(XamlRoot, ComponentKind.PawnIo) ||
+            pid != ViewModel.Blade.BladeProductId || Lifetime.IsCancellationRequested) return;
+        await cpu.InstallPawnIoAsync(Lifetime);
+        UpdateBladeSensorPrompt();
+    }
 
     private bool CanAutoApplyBlade => Host is not null && DataContext is MainViewModel { Blade.IsApplyingTelemetry: false };
 

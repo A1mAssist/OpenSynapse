@@ -2081,13 +2081,13 @@
   <data name="CpuCurveUnavailable" xml:space="preserve"><value>このプラットフォームは Curve Optimizer に対応していません。</value></data>
   <data name="CpuCurveApply.Content" xml:space="preserve"><value>適用</value></data>
   <data name="CpuCurveTimeout" xml:space="preserve"><value>マシン サービスが応答しませんでした。</value></data>
-  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>Ryzen SMU パスには PawnIO が必要です。CPU 電力上限カードからダウンロード ページを開いてください。</value></data>
+  <data name="CpuCurvePawnIoMissing" xml:space="preserve"><value>PawnIO が必要です。CPU 電力上限カードまたはコンポーネント管理からインストールしてください。</value></data>
   <data name="CpuCurveModuleMissing" xml:space="preserve"><value>RyzenSMU.bin が見つかりません。アプリを再インストールしてください。</value></data>
   <data name="CpuCurveApplyFailed" xml:space="preserve"><value>書き込みに失敗しました。上のメッセージを参照してください。</value></data>
   <data name="CpuPowerLimitDescription" xml:space="preserve"><value>パフォーマンス モードごとに CPU 電力を設定します。PL1 と PL2 の手動設定範囲はデバイスとドライバーによって異なります。自動では、現在のモードのファームウェア設定に戻ります。</value></data>
   <data name="CpuPowerLimitValue" xml:space="preserve"><value>PL1 {0:0.###} W · PL2 {1:0.###} W</value></data>
   <data name="CpuPowerLimitAuto" xml:space="preserve"><value>自動（ファームウェア）</value></data>
-  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO がインストールされていません。PawnIO のダウンロードを選択してインストールし、OpenSynapse を再起動してください。</value></data>
+  <data name="CpuPowerLimitPawnIoMissing" xml:space="preserve"><value>PawnIO が未インストールです。「PawnIO をインストール」を選択すると、アプリ内でダウンロードしてインストールできます。</value></data>
   <data name="CpuPowerLimitModuleMissing" xml:space="preserve"><value>PawnIO モジュール ファイル（IntelMSR.bin / RyzenSMU.bin）が見つかりません。OpenSynapse を再インストールしてください。</value></data>
   <data name="CpuPowerLimitAccessDenied" xml:space="preserve"><value>管理者権限または OpenSynapse マシン サービスが必要です。</value></data>
   <data name="CpuPowerLimitAmdDriverMissing" xml:space="preserve"><value>先に Razer AMD OverClock コンポーネント（AMD Ryzen Master ドライバーを含む）をインストールしてください。</value></data>
@@ -2106,7 +2106,8 @@
   <data name="CpuXtuMissing" xml:space="preserve"><value>対応するすべての設定を使うには Razer XTU をインストールしてください。電力制限のみの場合は PawnIO も使えます。</value></data>
   <data name="CpuPowerLimitAmdInstall" xml:space="preserve"><value>Razer AMD OverClock をインストール</value></data>
   <data name="CpuPowerLimitAmdInstallBody" xml:space="preserve"><value>このモデル用の AMD OverClock コンポーネントを Razer からダウンロードしてインストールします。Windows が管理者権限を要求します。再起動が必要な場合があります。</value></data>
-  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO をダウンロード</value></data>
+  <data name="CpuPowerLimitPawnIoInstall" xml:space="preserve"><value>PawnIO をインストール</value></data>
+  <data name="CpuPowerLimitPawnIoInstallBody" xml:space="preserve"><value>OpenSynapse が公式 PawnIO インストーラーをダウンロードして検証し、管理者権限を要求してインストールします。再起動が必要になる場合があります。</value></data>
   <data name="CpuPowerLimitLocked" xml:space="preserve"><value>ファームウェアが電力上限をロックしています。</value></data>
   <data name="CpuPowerLimitPl1" xml:space="preserve"><value>PL1 持続電力</value></data>
   <data name="CpuPowerLimitPl2" xml:space="preserve"><value>PL2 短時間電力</value></data>
@@ -2122,8 +2123,8 @@
   <data name="BladeFilterDriverTitle.Text" xml:space="preserve"><value>Fn キーの引き継ぎには Razer ドライバーが必要です</value></data>
   <data name="BladeFilterDriverDescription.Text" xml:space="preserve"><value>Fn ショートカットの引き継ぎには、Razer のキーボード フィルター ドライバーが必要です。このモデル用のパッケージをダウンロードし、管理者としてインストールしてから OpenSynapse を再起動してください。</value></data>
   <data name="BladeSensorPromptTitle.Text" xml:space="preserve"><value>CPU 温度には PawnIO が必要です</value></data>
-  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>ファン カーブと温度タイルは、PawnIO 経由で CPU センサーを読み取ります。インストールすると、再起動なしでサンプリングが実際のセンサーに切り替わります。</value></data>
-  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>PawnIO をダウンロード</value></data>
+  <data name="BladeSensorPromptDescription.Text" xml:space="preserve"><value>ファンカーブと温度カードは PawnIO 経由で CPU センサーを読み取ります。インストール後に再検出します。再起動を求められた場合は、PC を再起動してください。</value></data>
+  <data name="BladeSensorPromptInstall.Text" xml:space="preserve"><value>PawnIO をインストール</value></data>
   <data name="BladeFilterDriverDownload.Content" xml:space="preserve"><value>Fn ドライバーをダウンロード</value></data>
   <data name="BladeFilterDriverUninstallHint.Text" xml:space="preserve"><value>ドライバーはインストール後も Windows に残ります。Synapse をインストールしたままにする必要はありません。</value></data>
   <data name="BladeFilterDriverRecoveryHint.Text" xml:space="preserve"><value>ドライバーが削除された場合（デバイス マネージャーで削除した場合、またはシステムのリセット後）は、管理者として次を実行してください:</value></data>
@@ -6228,7 +6229,7 @@
   <data name="UiFontBuiltInOption" xml:space="preserve"><value>Titillium Web（内蔵）</value></data>
   <data name="RazerMappingOnboardProfileUnconfirmed" xml:space="preserve"><value>現在のオンボード プロファイルを確認できません。「オンボード プロファイル」で使用するプロファイルを選んで「有効化」をクリックし、キー割り当てを再編集して保存してください。</value></data>
   <data name="SettingsGroupComponents" xml:space="preserve"><value>コンポーネント</value></data>
-  <data name="ComponentsSummary" xml:space="preserve"><value>必要なものだけ選んでください。インストールには管理者権限が必要な場合があります。リンクのある項目は手動でインストールしてください。</value></data>
+  <data name="ComponentsSummary" xml:space="preserve"><value>必要なコンポーネントを選択してください。OpenSynapse がダウンロードしてインストールします。管理者権限や再起動が必要になる場合があります。</value></data>
   <data name="ComponentsChecking" xml:space="preserve"><value>接続中のデバイスのコンポーネントを確認中…</value></data>
   <data name="ComponentsEmpty" xml:space="preserve"><value>現在のデバイスに追加のコンポーネントは必要ありません。</value></data>
   <data name="ComponentsCheckFailed" xml:space="preserve"><value>確認できません。デバイスの接続を確認し、更新してください。</value></data>

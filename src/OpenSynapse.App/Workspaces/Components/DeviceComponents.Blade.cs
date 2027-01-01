@@ -31,8 +31,9 @@ internal static partial class DeviceComponents
         {
             if (File.Exists(Path.Combine(AppContext.BaseDirectory, amd ? "RyzenSMU.bin" : "IntelMSR.bin")))
             {
-                var pawn = amd ? RyzenSmuSession.FindPawnIoLibrary() is not null : PawnIoAvailability.IsInstalled;
-                options.Add(ManualDriver(ComponentKind.PawnIo, pawn, CpuPowerLimitWorkspace.PawnIoDownloadUri));
+                options.Add(await CheckOptionAsync(ComponentKind.PawnIo, name, Present,
+                    ct => Task.Run(() => CheckPawnIo(pid, amd), ct),
+                    (report, ct) => InstallCpuAsync(model.CpuPower, pid, ComponentKind.PawnIo, report, ct), token));
             }
             else options.Add(new(ComponentKind.PawnIo, name, ComponentStatus.Unavailable,
                 Detail: AppStrings.Text("CpuPowerLimitModuleMissing")));
@@ -40,11 +41,11 @@ internal static partial class DeviceComponents
         if (amd && RazerAmdOverClockInstaller.Package(pid) is not null)
             options.Add(await CheckOptionAsync(ComponentKind.Amd, name, Present,
                 ct => Task.Run(() => CheckAmd(pid), ct),
-                (report, ct) => InstallCpuAsync(model.CpuPower, pid, true, report, ct), token));
+                (report, ct) => InstallCpuAsync(model.CpuPower, pid, ComponentKind.Amd, report, ct), token));
         else if (intel && IntelXtuPlatform.For(pid) is { } platform)
             options.Add(await CheckOptionAsync(ComponentKind.Xtu, name, Present,
                 ct => Task.Run(() => CheckXtu(pid, platform), ct),
-                (report, ct) => InstallCpuAsync(model.CpuPower, pid, false, report, ct), token));
+                (report, ct) => InstallCpuAsync(model.CpuPower, pid, ComponentKind.Xtu, report, ct), token));
 
         // A normal color read starts CTR and can temporarily change the selected ICC profile.
         if (WindowsBladeDisplayColorController.UsesFactoryEngine(pid) || model.Display.CanInstallColor || BladeFactoryCalibration.HasData)
@@ -53,9 +54,6 @@ internal static partial class DeviceComponents
                     ? Task.FromResult(new ComponentResult(ComponentStatus.Unavailable)) : InstallColorAsync(report, ct), token));
         token.ThrowIfCancellationRequested();
         return Present() ? options : [];
-
-        ComponentOption ManualDriver(ComponentKind kind, bool installed, string url) => new(kind, name,
-            installed ? ComponentStatus.Installed : ComponentStatus.Missing, Manual: installed ? null : new Uri(url));
     }
 
     // Earlier Ryzen Blades use the SMU module for sensors, not Razer AMD OverClock.
@@ -113,13 +111,22 @@ internal static partial class DeviceComponents
         ? DriverRestart() : new(RazerAmdOverClockInstaller.IsInstalled(pid) ? ComponentStatus.Installed :
             RazerAmdPowerLimitController.IsInstalled ? ComponentStatus.Repair : ComponentStatus.Missing);
 
-    private static async Task<ComponentResult> InstallCpuAsync(CpuPowerLimitWorkspace cpu, ushort pid, bool amd,
+    private static ComponentResult CheckPawnIo(ushort pid, bool amd) => PawnIoInstaller.RestartPending(pid)
+        ? DriverRestart() : new(PawnIoInstaller.IsInstalled ? ComponentStatus.Installed :
+            (amd ? RyzenSmuSession.FindPawnIoLibrary() is not null : PawnIoAvailability.IsInstalled)
+                ? ComponentStatus.Repair : ComponentStatus.Missing);
+
+    private static async Task<ComponentResult> InstallCpuAsync(CpuPowerLimitWorkspace cpu, ushort pid, ComponentKind kind,
         ReportDownload report, CancellationToken token)
     {
         var progress = new Progress<RazerDriverInstallProgress>(p => report(p.BytesReceived, p.TotalBytes,
             p.BytesPerSecond, p.Stage == RazerDriverInstallStage.Installing));
-        var result = amd ? await cpu.InstallAmdComponentsAsync(pid, progress, token)
-            : await cpu.InstallXtuComponentsAsync(pid, progress, token);
+        var result = await (kind switch
+        {
+            ComponentKind.Amd => cpu.InstallAmdComponentsAsync(pid, progress, token),
+            ComponentKind.PawnIo => cpu.InstallPawnIoComponentsAsync(pid, progress, token),
+            _ => cpu.InstallXtuComponentsAsync(pid, progress, token),
+        });
         if (!result.Success) return new(ComponentStatus.Failed, RazerDriverWorkspace.DescribeFailure(result) +
             (result.RequiresRestart ? Environment.NewLine + AppStrings.Text("RazerDriverRestartRequired") : string.Empty));
         return result.RequiresRestart ? DriverRestart() : new(ComponentStatus.Installed);

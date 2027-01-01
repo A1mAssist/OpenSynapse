@@ -1543,7 +1543,8 @@
                     <StackPanel Spacing="8">
                       <TextBlock local:Localized.Uid="BladeSensorPromptTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
                       <TextBlock local:Localized.Uid="BladeSensorPromptDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                      <Button local:Localized.Uid="CpuPowerLimitPawnIoInstall" Click="CpuPowerLimitInstallPawnIoClick" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
+                      <Button local:Localized.Uid="CpuPowerLimitPawnIoInstall" Click="CpuPowerLimitInstallPawnIoClick" IsEnabled="{Binding CpuPower.CanInstallPawnIo}" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" />
+                      <TextBlock Text="{Binding CpuPower.StatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
                   <Border x:Name="BladeFilterDriverCard" Visibility="{Binding Blade.FilterDriverVisibility}" Style="{StaticResource CardStyle}" Padding="16">
