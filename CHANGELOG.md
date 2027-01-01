@@ -29,7 +29,9 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
-- **Blade Intel XTU**: fixed disappearing XTU controls on Blade 18 (2025) and premature write failures while the firmware was still applying changes. If Windows repeatedly denies access, OpenSynapse uses its installed service to reach XTU. Auto prefers the firmware limits for the current performance mode over stale XTU readings.
+- **Blade GPU tuning**: restoring an already-unlocked GPU clock ceiling no longer runs an unnecessary NVIDIA reset command. Resetting an existing ceiling still works, and tuning failures retain the driver's error details.
+- **Blade 18 (2025)**: restored the supported Max CPU level in Custom mode, including profile saving and replay. Other models keep their existing CPU levels.
+- **Blade Intel XTU**: fixed disappearing XTU controls on Blade 18 (2025) and premature write failures while the firmware was still applying changes. If Windows repeatedly denies access, OpenSynapse uses its installed service to reach XTU. Auto returns power-limit control to the EC instead of replaying saved watt readings. Leaving manual tuning also restores saved XTU controls without overwriting the EC's limits.
 - **Blade power and charging**: models that report adapter power recheck it before enabling HyperBoost after an adapter swap. A device refresh no longer prevents you from turning off one-time full charge.
 - **Blade display**: the current ICC profile remains visible when no factory color modes are available.
 - **Keyboards**: custom assignments now reflect the active onboard slot and the selected standard or HyperShift layer. Mod Tap retries after a temporary read failure. Improved Joro detection through a paired wireless receiver.
