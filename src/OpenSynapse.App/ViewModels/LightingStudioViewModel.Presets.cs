@@ -23,15 +23,10 @@ public sealed partial class LightingStudioViewModel
 
     public async Task ImportPresetAsync(string path)
     {
-        try
+        await ImportAsync(() => StudioPresetCodec.Load(path), preset =>
         {
-            var preset = await Task.Run(() => StudioPresetCodec.Load(path));
             if (AddPresetLayer(preset) is null) return;
             StatusText = AppStrings.FormatText("LightingStudioStatusImported", path);
-        }
-        catch (Exception exception) when (IsExpected(exception))
-        {
-            StatusText = AppStrings.FormatText("LightingStudioStatusLoadFailed", exception.Message);
-        }
+        });
     }
 }

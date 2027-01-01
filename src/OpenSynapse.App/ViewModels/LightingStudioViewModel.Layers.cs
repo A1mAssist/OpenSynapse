@@ -242,6 +242,7 @@ public sealed partial class LightingStudioViewModel
 
     private void LoadProfile(StudioProfile? previous, bool edited = true)
     {
+        _importCancellation?.Cancel();
         ResetScene();
         DetachProfile(previous);
         _previewKeys.Clear();

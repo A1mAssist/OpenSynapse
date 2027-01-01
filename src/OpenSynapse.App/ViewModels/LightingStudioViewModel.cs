@@ -74,6 +74,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     private (StudioLayerRender Layer, double Seconds)[] _previewLayers = [];
     private bool _outputWorldDirty = true;
     private int _disposed;
+    private CancellationTokenSource? _importCancellation;
 
     internal void RefreshLocalization()
     {
@@ -622,22 +623,39 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     /// <summary>Imports a Chroma file and reconciles its devices against this machine.</summary>
     public async Task<StudioImportResult?> ImportChromaAsync(string path)
     {
-        try
+        var connected = ConnectedMatches();
+        return await ImportAsync(() => StudioChromaFileService.Import(path, connected), result =>
         {
-            var connected = ConnectedMatches();
-            var result = await Task.Run(() => StudioChromaFileService.Import(path, connected));
             ApplyProject(result.Project);
             QueueEditorSave();
             StatusText = result.Issues.Count == 0
                 ? AppStrings.FormatText("LightingStudioStatusImported", path)
                 : AppStrings.FormatText("LightingStudioStatusImportedIssues", path, result.Issues.Count);
+        });
+    }
+
+    private async Task<T?> ImportAsync<T>(Func<T> read, Action<T> publish) where T : class
+    {
+        CancelVisualLoad(ref _importCancellation);
+        using var cancellation = _importCancellation = new CancellationTokenSource();
+        var project = _project;
+        var profile = project.SelectedProfile;
+        var revision = _documents.Revision;
+        try
+        {
+            var result = await Task.Run(read, cancellation.Token);
+            if (!ImportIsCurrent(project, profile, revision, cancellation)) return null;
+            publish(result);
             return result;
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return null; }
         catch (Exception exception) when (IsExpected(exception))
         {
+            if (!ImportIsCurrent(project, profile, revision, cancellation)) return null;
             StatusText = AppStrings.FormatText("LightingStudioStatusLoadFailed", exception.Message);
             return null;
         }
+        finally { if (ReferenceEquals(_importCancellation, cancellation)) _importCancellation = null; }
     }
 
     public void ExportChroma(string path, IReadOnlyCollection<string>? profileIds = null)
@@ -666,6 +684,7 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
     private void ApplyProject(StudioProject project, bool resetHistory = true)
     {
         ArgumentNullException.ThrowIfNull(project);
+        _importCancellation?.Cancel();
         DetachProfile(_project.SelectedProfile);
         _project = project;
         if (!IsApplied)
@@ -726,6 +745,11 @@ public sealed partial class LightingStudioViewModel : INotifyPropertyChanged, ID
         QueueEditorSave();
         CommitHistory();
     }
+
+    private bool ImportIsCurrent(StudioProject project, StudioProfile? profile, int revision, CancellationTokenSource cancellation) =>
+        _disposed == 0 && !cancellation.IsCancellationRequested &&
+        ReferenceEquals(project, _project) && ReferenceEquals(profile, _project.SelectedProfile) &&
+        revision == _documents.Revision;
 
     private void SyncLayersFromProfile()
     {
