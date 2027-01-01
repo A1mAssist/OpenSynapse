@@ -41,6 +41,13 @@ public interface IRazerBleTransport : IDisposable
         ReadOnlyMemory<byte> frame,
         TimeSpan timeout,
         CancellationToken cancellationToken);
+
+    Task<byte[]?> ExchangeAsync(ReadOnlyMemory<byte> frame, TimeSpan timeout,
+        CancellationToken cancellationToken, long connectionVersion)
+    {
+        if (ConnectionVersion != connectionVersion) throw new OperationCanceledException("The BLE connection changed.");
+        return ExchangeAsync(frame, timeout, cancellationToken);
+    }
 }
 
 public static class RazerBleDiscovery
@@ -465,20 +472,27 @@ public sealed class WindowsRazerBleTransport : IRazerBleTransport
         }
     }
 
-    public async Task<byte[]?> ExchangeAsync(
+    public Task<byte[]?> ExchangeAsync(
         ReadOnlyMemory<byte> frame,
         TimeSpan timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => ExchangeAsync(frame, timeout, cancellationToken,
+            ConnectionVersion ?? throw new OperationCanceledException("The BLE connection is unavailable."));
+
+    public async Task<byte[]?> ExchangeAsync(ReadOnlyMemory<byte> frame, TimeSpan timeout,
+        CancellationToken cancellationToken, long connectionVersion)
     {
+        CheckConnection(connectionVersion);
         await _exchange.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            CheckConnection(connectionVersion);
             while (_incoming.Reader.TryRead(out _))
             {
                 // Drop notifications left over from an earlier command.
             }
 
-            await WriteFrameAsync(frame, cancellationToken).ConfigureAwait(false);
+            await WriteFrameAsync(frame, connectionVersion, cancellationToken).ConfigureAwait(false);
+            CheckConnection(connectionVersion);
 
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(timeout);
@@ -488,6 +502,7 @@ public sealed class WindowsRazerBleTransport : IRazerBleTransport
                 while (true)
                 {
                     var fragment = await _incoming.Reader.ReadAsync(timeoutSource.Token).ConfigureAwait(false);
+                    CheckConnection(connectionVersion);
                     if (_layla)
                     {
                         // Layla notifications are complete frames; ignore other transactions.
@@ -499,6 +514,7 @@ public sealed class WindowsRazerBleTransport : IRazerBleTransport
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                CheckConnection(connectionVersion);
                 return response?.Finish();
             }
         }
@@ -524,27 +540,33 @@ public sealed class WindowsRazerBleTransport : IRazerBleTransport
         _incoming.Writer.TryWrite(value);
     }
 
-    private async Task WriteFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
+    private void CheckConnection(long version)
+    {
+        if (ConnectionVersion != version) throw new OperationCanceledException("The BLE connection changed.");
+    }
+
+    private async Task WriteFrameAsync(ReadOnlyMemory<byte> frame, long version, CancellationToken cancellationToken)
     {
         if (_layla)
         {
-            await WriteAsync(frame, cancellationToken).ConfigureAwait(false);
+            await WriteAsync(frame, version, cancellationToken).ConfigureAwait(false);
             return;
         }
         // Razer writes the 8-byte header as its own GATT write and sends the payload
         // in 20-byte chunks; one long write exceeds the default BLE MTU.
         var headerLength = Math.Min(RazerBleProtocol30.RequestHeaderLength, frame.Length);
-        await WriteAsync(frame.Slice(0, headerLength), cancellationToken).ConfigureAwait(false);
+        await WriteAsync(frame.Slice(0, headerLength), version, cancellationToken).ConfigureAwait(false);
         for (var offset = headerLength; offset < frame.Length; offset += RazerBleProtocol30.PayloadChunkLength)
         {
             await WriteAsync(
                 frame.Slice(offset, Math.Min(RazerBleProtocol30.PayloadChunkLength, frame.Length - offset)),
-                cancellationToken).ConfigureAwait(false);
+                version, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task WriteAsync(ReadOnlyMemory<byte> value, CancellationToken cancellationToken)
+    private async Task WriteAsync(ReadOnlyMemory<byte> value, long version, CancellationToken cancellationToken)
     {
+        CheckConnection(version);
         var result = await _write.WriteValueWithResultAsync(
             CryptographicBuffer.CreateFromByteArray(value.ToArray()),
             _writeOption).AsTask(cancellationToken).ConfigureAwait(false);

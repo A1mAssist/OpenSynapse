@@ -16,6 +16,7 @@ public sealed class RazerBleSession : IDisposable
     private readonly ushort _productId;
     private readonly string? _instanceId;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly AsyncLocal<long?> _operationVersion = new();
     private byte _transactionId;
 
     public RazerBleSession(
@@ -39,8 +40,30 @@ public sealed class RazerBleSession : IDisposable
     internal long? ConnectionVersion => _transport.ConnectionVersion;
     internal string? InstanceId => _instanceId;
 
-    internal IDisposable? EnterOperation() => string.IsNullOrWhiteSpace(_instanceId) ? null :
-        RazerPeripheralFirmwareMaintenance.EnterOperation(_productId, _instanceId);
+    internal IDisposable EnterOperation()
+    {
+        var previous = _operationVersion.Value;
+        var version = previous ?? ConnectionVersion ?? throw new OperationCanceledException("The BLE connection is unavailable.");
+        CheckConnection(version);
+        var maintenance = string.IsNullOrWhiteSpace(_instanceId) ? null :
+            RazerPeripheralFirmwareMaintenance.EnterOperation(_productId, _instanceId);
+        _operationVersion.Value = version;
+        return new Operation(this, previous, maintenance);
+    }
+
+    private sealed class Operation(RazerBleSession session, long? previous, IDisposable? maintenance) : IDisposable
+    {
+        public void Dispose()
+        {
+            session._operationVersion.Value = previous;
+            maintenance?.Dispose();
+        }
+    }
+
+    private void CheckConnection(long version)
+    {
+        if (ConnectionVersion != version) throw new OperationCanceledException("The BLE connection changed.");
+    }
 
     public async Task<RazerBleResponse> SendAsync(
         Func<byte, byte[]> createFrame,
@@ -50,6 +73,7 @@ public sealed class RazerBleSession : IDisposable
         ArgumentNullException.ThrowIfNull(createFrame);
 
         using var maintenance = EnterOperation();
+        var version = _operationVersion.Value!.Value;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -61,19 +85,23 @@ public sealed class RazerBleSession : IDisposable
                     await Task.Delay(_retryDelay, cancellationToken).ConfigureAwait(false);
                 }
 
+                CheckConnection(version);
                 var frame = createFrame(NextTransactionId());
+                CheckConnection(version);
                 byte[]? reply;
                 try
                 {
-                    reply = await _transport.ExchangeAsync(frame, _timeout, cancellationToken).ConfigureAwait(false);
+                    reply = await _transport.ExchangeAsync(frame, _timeout, cancellationToken, version).ConfigureAwait(false);
                 }
                 catch (IOException exception)
                 {
+                    CheckConnection(version);
                     lastError = exception.Message;
                     _diagnostic?.Invoke($"ble {description}: {exception.Message}");
                     continue;
                 }
 
+                CheckConnection(version);
                 if (reply is null)
                 {
                     lastError = "timeout";
