@@ -2881,8 +2881,8 @@
   <data name="RazerArgbPort.Header" xml:space="preserve"><value>ポート</value></data>
   <data name="RazerArgbTitle.Text" xml:space="preserve"><value>LED ごとの制御</value></data>
   <data name="RazerArgbDriverTitle.Text" xml:space="preserve"><value>ARGB ドライバー</value></data>
-  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>LED ごとの制御には Razer の 0F1F 制御ドライバーが必要です。インストールしてから更新してください。</value></data>
-  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>ARGB ドライバーをダウンロード</value></data>
+  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>LED ごとの制御には Razer 0F1F ドライバーが必要です。OpenSynapse が公式ドライバーをダウンロード、検証してインストールします。指示された場合は PC を再起動して更新してください。</value></data>
+  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>ARGB ドライバーをインストール</value></data>
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve"><value>THX Spatial Audio</value></data>
   <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>THX Spatial Audio には THX オーディオ サービスとコンポーネントが必要です。1 つのボタンで不足しているものをすべて補います。管理者権限が必要です。</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve"><value>THX コンポーネントをダウンロードしてインストール</value></data>

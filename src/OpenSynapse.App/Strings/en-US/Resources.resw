@@ -2895,8 +2895,8 @@
   <data name="RazerArgbPort.Header" xml:space="preserve"><value>Port</value></data>
   <data name="RazerArgbTitle.Text" xml:space="preserve"><value>Per-LED control</value></data>
   <data name="RazerArgbDriverTitle.Text" xml:space="preserve"><value>ARGB driver</value></data>
-  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>Per-LED control needs Razer's 0F1F control driver. Install it, then refresh.</value></data>
-  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>Download ARGB driver</value></data>
+  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>Per-LED control needs the Razer 0F1F driver. OpenSynapse downloads, verifies and installs the official driver. If prompted, restart your PC, then refresh.</value></data>
+  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>Install ARGB driver</value></data>
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve"><value>THX Spatial Audio</value></data>
   <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>THX Spatial Audio needs the THX audio service and components. One button fills in whatever is missing; administrator rights are required.</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve"><value>Download and install THX components</value></data>

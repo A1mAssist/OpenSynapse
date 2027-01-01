@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using OpenSynapse.App.ViewModels;
-using Windows.System;
 
 namespace OpenSynapse.App.Views;
 
@@ -115,9 +114,11 @@ public sealed partial class DevicesPage : UserControl
 
     private async void ArgbInstallDriverClick(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Accessories.SelectedChroma is { ArgbDriverUri: { Length: > 0 } uri })
+        if (ViewModel.Accessories.SelectedChroma is { } device)
         {
-            await Launcher.LaunchUriAsync(new Uri(uri));
+            var accessories = ViewModel.Accessories;
+            await device.InstallArgbDriverAsync(ViewModel.RazerDrivers,
+                () => accessories.ChromaDevices.Any(row => row.Connection == device.Connection), Lifetime);
         }
     }
 }

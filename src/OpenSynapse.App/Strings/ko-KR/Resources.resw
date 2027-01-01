@@ -2881,8 +2881,8 @@
   <data name="RazerArgbPort.Header" xml:space="preserve"><value>포트</value></data>
   <data name="RazerArgbTitle.Text" xml:space="preserve"><value>LED별 제어</value></data>
   <data name="RazerArgbDriverTitle.Text" xml:space="preserve"><value>ARGB 드라이버</value></data>
-  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>LED별 제어에는 Razer 0F1F 제어 드라이버가 필요합니다. 설치한 후 새로 고치세요.</value></data>
-  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>ARGB 드라이버 다운로드</value></data>
+  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>LED별 제어에는 Razer 0F1F 드라이버가 필요합니다. OpenSynapse가 공식 드라이버를 다운로드하고 검증한 후 설치합니다. 안내가 표시되면 PC를 다시 시작한 후 새로 고치세요.</value></data>
+  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>ARGB 드라이버 설치</value></data>
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve"><value>THX Spatial Audio</value></data>
   <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>THX Spatial Audio에는 THX 오디오 서비스와 구성 요소가 필요합니다. 버튼 하나로 누락된 항목을 채웁니다. 관리자 권한이 필요합니다.</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve"><value>THX 구성 요소 다운로드 및 설치</value></data>

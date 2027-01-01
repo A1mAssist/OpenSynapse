@@ -2881,8 +2881,8 @@
   <data name="RazerArgbPort.Header" xml:space="preserve"><value>Anschluss</value></data>
   <data name="RazerArgbTitle.Text" xml:space="preserve"><value>Steuerung pro LED</value></data>
   <data name="RazerArgbDriverTitle.Text" xml:space="preserve"><value>ARGB-Treiber</value></data>
-  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>Die Steuerung pro LED erfordert den 0F1F-Steuerungstreiber von Razer. Installieren Sie ihn und aktualisieren Sie dann.</value></data>
-  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>ARGB-Treiber herunterladen</value></data>
+  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>Die Steuerung pro LED benötigt den Razer-0F1F-Treiber. OpenSynapse lädt den offiziellen Treiber herunter, prüft und installiert ihn. Starten Sie den PC bei Aufforderung neu und aktualisieren Sie dann.</value></data>
+  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>ARGB-Treiber installieren</value></data>
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve"><value>THX Spatial Audio</value></data>
   <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>THX Spatial Audio benötigt den THX-Audiodienst und die Komponenten. Eine Schaltfläche ergänzt alles Fehlende; Administratorrechte sind erforderlich.</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve"><value>THX-Komponenten herunterladen und installieren</value></data>

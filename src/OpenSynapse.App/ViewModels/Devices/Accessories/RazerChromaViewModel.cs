@@ -89,7 +89,6 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
     private readonly Color[][] _argbPortColors = CreateArgbBuffers();
     private readonly int[] _argbLedCounts = ArgbStripSettings.Load();
     private RazerHidSpecialLightingConnection? _argbConnection;
-    private bool _argbDriverMissing;
     private int _selectedArgbPortIndex;
     private int _argbLedCount;
     private bool _isBusy;
@@ -252,8 +251,6 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
             ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility ArgbVisibility => _argbConnection is null ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility ArgbDriverVisibility => _argbDriverMissing ? Visibility.Visible : Visibility.Collapsed;
-    public string ArgbDriverUri => RazerFilterDriverAdmission.ArgbInstallerUri;
     public IReadOnlyList<string> ArgbPortOptions => ArgbPortNumbers;
     public ObservableCollection<ArgbLedViewModel> ArgbLeds { get; } = new();
 
@@ -297,6 +294,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
             OnPropertyChanged(nameof(CanEdit));
             OnPropertyChanged(nameof(CanRefresh));
             OnPropertyChanged(nameof(CanApplyWirelessArgb));
+            OnPropertyChanged(nameof(CanInstallArgbDriver));
         }
     }
 
@@ -391,6 +389,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
 
     public async ValueTask DisposeAsync()
     {
+        _argbDriverDisposed = true;
         if (Body is { } body)
         {
             await body.DisposeAsync().ConfigureAwait(false);
@@ -616,6 +615,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
         if (_connection.ProductId != ArgbProductId || _specialLighting is null) return;
 
         var connections = await _specialLighting.DiscoverAsync(cancellationToken);
+        if (_argbDriverDisposed || cancellationToken.IsCancellationRequested) return;
         var argb = connections.FirstOrDefault(item => item.ProductId == ArgbProductId);
         _argbConnection = argb is { IsReady: true } ? argb : null;
         _argbDriverMissing = RazerFilterDriverAdmission.NeedsDriver(
@@ -627,7 +627,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
         }
 
         OnPropertyChanged(nameof(ArgbVisibility));
-        OnPropertyChanged(nameof(ArgbDriverVisibility));
+        NotifyArgbDriverState();
         RebuildArgbLeds();
     }
 

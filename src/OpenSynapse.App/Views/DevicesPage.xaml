@@ -742,7 +742,9 @@
                     <StackPanel Spacing="10">
                       <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock local:Localized.Uid="RazerArgbDriverTitle" FontSize="18" FontFamily="{StaticResource AppFontSemiBoldFamily}" FontWeight="SemiBold" /></StackPanel>
                       <TextBlock local:Localized.Uid="RazerArgbDriverDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-                      <Button local:Localized.Uid="RazerArgbDriverButton" Click="ArgbInstallDriverClick" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" />
+                      <TextBlock Text="{Binding ArgbDriverStatusText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                      <controls:DownloadProgressPanel State="{Binding ArgbDriverProgress}" />
+                      <Button local:Localized.Uid="RazerArgbDriverButton" Click="ArgbInstallDriverClick" IsEnabled="{Binding CanInstallArgbDriver}" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" />
                     </StackPanel>
                   </Border>
                   <views:AccessoryBodyPanel DataContext="{Binding Body}" />

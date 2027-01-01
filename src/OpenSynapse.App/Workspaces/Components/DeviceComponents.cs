@@ -6,7 +6,7 @@ using OpenSynapse.Windows.Lighting;
 
 namespace OpenSynapse.App.ViewModels;
 
-internal enum ComponentKind { Filters, BladeFilter, Chroma, Thx, Seiren, Xtu, PawnIo, Amd, Color }
+internal enum ComponentKind { Filters, BladeFilter, Chroma, Thx, Seiren, Xtu, PawnIo, Amd, Color, Argb }
 internal enum ComponentStatus { Installed, Missing, Repair, Restart, Unavailable, Failed }
 internal sealed record ComponentResult(ComponentStatus Status, string? Detail = null);
 internal sealed record ComponentOption(ComponentKind Kind, string Device, ComponentStatus Status,
@@ -16,6 +16,7 @@ internal sealed record ComponentOption(ComponentKind Kind, string Device, Compon
     public string Title => Kind switch
     {
         ComponentKind.Filters => AppStrings.Text("RazerDriverTitle"),
+        ComponentKind.Argb => AppStrings.Text("RazerArgbDriverTitle"),
         ComponentKind.BladeFilter => AppStrings.Text("ComponentFn"),
         ComponentKind.Chroma => AppStrings.Text("ChromaOfficialDllTitle"),
         ComponentKind.Thx => AppStrings.Text("RazerHeadsetThxTitle"),
@@ -26,7 +27,7 @@ internal sealed record ComponentOption(ComponentKind Kind, string Device, Compon
         ComponentKind.Color => AppStrings.Text("BladeColorSettings/Header"),
         _ => throw new ArgumentOutOfRangeException(),
     };
-    public string Purpose => AppStrings.Text("ComponentUse" + Kind);
+    public string Purpose => AppStrings.Text(Kind == ComponentKind.Argb ? "RazerArgbDriverDescription" : "ComponentUse" + Kind);
     public string StatusText => AppStrings.Text("ComponentState" + Status);
     public Visibility SelectionVisibility => Install is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility LinkVisibility => Manual is null ? Visibility.Collapsed : Visibility.Visible;
@@ -58,6 +59,7 @@ internal static partial class DeviceComponents
 #endif
         var items = new List<ComponentOption>();
         await CollectAsync(ComponentKind.Filters, () => model.RazerDrivers.ScanFiltersAsync(token, added));
+        await CollectAsync(ComponentKind.Argb, () => ScanArgbAsync(model, token, added));
         if (added is null) await CollectAsync(ComponentKind.BladeFilter, () => ScanBladeAsync(model, token));
         await CollectAsync(ComponentKind.Thx, () => ScanAudioAsync(model, token, added));
         if (added is null && Application.Current is App app && app.CanUseChromaDll(model))

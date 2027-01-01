@@ -3336,8 +3336,8 @@
   <data name="RazerArgbPort.Header" xml:space="preserve"><value>端口</value></data>
   <data name="RazerArgbTitle.Text" xml:space="preserve"><value>逐灯控制</value></data>
   <data name="RazerArgbDriverTitle.Text" xml:space="preserve"><value>ARGB 驱动</value></data>
-  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>逐灯控制需要雷云的 0F1F 控制驱动。下载并安装后，点“刷新”重新检测。</value></data>
-  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>下载 ARGB 驱动</value></data>
+  <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>逐灯控制需要 Razer 0F1F 驱动。OpenSynapse 会下载、校验并安装官方驱动；如有提示，请重启电脑后刷新。</value></data>
+  <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>安装 ARGB 驱动</value></data>
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve"><value>THX Spatial Audio</value></data>
   <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>THX Spatial Audio 需要 THX 音频服务和组件。点一次按钮会自动补齐缺少的部分；安装时需要管理员权限。</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve"><value>下载并安装 THX 组件</value></data>
