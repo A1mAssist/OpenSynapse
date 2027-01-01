@@ -274,8 +274,6 @@ public partial class App
         if (OpenSynapseServiceInstaller.IsMachineInstallPath(Environment.ProcessPath))
         {
             var locator = VelopackLocator.Current;
-            var root = locator.RootAppDir
-                ?? throw new InvalidOperationException("The OpenSynapse install root is unavailable.");
             var packages = locator.PackagesDir
                 ?? throw new InvalidOperationException("The OpenSynapse package directory is unavailable.");
             var packagePath = Path.Combine(packages, release.FileName);
@@ -301,12 +299,11 @@ public partial class App
                     attempt.Error ?? "The OpenSynapse service could not start the update task.");
             }
 
-            MachineWideUpdateLauncher.Start(
-                Path.Combine(root, "Update.exe"),
+            await MachineWideUpdateLauncher.StartAsync(
+                Environment.ProcessPath!,
                 packagePath,
-                root,
-                packages,
-                Environment.ProcessId);
+                release.Version.ToString(),
+                Environment.ProcessId).ConfigureAwait(false);
             await ShutdownForUpdateAsync(_audioMuteViewModel).ConfigureAwait(false);
             _diagnosticLog.TryWrite(
                 "application",

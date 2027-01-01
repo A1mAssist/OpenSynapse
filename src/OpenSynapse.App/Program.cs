@@ -21,6 +21,8 @@ public static partial class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == MachineWideUpdateLauncher.Command)
+            Environment.Exit(OpenSynapseServiceHost.RunElevatedUpdate(args, LogService));
         if (args.Contains("--msi-uninstall", StringComparer.OrdinalIgnoreCase))
         {
             PrepareUninstall(preserveSystemObjects: true);
@@ -134,7 +136,7 @@ public static partial class Program
                 MigrateChromaShim();
                 // The machine-wide updater runs this hook as LocalSystem. Re-running the
                 // per-user setup would rewrite the service and tasks with SYSTEM's SID.
-                if (!IsRunningAsSystem())
+                if (!IsRunningAsSystem() && CanUpdateUserIntegration())
                 {
                     EnsureOpenSynapseService();
                     EnsureMacroAgentTask();

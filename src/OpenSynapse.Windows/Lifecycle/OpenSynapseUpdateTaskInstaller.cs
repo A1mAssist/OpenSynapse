@@ -56,6 +56,13 @@ internal static class OpenSynapseUpdateTaskInstaller
             error = "The update task files are missing.";
             return false;
         }
+        if (!OpenSynapseServiceConfiguration.IsProtectedProgramFilePath(new FileInfo(updateExe)) ||
+            !OpenSynapseServiceConfiguration.IsProtectedProgramFilePath(new FileInfo(appLauncher)) ||
+            !OpenSynapseServiceConfiguration.IsProtectedProgramFilePath(new FileInfo(package)))
+        {
+            error = "The update task files are not protected.";
+            return false;
+        }
 
         if (!CreateTask(
                 UpdateTaskName,

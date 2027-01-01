@@ -9,6 +9,36 @@ namespace OpenSynapse.App;
 
 internal static partial class OpenSynapseServiceHost
 {
+    internal static int RunElevatedUpdate(string[] args, Action<string> log)
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            if (args.Length != 4 || args[0] != MachineWideUpdateLauncher.Command ||
+                !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator) ||
+                !OpenSynapseServiceConfiguration.IsProtectedExecutable(Environment.ProcessPath!) ||
+                !int.TryParse(args[3], NumberStyles.None, CultureInfo.InvariantCulture, out var processId) || processId <= 0)
+                throw new InvalidOperationException("The elevated update request is invalid.");
+
+            // Resolve the original app's token, not the administrator who approved UAC.
+            var user = MachineWideUpdateLauncher.ReadRequestingUser(processId);
+            var request = new OpenSynapseServiceRequest(OpenSynapseServiceProtocol.Version,
+                OpenSynapseServiceProtocol.ApplyUpdateOperation, Enabled: null,
+                PackageFileName: Path.GetFileName(args[1]), PackagePath: args[1],
+                PackageVersion: args[2], WaitProcessId: processId);
+            if (OpenSynapseServiceRequestParser.Parse(request) != OpenSynapseServiceAction.ApplyUpdate)
+                throw new InvalidOperationException("The update package request is invalid.");
+            var result = ApplyUpdateAsync(request, user, CancellationToken.None).GetAwaiter().GetResult();
+            if (result is { Handled: true, Outcome: DedicatedGpuSwitchOutcome.Success }) return 0;
+            log(result.Error ?? "The elevated update task could not be started.");
+        }
+        catch (Exception exception)
+        {
+            log($"Elevated update request failed: {exception}");
+        }
+        return 1;
+    }
+
     private static readonly HttpClient UpdateHttpClient = new()
     {
         Timeout = TimeSpan.FromSeconds(30),
