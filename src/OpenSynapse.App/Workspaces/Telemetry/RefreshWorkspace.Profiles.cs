@@ -467,7 +467,7 @@ public sealed partial class RefreshWorkspace
     }
 
     [NotProfileScoped]
-    private async Task<ProfileApplyResult?> ApplyLoadedProfileAsync(
+    private async Task<(ProfileApplyResult Result, BladeFanProfileApplyResult Fan)> ApplyLoadedProfileAsync(
         RazerDeviceTelemetry telemetry,
         PowerSourceKind powerState,
         CancellationToken cancellationToken,
@@ -479,30 +479,31 @@ public sealed partial class RefreshWorkspace
         var powerEvidence = PowerSourceResolver.ResolveEvidence(
             _powerSourceProvider.IsPluggedIn,
             telemetry.BladeAdapterPower);
-        var result = await _profileApplier.ApplyAsync(
+        var blade = ActiveDescriptors.FirstOrDefault(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+        var (result, fanResult) = await _bladeProfileReplay.ApplyAsync(
             Profile,
             devices,
             telemetry,
-            _deviceTelemetryReader,
             powerState,
             cancellationToken,
-            applyKeyboardBrightness: IsDisplayAvailable,
+            displayAvailable: IsDisplayAvailable,
             coolingPadConnected: _blade.CoolingPadConnected,
             padlessHyperBoostAccepted: _blade.PadlessHyperBoostAccepted,
             adapterPowerVerified: PowerSourceResolver.IsVerifiedFullPower(powerEvidence),
             displayController: _liteMode ? null : _display.Controller,
-            applyBladeTuningAsync: _liteMode ? null : _blade.ApplyProfileTuningAsync);
+            applyTuning: _liteMode ? null : _blade.ApplyProfileTuningAsync,
+            applyFans: blade is null || excludedInstanceIds?.Contains(blade.Id) != true);
         if (_packReplay is not null)
             result = await _packReplay.ApplyLoadedAsync(result, powerState, excludedInstanceIds, _applicationSwitch, cancellationToken);
-        if (_razerHidProfileApplier is null) return result;
+        if (_razerHidProfileApplier is null) return (result, fanResult);
 
         var razerHidDevices = HidProfileReplay.SelectTargets(Profile, _razerHid.CurrentConnections, excludedInstanceIds);
-        if (razerHidDevices.Length == 0) return result;
+        if (razerHidDevices.Length == 0) return (result, fanResult);
 
         var razerHid = await _razerHidProfileApplier.ApplyAsync(
             Profile, razerHidDevices, powerState, cancellationToken,
             preserveOnboardSelection: true, isAutomatic: !_profiles.IsApplicationPending, mouseDpiReplay: _mouseDpiReplay);
-        return HidProfileReplay.Merge(result, razerHid, _profiles.SwitchNotificationPending, _razerHid.InvalidateMappings);
+        return (HidProfileReplay.Merge(result, razerHid, _profiles.SwitchNotificationPending, _razerHid.InvalidateMappings), fanResult);
     }
 
     [NotProfileScoped]

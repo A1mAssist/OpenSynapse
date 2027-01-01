@@ -727,7 +727,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             }
             _profiles.ApplicationStarted();
             BeginMouseProfileReplay(powerState);
-            var profileApply = await ApplyLoadedProfileAsync(telemetry, powerState, cancellationToken, ruleTargets);
+            var (profileApply, fanApply) = await ApplyLoadedProfileAsync(telemetry, powerState, cancellationToken, ruleTargets);
             var bladeRuleTargeted = blade is not null && ruleTargets.Contains(blade.Id);
             var bladeChanged = await ApplyDeviceApplicationRulesCoreAsync(_activeApplicationProvider.ExecutablePath,
                 cancellationToken, profileOutputErrors, bladeRuleTargeted && !telemetry.BladeHidContended ? telemetry : null);
@@ -748,18 +748,6 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
             var viperRuleTargeted = viper is not null && _razerHid.CurrentConnections.Any(connection =>
                 connection.Definition.ProductId == viper.ProductId &&
                 ruleTargets.Contains(connection.InstanceId));
-            var bladeProfileBlocked = profileApply?.Errors.Any(error =>
-                error.StartsWith("Blade", StringComparison.OrdinalIgnoreCase)) == true;
-            var fanApply = _liteMode || bladeRuleTargeted
-                ? new BladeFanProfileApplyResult(null, Changed: false)
-                : bladeProfileBlocked
-                    ? new BladeFanProfileApplyResult(
-                        await _fan.StopAsync("profile-error"),
-                        Changed: true)
-                    : await _fan.ApplyProfileAsync(
-                        blade, powerState, cancellationToken,
-                        effectivePerformanceMode:
-                            profileApply?.EffectiveBladePerformanceMode ?? telemetry.BladePerformanceMode);
             var viperMappingError = ApplyViperMapping is { } applyViperMapping
                 && !viperRuleTargeted
                 ? await applyViperMapping(viper, powerState, cancellationToken)

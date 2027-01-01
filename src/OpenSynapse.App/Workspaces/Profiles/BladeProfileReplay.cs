@@ -29,21 +29,55 @@ internal sealed class BladeProfileReplay(VerifiedProfileApplier settings, IRazer
     {
         var stopError = await PrepareFansAsync(document, blade, telemetry, power, coolingPadConnected, padlessHyperBoostAccepted);
         if (stopError is not null) return (false, stopError, false);
-        var result = await settings.ApplyAsync(document, [blade], telemetry, reader, power.Kind, token,
-            applyKeyboardBrightness: displayAvailable, coolingPadConnected: coolingPadConnected,
-            padlessHyperBoostAccepted: padlessHyperBoostAccepted,
-            adapterPowerVerified: PowerSourceResolver.IsVerifiedFullPower(power),
-            displayController: displayController, applyBladeTuningAsync: applyTuning);
+        var (result, fanResult) = await ApplyAsync(document, [blade], telemetry, power.Kind, token,
+            displayAvailable, coolingPadConnected, padlessHyperBoostAccepted,
+            PowerSourceResolver.IsVerifiedFullPower(power), displayController, applyTuning);
         var lightingError = await lighting.ApplyLoadedProfileAsync(blade, power.Kind, token,
             restoreFromStudio: forceLighting, document: document, bladeOnly: true);
-        var fanResult = liteMode ? new BladeFanProfileApplyResult(null, Changed: false) :
-            await fan.ApplyProfileAsync(blade, power.Kind, token, document: document,
-                effectivePerformanceMode: result.EffectiveBladePerformanceMode ?? telemetry.BladePerformanceMode);
         var errors = result.Errors.Select(DeviceErrorPresenter.FormatBladeModes)
             .Concat(lightingError is null ? [] : new[] { lightingError })
             .Concat(fanResult.Error is null ? [] : new[] { fanResult.Error });
         var text = string.Join("; ", errors);
         return (result.Succeeded && lightingError is null && fanResult.Error is null,
             text.Length == 0 ? null : text, result.AppliedCount > 0 || fanResult.Changed);
+    }
+
+    internal async Task<(ProfileApplyResult Result, BladeFanProfileApplyResult Fan)> ApplyAsync(
+        ProfileDocument document, IReadOnlyList<DeviceDescriptor> devices, RazerDeviceTelemetry telemetry,
+        PowerSourceKind power, CancellationToken token, bool displayAvailable, bool coolingPadConnected,
+        bool padlessHyperBoostAccepted, bool adapterPowerVerified, IInternalDisplayController? displayController,
+        Func<BladeProfileSettings, BladePerformanceMode?, CancellationToken, Task<int>>? applyTuning, bool applyFans = true)
+    {
+        var blade = devices.FirstOrDefault(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily));
+        var resolvedBladeProfile = blade is { Access: DeviceAccessState.Available }
+            ? ProfileResolver.Resolve(document, blade, power).Blade : null;
+        var result = await settings.ApplyAsync(document, devices, telemetry, reader, power, token,
+            applyKeyboardBrightness: displayAvailable, coolingPadConnected: coolingPadConnected,
+            padlessHyperBoostAccepted: padlessHyperBoostAccepted, adapterPowerVerified: adapterPowerVerified,
+            displayController: displayController);
+        var blocked = result.Errors.Any(error => error.StartsWith("Blade", StringComparison.OrdinalIgnoreCase));
+        var fanResult = liteMode || !applyFans ? new BladeFanProfileApplyResult(null, Changed: false) : blocked
+            ? new BladeFanProfileApplyResult(await fan.StopAsync("profile-error"), Changed: true)
+            : await fan.ApplyProfileAsync(blade, power, token, document: document,
+                effectivePerformanceMode: result.EffectiveBladePerformanceMode ?? telemetry.BladePerformanceMode);
+        // Fan startup can rewrite the EC mode; the full first write must finish before XTU.
+        if (!liteMode && !blocked && fanResult.Error is null && applyTuning is not null && resolvedBladeProfile is { } profile &&
+            (profile.GpuCoreClockOffsetMhz is not null || profile.GpuMemoryClockOffsetMhz is not null ||
+             profile.GpuCoreClockLimitMhz is not null || profile.CpuCurveOffset is not null || CpuPowerLimitProfile.Read(profile) is not null))
+        {
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                result = result with { AppliedCount = result.AppliedCount +
+                    await applyTuning(profile, result.EffectiveBladePerformanceMode, token) };
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or
+                UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            {
+                result = result with { Errors = [.. result.Errors, $"Blade tuning: {exception.Message}"] };
+            }
+        }
+        return (result, fanResult);
     }
 }
