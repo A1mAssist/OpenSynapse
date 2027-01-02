@@ -88,8 +88,13 @@ public sealed partial class RazerHeadsetAudioViewModel
             }
         }, cancellationToken);
 
-    private RazerValkyrieHeadsetService OpenValkyrieService() =>
-        new(_connection.ProductId, _connection.DevicePath, _diagnostic);
+    private RazerValkyrieHeadsetService OpenValkyrieService()
+    {
+#if OPENSYNAPSE_PRIVATE_QA
+        if (_valkyrieQaTransport is { } transport) return new(transport, _connection.ProductId, _diagnostic);
+#endif
+        return new(_connection.ProductId, _connection.DevicePath, _diagnostic);
+    }
 
     private async Task<RazerHeadsetAudioState> ReadValkyrieStateAsync(
         CancellationToken cancellationToken,

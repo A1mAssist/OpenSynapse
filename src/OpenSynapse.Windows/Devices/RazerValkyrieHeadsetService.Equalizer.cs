@@ -18,6 +18,7 @@ public sealed partial class RazerValkyrieHeadsetService
     private async Task<RazerHeadsetEqualizerState> ReadEqualizerCoreAsync(
         int bandCount, CancellationToken cancellationToken)
     {
+        if (UsesEqSlots) return await ReadSlotEqualizerAsync(bandCount != 0, cancellationToken).ConfigureAwait(false);
         var preset = RazerValkyrieHeadsetProtocol.ReadEqPreset(await QueryAsync(
             RazerValkyrieHeadsetProtocol.CreateGetEqPreset(), RazerValkyrieHeadsetProtocol.EqPresetHeader,
             "EQ preset", cancellationToken).ConfigureAwait(false));
@@ -34,6 +35,18 @@ public sealed partial class RazerValkyrieHeadsetService
     public Task SetEqPresetAsync(byte preset, CancellationToken cancellationToken = default) =>
         ExecuteEqAsync(token => ExecuteRoutedEqCoreAsync(
             inner => SetEqPresetCoreAsync(preset, inner), token), cancellationToken);
+
+    private Task SetEqPresetCoreAsync(byte preset, CancellationToken cancellationToken) =>
+        UsesEqSlots ? EditSlotEqAsync(preset, null, cancellationToken) : WriteAsync(
+            RazerValkyrieHeadsetProtocol.CreateGetEqPreset(),
+            RazerValkyrieHeadsetProtocol.EqPresetHeader,
+            RazerValkyrieHeadsetProtocol.ReadEqPreset,
+            preset,
+            RazerValkyrieHeadsetProtocol.CreateSetEqPreset,
+            RazerValkyrieHeadsetProtocol.SetEqPresetHeader,
+            value => value == preset,
+            "EQ preset",
+            cancellationToken);
 
     public Task SetEqBandsAsync(IReadOnlyList<byte> bands, CancellationToken cancellationToken = default)
     {
@@ -95,6 +108,7 @@ public sealed partial class RazerValkyrieHeadsetService
         await _eqGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (UsesEqSlots) return await EditSlotEqAsync(preset, requested, cancellationToken).ConfigureAwait(false);
             RazerHeadsetEqSnapshot? snapshot = null;
             await ExecuteRoutedEqCoreAsync(async routedToken =>
             {

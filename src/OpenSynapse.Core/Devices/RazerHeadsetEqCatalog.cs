@@ -34,8 +34,11 @@ public static class RazerHeadsetEqCatalog
     };
 
     public static bool HasPresetBanks(ushort productId) =>
-        productId is 0x0555 or 0x0567 or 0x0568 or 0x056B or 0x056C or 0x056E or 0x0565 or
+        UsesPositionSlots(productId) || productId is 0x0555 or 0x0567 or 0x0568 or 0x056B or 0x056C or 0x056E or 0x0565 or
             0x0574 or 0x0587 or 0x0588 or 0x05B6;
+
+    public static bool UsesPositionSlots(ushort productId) =>
+        productId is 0x0579 or 0x057A or 0x0A4E or 0x0A55 or 0x0A51 or 0x0A58 or 0x101E or 0x101F;
 
     // AudioMxicDevice writes levels through Uint8Array; its consumer reads them back through Int8Array.
     public static bool UsesSignedBands(ushort productId) =>
@@ -44,6 +47,7 @@ public static class RazerHeadsetEqCatalog
 
     public static bool CanEdit(ushort productId, byte preset) => productId switch
     {
+        _ when UsesPositionSlots(productId) => preset < 9,
         0x0555 => preset >= 250,
         0x056B or 0x056C or 0x056E or 0x0565 => preset is 7 or 8 or 9 or 255,
         0x0567 or 0x0568 or 0x0574 or 0x0587 or 0x0588 => preset == 255,

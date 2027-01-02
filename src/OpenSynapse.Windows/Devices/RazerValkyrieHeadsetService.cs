@@ -156,7 +156,8 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             errors,
             cancellationToken,
             bypassBackoff).ConfigureAwait(false);
-        var preset = await ProbeAsync(
+        var slotEq = await ProbeSlotEqAsync(errors, cancellationToken, bypassBackoff).ConfigureAwait(false);
+        var preset = UsesEqSlots ? (Ok: slotEq?.Preset is not null, Value: slotEq?.Preset ?? (byte)0) : await ProbeAsync(
             "EQ preset",
             RazerValkyrieHeadsetProtocol.CreateGetEqPreset(),
             RazerValkyrieHeadsetProtocol.EqPresetHeader,
@@ -164,7 +165,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             errors,
             cancellationToken,
             bypassBackoff).ConfigureAwait(false);
-        var bands = await ProbeAsync(
+        var bands = UsesEqSlots ? (Ok: slotEq?.Bands is not null, Value: slotEq?.Bands) : await ProbeAsync(
             "EQ bands",
             RazerValkyrieHeadsetProtocol.CreateGetEqBands(_eqBandsWithProfile),
             _eqBandsWithProfile
@@ -220,6 +221,7 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
             AncLevel: ancOk ? ancLevel : null,
             Errors: errors)
         {
+            EqSlots = slotEq?.Slots,
             MicBands = micBands.Ok ? micBands.Value : null,
             MicReturnSwitch = sidetoneOk ? sidetone : null,
             Haptics = haptics,
@@ -321,18 +323,6 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         return (sidetone.Ok, sidetone.Value, anc.Ok, anc.Value.State, anc.Value.Level);
     }
 
-    private Task SetEqPresetCoreAsync(byte preset, CancellationToken cancellationToken = default) =>
-        WriteAsync(
-            RazerValkyrieHeadsetProtocol.CreateGetEqPreset(),
-            RazerValkyrieHeadsetProtocol.EqPresetHeader,
-            RazerValkyrieHeadsetProtocol.ReadEqPreset,
-            preset,
-            RazerValkyrieHeadsetProtocol.CreateSetEqPreset,
-            RazerValkyrieHeadsetProtocol.SetEqPresetHeader,
-            value => value == preset,
-            "EQ preset",
-            cancellationToken);
-
     public Task SetMicMuteAsync(bool muted, CancellationToken cancellationToken = default) =>
         WriteAsync(
             RazerValkyrieHeadsetProtocol.CreateGetMicMute(),
@@ -401,6 +391,12 @@ public sealed partial class RazerValkyrieHeadsetService : IAsyncDisposable
         if (bands.Count != RazerValkyrieHeadsetProtocol.TenBandCount)
         {
             throw new ArgumentException("Equalizer data must contain 10 bands.", nameof(bands));
+        }
+        if (UsesEqSlots)
+        {
+            var state = await ReadSlotEqualizerAsync(false, cancellationToken).ConfigureAwait(false);
+            await EditSlotEqAsync(state.Preset!.Value, bands.ToArray(), cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         var requested = NormalizeEqBands(bands);

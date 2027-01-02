@@ -521,6 +521,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
             _hasLink = true;
             OnPropertyChanged(nameof(AvneraInfoVisibility));
         }
+        ApplyEqSlotOptions(state.EqSlots);
         if (state.EqPreset is byte preset)
         {
             if (IsCarol) _carolPreset = preset;

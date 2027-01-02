@@ -16,6 +16,7 @@ public sealed record RazerHeadsetAudioState(
     byte? AncLevel,
     IReadOnlyList<string> Errors)
 {
+    public IReadOnlyList<RazerHeadsetEqSlot>? EqSlots { get; init; }
     public RazerParametricEqBand? ParametricEq { get; init; }
     public RazerMicCompressor? MicCompressor { get; init; }
     public byte? MicDeEsser { get; init; }

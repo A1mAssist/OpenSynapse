@@ -226,7 +226,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     public int? BatteryPercent { get; private set; }
     public string ChargingText { get => _chargingText; private set => SetField(ref _chargingText, value); }
     public IReadOnlyList<string> EqPresetOptions =>
-        ActivePresets.Select(preset => AppStrings.Text(preset.Key)).ToArray();
+        ActivePresets.Select(preset => RazerHeadsetEqCatalog.UsesPositionSlots(_connection.ProductId)
+            ? $"{preset.Value + 1} · {AppStrings.Text(preset.Key)}" : AppStrings.Text(preset.Key)).ToArray();
 
     public int SelectedEqPresetIndex
     {

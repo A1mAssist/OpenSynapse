@@ -44,6 +44,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             : RazerHeadsetAudioProtocol.EightBandFrequencies;
         var odessa = _connection.ProductId is 0x0565 or 0x056E;
         var (minimum, maximum, step) = IsGip ? RazerGipHeadsetProtocol.EqRange(_connection.ProductId)
+            : RazerHeadsetEqCatalog.UsesPositionSlots(_connection.ProductId) ? (-6d, 6d, 1d)
             : IsProtocol40 || RazerHeadsetEqCatalog.UsesSignedBands(_connection.ProductId)
             ? (odessa ? -9d : -12d, odessa ? 6d : 12d, 1d)
             : _connection.Transport switch

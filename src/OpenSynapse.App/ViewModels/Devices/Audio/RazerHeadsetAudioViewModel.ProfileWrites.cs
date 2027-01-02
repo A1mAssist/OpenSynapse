@@ -20,6 +20,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         var previousIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
         var previous = ActivePresets[previousIndex].Value;
         var preset = ActivePresets[SelectedEqPresetIndex].Value;
+        RazerHeadsetEqSnapshot? slotSnapshot = null;
         RazerValkyrieEqSelection? selection = null;
         ThxAudioState? previousThx = null;
         ThxAudioStatus? thxStatus = null;
@@ -41,7 +42,9 @@ public sealed partial class RazerHeadsetAudioViewModel
                 {
                     previousThx = await ReadThxRenderEqSnapshotAsync(token);
                     selection = await service.ReadEqSelectionAsync(token);
-                    await service.SetEqPresetAsync(preset, token);
+                    if (RazerHeadsetEqCatalog.UsesPositionSlots(_connection.ProductId))
+                        slotSnapshot = await service.SelectSlotEqAsync(preset, token);
+                    else await service.SetEqPresetAsync(preset, token);
                     if (previousThx is null) return;
                     try
                     {
@@ -89,7 +92,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             return;
         }
 
-        var persistedPreset = IsNommoV2Audio ? ResolveHeadsetProfileSettings()?.EqPreset : null;
+        var persistedPreset = ResolveHeadsetProfileSettings()?.EqPreset;
         var thxSettingsBefore = thxStatus is null ? null : ResolveHeadsetProfileSettings();
         var storedThxPreset = thxSettingsBefore?.ThxPreset;
         var storedThxBands = thxSettingsBefore?.ThxBands;
@@ -116,7 +119,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             },
             settings =>
             {
-                settings.EqPreset = IsNommoV2Audio ? persistedPreset : previous.ToString("X2");
+                settings.EqPreset = IsNommoV2Audio || slotSnapshot is not null ? persistedPreset : previous.ToString("X2");
                 if (thxPresetToStore is not null && thxLevels is not null)
                 {
                     settings.ThxPreset = storedThxPreset;
@@ -136,6 +139,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 {
                     if (IsJolie) await WriteCustomEqHardwareAsync(
                         previous, JolietCurveForPreset(previous).Select(ToFirmwareBand).ToArray(), token);
+                    else if (slotSnapshot is not null) await RestoreOnboardEqSnapshotAsync(slotSnapshot, null, token);
                     else await WriteEqPresetHardwareAsync(previous, token);
                 }
                 catch (Exception error) { rollbackFailure = error; }

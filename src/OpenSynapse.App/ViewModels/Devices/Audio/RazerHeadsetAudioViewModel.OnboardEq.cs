@@ -172,6 +172,12 @@ public sealed partial class RazerHeadsetAudioViewModel
         RazerValkyrieEqSelection? selection,
         CancellationToken token)
     {
+        if (RazerHeadsetEqCatalog.UsesPositionSlots(_connection.ProductId))
+        {
+            await using var service = OpenValkyrieService();
+            await service.RestoreSlotEqAsync(snapshot, token);
+            return;
+        }
         try
         {
             try { await WriteOnboardEqAsync(snapshot.EditedPreset, snapshot.EditedBands, token); }
@@ -207,7 +213,8 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private async Task ApplyPersistedOnboardEqAsync(HeadsetProfileSettings profile, CancellationToken token)
     {
-        var custom = RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, 0);
+        var custom = RazerHeadsetEqCatalog.UsesPositionSlots(_connection.ProductId)
+            ? TryParseHexByte(profile.EqPreset) : RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, 0);
         var banks = profile.EqBandsByPreset ?? [];
         byte? previousPreset = null;
         RazerValkyrieEqSelection? previousSelection = null;
@@ -225,8 +232,9 @@ public sealed partial class RazerHeadsetAudioViewModel
         try
         {
             // Old files stored only Custom, independently of the last selected preset.
-            if (!banks.ContainsKey(custom.ToString("X2")) && ReadBandLevels(profile.EqBands) is { } legacy)
-                previousPreset = (await WriteOnboardEqAsync(custom, legacy.Select(ToFirmwareBand).ToArray(), token)).SelectedPreset;
+            if (ReadBandLevels(profile.EqBands) is { } legacy && (custom is null || !banks.ContainsKey(custom.Value.ToString("X2"))))
+                previousPreset = (await WriteOnboardEqAsync(custom ?? throw new InvalidDataException("Saved EQ curve has no physical slot."),
+                    legacy.Select(ToFirmwareBand).ToArray(), token)).SelectedPreset;
             foreach (var (key, curve) in banks)
             {
                 if (TryParseHexByte(key) is not { } preset || !RazerHeadsetEqCatalog.CanEdit(_connection.ProductId, preset))

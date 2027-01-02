@@ -1,6 +1,9 @@
 namespace OpenSynapse.Windows.Devices;
 
-public sealed record RazerHeadsetEqSnapshot(byte SelectedPreset, byte EditedPreset, byte[] EditedBands);
+public sealed record RazerHeadsetEqSnapshot(byte SelectedPreset, byte EditedPreset, byte[] EditedBands)
+{
+    internal byte[][]? SlotOrders { get; init; }
+}
 
 internal static class RazerHeadsetEqBankEdit
 {

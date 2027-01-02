@@ -100,6 +100,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     private void ApplyEqualizerReadback(RazerHeadsetEqualizerState state)
     {
+        ApplyEqSlotOptions(state.Slots);
         if (state.Preset is { } preset)
         {
             SelectEqReadback(preset);
@@ -111,6 +112,20 @@ public sealed partial class RazerHeadsetAudioViewModel
             ApplyEqBands(bands);
         }
         AcceptEqReadback();
+    }
+
+    private void ApplyEqSlotOptions(IReadOnlyList<RazerHeadsetEqSlot>? slots)
+    {
+        if (slots is null) return;
+        var presets = slots.Select(slot => (Value: slot.Position, Key: slot.Custom ? "RazerHeadsetPresetCustom" : slot.Preset switch
+        {
+            0 => "RazerHeadsetPresetDefault", 1 => "RazerHeadsetPresetGame",
+            2 => "RazerHeadsetPresetMusic", 3 => "RazerHeadsetPresetMovie",
+            _ => $"0x{slot.Preset:X2}",
+        })).ToArray();
+        if (ActivePresets.SequenceEqual(presets)) return;
+        _activeEqPresets = presets;
+        OnPropertyChanged(nameof(EqPresetOptions));
     }
 
     private void SelectEqReadback(byte preset)
