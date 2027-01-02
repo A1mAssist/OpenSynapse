@@ -1,53 +1,153 @@
 <Window x:Class="OpenSynapse.Setup.Wizard"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OpenSynapse" Width="730" SizeToContent="Height" WindowStartupLocation="CenterScreen"
-        WindowStyle="None" ResizeMode="NoResize" Background="#181A1B" Foreground="#F5F6F6"
-        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="15" UseLayoutRounding="True"
-        SnapsToDevicePixels="True" Closing="OnClosing" PreviewKeyDown="OnKeyDown">
+        Title="OpenSynapse" Width="1460" Height="896" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="NoResize" Background="#161819" Foreground="#F9F9F9"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI" FontSize="18"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display"
+        Closing="OnClosing" PreviewKeyDown="OnKeyDown">
   <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="34" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False" />
+    <WindowChrome CaptionHeight="48" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False" />
   </WindowChrome.WindowChrome>
   <Window.Resources>
     <SolidColorBrush x:Key="Accent" Color="#44D62C" />
-    <Style TargetType="Button">
-      <Setter Property="Width" Value="126" />
-      <Setter Property="Height" Value="42" />
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="Background" Value="#343839" />
+    <SolidColorBrush x:Key="Secondary" Color="#343839" />
+    <SolidColorBrush x:Key="MutedText" Color="#B6B6B6" />
+    <SolidColorBrush x:Key="WarningText" Color="#FFC16B" />
+    <FontFamily x:Key="Titillium">./Fonts/#Titillium Web</FontFamily>
+    <FontFamily x:Key="Mono">Cascadia Mono, Consolas, Microsoft YaHei</FontFamily>
+
+    <Style x:Key="DialogButton" TargetType="Button">
+      <Setter Property="Width" Value="190" />
+      <Setter Property="Height" Value="62" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Background" Value="{StaticResource Secondary}" />
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="Normal" />
       <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
-              <Border CornerRadius="7" Background="{TemplateBinding Background}" />
-              <Border x:Name="Tint" CornerRadius="7" Background="Transparent" />
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Grid Background="Transparent">
+              <Border CornerRadius="11" Background="{TemplateBinding Background}" />
+              <Border x:Name="Tint" CornerRadius="11" Background="Transparent" />
+              <Border x:Name="FocusRing" CornerRadius="13" Margin="-3" BorderBrush="Transparent" BorderThickness="2" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Background" Value="#20FFFFFF" /></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tint" Property="Background" Value="#33000000" /></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tint" Property="Background" Value="#12FFFFFF" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Tint" Property="Background" Value="#24000000" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FocusRing" Property="BorderBrush" Value="{StaticResource Accent}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45" />
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-    <Style TargetType="CheckBox">
-      <Setter Property="Height" Value="20" />
-      <Setter Property="Margin" Value="0,0,0,10" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="Foreground" Value="#E3E6E6" />
+    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+      <Setter Property="Foreground" Value="#0F200F" />
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="WindowButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="Transparent">
+              <Border x:Name="Tint" CornerRadius="7" Background="Transparent" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tint" Property="Background" Value="#18FFFFFF" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Tint" Property="Background" Value="#30000000" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Tint" Property="Background" Value="#22FFFFFF" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CaptionCloseButton" TargetType="Button">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#F4F4F4" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="Transparent">
+              <Border x:Name="Tint" Background="{TemplateBinding Background}" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tint" Property="Background" Value="#383838" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Tint" Property="Background" Value="#4C4C4C" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="PathBrowseButton" TargetType="Button" BasedOn="{StaticResource WindowButton}">
+      <Setter Property="Width" Value="68" />
+      <Setter Property="Height" Value="68" />
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Opacity" Value="0.35" />
+          <Setter Property="Cursor" Value="Arrow" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="OptionCheckBox" TargetType="CheckBox">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Foreground" Value="#E3E6E6" />
+      <Setter Property="FontSize" Value="19" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
             <Grid Background="Transparent">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <Border x:Name="Box" CornerRadius="5" Background="Transparent" BorderBrush="#8C9293" BorderThickness="1.5" />
-              <Path x:Name="Tick" Visibility="Collapsed" Data="M4.8,10 L8.4,13.5 15.3,6.5" Stroke="#101810" StrokeThickness="2.1"
-                    StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-              <ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="11,0,0,0" />
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Border x:Name="Box" Width="28" Height="28" CornerRadius="7" Background="Transparent"
+                      BorderBrush="#8C9293" BorderThickness="2" VerticalAlignment="Center" />
+              <Viewbox x:Name="Tick" Width="28" Height="28" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Canvas Width="20" Height="20">
+                  <Path Data="M4.8,10 L8.4,13.5 15.3,6.5" Stroke="#101810" StrokeThickness="2.1"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Canvas>
+              </Viewbox>
+              <ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="13,0,0,0" RecognizesAccessKey="False" />
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
@@ -55,49 +155,59 @@
                 <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" />
                 <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
               </Trigger>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="White" /></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55" /></Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True" />
+                  <Condition Property="IsChecked" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter TargetName="Box" Property="BorderBrush" Value="#FFFFFF" />
+              </MultiTrigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#FFFFFF" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.55" />
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Foreground" Value="#0F200F" />
-      <Setter Property="Background" Value="{StaticResource Accent}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
   </Window.Resources>
-  <Grid x:Name="Surface" Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}">
-    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-    <Grid x:Name="Form" Margin="40,0,40,26">
-      <Grid.RowDefinitions>
-        <RowDefinition x:Name="HeaderRow" Height="248" /><RowDefinition x:Name="OptionsRow" Height="126" />
-        <RowDefinition Height="6" /><RowDefinition Height="42" />
-      </Grid.RowDefinitions>
-      <Canvas>
-        <TextBlock Canvas.Left="96" Canvas.Top="65" FontFamily="./Fonts/#Titillium Web, Segoe UI" FontSize="36" FontWeight="Bold" Text="OpenSynapse" />
-        <TextBlock x:Name="VersionLine" Canvas.Left="98" Canvas.Top="116" Foreground="#A4ACAE" FontSize="14" />
-        <TextBlock x:Name="Heading" Canvas.Top="176" FontSize="25" FontWeight="SemiBold" />
-        <TextBlock x:Name="Intro" Canvas.Top="220" Foreground="#B7BEBF" Text="卸载会移除程序、开始菜单和桌面快捷方式。" />
-        <TextBlock x:Name="DataHint" Canvas.Top="264" Width="650" TextWrapping="Wrap" />
-      </Canvas>
-      <StackPanel Grid.Row="1" x:Name="Options">
-        <CheckBox x:Name="Desktop" Content="创建桌面快捷方式" />
-        <CheckBox x:Name="Startup" Content="开机启动" Click="StartupChanged" />
-        <CheckBox x:Name="Silent" Content="静默启动" ToolTip="开机后直接运行到系统托盘" Click="StartupChanged" />
-        <CheckBox x:Name="Keep" Content="保留我的设置" IsChecked="True" Click="KeepChanged" />
-      </StackPanel>
-      <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button Content="取消" Click="CloseClick" Margin="0,0,12,0" />
-        <Button x:Name="Apply" Style="{StaticResource Primary}" IsDefault="True" Click="Begin" />
-      </StackPanel>
-    </Grid>
-    <Canvas IsHitTestVisible="False" x:Name="Motion">
-      <Viewbox Canvas.Left="40" Canvas.Top="66" Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
-        <Viewbox.RenderTransform>
-          <TransformGroup><ScaleTransform x:Name="Zoom" /><TranslateTransform x:Name="Offset" /></TransformGroup>
-        </Viewbox.RenderTransform>
+
+  <Grid x:Name="Surface" Background="#161819" ClipToBounds="True">
+    <Grid x:Name="Stage" Width="1460" Height="896" Background="#161819" ClipToBounds="True"
+          HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Grid x:Name="Backdrop" Width="1460" Height="532.2917" HorizontalAlignment="Left" VerticalAlignment="Top"
+            Margin="0,182,0,0" Opacity="0.70" ClipToBounds="True" IsHitTestVisible="False">
+        <Grid.OpacityMask>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#00000000" Offset="0" />
+            <GradientStop Color="#FF000000" Offset="0.10" />
+            <GradientStop Color="#FF000000" Offset="0.90" />
+            <GradientStop Color="#00000000" Offset="1" />
+          </LinearGradientBrush>
+        </Grid.OpacityMask>
+        <Image x:Name="BackdropFallback" Source="Assets/InstallerBackground.png" Stretch="Fill"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+        <Grid x:Name="BackdropChannelA" Opacity="0">
+          <MediaElement x:Name="BackdropVideoA" Stretch="UniformToFill" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True"
+                        IsMuted="True" Volume="0" IsHitTestVisible="False" Focusable="False" />
+          <Image x:Name="BackdropImageA" Stretch="UniformToFill" Visibility="Collapsed"
+                 RenderOptions.BitmapScalingMode="HighQuality" />
+        </Grid>
+        <Grid x:Name="BackdropChannelB" Opacity="0">
+          <MediaElement x:Name="BackdropVideoB" Stretch="UniformToFill" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True"
+                        IsMuted="True" Volume="0" IsHitTestVisible="False" Focusable="False" />
+          <Image x:Name="BackdropImageB" Stretch="UniformToFill" Visibility="Collapsed"
+                 RenderOptions.BitmapScalingMode="HighQuality" />
+        </Grid>
+      </Grid>
+      <Rectangle Width="1460" Height="86" Fill="{StaticResource Accent}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                 Margin="0,69,0,0" IsHitTestVisible="False" />
+
+      <!-- Brand and window decoration -->
+      <Viewbox Width="40" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,14,0,0" IsHitTestVisible="False">
         <Canvas Width="52" Height="52">
           <Ellipse Canvas.Left="2" Canvas.Top="2" Width="48" Height="48" Fill="{StaticResource Accent}" />
           <Path Data="M26,26 H40.5 M26,26 L18.75,38.56 M26,26 L18.75,13.44" Stroke="#111111" StrokeThickness="3" />
@@ -108,53 +218,136 @@
           <Ellipse Canvas.Left="21.4" Canvas.Top="21.4" Width="9.2" Height="9.2" Fill="#111111" />
         </Canvas>
       </Viewbox>
-      <Path x:Name="Ring" Canvas.Left="365" Canvas.Top="205" Opacity="0" Stroke="{StaticResource Accent}" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-        <Path.RenderTransform><RotateTransform x:Name="Spin" /></Path.RenderTransform>
-      </Path>
-      <TextBlock x:Name="Working" Width="730" Canvas.Top="300" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
-      <TextBlock x:Name="Done" Width="730" Canvas.Top="300" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Opacity="0" />
-      <Grid x:Name="ProgressTrack" Canvas.Left="205" Canvas.Top="348" Width="320" Height="6" Visibility="Collapsed">
-        <ProgressBar x:Name="OperationBar" Foreground="{StaticResource Accent}" AutomationProperties.LabeledBy="{Binding ElementName=Working}">
+      <TextBlock Text="OpenSynapse" FontFamily="{StaticResource Titillium}" FontWeight="SemiBold" FontSize="22"
+                 Foreground="#F4F4F4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="64,13,0,0"
+                 LineHeight="22" LineStackingStrategy="BlockLineHeight" IsHitTestVisible="False" />
+      <TextBlock Text="LOCAL DEVICE CONTROL" FontFamily="{StaticResource Mono}" FontSize="14" Foreground="{StaticResource MutedText}"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="64,39,0,0" IsHitTestVisible="False" />
+
+      <!-- The large mark shared by every page -->
+      <Viewbox Width="152" Height="152" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="660,353,0,0" IsHitTestVisible="False">
+        <Canvas Width="52" Height="52">
+          <Ellipse Canvas.Left="2" Canvas.Top="2" Width="48" Height="48" Fill="{StaticResource Accent}" />
+          <Path Data="M26,26 H40.5 M26,26 L18.75,38.56 M26,26 L18.75,13.44" Stroke="#111111" StrokeThickness="3" />
+          <Ellipse Canvas.Left="16.3" Canvas.Top="16.3" Width="19.4" Height="19.4" Stroke="#111111" StrokeThickness="3.6" />
+          <Ellipse Canvas.Left="37.25" Canvas.Top="22.75" Width="6.5" Height="6.5" Fill="#111111" />
+          <Ellipse Canvas.Left="15.5" Canvas.Top="35.31" Width="6.5" Height="6.5" Fill="#111111" />
+          <Ellipse Canvas.Left="15.5" Canvas.Top="10.19" Width="6.5" Height="6.5" Fill="#111111" />
+          <Ellipse Canvas.Left="21.4" Canvas.Top="21.4" Width="9.2" Height="9.2" Fill="#111111" />
+        </Canvas>
+      </Viewbox>
+
+      <Canvas x:Name="Spinner" Width="236" Height="236" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="618,311,0,0"
+              Visibility="Collapsed" IsHitTestVisible="False">
+        <Path x:Name="Ring" Width="236" Height="236" Stroke="{StaticResource Accent}"
+              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None">
+          <Path.RenderTransform>
+            <RotateTransform x:Name="Spin" CenterX="118" CenterY="118" />
+          </Path.RenderTransform>
+        </Path>
+      </Canvas>
+
+      <!-- Version, status and the transient message line -->
+      <TextBlock x:Name="VersionLine" Width="1460" TextAlignment="Center" FontFamily="{StaticResource Mono}" FontSize="18"
+                 Foreground="{StaticResource MutedText}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,593,0,0"
+                 LineHeight="18" LineStackingStrategy="BlockLineHeight" IsHitTestVisible="False" />
+
+      <!-- Prep page -->
+      <Border x:Name="PathBox" Width="1392" Height="68" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="34,720,0,0"
+              Background="#2C2C2E" CornerRadius="10">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="68" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="安装路径" Margin="30,0,18,0" VerticalAlignment="Center" FontSize="19" Foreground="#9AA1A1" />
+          <TextBlock x:Name="InstallPath" Grid.Column="1" VerticalAlignment="Center" FontFamily="{StaticResource Mono}" FontSize="20"
+                     Foreground="#F4F4F4" TextTrimming="CharacterEllipsis" />
+          <Rectangle Grid.Column="2" Width="1" HorizontalAlignment="Left" Fill="#33FFFFFF" />
+          <Button x:Name="BrowsePath" Grid.Column="2" Style="{StaticResource PathBrowseButton}" IsEnabled="False" Click="BrowsePathClick"
+                  ToolTip="打开安装路径" AutomationProperties.Name="打开安装路径">
+            <Viewbox Width="36" Height="36">
+              <Canvas Width="24" Height="24">
+                <Path Data="M3.5,7.5 A2,2 0 0 1 5.5,5.5 H9.1 A2,2 0 0 1 10.7,6.3 L11.6,7.5 H18 A2,2 0 0 1 20,9.5 V15.5 A2,2 0 0 1 18,17.5 H5 A2,2 0 0 1 3,15.5 Z"
+                      Fill="Transparent" Stroke="#C9CDCD" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+              </Canvas>
+            </Viewbox>
+          </Button>
+        </Grid>
+      </Border>
+
+      <StackPanel x:Name="Options" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="44,819,0,0">
+        <CheckBox x:Name="Desktop" Content="桌面快捷方式" Style="{StaticResource OptionCheckBox}" Margin="0,0,52,0" />
+        <CheckBox x:Name="Startup" Content="开机自启动" Style="{StaticResource OptionCheckBox}" Checked="StartupChanged" Unchecked="StartupChanged" Margin="0,0,52,0" />
+        <CheckBox x:Name="Silent" Content="静默启动" Style="{StaticResource OptionCheckBox}" Checked="StartupChanged" Unchecked="StartupChanged" ToolTip="开机后直接运行到系统托盘" />
+      </StackPanel>
+
+      <StackPanel x:Name="KeepRow" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="44,819,0,0" Visibility="Collapsed">
+        <CheckBox x:Name="Keep" Content="保留我的设置" Style="{StaticResource OptionCheckBox}" IsChecked="True" Checked="KeepChanged" Unchecked="KeepChanged" />
+        <TextBlock x:Name="DataHint" Margin="24,0,0,0" VerticalAlignment="Center" FontSize="16" Foreground="{StaticResource MutedText}"
+                   TextWrapping="Wrap" MaxWidth="800" />
+      </StackPanel>
+
+      <StackPanel x:Name="PrepActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,32">
+        <Button x:Name="CancelPrep" Content="取消" Style="{StaticResource DialogButton}" Click="CloseClick" Margin="0,0,28,0" />
+        <Button x:Name="Apply" Style="{StaticResource PrimaryButton}" IsDefault="True" Click="Begin" />
+      </StackPanel>
+
+      <!-- Status and transient message lines are above the prep controls in z-order but outside their area. -->
+      <TextBlock x:Name="StatusText" Width="1460" TextAlignment="Center" FontSize="38" FontWeight="Bold" Foreground="#F9F9F9"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,629,0,0" LineHeight="38" LineStackingStrategy="BlockLineHeight"
+                 IsHitTestVisible="False" />
+      <TextBlock x:Name="Intro" Width="1392" TextAlignment="Center" TextWrapping="Wrap" FontSize="18" Foreground="{StaticResource MutedText}"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="34,690,0,0" Visibility="Collapsed"
+                 AutomationProperties.LiveSetting="Polite" />
+
+      <!-- Working page -->
+      <Grid x:Name="ProgressTrack" Width="1392" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="34,797,0,0"
+            Visibility="Collapsed" ClipToBounds="True">
+        <ProgressBar x:Name="OperationBar" Minimum="0" Maximum="100" Height="18" Background="#3B3B3B" Focusable="False">
           <ProgressBar.Template>
             <ControlTemplate TargetType="ProgressBar">
-              <Grid x:Name="PART_Track">
-                <Border CornerRadius="3" Background="#393E40" />
-                <Border x:Name="PART_Indicator" CornerRadius="3" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" />
-              </Grid>
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsIndeterminate" Value="True">
-                  <Setter TargetName="PART_Indicator" Property="Visibility" Value="Hidden" />
-                </Trigger>
-              </ControlTemplate.Triggers>
+              <Border x:Name="PART_Track" CornerRadius="9" Background="{TemplateBinding Background}" />
             </ControlTemplate>
           </ProgressBar.Template>
         </ProgressBar>
-        <Border x:Name="Sweep" Width="80" CornerRadius="3" Background="{StaticResource Accent}" Visibility="Collapsed">
-          <Border.RenderTransform><TranslateTransform x:Name="Slide" /></Border.RenderTransform>
-        </Border>
+        <Border x:Name="OperationFill" Width="0" Height="18" HorizontalAlignment="Left" CornerRadius="9"
+                Background="{StaticResource Accent}" IsHitTestVisible="False" />
       </Grid>
-    </Canvas>
-    <Button x:Name="Stop" Content="取消" Click="CancelClick" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,40,26" />
-    <StackPanel x:Name="Finish" Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,40,26" Visibility="Collapsed">
-      <Button x:Name="Dismiss" Content="关闭" Click="CloseClick" Margin="0,0,12,0" />
-      <Button x:Name="Launch" Content="打开应用" Style="{StaticResource Primary}" Click="LaunchClick" />
-    </StackPanel>
-    <Button x:Name="CopyLog" Width="106" Height="32" FontSize="13" Margin="40,0,0,26"
-            HorizontalAlignment="Left" VerticalAlignment="Bottom"
-            Content="复制日志路径" Click="CopyLogClick" Visibility="Collapsed" />
-    <TextBlock x:Name="Status" Grid.Row="1" Margin="40,0,40,14" FontSize="13" Foreground="#ADB5B6"
-               TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-    <Expander x:Name="Details" Grid.Row="2" Header="安装详情" Foreground="#C5CCCD"
-              Margin="40,0,40,20" Visibility="Collapsed" Expanded="DetailsExpanded">
-      <TextBox x:Name="DetailsText" Height="170" Margin="0,10,0,0" Padding="10"
-               Background="#101213" Foreground="#C5CCCD" BorderThickness="0" FontSize="12"
-               IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-               AutomationProperties.Name="安装详细日志" />
-    </Expander>
-    <TextBlock x:Name="PreviewLabel" Margin="16,9" VerticalAlignment="Top" Foreground="#A1ACAD" FontSize="12" Text="交互预览   /   不会更改系统" Visibility="Collapsed" />
-    <Button Width="30" Height="30" Margin="0,2,4,0" VerticalAlignment="Top" HorizontalAlignment="Right" Background="Transparent"
-            WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="关闭" Click="CloseClick">
-      <Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10" Stretch="Fill" Stroke="#D1D7D7" StrokeThickness="1.6" />
+      <TextBlock x:Name="DetailLine" Width="1385" FontFamily="{StaticResource Mono}" FontSize="15" Foreground="{StaticResource MutedText}"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="41,837,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+
+      <!-- Finish page -->
+      <StackPanel x:Name="Finish" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,32" Visibility="Collapsed">
+        <Button x:Name="Dismiss" Content="关闭" Style="{StaticResource DialogButton}" Click="CloseClick" Margin="0,0,28,0" />
+        <Button x:Name="Launch" Style="{StaticResource PrimaryButton}" IsDefault="True" Click="LaunchClick" />
+      </StackPanel>
+      <Button x:Name="DetailsButton" Content="查看详情" Style="{StaticResource DialogButton}" Width="132" Height="40" FontSize="15"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,91,24,0" Visibility="Collapsed" Click="DetailsButtonClick" />
+
+      <!-- Failure diagnostics, shown over the lower part of the window when an operation fails. -->
+      <Border x:Name="Details" Width="980" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="34,0,0,32"
+              Background="#F21A1C1D" BorderBrush="#4B5152" BorderThickness="1" CornerRadius="10" Padding="16" Visibility="Collapsed">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,10" LastChildFill="False">
+            <TextBlock x:Name="DetailsTitle" Text="安装详情" Foreground="#C5CCCD" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button x:Name="CopyLog" DockPanel.Dock="Right" Content="复制日志路径" Style="{StaticResource DialogButton}"
+                    Width="164" Height="40" FontSize="14" Margin="16,0,0,0" Click="CopyLogClick" />
+          </DockPanel>
+          <TextBox x:Name="DetailsText" Height="150" Padding="10" Background="#101213" Foreground="#C5CCCD" BorderThickness="0"
+                   FontSize="12" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                   AutomationProperties.Name="安装详细日志" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock x:Name="PreviewLabel" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,23,52,0" Foreground="#D7F5D0"
+                 FontSize="12" Text="交互预览   /   不会更改系统" Visibility="Collapsed" IsHitTestVisible="False" />
+    </Grid>
+    <Button x:Name="WindowClose" HorizontalAlignment="Right" VerticalAlignment="Top"
+            Style="{StaticResource CaptionCloseButton}" WindowChrome.IsHitTestVisibleInChrome="True"
+            AutomationProperties.Name="关闭" ToolTip="关闭" Click="CloseClick">
+      <TextBlock x:Name="CloseGlyph" Text="&#xE8BB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="#F4F4F4" />
     </Button>
   </Grid>
 </Window>

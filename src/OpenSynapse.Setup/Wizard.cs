@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -15,63 +16,91 @@ namespace OpenSynapse.Setup;
 
 public partial class Wizard : Window
 {
-    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(173, 181, 182));
+    private const double DesignWidth = 1460;
+    private const double DesignHeight = 896;
+    private const double SpinnerSize = 236;
+    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(182, 182, 182));
     private static readonly Brush Warning = new SolidColorBrush(Color.FromRgb(255, 193, 107));
     private readonly WizardContext _context;
-    private readonly ArcSegment _arc = new ArcSegment { SweepDirection = SweepDirection.Clockwise };
     private readonly Stopwatch _clock = new Stopwatch();
     private readonly bool _motionEnabled = SystemParameters.ClientAreaAnimation;
+    private readonly PathFigure _ringFigure = new PathFigure { IsClosed = false };
+    private readonly ArcSegment _ringArc = new ArcSegment { SweepDirection = SweepDirection.Clockwise };
     private CancellationTokenSource _cancel;
     private MsiProgress _progress;
-    private double _doneAt = -1;
     private bool _finished;
     private bool _startupChanged;
     private bool _restart;
     private bool _closeOnCancel;
+    private bool _rendering;
+    private bool _detailsOpen;
+    private bool _initializing = true;
     private string _log;
+    private BackdropPlaylist _backdrop;
+
+    private string PrepStatus => _context.Uninstall ? "准备卸载" : _context.Upgrade ? "准备升级" : "准备安装";
+    private string WorkingStatus => _context.Uninstall ? "卸载中" : _context.Upgrade ? "升级中" : "安装中";
+    private string DoneStatus => _context.Uninstall ? "卸载完成" : _context.Upgrade ? "升级完成" : "安装完成";
 
     private Wizard(WizardContext context)
     {
         _context = context;
         InitializeComponent();
         Title = context.Uninstall ? "卸载 OpenSynapse" : "安装 OpenSynapse";
+        AutomationProperties.SetName(OperationBar, context.Uninstall ? "卸载进度" : "安装进度");
+
         var build = typeof(Wizard).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var version = context.Version.ToString(3);
         if (build?.Split('-', '+')[0] == version) version = build;
-        VersionLine.Text = version + (context.Upgrade ? "   ·   版本升级" : "");
-        Heading.Text = context.Uninstall ? "准备卸载" : context.Upgrade ? "准备升级" : "准备安装";
-        Intro.Visibility = DataHint.Visibility = context.Uninstall ? Visibility.Visible : Visibility.Collapsed;
-        if (context.Uninstall)
-        {
-            HeaderRow.Height = new GridLength(344);
-            OptionsRow.Height = new GridLength(90);
-        }
-        Desktop.Visibility = Startup.Visibility = context.Uninstall ? Visibility.Collapsed : Visibility.Visible;
-        Keep.Visibility = context.Uninstall ? Visibility.Visible : Visibility.Collapsed;
+        var size = !context.Uninstall && context.PackageBytes > 0
+            ? " · 约 " + Math.Max(1, (long)Math.Round(context.PackageBytes / 1048576d, MidpointRounding.AwayFromZero)) + " MB"
+            : "";
+        VersionLine.Text = "版本 " + version + size;
+
+        StatusText.Text = PrepStatus;
         Desktop.IsChecked = context.Desktop;
         Startup.IsChecked = context.Startup != StartupIntent.Off && context.Startup != StartupIntent.Unknown;
         Silent.IsChecked = context.Startup == StartupIntent.Silent;
-        Keep.IsEnabled = Startup.IsEnabled = Silent.IsEnabled = context.Personal;
+        Keep.IsChecked = true;
+        Startup.IsEnabled = context.Personal;
+        Keep.IsEnabled = context.Personal;
         UpdateOptions();
         UpdateDataHint();
+        _initializing = false;
+
         Apply.Content = context.Uninstall ? "卸载" : context.Upgrade ? "升级" : "安装";
         Apply.IsEnabled = context.Blocked == null;
-        Working.Text = context.Uninstall ? "正在卸载" : context.Upgrade ? "正在升级" : "正在安装";
-        Done.Text = context.Uninstall ? "卸载完成" : context.Upgrade ? "升级完成" : "安装完成";
-        SetStatus(context.Blocked ?? (!context.Uninstall && !context.Personal
-            ? "安装使用了不同账户，保留现有开机启动设置。"
-            : !context.Uninstall && context.Startup == StartupIntent.Unknown ? "未能确认现有启动项；不更改选项就会保留。" : null));
+        InstallPath.Text = context.Folder;
+        PathBox.Visibility = context.Uninstall ? Visibility.Collapsed : Visibility.Visible;
+        Options.Visibility = context.Uninstall ? Visibility.Collapsed : Visibility.Visible;
+        KeepRow.Visibility = context.Uninstall ? Visibility.Visible : Visibility.Collapsed;
+
         Launch.Content = context.Uninstall ? "关闭" : "打开应用";
+        SetLaunchStyle(context.Uninstall);
         if (context.Uninstall) Dismiss.Visibility = Visibility.Collapsed;
+        DetailsTitle.Text = context.Uninstall ? "卸载详情" : "安装详情";
+
+        if (context.Uninstall) SetStatus(context.Blocked ?? "卸载会移除程序、开始菜单和桌面快捷方式。", context.Blocked != null);
+        else if (context.Blocked != null) SetStatus(context.Blocked, true);
+        else if (!context.Personal) SetStatus("安装使用了不同账户，保留现有开机启动设置。");
+        else if (context.Startup == StartupIntent.Unknown) SetStatus("未能确认现有启动项；不更改选项就会保留。");
+
 #if PREVIEW
         PreviewLabel.Visibility = Visibility.Visible;
 #endif
-        const double diskRadius = 24d / 52 * 76 * 1.5;
-        var radius = diskRadius * 1.406;
-        var figure = new PathFigure { StartPoint = new Point(radius, 0), Segments = new PathSegmentCollection { _arc } };
-        _arc.Size = new Size(radius, radius);
-        Ring.StrokeThickness = diskRadius * 0.292;
-        Ring.Data = new PathGeometry(new[] { figure });
+        InitializeRing();
+        SourceInitialized += (_, __) => ApplyDpiLayout();
+        Loaded += (_, __) =>
+        {
+            if (_backdrop != null) return;
+            _backdrop = new BackdropPlaylist(
+                new[] { BackdropChannelA, BackdropChannelB },
+                new[] { BackdropVideoA, BackdropVideoB },
+                new[] { BackdropImageA, BackdropImageB },
+                BackdropFallback);
+            _backdrop.Start();
+        };
+        Closed += (_, __) => _backdrop?.Dispose();
     }
 
     [STAThread]
@@ -121,20 +150,55 @@ public partial class Wizard : Window
         }
     }
 
+    private void InitializeRing()
+    {
+        var radius = 45d / 108d * SpinnerSize;
+        _ringFigure.StartPoint = new Point(118 + radius, 118);
+        _ringArc.Size = new Size(radius, radius);
+        _ringFigure.Segments.Add(_ringArc);
+        Ring.Data = new PathGeometry(new[] { _ringFigure });
+        Ring.StrokeThickness = 9d / 108d * SpinnerSize;
+    }
+
+    private void ApplyDpiLayout()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        if (dpi.DpiScaleX <= 0 || dpi.DpiScaleY <= 0) return;
+        Stage.LayoutTransform = new ScaleTransform(1d / dpi.DpiScaleX, 1d / dpi.DpiScaleY);
+        // The close button fills the strip above the green band, keeping the WinUI 46:32 shape.
+        var captionScale = 69d / (32d * dpi.DpiScaleY);
+        WindowClose.Width = 46d * captionScale;
+        WindowClose.Height = 32d * captionScale;
+        PreviewLabel.Margin = new Thickness(0, 23, (WindowClose.Width + 6d) * dpi.DpiScaleX, 0);
+        Width = DesignWidth / dpi.DpiScaleX;
+        Height = DesignHeight / dpi.DpiScaleY;
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        ApplyDpiLayout();
+    }
+
     private void StartupChanged(object sender, RoutedEventArgs e)
     {
+        if (_initializing) return;
         _startupChanged = true;
         UpdateOptions();
     }
 
     private void UpdateOptions()
     {
-        if (_context.Uninstall) { Silent.Visibility = Visibility.Collapsed; return; }
-        Silent.Visibility = Startup.IsChecked == true ? Visibility.Visible : Visibility.Hidden;
+        if (_context.Uninstall) return;
+        Silent.IsEnabled = _context.Personal && Startup.IsChecked == true;
         if (Startup.IsChecked != true) Silent.IsChecked = false;
     }
 
-    private void KeepChanged(object sender, RoutedEventArgs e) => UpdateDataHint();
+    private void KeepChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        UpdateDataHint();
+    }
 
     private void UpdateDataHint()
     {
@@ -146,7 +210,24 @@ public partial class Wizard : Window
             : "保留本机配置、宏和灯光工程，重装后可继续使用。";
     }
 
+    private void BrowsePathClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var folder = _context.Folder;
+            var target = Directory.Exists(folder) ? folder : Path.GetDirectoryName(folder);
+            if (!string.IsNullOrEmpty(target) && Directory.Exists(target))
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + target + "\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) { SetStatus("无法打开安装路径：" + ex.Message, true); }
+    }
+
     private async void Begin(object sender, RoutedEventArgs e) => await RunOperationAsync();
+
+    private void SetLaunchStyle(bool secondary)
+    {
+        Launch.Style = (Style)FindResource(secondary ? "DialogButton" : "PrimaryButton");
+    }
 
     private async Task RunOperationAsync()
     {
@@ -156,20 +237,39 @@ public partial class Wizard : Window
         var delete = _context.DeleteSettings(Keep.IsChecked == true);
         _cancel = new CancellationTokenSource();
         var token = _cancel.Token;
-        Form.IsEnabled = false;
+        PrepActions.IsEnabled = false;
+        Details.Visibility = Visibility.Collapsed;
+        DetailsButton.Visibility = Visibility.Collapsed;
+        _detailsOpen = false;
         _log = Path.Combine(Path.GetTempPath(), "OpenSynapseSetup-" + Guid.NewGuid().ToString("N") + ".log");
         _closeOnCancel = false;
-        SetStatus(_context.Upgrade ? "升级过程中不能取消，请等待完成。" : null);
+        if (_context.Upgrade && _progress == null && _context.Blocked != null) SetStatus(null);
         _progress = new MsiProgress(_context.Uninstall, _log);
         _progress.Report("正在检查安装环境", "版本：" + VersionLine.Text + "；目标：" + _context.Folder);
         _progress.Note("MSI 详细日志：" + _log);
-        Details.Visibility = Visibility.Visible;
-        RefreshDetails();
-        OperationBar.Value = ProgressTrack.Opacity = 0;
-        OperationBar.IsIndeterminate = true;
+
+        Intro.Visibility = Visibility.Collapsed;
+        PrepActions.Visibility = Visibility.Collapsed;
+        PathBox.Visibility = Visibility.Collapsed;
+        Options.Visibility = Visibility.Collapsed;
+        KeepRow.Visibility = Visibility.Collapsed;
+        Finish.Visibility = Visibility.Collapsed;
+        StatusText.Text = WorkingStatus;
+        Spinner.Visibility = Visibility.Visible;
         ProgressTrack.Visibility = Visibility.Visible;
+        DetailLine.Visibility = Visibility.Visible;
+        DetailLine.Text = FormatDetail(_progress);
+        OperationBar.Value = 0;
+        OperationBar.IsIndeterminate = true;
+        OperationFill.Width = 0;
+        OperationFill.Visibility = Visibility.Collapsed;
         _clock.Restart();
-        CompositionTarget.Rendering += Render;
+        if (!_rendering)
+        {
+            CompositionTarget.Rendering += Render;
+            _rendering = true;
+        }
+
         InstallResult result;
         try
         {
@@ -203,16 +303,16 @@ public partial class Wizard : Window
         var requested = token.IsCancellationRequested;
         _cancel.Dispose();
         _cancel = null;
-        Stop.Visibility = Visibility.Collapsed;
         if (!result.Success)
         {
             _progress.Report(result.Canceled ? "操作已取消" : "操作失败", result.Message);
+            StopRendering();
             ResetForm();
             if (result.Canceled && _closeOnCancel) { Close(); return; }
             _log = result.Log ?? _log;
-            Details.IsExpanded = true;
-            RefreshDetails();
-            SetStatus(result.Message, result.Code != 1638 && !result.Canceled);
+            StatusText.Text = result.Canceled ? "操作已取消" : "操作失败";
+            ShowFailureDetails();
+            SetStatus(result.Message ?? "操作没有完成，请重试。", result.Code != 1638 && !result.Canceled);
             Apply.Focus();
             return;
         }
@@ -221,104 +321,158 @@ public partial class Wizard : Window
         _restart = result.Restart;
         _log = result.Log ?? _log;
         _progress.Report("操作已完成", "Windows Installer 返回：" + result.Code + (result.Message == null ? "" : "；" + result.Message));
-        RefreshDetails();
-        if (_restart)
-        {
-            Launch.Content = "关闭";
-            Dismiss.Visibility = Visibility.Collapsed;
-        }
-        SetStatus(requested ? "取消请求未能赶上，操作已完成。" + (result.Message == null ? "" : " " + result.Message) : result.Message);
-        _doneAt = Math.Max(_clock.Elapsed.TotalMilliseconds, _motionEnabled ? 1300 : 0);
+        StopRendering();
+        Spinner.Visibility = Visibility.Collapsed;
+        ProgressTrack.Visibility = Visibility.Collapsed;
+        DetailLine.Visibility = Visibility.Collapsed;
+        StatusText.Text = DoneStatus;
+        Details.Visibility = Visibility.Collapsed;
+        DetailsButton.Visibility = Visibility.Collapsed;
+        _detailsOpen = false;
+        if (_restart) Dismiss.Visibility = Visibility.Collapsed;
+        Launch.Content = _context.Uninstall || _restart ? "关闭" : "打开应用";
+        SetLaunchStyle(_context.Uninstall);
+        Finish.Visibility = Visibility.Visible;
+        Finish.Opacity = 1;
+        Finish.IsEnabled = true;
+        var message = requested ? "取消请求未能赶上，操作已完成。" + (result.Message == null ? "" : " " + result.Message) : result.Message;
+        SetStatus(message);
+        Launch.Focus();
     }
 
     private void Render(object sender, EventArgs args)
     {
         var time = _clock.Elapsed.TotalMilliseconds;
-        var flight = _motionEnabled ? Ease((time - 150) / 1150) : 1;
-        Offset.X = (365 - 40 - 38) * flight;
-        Offset.Y = (205 - 66 - 38) * flight;
-        Zoom.ScaleX = Zoom.ScaleY = 1 + 0.5 * flight;
-        var fade = _motionEnabled ? 1 - Ease((time - 150) / 300) : 0;
-        Form.Opacity = fade;
-        if (fade == 0) Form.Visibility = Visibility.Hidden; // Keep the shared layout measured while it is hidden.
-        var elapsed = time - (_motionEnabled ? 1080 : 0);
-        var phase = elapsed / 1140 * 2 * Math.PI;
-        var angle = (141.5 - 32.5 * Math.Cos(phase)) * Math.PI / 180;
-        _arc.Point = new Point(_arc.Size.Width * Math.Cos(angle), _arc.Size.Height * Math.Sin(angle));
-        Spin.Angle = elapsed / 1140 * 360 % 360;
-        var sinceDone = _doneAt < 0 ? 0 : time - _doneAt;
-        var complete = _doneAt < 0 ? 0 : _motionEnabled ? Ease(sinceDone / 630) : 1;
-        // Fade from the same opacity reached when completion arrived, even for a fast MSI.
-        var ringAge = _doneAt < 0 ? elapsed : elapsed - Math.Max(0, sinceDone);
-        Ring.Opacity = Ease(ringAge / 220) * (1 - Ease(sinceDone / 260));
-        var working = _motionEnabled ? Ease(elapsed / 220) : 1;
-        Working.Opacity = working * (1 - complete);
-        Done.Opacity = complete;
-        var percent = _finished ? 100 : _cancel.IsCancellationRequested ? -1 : _progress.Percent;
-        if (!_finished) Working.Text = _cancel.IsCancellationRequested && _progress.Stage != "正在回滚更改"
-            ? "正在取消，等待当前操作结束" : _progress.Stage;
-        if (Details.IsExpanded) RefreshDetails();
-        if (OperationBar.IsIndeterminate != (percent < 0)) OperationBar.IsIndeterminate = percent < 0;
-        Sweep.Visibility = percent < 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (percent < 0) Slide.X = _motionEnabled ? (ProgressTrack.Width - Sweep.Width) / 2 * Math.Sin(time / 300) : 0;
-        if (percent >= 0 && OperationBar.Value != percent) OperationBar.Value = percent;
-        ProgressTrack.Opacity = (1 - fade) * (1 - complete);
-        Stop.Visibility = _cancel != null && !_context.Upgrade && !_cancel.IsCancellationRequested && fade == 0
-            ? Visibility.Visible : Visibility.Collapsed;
-        if (_doneAt < 0 || sinceDone < 0) return;
-        Finish.Visibility = Visibility.Visible;
-        Finish.Opacity = _motionEnabled ? Ease((sinceDone - 230) / 200) : 1;
-        Finish.IsEnabled = Finish.Opacity == 1;
-        if (complete == 1) { StopRendering(); Launch.Focus(); }
+        var cycle = time % 2000;
+        var phase = cycle / 1000d;
+        var sweepFraction = phase <= 1 ? phase : 2 - phase;
+        var sweep = Math.PI * Math.Max(0.012, sweepFraction);
+        var radius = 45d / 108d * SpinnerSize;
+        var start = -Math.PI / 2;
+        _ringFigure.StartPoint = new Point(118 + radius * Math.Cos(start), 118 + radius * Math.Sin(start));
+        _ringArc.Point = new Point(118 + radius * Math.Cos(start + sweep), 118 + radius * Math.Sin(start + sweep));
+        Spin.Angle = cycle / 2000d * 900d % 360d;
+
+        if (_progress != null)
+        {
+            DetailLine.Text = FormatDetail(_progress);
+            var percent = _cancel != null && _cancel.IsCancellationRequested ? -1 : _progress.Percent;
+            if (!_finished && _cancel != null && _cancel.IsCancellationRequested)
+                StatusText.Text = _progress.Stage == "正在回滚更改" ? "正在回滚更改" : "正在取消";
+            if (percent < 0)
+            {
+                OperationBar.IsIndeterminate = true;
+                OperationFill.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                var clamped = Math.Max(0, Math.Min(100, percent));
+                OperationBar.IsIndeterminate = false;
+                OperationFill.Visibility = Visibility.Visible;
+                var fill = ProgressTrack.Width * clamped / 100d;
+                if (OperationFill.Width != fill) OperationFill.Width = fill;
+                if (OperationBar.Value != clamped) OperationBar.Value = clamped;
+            }
+        }
     }
 
-    private static double Ease(double progress)
+    private static string FormatDetail(MsiProgress progress)
     {
-        var p = Math.Max(0, Math.Min(1, progress));
-        return p * p * (3 - 2 * p);
+        var latest = progress.Latest;
+        var timestamp = string.IsNullOrEmpty(latest) ? DateTime.Now.ToString("HH:mm:ss.fff")
+            : latest.Length >= 12 ? latest.Substring(0, 12) : latest;
+        if (progress.Action != null) return timestamp + progress.Stage + "·" + progress.Action;
+        if (string.IsNullOrEmpty(latest)) return timestamp + progress.Stage;
+        if (latest.Length > 14 && latest[12] == ' ' && latest[13] == ' ') latest = latest.Substring(0, 12) + latest.Substring(14);
+        return latest;
     }
 
     private void StopRendering()
     {
-        CompositionTarget.Rendering -= Render;
-        ProgressTrack.Visibility = Visibility.Collapsed;
-        OperationBar.IsIndeterminate = false;
+        if (_rendering)
+        {
+            CompositionTarget.Rendering -= Render;
+            _rendering = false;
+        }
         _clock.Reset();
+        OperationBar.IsIndeterminate = false;
     }
 
     private void ResetForm()
     {
-        StopRendering();
-        _doneAt = -1;
-        Form.Visibility = Visibility.Visible;
-        Form.Opacity = Zoom.ScaleX = Zoom.ScaleY = 1;
-        Form.IsEnabled = true;
-        Offset.X = Offset.Y = Ring.Opacity = Working.Opacity = Done.Opacity = 0;
-        Working.Text = _context.Uninstall ? "正在卸载" : _context.Upgrade ? "正在升级" : "正在安装";
+        StatusText.Text = PrepStatus;
+        Spinner.Visibility = Visibility.Collapsed;
+        ProgressTrack.Visibility = Visibility.Collapsed;
+        DetailLine.Visibility = Visibility.Collapsed;
+        Finish.Visibility = Visibility.Collapsed;
+        PrepActions.Visibility = Visibility.Visible;
+        PrepActions.IsEnabled = true;
+        PathBox.Visibility = _context.Uninstall ? Visibility.Collapsed : Visibility.Visible;
+        Options.Visibility = _context.Uninstall ? Visibility.Collapsed : Visibility.Visible;
+        KeepRow.Visibility = _context.Uninstall ? Visibility.Visible : Visibility.Collapsed;
+        UpdateOptions();
+        UpdateDataHint();
+        Details.Visibility = Visibility.Collapsed;
+        DetailsButton.Visibility = Visibility.Collapsed;
+        _detailsOpen = false;
+        _restart = false;
+        Dismiss.Visibility = _context.Uninstall ? Visibility.Collapsed : Visibility.Visible;
+        Launch.Content = _context.Uninstall ? "关闭" : "打开应用";
+        SetLaunchStyle(_context.Uninstall);
+        _finished = false;
+    }
+
+    private void ShowFailureDetails()
+    {
+        RefreshDetails();
+        CopyLog.Visibility = _log == null ? Visibility.Collapsed : Visibility.Visible;
+        CopyLog.Content = "复制日志路径";
+        DetailsButton.Content = "查看详情";
+        DetailsButton.Visibility = Visibility.Visible;
+        _detailsOpen = false;
+    }
+
+    private void DetailsButtonClick(object sender, RoutedEventArgs e)
+    {
+        _detailsOpen = !_detailsOpen;
+        Details.Visibility = _detailsOpen ? Visibility.Visible : Visibility.Collapsed;
+        DetailsButton.Content = _detailsOpen ? "收起详情" : "查看详情";
+        if (_detailsOpen) RefreshDetails();
     }
 
     private void SetStatus(string message, bool warning = false)
     {
-        Status.Text = message ?? "";
-        Status.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
-        Status.ToolTip = _log == null ? message : message + Environment.NewLine + "日志：" + _log;
-        CopyLog.Visibility = _log != null ? Visibility.Visible : Visibility.Collapsed;
-        Status.Foreground = warning ? Warning : Muted;
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            Intro.Visibility = Visibility.Collapsed;
+            return;
+        }
+        Intro.Text = message;
+        Intro.Foreground = warning ? Warning : Muted;
+        Intro.Visibility = Visibility.Visible;
+        Intro.ToolTip = _log == null ? null : message + Environment.NewLine + "日志：" + _log;
         if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
-            UIElementAutomationPeer.CreatePeerForElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            UIElementAutomationPeer.CreatePeerForElement(Intro)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void CopyLogClick(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(_log + Environment.NewLine + _progress.DiagnosticLog); SetStatus("日志路径已复制。"); }
-        catch { SetStatus(_log, true); }
+        try
+        {
+            Clipboard.SetText(_log + Environment.NewLine + _progress.DiagnosticLog);
+            CopyLog.Content = "已复制";
+            CopyLog.ToolTip = "日志路径已复制。";
+        }
+        catch
+        {
+            CopyLog.Content = "复制失败";
+            CopyLog.ToolTip = _log;
+        }
     }
-
-    private void DetailsExpanded(object sender, RoutedEventArgs e) => RefreshDetails();
 
     private void RefreshDetails()
     {
-        if (_progress == null) return;
+        if (_progress == null || DetailsText == null) return;
         var text = "当前阶段：" + _progress.Stage + Environment.NewLine + "当前操作：" + _progress.Detail +
             Environment.NewLine + Environment.NewLine + _progress.History + Environment.NewLine + Environment.NewLine +
             "MSI 详细日志：" + _log + Environment.NewLine + "向导日志：" + _progress.DiagnosticLog;
@@ -328,7 +482,6 @@ public partial class Wizard : Window
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) => Close();
-    private void CancelClick(object sender, RoutedEventArgs e) => RequestCancellation(false);
     private void OnKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { e.Handled = true; Close(); } }
 
     private void OnClosing(object sender, CancelEventArgs e)
@@ -360,12 +513,8 @@ public partial class Wizard : Window
 
     private void SignalCancellation()
     {
-        Working.Text = "正在取消";
-#if PREVIEW
-        SetStatus("正在取消预览…");
-#else
-        SetStatus("正在等待 Windows Installer 结束…");
-#endif
+        if (_cancel == null) return;
+        StatusText.Text = "正在取消";
         _cancel.Cancel();
     }
 
@@ -393,9 +542,10 @@ public partial class Wizard : Window
     {
         _progress?.Note("启动失败，HRESULT=0x" + ex.HResult.ToString("X8") +
             (ex is Win32Exception native ? "，Win32=" + native.NativeErrorCode : "") + "：" + ex);
-        Details.Visibility = Visibility.Visible;
-        Details.IsExpanded = true;
         RefreshDetails();
-        SetStatus("应用未能启动。请从开始菜单打开 OpenSynapse，或展开安装详情查看原因。", true);
+        Details.Visibility = Visibility.Visible;
+        DetailsButton.Content = "收起详情";
+        _detailsOpen = true;
+        SetStatus("应用未能启动。请从开始菜单打开 OpenSynapse，或查看安装详情。", true);
     }
 }
