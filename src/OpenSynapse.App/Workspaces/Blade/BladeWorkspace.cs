@@ -227,7 +227,7 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     /// the cooling risk explicitly before the first pad-less write.
     /// </summary>
     public bool HyperboostNeedsCoolingPadWarning =>
-        !HyperboostPadPolicyAvailable &&
+        !_bladeCoolingPadConnected &&
         BladeModelCapabilities.SupportsHyperBoost(_blade._bladeProductId);
 
     public string DeviceName { get => _blade._bladeDeviceName; private set => SetField(ref _blade._bladeDeviceName, value); }

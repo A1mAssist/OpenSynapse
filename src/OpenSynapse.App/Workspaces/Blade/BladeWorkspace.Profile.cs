@@ -158,7 +158,7 @@ public sealed partial class BladeWorkspace
         var confirmed = ConfirmedPerformanceMode;
         var version = PerformanceModeEditVersion;
         var devices = ActiveDescriptors.Where(d => d.ProductId == pid).ToArray();
-        var pad = HyperboostPadPolicyAvailable;
+        var pad = CoolingPadConnected;
         // EC restoration also writes the mode, levels and fan targets.
         await _deviceOperationGate.WaitAsync(token);
         try

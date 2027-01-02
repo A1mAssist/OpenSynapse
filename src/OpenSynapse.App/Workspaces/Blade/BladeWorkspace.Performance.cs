@@ -456,8 +456,8 @@ public sealed partial class BladeWorkspace
             try
             {
                 actual = source == PerformanceRequest.Cycle
-                    ? await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(ActiveDescriptors, requested, cancellationToken, HyperboostPadPolicyAvailable)
-                    : await _deviceTelemetryReader.SetBladePerformanceModeAsync(ActiveDescriptors, requested, cancellationToken, HyperboostPadPolicyAvailable);
+                    ? await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(ActiveDescriptors, requested, cancellationToken, CoolingPadConnected)
+                    : await _deviceTelemetryReader.SetBladePerformanceModeAsync(ActiveDescriptors, requested, cancellationToken, CoolingPadConnected);
             }
             catch
             {

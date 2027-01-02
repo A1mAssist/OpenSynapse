@@ -15,10 +15,10 @@ public sealed partial class BladeWorkspace
     public bool CanEditHyperboostCycle => HyperboostPadPolicyAvailable;
 
     internal bool HyperboostPadPolicyAvailable =>
-        _bladeCoolingPadConnected || _keepHyperboostWhenCoolingPadUnavailable;
+        _bladeCoolingPadConnected || PadlessHyperBoostAllowed;
 
     internal bool PadlessHyperBoostAllowed =>
-        _keepHyperboostWhenCoolingPadUnavailable;
+        _keepHyperboostWhenCoolingPadUnavailable && _padlessHyperBoostAccepted;
 
     internal bool HyperboostOffered =>
         _blade.PerformanceModes.Contains(BladePerformanceMode.Hyperboost) &&

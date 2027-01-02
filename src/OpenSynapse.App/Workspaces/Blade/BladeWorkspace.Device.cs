@@ -90,7 +90,22 @@ public sealed partial class BladeWorkspace
             return;
         }
 
-        if (HyperboostOffered) return;
+        if (PadlessHyperBoostAllowed)
+        {
+            if (!_blade.SupportsMaxFan) return;
+            try
+            {
+                // The mode was entered with the pad; re-enter pad-less to pin the laptop fans.
+                SetPerformanceMode(await _deviceTelemetryReader.SetBladePerformanceModeAsync(
+                    ActiveDescriptors, BladePerformanceMode.Hyperboost, cancellationToken, coolingPadConnected: false));
+                return;
+            }
+            catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
+            {
+                _diagnosticLog.TryWrite("blade-performance",
+                    $"HyperBoost could not pin the laptop fans after the pad left: {exception.Message}");
+            }
+        }
         await PreparePadLossCustomPreferenceAsync();
         _ = RevertHyperboostToCustomAfterPadLossAsync();
     }
