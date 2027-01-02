@@ -1,7 +1,10 @@
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace OpenSynapse.Setup;
@@ -27,12 +30,19 @@ internal sealed class SetupShutdown
         string.Equals(path, Path.Combine(folder, @"current\OpenSynapse.App.exe"), StringComparison.OrdinalIgnoreCase) ||
         string.Equals(path, Path.Combine(folder, "OpenSynapse.App.exe"), StringComparison.OrdinalIgnoreCase);
 
-    internal void Observe(int pid, string name, string path, string command, int session)
+    internal void Observe(int pid, string name, string path, string command, int session,
+        Func<int, (string Path, bool Exited)> readPath = null)
     {
         const StringComparison ignoreCase = StringComparison.OrdinalIgnoreCase;
         var app = name.Equals("OpenSynapse.App.exe", ignoreCase);
         var broker = name.Equals("OpenSynapse.ChromaBroker.exe", ignoreCase);
         var update = name.Equals("Update.exe", ignoreCase);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var actual = (readPath ?? ReadProcessPath)(pid);
+            if (actual.Exited) return;
+            path = actual.Path;
+        }
         var local = !string.IsNullOrWhiteSpace(path) && Path.GetFullPath(path).StartsWith(_folder + "\\", ignoreCase);
         if (update && (local || command?.IndexOf("--rootDir \"" + _folder + "\"", ignoreCase) >= 0))
         {
@@ -41,7 +51,6 @@ internal sealed class SetupShutdown
         }
         if (string.IsNullOrWhiteSpace(path))
         {
-            if (!_legacyClose && session == 0 && (app || broker)) return; // MSI stops the service and its broker.
             _blocked = "无法确认 " + name + " 的运行位置，请稍后重试。";
             return;
         }
@@ -58,6 +67,27 @@ internal sealed class SetupShutdown
             _blocked = "其他会话或副本正在使用 OpenSynapse，请保存并退出后重试。";
         else _app = pid;
     }
+
+    internal static (string Path, bool Exited) ReadProcessPath(int pid)
+    {
+        // WMI may omit ExecutablePath; query the image without reading process modules.
+        using var process = OpenProcess(0x101000, false, pid); // QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+        if (process.IsInvalid) return (null, Marshal.GetLastWin32Error() == 87); // PID no longer exists.
+        if (WaitForSingleObject(process, 0) == 0) return (null, true);
+        var buffer = new StringBuilder(32768);
+        var length = (uint)buffer.Capacity;
+        var path = QueryFullProcessImageName(process, 0, buffer, ref length) ? buffer.ToString() : null;
+        return (path, WaitForSingleObject(process, 0) == 0);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, StringBuilder path, ref uint length);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(SafeProcessHandle process, uint milliseconds);
 
     internal static string Wait(bool installed, Func<SetupShutdown> scan, Action<int> request, CancellationToken token)
     {
@@ -115,7 +145,9 @@ internal sealed class SetupShutdown
         try
         {
             using var app = Process.GetProcessById(pid);
-            if (app.HasExited || app.SessionId != session || !IsAppPath(folder, app.MainModule?.FileName)) return;
+            if (app.HasExited || app.SessionId != session) return;
+            var image = ReadProcessPath(pid);
+            if (image.Exited || !IsAppPath(folder, image.Path)) return;
             // Local\OpenSynapse.Shutdown follows the tray's save/exit path. A canceled edit must never be killed.
             if (EventWaitHandle.TryOpenExisting(@"Local\OpenSynapse.Shutdown", out var signal))
             {
