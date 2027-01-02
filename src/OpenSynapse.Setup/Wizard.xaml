@@ -225,7 +225,7 @@
                  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="64,39,0,0" IsHitTestVisible="False" />
 
       <!-- The large mark shared by every page -->
-      <Viewbox Width="152" Height="152" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="660,353,0,0" IsHitTestVisible="False">
+      <Viewbox Width="152" Height="152" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="654,353,0,0" IsHitTestVisible="False">
         <Canvas Width="52" Height="52">
           <Ellipse Canvas.Left="2" Canvas.Top="2" Width="48" Height="48" Fill="{StaticResource Accent}" />
           <Path Data="M26,26 H40.5 M26,26 L18.75,38.56 M26,26 L18.75,13.44" Stroke="#111111" StrokeThickness="3" />
@@ -237,7 +237,7 @@
         </Canvas>
       </Viewbox>
 
-      <Canvas x:Name="Spinner" Width="236" Height="236" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="618,311,0,0"
+      <Canvas x:Name="Spinner" Width="236" Height="236" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="612,311,0,0"
               Visibility="Collapsed" IsHitTestVisible="False">
         <Path x:Name="Ring" Width="236" Height="236" Stroke="{StaticResource Accent}"
               StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None">
