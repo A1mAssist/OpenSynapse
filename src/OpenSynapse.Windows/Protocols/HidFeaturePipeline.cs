@@ -138,6 +138,11 @@ internal sealed partial class HidFeaturePipeline
                     $"command=0x{candidate[Frame.IdOffset]:X2} (want 0x{request[Frame.IdOffset]:X2}), " +
                     $"len={candidate[Frame.SizeOffset]} (want {request[Frame.SizeOffset]}), crc=0x{candidate[Frame.ChecksumOffset]:X2}, " +
                     $"computed=0x{Frame.Checksum(candidate):X2}, {DescribeResponsePrefix(candidate)}";
+                // Firmware can publish the header before the checksum; poll at its device cadence, without resending.
+                if (readAttempt < engine.ReadLimit && candidate[0] == responseReportId &&
+                    candidate[Frame.SizeOffset] == request[Frame.SizeOffset] &&
+                    Frame.MatchesTransaction(request, candidate, allowRemainingPacketsMismatch) && !Frame.ValidChecksum(candidate))
+                    await WaitAsync(deviceWait, directIo, cancellationToken).ConfigureAwait(false);
                 return HidReply.ReadAgain;
             }
 
