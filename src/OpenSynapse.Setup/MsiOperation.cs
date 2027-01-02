@@ -28,11 +28,25 @@ internal sealed class MsiProgress
     internal string DiagnosticLog => Log == null ? null : Path.ChangeExtension(Log, "wizard.log");
     internal string Stage => _stage;
     internal string Detail => _detail;
+    internal string Action => _action;
     internal string History { get { lock (_history) return string.Join(Environment.NewLine, _history); } }
+    internal string Latest
+    {
+        get
+        {
+            lock (_history)
+            {
+                string latest = null;
+                foreach (var line in _history) latest = line;
+                return latest;
+            }
+        }
+    }
 
     internal void Report(string stage, string detail = null, bool resetProgress = true)
     {
         if (resetProgress) _percent = -1;
+        if (resetProgress) _action = null;
         _stage = stage;
         _detail = detail ?? stage;
         Note(stage + (detail == null ? "" : " · " + detail));

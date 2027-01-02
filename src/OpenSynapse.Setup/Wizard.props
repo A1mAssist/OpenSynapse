@@ -27,6 +27,18 @@
     <Compile Include="$(MSBuildThisFileDirectory)..\OpenSynapse.Windows\Lifecycle\SetupAccount.cs" Link="SetupAccount.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\OpenSynapse.Windows\Lifecycle\MachineUninstall.cs" Link="MachineUninstall.cs" />
     <Page Include="$(MSBuildThisFileDirectory)Wizard.xaml" Link="Wizard.xaml" />
+    <Resource Include="$(MSBuildThisFileDirectory)Assets\InstallerBackground.png" Link="Assets\InstallerBackground.png" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\console-kv.mp4" LogicalName="Backdrops.console-kv.mp4" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\blade-family-kv.mp4" LogicalName="Backdrops.blade-family-kv.mp4" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\main-kv-v002.mp4" LogicalName="Backdrops.main-kv-v002.mp4" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\headset-kv.mp4" LogicalName="Backdrops.headset-kv.mp4" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\hero-desktop.png" LogicalName="Backdrops.hero-desktop.png" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\posters\console-poster.png" LogicalName="Backdrops.console-poster.png" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\posters\blade-family-poster.png" LogicalName="Backdrops.blade-family-poster.png" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\posters\main-poster.png" LogicalName="Backdrops.main-poster.png" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Assets\Backdrops\posters\headset-poster.png" LogicalName="Backdrops.headset-poster.png" />
+    <Resource Include="$(Assets)\Fonts\TitilliumWeb-Regular.ttf" Link="Fonts\TitilliumWeb-Regular.ttf" />
+    <Resource Include="$(Assets)\Fonts\TitilliumWeb-SemiBold.ttf" Link="Fonts\TitilliumWeb-SemiBold.ttf" />
     <Resource Include="$(Assets)\Fonts\TitilliumWeb-Bold.ttf" Link="Fonts\TitilliumWeb-Bold.ttf" />
     <Reference Include="System.Management" />
     <Reference Include="System.Web" />

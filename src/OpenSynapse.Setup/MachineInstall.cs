@@ -41,6 +41,7 @@ internal sealed class MachineInstall : IDisposable
                     ?? throw new InvalidDataException("安装包缺少 MSI，请重新下载。");
                 using (var output = new FileStream(context.Msi, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     payload.CopyTo(output);
+                context.PackageBytes = new FileInfo(context.Msi).Length;
                 var code = Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(x => x.Key == "ProductCode").Value;
                 context.ProductCode = MsiPackage.Read(context.Msi, code, context.Version).Code;
             }
@@ -49,8 +50,13 @@ internal sealed class MachineInstall : IDisposable
             if (!uninstall && context.Blocked == null)
             {
                 context.Startup = context.Personal ? UserIntegration.ReadStartup(Folder) : StartupIntent.Unknown;
-                context.Desktop = installed != null &&
-                    (!context.Personal || UserIntegration.ReadDesktopShortcut() != false);
+                if (context.Personal && installed == null &&
+                    context.Startup == StartupIntent.Off &&
+                    UserIntegration.ReadStartupPreference() == null)
+                    context.Startup = StartupIntent.Silent;
+                context.Desktop = context.Personal
+                    ? UserIntegration.ReadDesktopShortcut() != false
+                    : installed != null;
             }
             return session;
         }

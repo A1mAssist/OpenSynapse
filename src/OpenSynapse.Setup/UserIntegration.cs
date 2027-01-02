@@ -115,6 +115,18 @@ internal static class UserIntegration
         catch (Exception) { return StartupIntent.Unknown; }
     }
 
+    public static StartupIntent? ReadStartupPreference()
+    {
+        try
+        {
+            var settings = Read(Path.Combine(DataRoot(), "behavior.json"));
+            if (!settings.TryGetValue(Enabled, out var enabled) || enabled is not bool on) return null;
+            if (settings.TryGetValue(Silent, out var quiet) && quiet is not bool) return null;
+            return on ? (quiet is true ? StartupIntent.Silent : StartupIntent.On) : StartupIntent.Off;
+        }
+        catch (Exception) { return null; }
+    }
+
     public static bool? ReadDesktopShortcut()
     {
         try { return ReadDesktopShortcut(Path.Combine(DataRoot(), "behavior.json")); }

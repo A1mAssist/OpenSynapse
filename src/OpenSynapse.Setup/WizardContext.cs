@@ -17,6 +17,7 @@ internal sealed class WizardContext
     public string ProductCode { get; set; }
     public string PreviousCode { get; set; }
     public string Msi { get; set; }
+    public long PackageBytes { get; set; }
 
     public StartupIntent SelectedStartup(bool changed, bool on, bool silent) =>
         Uninstall || !Personal ? StartupIntent.Unknown : !changed ? Startup :
@@ -32,8 +33,9 @@ internal sealed class WizardContext
         Uninstall = uninstall,
         Upgrade = !uninstall && upgrade,
         Personal = true,
-        Desktop = upgrade,
-        Startup = upgrade ? StartupIntent.Silent : StartupIntent.Off
+        Desktop = !uninstall,
+        Startup = uninstall ? StartupIntent.Off : StartupIntent.Silent,
+        PackageBytes = 84L * 1024 * 1024
     };
 #endif
 }
