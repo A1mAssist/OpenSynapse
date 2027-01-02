@@ -136,7 +136,8 @@ public sealed partial class RazerHeadsetAudioViewModel
                 ThxAudioEndpoint.Headphones,
                 levels!,
                 token);
-            if (status.State is not { } state)
+            if (status.Availability != ThxAudioAvailability.Available ||
+                status.State is not { CanEdit: true, CaptureEqualizerEnabled: true } state)
             {
                 throw new IOException(
                     $"The THX microphone equalizer did not accept the change ({status.Error ?? "no state"}).");

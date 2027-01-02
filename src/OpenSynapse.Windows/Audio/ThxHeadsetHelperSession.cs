@@ -52,7 +52,7 @@ internal sealed class ThxHeadsetHelperSession
                 _ => false,
             };
             return CompleteOperation(accepted, request.Operation,
-                ReadState(profile, request.ContainerId), request.Enabled);
+                ReadState(profile, request.ContainerId), request);
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or InvalidDataException or ArgumentException or JsonException)
@@ -62,15 +62,31 @@ internal sealed class ThxHeadsetHelperSession
     }
 
     internal static ThxAudioHelperResponse CompleteOperation(
-        bool accepted, string operation, ThxAudioState state, bool? enabled = null)
+        bool accepted, string operation, ThxAudioState state, ThxAudioHelperRequest? request = null)
     {
-        if (operation == "setEqualizer")
-            accepted &= state.CanEdit && state.EqualizerEnabled == enabled;
+        if (operation != "read") accepted &= state.CanEdit;
+        if (request is not null)
+            accepted &= operation switch
+            {
+                "setSpatial" => state.SpatialEnabled == request.Enabled,
+                "setEqualizer" => state.EqualizerEnabled == request.Enabled,
+                "selectPreset" => state.SelectedPresetId == request.PresetId &&
+                    (request.GainsDb is null || GainsMatch(state.EqualizerBands, request.GainsDb, state.Endpoint == ThxAudioEndpoint.Speakers)),
+                "setGains" => GainsMatch(state.EqualizerBands, request.GainsDb),
+                "setCaptureGains" => state.CaptureEqualizerEnabled == true &&
+                    GainsMatch(state.CaptureEqualizerBands, request.GainsDb),
+                _ => true,
+            };
         return new(ThxAudioHelperProtocol.Version, true,
             new ThxAudioStatus(
                 accepted ? ThxAudioAvailability.Available : ThxAudioAvailability.OperationRejected,
                 accepted ? null : $"ThxOperationRejected:{operation}", state), null);
     }
+
+    // Native gains round-trip through float.
+    private static bool GainsMatch(IReadOnlyList<ThxAudioBand>? actual, double[]? expected, bool allowSeven = false) =>
+        expected is not null && (expected.Length == 10 || allowSeven && expected.Length == 7) && actual?.Count == expected.Length &&
+        actual.Zip(expected).All(pair => Math.Abs(pair.First.GainDb - pair.Second) <= 0.001);
 
     private void EnsureClient(ThxHeadsetProfile profile, string? containerId)
     {

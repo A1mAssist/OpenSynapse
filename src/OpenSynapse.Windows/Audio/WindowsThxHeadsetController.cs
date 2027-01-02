@@ -137,6 +137,11 @@ public sealed class WindowsThxHeadsetController : IThxAudioController, IAsyncDis
             case ThxAudioEnhancementKind.SoundNormalization: actual = status.State?.SoundNormalization; break;
             case ThxAudioEnhancementKind.VoiceClarity: actual = status.State?.VoiceClarity; break;
             case ThxAudioEnhancementKind.BassBoost: actual = status.State?.BassBoost; break;
+            case ThxAudioEnhancementKind.Sidetone: actual = status.State?.Sidetone; break;
+            case ThxAudioEnhancementKind.CaptureNormalization: actual = status.State?.CaptureNormalization; break;
+            case ThxAudioEnhancementKind.CaptureVocalClarity: actual = status.State?.CaptureVocalClarity; break;
+            case ThxAudioEnhancementKind.CaptureNoiseReduction: actual = status.State?.CaptureNoiseReduction; break;
+            case ThxAudioEnhancementKind.CaptureVoiceGate: actual = status.State?.CaptureVoiceGate; break;
             default: return status;
         }
         // THX retains the previous level when disabling an effect.
