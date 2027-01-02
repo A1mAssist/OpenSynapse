@@ -732,7 +732,10 @@ public sealed partial class RazerKeyboardViewModel
     }
 
     [ProfileSetting("keyboard.oled", DeviceCategory.Keyboard)]
-    public async Task ApplyOledAsync(CancellationToken cancellationToken = default)
+    public Task ApplyOledAsync(CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => ApplyOledCoreAsync(cancellationToken));
+
+    private async Task ApplyOledCoreAsync(CancellationToken cancellationToken)
     {
         if (!_hasOled || !IsOledProduct || !BeginOperation()) return;
         if (_getProfile is null || _saveProfile is null)
@@ -748,9 +751,9 @@ public sealed partial class RazerKeyboardViewModel
         try
         {
             var service = OpenService();
-            previous = await ReadHardwareSnapshotAsync(service, cancellationToken).ConfigureAwait(false);
+            previous = await ReadHardwareSnapshotAsync(service, cancellationToken);
             var homePayload = await ApplyOledSettingsToHardwareAsync(
-                target, previous, cancellationToken, edit.IsCurrent).ConfigureAwait(false);
+                target, previous, cancellationToken, edit.IsCurrent);
             var applied = MergeApplied(previous, target, homePayload);
             var targetForProfile = target.Clone();
             targetForProfile.HardwareHomeScreenParameter = null;
@@ -778,7 +781,7 @@ public sealed partial class RazerKeyboardViewModel
                 ArgumentOutOfRangeException or InvalidDataException)
         {
             if (previous is not null && edit.IsCurrent() &&
-                await RestoreOledHardwareAsync(previous, edit.IsCurrent).ConfigureAwait(false))
+                await RestoreOledHardwareAsync(previous, edit.IsCurrent))
             {
                 if (!edit.IsCurrent()) return;
                 _loadedOledProfile = previous.Clone();
@@ -792,7 +795,10 @@ public sealed partial class RazerKeyboardViewModel
     }
 
     [NotProfileScoped]
-    private async Task ApplyPersistedOledAsync(KeyboardProfileSettings settings, CancellationToken token)
+    private Task ApplyPersistedOledAsync(KeyboardProfileSettings settings, CancellationToken token) =>
+        RunOnUiThreadAsync(() => ApplyPersistedOledCoreAsync(settings, token));
+
+    private async Task ApplyPersistedOledCoreAsync(KeyboardProfileSettings settings, CancellationToken token)
     {
         if (!_hasOled || !IsOledProduct || settings.Oled is not { } oled) return;
         OledProfileSettings? previous = null;
@@ -800,16 +806,16 @@ public sealed partial class RazerKeyboardViewModel
         try
         {
             var service = OpenService();
-            previous = await ReadHardwareSnapshotAsync(service, token).ConfigureAwait(false);
+            previous = await ReadHardwareSnapshotAsync(service, token);
             var homePayload = await ApplyOledSettingsToHardwareAsync(
-                target, previous, token).ConfigureAwait(false);
+                target, previous, token);
             var applied = MergeApplied(previous, target, homePayload);
             _loadedOledProfile = applied.Clone();
             ApplyOledUi(applied);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            if (previous is not null && await RestoreOledHardwareAsync(previous).ConfigureAwait(false))
+            if (previous is not null && await RestoreOledHardwareAsync(previous))
             {
                 _loadedOledProfile = previous.Clone();
                 ApplyOledUi(previous);
@@ -821,7 +827,7 @@ public sealed partial class RazerKeyboardViewModel
                 ArgumentOutOfRangeException or InvalidDataException)
         {
             _diagnostic?.Invoke($"profile keyboard OLED: {exception.Message}");
-            if (previous is not null && await RestoreOledHardwareAsync(previous).ConfigureAwait(false))
+            if (previous is not null && await RestoreOledHardwareAsync(previous))
             {
                 _loadedOledProfile = previous.Clone();
                 ApplyOledUi(previous);
@@ -829,7 +835,10 @@ public sealed partial class RazerKeyboardViewModel
         }
     }
 
-    public async Task PublishOledSystemInformationAsync(CancellationToken cancellationToken = default)
+    public Task PublishOledSystemInformationAsync(CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => PublishOledSystemInformationCoreAsync(cancellationToken));
+
+    private async Task PublishOledSystemInformationCoreAsync(CancellationToken cancellationToken)
     {
         if (!_hasOled || !IsOledProduct || !_hasOledHome || PerformanceMonitor is null ||
             !BeginOperation())
@@ -838,12 +847,12 @@ public sealed partial class RazerKeyboardViewModel
         }
         try
         {
-            var snapshot = await PerformanceMonitor.SampleAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = await PerformanceMonitor.SampleAsync(cancellationToken);
             var timeFormat = OledDisplayOptions.ToTimeFormatWire(OledSystemInfoTimeFormatIndex);
             var payload = RazerOledProfileCodec.BuildSystemInformation(
                 snapshot, laptopBatteryPercent: null, temperatureUnit: 0, timeFormat: (byte)timeFormat);
             await OpenService().SetOledSystemInformationAsync(payload, cancellationToken)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             OperationStatusText = AppStrings.Text("BlackSharkSaved");
             ErrorText = string.Empty;
         }
