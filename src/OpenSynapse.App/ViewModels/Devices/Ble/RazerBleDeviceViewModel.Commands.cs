@@ -397,10 +397,7 @@ public sealed partial class RazerBleDeviceViewModel
                     ? ScrollAccelerationEnabled
                     : null,
                 token),
-            state =>
-            {
-                ApplyScroll(state);
-            },
+            state => ApplyScroll(state),
             async (state, token) =>
             {
                 var service = _service;

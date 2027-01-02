@@ -420,18 +420,13 @@ internal sealed class ThxHeadsetHelperSession
                 FloatPropertyType);
     }
 
-    private ThxAudioState ReadState(ThxHeadsetProfile profile, string? containerId)
-    {
-        if (profile.NativeVersion == ThxNativeVersion.V3)
-        {
-            return ReadV3State(profile, containerId!);
-        }
-
-        return ReadV4State(
-            id => _v4!.GetProperty(_v4Device!, id),
-            () => _v4!.GetPresetList(_v4Device!, PresetGroupId),
-            () => _v4!.GetSelectedPreset(_v4Device!, PresetGroupId));
-    }
+    private ThxAudioState ReadState(ThxHeadsetProfile profile, string? containerId) =>
+        profile.NativeVersion == ThxNativeVersion.V3
+            ? ReadV3State(profile, containerId!)
+            : ReadV4State(
+                id => _v4!.GetProperty(_v4Device!, id),
+                () => _v4!.GetPresetList(_v4Device!, PresetGroupId),
+                () => _v4!.GetSelectedPreset(_v4Device!, PresetGroupId));
 
     internal static ThxAudioState ReadV4State(
         Func<string, string> readProperty,
@@ -599,9 +594,6 @@ internal sealed class ThxHeadsetHelperSession
     private static bool TryParseProductId(string? value, out ushort productId) =>
         ushort.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out productId);
 
-    private static ThxAudioHelperResponse Fail(string error) => new(
-        ThxAudioHelperProtocol.Version,
-        false,
-        null,
-        error);
+    private static ThxAudioHelperResponse Fail(string error) =>
+        new(ThxAudioHelperProtocol.Version, false, null, error);
 }
