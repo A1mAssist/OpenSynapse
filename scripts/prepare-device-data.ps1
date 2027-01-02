@@ -31,6 +31,24 @@ function Repair-LightingPolicy([string] $directory) {
         }
     }
     if ($changed) { $lighting | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $lightingPath -Encoding utf8 }
+
+    # These model classes inherit get/set_brightness; the frozen export omitted inherited methods.
+    foreach ($name in @('mice', 'keyboards', 'accessories')) {
+        $path = Join-Path $directory "src/OpenSynapse.Windows/Devices/RazerHid/$name.json"
+        $catalog = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        $changed = $false
+        foreach ($device in $catalog.devices) {
+            if ($device.productId -notin @('0044', '0045', '0215', '022B', '0C00', '0F07')) { continue }
+            $methods = @($catalog.capabilitySets[$device.capabilitySet])
+            $missing = @('get_brightness', 'set_brightness') | Where-Object { $_ -notin $methods }
+            if (!$missing) { continue }
+            $key = $device.capabilitySet + '-inherited-brightness'
+            $catalog.capabilitySets[$key] = @($methods) + @($missing)
+            $device.capabilitySet = $key
+            $changed = $true
+        }
+        if ($changed) { $catalog | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $path -Encoding utf8 }
+    }
 }
 
 if (Test-Path -LiteralPath $target) {
