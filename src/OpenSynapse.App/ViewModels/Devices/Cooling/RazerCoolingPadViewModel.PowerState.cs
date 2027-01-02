@@ -19,7 +19,11 @@ public sealed partial class RazerCoolingPadViewModel
     private void OnCoolingPadPowerStateHint(string physicalDeviceKey, bool poweredOn)
     {
         if (!StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey)) return;
-        void Apply() => _ = ApplyHardwarePowerStateAsync(poweredOn);
+        void Apply()
+        {
+            if (StringComparer.OrdinalIgnoreCase.Equals(_service?.PhysicalDeviceKey, physicalDeviceKey))
+                _ = ApplyHardwarePowerStateAsync(poweredOn);
+        }
         if (_cycleDispatcher is not { } dispatcher) return;
         if (dispatcher.HasThreadAccess) Apply();
         else dispatcher.TryEnqueue(Apply);
