@@ -216,7 +216,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         var custom = RazerHeadsetEqCatalog.UsesPositionSlots(_connection.ProductId)
             ? TryParseHexByte(profile.EqPreset) : RazerHeadsetEqCatalog.EditTarget(_connection.ProductId, 0);
         var banks = profile.EqBandsByPreset ?? [];
-        byte? previousPreset = null;
+        var snapshots = new List<RazerHeadsetEqSnapshot>();
         RazerValkyrieEqSelection? previousSelection = null;
         if ((_connection.ProductId is 0x0565 or 0x056E) &&
             (banks.Count > 0 || ReadBandLevels(profile.EqBands) is not null))
@@ -231,10 +231,11 @@ public sealed partial class RazerHeadsetAudioViewModel
         }
         try
         {
-            // Old files stored only Custom, independently of the last selected preset.
-            if (ReadBandLevels(profile.EqBands) is { } legacy && (custom is null || !banks.ContainsKey(custom.Value.ToString("X2"))))
-                previousPreset = (await WriteOnboardEqAsync(custom ?? throw new InvalidDataException("Saved EQ curve has no physical slot."),
-                    legacy.Select(ToFirmwareBand).ToArray(), token)).SelectedPreset;
+            // A legacy curve has no slot identity once physical banks have been saved.
+            if ((!RazerHeadsetEqCatalog.UsesPositionSlots(_connection.ProductId) || banks.Count == 0) &&
+                ReadBandLevels(profile.EqBands) is { } legacy && (custom is null || !banks.ContainsKey(custom.Value.ToString("X2"))))
+                snapshots.Add(await WriteOnboardEqAsync(custom ?? throw new InvalidDataException("Saved EQ curve has no physical slot."),
+                    legacy.Select(ToFirmwareBand).ToArray(), token));
             foreach (var (key, curve) in banks)
             {
                 if (TryParseHexByte(key) is not { } preset || !RazerHeadsetEqCatalog.CanEdit(_connection.ProductId, preset))
@@ -243,19 +244,28 @@ public sealed partial class RazerHeadsetAudioViewModel
                     throw new InvalidDataException($"EQ bank {key} must contain ten bands.");
                 var bands = Enumerable.Range(0, 10)
                     .Select(index => ToFirmwareBand(curve[index.ToString(CultureInfo.InvariantCulture)])).ToArray();
-                var snapshot = await WriteOnboardEqAsync(preset, bands, token);
-                previousPreset ??= snapshot.SelectedPreset;
+                snapshots.Add(await WriteOnboardEqAsync(preset, bands, token));
             }
+            // The caller applies the saved selection last.
+            if (snapshots.Count > 0)
+                await WriteEqPresetHardwareAsync(snapshots[0].SelectedPreset, CancellationToken.None);
+            await RestoreValkyrieEqSelectionAsync(previousSelection);
         }
-        finally
+        catch (Exception original)
         {
-            // The caller applies the saved selection last; cancellation must also leave the old selection intact.
-            try
+            var failures = new List<Exception>();
+            for (var index = snapshots.Count - 1; index >= 0; index--)
             {
-                if (previousPreset is { } previous)
-                    await WriteEqPresetHardwareAsync(previous, CancellationToken.None);
+                try { await RestoreOnboardEqSnapshotAsync(snapshots[index], null, CancellationToken.None); }
+                catch (Exception error) { failures.Add(error); }
             }
-            finally { await RestoreValkyrieEqSelectionAsync(previousSelection); }
+            try { await RestoreValkyrieEqSelectionAsync(previousSelection); }
+            catch (Exception error) { failures.Add(error); }
+            if (failures.Count > 0)
+                throw new InvalidOperationException(
+                    $"EQ profile replay failed: {original.Message}. Restore failed: {string.Join("; ", failures.Select(error => error.Message))}",
+                    new AggregateException(new[] { original }.Concat(failures)));
+            throw;
         }
     }
 }
