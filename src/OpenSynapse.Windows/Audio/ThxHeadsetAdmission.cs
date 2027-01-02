@@ -172,16 +172,14 @@ internal static partial class ThxHeadsetAdmission
             !string.IsNullOrWhiteSpace(containerId));
 
     /// <summary>
-    /// A running service plus a missing native client is the state that the MSI
-    /// cannot improve: the native DLL is downloaded separately, and the repair's
-    /// pnputil step can block on a busy device. Only a missing or broken service
-    /// still needs the official package.
+    /// A missing native DLL alone needs no MSI. An explicit retry after native
+    /// initialization failed may repair the APO even when its service is running.
     /// </summary>
     internal static bool ShouldSkipMsiAfterNativeInstall(
         ThxHeadsetStatus status,
-        string? nativeError) =>
-        status.Availability is ThxHeadsetAvailability.Available or
-            ThxHeadsetAvailability.InstalledButInactive ||
+        string? nativeError, bool repairAudioStack = false) =>
+        status.Availability == ThxHeadsetAvailability.Available && !repairAudioStack ||
+        status.Availability == ThxHeadsetAvailability.InstalledButInactive ||
         nativeError is not null && status.ErrorCode == "ThxNativeMissing";
 
     /// <summary>
@@ -302,7 +300,8 @@ internal static partial class ThxHeadsetAdmission
         ushort productId,
         CancellationToken cancellationToken = default,
         IProgress<ThxInstallProgress>? progress = null,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null,
+        bool repairAudioStack = false)
     {
         var profile = GetProfile(productId);
         if (profile is null)
@@ -319,7 +318,7 @@ internal static partial class ThxHeadsetAdmission
                 .ConfigureAwait(false);
             var nativeOnly = await CheckAsync(productId, cancellationToken).ConfigureAwait(false);
             if (nativeOnly.RebootRequired) return nativeOnly;
-            if (ShouldSkipMsiAfterNativeInstall(nativeOnly, initialNativeError))
+            if (ShouldSkipMsiAfterNativeInstall(nativeOnly, initialNativeError, repairAudioStack))
             {
                 var result = initialNativeError is not null && nativeOnly.Availability != ThxHeadsetAvailability.Available
                     ? new ThxHeadsetStatus(ThxHeadsetAvailability.NativeMissing, initialNativeError) : nativeOnly;

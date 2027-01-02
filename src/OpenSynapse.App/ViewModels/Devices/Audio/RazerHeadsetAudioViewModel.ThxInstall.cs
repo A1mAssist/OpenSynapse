@@ -7,7 +7,8 @@ public sealed partial class RazerHeadsetAudioViewModel
     public async Task InstallThxComponentsAsync(CancellationToken cancellationToken = default)
     {
         if (!CanInstallThx || !BeginOperation()) return;
-        _diagnostic?.Invoke($"thx install requested pid={_connection.ProductId:X4}");
+        var repairAudioStack = _thxStatus.ErrorCode == "ThxNativeFailure";
+        _diagnostic?.Invoke($"thx install requested pid={_connection.ProductId:X4} repairAudioStack={repairAudioStack}");
 
         // Progress<T> posts to the UI context. Stop accepting updates once the
         // command has finished so a queued 100% callback cannot overwrite the
@@ -40,7 +41,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                     _connection.ProductId,
                     cancellationToken,
                     progress,
-                    _diagnostic),
+                    _diagnostic, repairAudioStack: repairAudioStack),
                 cancellationToken);
         }
         finally
@@ -111,6 +112,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
     internal static string ThxInstallError(string? code) => code switch
     {
+        "ThxNativeFailure" => AppStrings.Text("RazerHeadsetThxInitializationFailed"),
         "ThxInstallerUnavailable" => AppStrings.Text("RazerHeadsetThxManifestUnavailable"),
         "ThxInstallerCancelled" => AppStrings.Text("RazerHeadsetThxInstallCancelled"),
         "ThxInstallerBusy" => AppStrings.Text("RazerHeadsetThxInstallBusy"),
