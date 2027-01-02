@@ -120,7 +120,7 @@ public sealed partial class RazerChromaViewModel
         {
             return await PeripheralProfileStore.SaveAsync(profile, _saveProfile, target.DeviceKey, edit, token);
         }
-        catch (Exception exception) when (exception is OperationCanceledException || IsExpectedException(exception))
+        catch (Exception exception) when (IsExpectedException(exception))
         {
             _diagnostic?.Invoke($"chroma profile save failed: {exception.Message}");
             return false;
