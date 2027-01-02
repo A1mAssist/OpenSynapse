@@ -432,7 +432,7 @@ public sealed partial class UsbAccessoriesWorkspace
             try
             {
                 var connection = ChromaDevices.FirstOrDefault(row =>
-                    StringComparer.OrdinalIgnoreCase.Equals(row.Connection.DevicePath, instanceId))?.Connection;
+                    StringComparer.OrdinalIgnoreCase.Equals(row.Connection.OutputId, instanceId))?.Connection;
                 var argb = _razerHid.ArgbConnection is { IsReady: true } controller &&
                     StringComparer.OrdinalIgnoreCase.Equals(controller.InstanceId, instanceId) ? controller : null;
                 if (connection is null && argb?.FeatureDevicePath is not { })

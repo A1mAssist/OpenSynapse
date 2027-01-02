@@ -109,16 +109,16 @@ internal sealed partial class StudioPlaybackSession
         foreach (var target in targets)
         {
             var layout = RazerChromaStandardService.SupportsCustomFrames(target.ProductId)
-                ? FindLayout(target.DevicePath) : null;
-            layouts[target.DevicePath] = layout;
-            snapshots[target.DevicePath] = BuildLayersFor(
-                target.ProductId, target.DevicePath, layout?.MatrixRows ?? 1, layout?.MatrixColumns ?? 1,
+                ? FindLayout(target.OutputId) : null;
+            layouts[target.OutputId] = layout;
+            snapshots[target.OutputId] = BuildLayersFor(
+                target.ProductId, target.OutputId, layout?.MatrixRows ?? 1, layout?.MatrixColumns ?? 1,
                 layout is null ? StudioSceneRole.ChromaLink : StudioSceneRole.Mouse, output: true);
         }
 
         _chromaRouter.Update(connection =>
-            snapshots.TryGetValue(connection.DevicePath, out var layers) ? layers : [],
-            connection => layouts.GetValueOrDefault(connection.DevicePath));
+            snapshots.TryGetValue(connection.OutputId, out var layers) ? layers : [],
+            connection => layouts.GetValueOrDefault(connection.OutputId));
     }
 
     private async Task ApplyIotAsync(List<string> applied)

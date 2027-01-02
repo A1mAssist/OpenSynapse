@@ -65,7 +65,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
 
     /// <summary>Devices the next apply would write to.</summary>
     public IReadOnlyList<RazerChromaDeviceConnection> GetTargets() =>
-        _connections().Where(target => IsSelected(target.DevicePath)).ToArray();
+        _connections().Where(target => IsSelected(target.OutputId)).ToArray();
 
     /// <summary>
     /// Forgets the colour last written to every device. Sleep or a wireless idle
@@ -74,7 +74,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
     /// </summary>
     public void InvalidateOutputState() => Volatile.Write(ref _invalidateOutputState, 1);
 
-    /// <summary>Null means All; empty selects nothing. IDs are DevicePaths.</summary>
+    /// <summary>Null means All; empty selects nothing. IDs are logical OutputIds.</summary>
     public async Task SetTargetsAsync(
         IReadOnlyCollection<string>? targetIds, CancellationToken cancellationToken = default)
     {
@@ -162,9 +162,9 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                     ? layoutForDevice?.Invoke(target) : null;
                 if (RazerChromaStandardService.SupportsCustomFrames(target.ProductId) &&
                     layout is not { DeviceRows: 1, DeviceColumns: 3 }) continue;
-                _outputs.TryGetValue(target.DevicePath, out var output);
+                _outputs.TryGetValue(target.OutputId, out var output);
                 if (output is not null && output.Source is not StudioWorldDeviceFrameSource &&
-                    _world?.Canvas?.HasDevice(target.DevicePath) != true)
+                    _world?.Canvas?.HasDevice(target.OutputId) != true)
                     output.WorldGeneration = worldGeneration;
                 if (output is null ||
                     output.Connection != target ||
@@ -176,7 +176,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                     var columns = layout?.MatrixColumns ?? 1;
                     var deviceRows = layout?.DeviceRows ?? 1;
                     var deviceColumns = layout?.DeviceColumns ?? 1;
-                    var source = _world?.CreateSource(target.DevicePath, rows, columns, deviceRows, deviceColumns, layout)
+                    var source = _world?.CreateSource(target.OutputId, rows, columns, deviceRows, deviceColumns, layout)
                         ?? new StudioDeviceFrameSource(rows, columns, deviceRows, deviceColumns, layout, _inputProvider);
                     output = new DeviceOutput(source)
                     {
@@ -191,7 +191,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                         output.BaselineAttempted = previous.BaselineAttempted;
                         output.Touched = previous.Touched;
                     }
-                    _outputs[target.DevicePath] = output;
+                    _outputs[target.OutputId] = output;
                 }
 
                 if (output.LayersVersion != layersVersion)
@@ -298,7 +298,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
             }
 
             var current = _connections().FirstOrDefault(target =>
-                string.Equals(target.DevicePath, key, StringComparison.OrdinalIgnoreCase));
+                string.Equals(target.OutputId, key, StringComparison.OrdinalIgnoreCase));
             if (current is null) continue;
             if (IsOutputSuspended?.Invoke(current.OutputId) == true) continue;
             try
