@@ -57,7 +57,12 @@ public sealed partial class RazerCoolingPadViewModel
                 disconnected.TransferButtonRestoreTo(service);
 
             Task? reader = null;
-            if (!_disposed && !_buttonsPaused && IsReady && _hasFirmwareMode && _performanceMonitor is not null &&
+            // Keep the driver-mode input reader alive while the pad is powered off
+            // but its USB interface is still present: the power key's "on" report
+            // is the only notification that lets the power-state machine resume.
+            var keepReaderForPowerOn = !_isPadPoweredOn && IsConnected;
+            if (!_disposed && !_buttonsPaused && (IsReady || keepReaderForPowerOn) &&
+                _hasFirmwareMode && _performanceMonitor is not null &&
                 HasLightingEffects && _cycleDispatcher is not null &&
                 !string.IsNullOrEmpty(key) && ButtonReaderCompletion is { } lookup)
                 reader = await lookup(service.ProductId, key, token).ConfigureAwait(false);

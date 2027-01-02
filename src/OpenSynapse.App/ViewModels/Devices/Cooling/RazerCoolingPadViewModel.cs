@@ -61,7 +61,8 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
     public string CategoryText => AppStrings.Text("CoolingPadCategory");
     public string Identity => _service is null ? string.Empty : $"VID_1532 / PID_{_service.ProductId:X4}";
     public string IconGlyph => "\uE7F8";
-    public string StatusText => AppStrings.Text(IsConnected ? "CoolingPadStatusConnected" : "CoolingPadStatusNotConnected");
+    public string StatusText => AppStrings.Text(!IsConnected ? "CoolingPadStatusNotConnected" :
+        _isPadPoweredOn ? "CoolingPadStatusConnected" : "CoolingPadStatusPoweredOff");
     public Brush StatusBrush { get; } = new SolidColorBrush(Color.FromArgb(255, 68, 214, 44));
     public int ProtocolTotalCount => 3;
     public int ProtocolAvailableCount =>
@@ -114,7 +115,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     private bool FanLocked => _hyperBoostActive || _service?.HyperBoostActive == true ||
         _getBladePerformanceMode?.Invoke() == BladePerformanceMode.Hyperboost;
-    public bool CanApply => IsConnected && !IsBusy && !_disposed && !FanLocked;
+    public bool CanApply => IsConnected && _isPadPoweredOn && !IsBusy && !_disposed && !FanLocked;
     public bool CanRefresh => !IsBusy && !_disposed;
 
     public Task RefreshAsync(CancellationToken cancellationToken = default) =>
@@ -137,7 +138,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             await _curveTask;
             if (_disposed) return;
             SyncFanOwnership();
-            if (_service is null)
+            if (_service is null || !_isPadPoweredOn)
             {
                 await ConnectAndReadAsync(cancellationToken);
             }
@@ -156,7 +157,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
                 }
             }
             await SyncButtonsAsync(refresh: true, cancellationToken);
-            if (readFanSample && !_disposed && IsConnected && _service is { } service)
+            if (readFanSample && !_disposed && _isPadPoweredOn && IsConnected && _service is { } service)
             {
                 await service.LogFanSampleAsync(cancellationToken);
             }
@@ -192,6 +193,11 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
 
         if (_disposed) return;
+        var sameEndpoint = service is not null && _service is { } previous &&
+            StringComparer.OrdinalIgnoreCase.Equals(previous.DevicePath, service.DevicePath) &&
+            StringComparer.OrdinalIgnoreCase.Equals(previous.PhysicalDeviceKey, service.PhysicalDeviceKey);
+        // A powered-off controller can still answer reads; only re-enumerate until it powers on.
+        if (!_isPadPoweredOn && sameEndpoint) return;
         if (_service != service) _service?.RetireLighting();
         if (service is null)
         {
@@ -216,6 +222,11 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             OnPropertyChanged(nameof(LightingVisibility));
         }
         Volatile.Write(ref _service, service);
+        if (!sameEndpoint)
+        {
+            _isPadPoweredOn = true;
+            NotifyPowerStateChanged();
+        }
         SetConnected(true);
         SyncFanOwnership();
         try
@@ -366,6 +377,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         _buttonShutdown = SyncButtonsAsync(refresh: true, CancellationToken.None);
         RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
         RazerPrivateKeyInput.CoolingPadLightingCycleHint -= OnCoolingPadLightingCycleHint;
+        RazerPrivateKeyInput.CoolingPadPowerStateChanged -= OnCoolingPadPowerStateHint;
         CancelFanAutoApply();
         try { StopCurveTimer(); }
         catch (System.Runtime.InteropServices.COMException) { /* Dispatcher already closing. */ }
@@ -452,6 +464,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             RazerPrivateKeyInput.CoolingPadCycleHint -= OnCoolingPadCycleHint;
             RazerPrivateKeyInput.CoolingPadLightingCycleHint -= OnCoolingPadLightingCycleHint;
+            RazerPrivateKeyInput.CoolingPadPowerStateChanged -= OnCoolingPadPowerStateHint;
             CancelFanAutoApply();
             _hasFixedMode = false;
             OnPropertyChanged(nameof(FixedModeVisibility));
@@ -466,6 +479,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         {
             RazerPrivateKeyInput.CoolingPadCycleHint += OnCoolingPadCycleHint;
             RazerPrivateKeyInput.CoolingPadLightingCycleHint += OnCoolingPadLightingCycleHint;
+            RazerPrivateKeyInput.CoolingPadPowerStateChanged += OnCoolingPadPowerStateHint;
             // The ticker stays on while the pad answers: it detects the EC entering
             // HyperBoost, not just a user-started curve.
             EnsureCurveTimer();
@@ -502,10 +516,15 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     private void SetReady(bool ready)
     {
+        if (!_isPadPoweredOn) ready = false;
         if (!ready) ClearDeviceTarget();
         if (!SetField(ref _isReady, ready, nameof(IsReady))) return;
         OnPropertyChanged(nameof(ProtocolAvailableCount));
         OnPropertyChanged(nameof(CapabilityText));
+        OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(CanApplyFixedMode));
+        OnPropertyChanged(nameof(CanApplyCurve));
+        OnPropertyChanged(nameof(CanEditCurvePoints));
     }
 
     // Losing a confirmed setpoint during a write does not signal pad removal to HyperBoost.

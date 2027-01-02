@@ -294,6 +294,7 @@ public sealed partial class ProfileDefinition
 public sealed class ProfileShortcutSettings
 {
     public List<BladePerformanceMode>? PerformanceCycleModes { get; set; }
+    public bool KeepHyperboostWhenCoolingPadUnavailable { get; set; }
     public List<int>? RefreshRateCycleHertz { get; set; }
     public MacroInput? MacroPlaybackStart { get; set; }
     public MacroInput? MacroPlaybackStop { get; set; }
@@ -332,6 +333,7 @@ public sealed class ProfileShortcutSettings
         return new()
         {
             PerformanceCycleModes = PerformanceCycleModes?.ToList(),
+            KeepHyperboostWhenCoolingPadUnavailable = KeepHyperboostWhenCoolingPadUnavailable,
             RefreshRateCycleHertz = RefreshRateCycleHertz?.ToList(),
             MacroPlaybackStart = MacroPlaybackStart?.Clone(),
             MacroPlaybackStop = MacroPlaybackStop?.Clone(),

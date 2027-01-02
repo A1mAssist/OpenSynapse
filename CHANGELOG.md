@@ -12,6 +12,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 - **Caps Lock indicator**: on supported Huntsman V3 keyboards, the Caps Lock key can go dark, show a solid color or follow the current effect while Caps Lock is on. This works with per-key lighting from Lighting Studio, software effects and Chroma. Holding Fn gives the keyboard's own shortcut lighting priority.
 - **Onboard keyboard presets**: switch between FPS Rapid Trigger, Analog WASD, Racing and other presets on the Huntsman V3 Pro Tenkeyless 8KHz. Key mappings and actuation settings follow the selected preset. Factory default is read-only.
 - **Tray menu**: hide performance mode shortcuts under Settings → Display & notifications.
+- **HyperBoost availability**: the HyperBoost entry in the performance-mode cycle now follows the Razer cooling pad and a new “Keep HyperBoost when the Razer cooling pad is unavailable” policy, which defaults off. Turning the policy on first shows the existing pad-less cooling warning. While the pad is unavailable and the policy is off, HyperBoost is hidden from the performance page, the effective cycle skips it, and the cycle checkbox is disabled without changing its saved selection. An active HyperBoost falls back to Custom. With the pad connected or the policy on, HyperBoost stays available and the cycle checkbox remains editable.
 
 ### Changed
 
@@ -29,6 +30,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Cooling pad power state**: the pad's physical power key now switches its controls to a powered-off state even though its controller still answers HID reads. Power-state reports are decoded from the device mapping, and the driver-mode input reader stays active while the USB interface remains present, so a quick power-off and power-on is recognized instead of leaving the pad stuck as powered off.
 - **Headset microphones**: adjusting volume no longer resends an unchanged or unavailable mute setting. Failed saves restore only the changed settings and preserve unset profile values. Known THX microphone enhancements stay visible but disabled after a failed read, with a refresh prompt.
 - **Headset wake recovery**: restoring display lighting no longer replays EQ or audio processing. Profile replay on load or reconnection uses the current power source and device profile selection.
 - **Macro import and export**: use a desktop file picker that also supports elevated windows. File dialog errors now appear on the macro page, and repeated clicks cannot open overlapping dialogs.

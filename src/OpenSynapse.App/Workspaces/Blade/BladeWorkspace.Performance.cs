@@ -262,8 +262,12 @@ public sealed partial class BladeWorkspace
     internal void SetPadlessHyperBoostConfirmation(Func<Task<bool>> confirmation) =>
         _confirmPadlessHyperBoost = confirmation;
 
-    internal void SetPadlessHyperBoostAccepted(bool accepted) =>
+    internal void SetPadlessHyperBoostAccepted(bool accepted)
+    {
+        if (_padlessHyperBoostAccepted == accepted) return;
         _padlessHyperBoostAccepted = accepted;
+        NotifyHyperboostAvailabilityChanged();
+    }
 
     private async Task<bool> ConfirmPadlessHyperBoostAsync()
     {
@@ -300,7 +304,7 @@ public sealed partial class BladeWorkspace
     internal Task<bool> ApplyActivePerformanceModeAsync(BladePerformanceMode mode, CancellationToken cancellationToken) =>
         QueuePerformanceModeAsync(mode, PerformanceRequest.Active, cancellationToken);
 
-    private enum PerformanceRequest { Editor, Active, Cycle }
+    private enum PerformanceRequest { Editor, Active, Cycle, PadFallback }
 
     private async Task<bool> QueuePerformanceModeAsync(BladePerformanceMode mode, PerformanceRequest source,
         CancellationToken cancellationToken, BladePerformanceMode? fallback = null)
@@ -337,6 +341,11 @@ public sealed partial class BladeWorkspace
         BladePerformanceMode? fallback,
         BladeProfileSettings? edit)
     {
+        // Pad-loss fallback is queued from inside a device refresh.
+        // Wait for that refresh (and its fresh telemetry validation) instead of
+        // re-entering the inherited gate mid-read.
+        if (source == PerformanceRequest.PadFallback)
+            _deviceOperationGate.DetachInheritedOwnership();
         if (version != PerformanceModeEditVersion) return false;
         var active = source != PerformanceRequest.Editor;
         var modes = _blade.PerformanceModes;
@@ -362,6 +371,13 @@ public sealed partial class BladeWorkspace
                 $"adapter={DescribeAdapterPower(LastTelemetry?.BladeAdapterPower)}.");
             RestorePerformanceModeUi(version);
             SetDeviceOperationError(AppStrings.Text("BladeHyperboostUnsupportedModel"));
+            return false;
+        }
+        if (requested == BladePerformanceMode.Hyperboost && !HyperboostOffered)
+        {
+            _diagnosticLog.TryWrite("blade-performance",
+                "HyperBoost is unavailable without a cooling pad; check HyperBoost in the performance cycle first.");
+            RestorePerformanceModeUi(version);
             return false;
         }
         // HyperBoost is a preset that only holds on the supplied adapter. On battery or
@@ -440,8 +456,8 @@ public sealed partial class BladeWorkspace
             try
             {
                 actual = source == PerformanceRequest.Cycle
-                    ? await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(ActiveDescriptors, requested, cancellationToken, _bladeCoolingPadConnected)
-                    : await _deviceTelemetryReader.SetBladePerformanceModeAsync(ActiveDescriptors, requested, cancellationToken, _bladeCoolingPadConnected);
+                    ? await _deviceTelemetryReader.SetBladePerformanceModeFastAsync(ActiveDescriptors, requested, cancellationToken, CoolingPadConnected)
+                    : await _deviceTelemetryReader.SetBladePerformanceModeAsync(ActiveDescriptors, requested, cancellationToken, CoolingPadConnected);
             }
             catch
             {
@@ -477,16 +493,19 @@ public sealed partial class BladeWorkspace
             // The EC applies the mode's own levels when the fan write touches the mode
             // byte, so the profile's Custom levels must be the last write of the switch.
             await ReapplyCustomPowerLevelsAsync(cancellationToken);
-            try
+            if (source != PerformanceRequest.PadFallback || target.PerformanceMode != (byte)actual)
             {
-                await BladePerformanceProfileEdit.SaveModeAsync(target, (byte)actual, SaveProfileAsync,
-                    cancellationToken, AppStrings.Text("Text_CC12A6F5"));
-            }
-            catch
-            {
-                (target.FanMode, target.FanTargetRpm, target.FanCurve) = previousFan;
-                RequestDeviceRefresh();
-                throw;
+                try
+                {
+                    await BladePerformanceProfileEdit.SaveModeAsync(target, (byte)actual, SaveProfileAsync,
+                        cancellationToken, AppStrings.Text("Text_CC12A6F5"));
+                }
+                catch
+                {
+                    (target.FanMode, target.FanTargetRpm, target.FanCurve) = previousFan;
+                    RequestDeviceRefresh();
+                    throw;
+                }
             }
             if (clearedFan && ReferenceEquals(target, EditablePerformanceProfile)) _fan().ClearPendingMode();
             if (leavingHyperBoost && BladeDescriptor is { } resumedBlade &&

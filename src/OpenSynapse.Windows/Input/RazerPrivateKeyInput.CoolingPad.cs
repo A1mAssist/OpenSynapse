@@ -6,6 +6,7 @@ internal sealed partial class RazerPrivateKeyInput
 {
     internal static event Action<string>? CoolingPadCycleHint;
     internal static event Action<string>? CoolingPadLightingCycleHint;
+    internal static event Action<string, bool>? CoolingPadPowerStateChanged;
 
     private static bool IsCoolingPadInput(WindowsHidDiscovery.HidInterfaceDescriptor device) =>
         device.InputReportByteLength >= 4 &&
@@ -35,6 +36,20 @@ internal sealed partial class RazerPrivateKeyInput
                  report is [5, 70, 2, 3, ..] && !report[4..].ContainsAnyExcept((byte)0))
         {
             CoolingPadLightingCycleHint?.Invoke(device.PhysicalDeviceKey);
+        }
+        // Razer's 0F43 device definition maps coolingPad input id=9 byte1=2/3
+        // byte2=8 to switchPowerState false/true. The pad keeps its USB input
+        // collection alive after the physical power key, so this report is the
+        // only immediate indication that its fans and lights were switched off.
+        else if (IsCoolingPadInput(device) && report.Length == device.InputReportByteLength &&
+                 report is [5, 9, 2, 8, ..])
+        {
+            CoolingPadPowerStateChanged?.Invoke(device.PhysicalDeviceKey, false);
+        }
+        else if (IsCoolingPadInput(device) && report.Length == device.InputReportByteLength &&
+                 report is [5, 9, 3, 8, ..])
+        {
+            CoolingPadPowerStateChanged?.Invoke(device.PhysicalDeviceKey, true);
         }
         return true;
     }
