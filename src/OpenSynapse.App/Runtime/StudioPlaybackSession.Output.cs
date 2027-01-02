@@ -105,14 +105,20 @@ internal sealed partial class StudioPlaybackSession
         if (_chromaRouter is null) return;
         EnsureWorld(output: true);
         var snapshots = new Dictionary<string, StudioLayerRender[]>(StringComparer.OrdinalIgnoreCase);
+        var layouts = new Dictionary<string, StudioLedLayout?>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets)
         {
+            var layout = RazerChromaStandardService.SupportsCustomFrames(target.ProductId)
+                ? FindLayout(target.DevicePath) : null;
+            layouts[target.DevicePath] = layout;
             snapshots[target.DevicePath] = BuildLayersFor(
-                target.ProductId, target.DevicePath, 1, 1, StudioSceneRole.ChromaLink, output: true);
+                target.ProductId, target.DevicePath, layout?.MatrixRows ?? 1, layout?.MatrixColumns ?? 1,
+                layout is null ? StudioSceneRole.ChromaLink : StudioSceneRole.Mouse, output: true);
         }
 
         _chromaRouter.Update(connection =>
-            snapshots.TryGetValue(connection.DevicePath, out var layers) ? layers : []);
+            snapshots.TryGetValue(connection.DevicePath, out var layers) ? layers : [],
+            connection => layouts.GetValueOrDefault(connection.DevicePath));
     }
 
     private async Task ApplyIotAsync(List<string> applied)

@@ -514,6 +514,14 @@ public sealed partial class RazerChromaStandardService : IRazerHeadsetLightingSe
         {
             return;
         }
+        if (_productId is { } frameProduct && SupportsCustomFrames(frameProduct) &&
+            _channel == RazerChromaChannel.LegacyBrightness)
+        {
+            await QueryAsync(transaction => RazerMatrixWire.Extended.Encode(
+                    "custom-short").Create(transaction), "enter custom frame mode", cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
         if (_channel == RazerChromaChannel.Standard)
         {
             await QueryAsync(

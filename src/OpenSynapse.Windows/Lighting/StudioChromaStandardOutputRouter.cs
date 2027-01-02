@@ -6,9 +6,8 @@ using OpenSynapse.Windows.Protocols;
 namespace OpenSynapse.Windows.Lighting;
 
 /// <summary>
-/// Renders the studio stack once per class-0x10 Chroma device and writes the
-/// representative colour through its Static effect. These devices address no
-/// individual LEDs, so one colour covers the whole device.
+/// Uses verified per-LED layouts where available; other Chroma channels receive
+/// a representative colour through their Static effect.
 /// </summary>
 public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
 {
@@ -24,6 +23,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
     private readonly SemaphoreSlim _applyGate = new(1, 1);
     private readonly object _updateGate = new();
     private Func<RazerChromaDeviceConnection, IReadOnlyList<StudioLayerRender>>? _layersForDevice;
+    private Func<RazerChromaDeviceConnection, StudioLedLayout?>? _layoutForDevice;
     private StudioWorldRenderer? _world;
     private long _layersVersion;
     private HashSet<string>? _targetIds;
@@ -102,13 +102,15 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
     /// Replaces the per-device layer builder and re-arms a stopped router. The
     /// builder runs once per device, so region masks use that device's dimensions.
     /// </summary>
-    public void Update(Func<RazerChromaDeviceConnection, IReadOnlyList<StudioLayerRender>> layersForDevice)
+    public void Update(Func<RazerChromaDeviceConnection, IReadOnlyList<StudioLayerRender>> layersForDevice,
+        Func<RazerChromaDeviceConnection, StudioLedLayout?>? layoutForDevice = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(layersForDevice);
         lock (_updateGate)
         {
             _layersForDevice = layersForDevice;
+            _layoutForDevice = layoutForDevice;
             _layersVersion++;
         }
         Volatile.Write(ref _stopped, 0);
@@ -132,6 +134,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                 foreach (var output in _outputs.Values)
                 {
                     output.Color = null;
+                    output.Frame = null;
                     output.Attempted = false;
                     output.LastAttemptTimestamp = 0;
                 }
@@ -141,10 +144,12 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
             if (targets.Count == 0) return false;
 
             Func<RazerChromaDeviceConnection, IReadOnlyList<StudioLayerRender>>? layersForDevice;
+            Func<RazerChromaDeviceConnection, StudioLedLayout?>? layoutForDevice;
             long layersVersion;
             lock (_updateGate)
             {
                 layersForDevice = _layersForDevice;
+                layoutForDevice = _layoutForDevice;
                 layersVersion = _layersVersion;
             }
 
@@ -153,20 +158,30 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
             foreach (var target in targets)
             {
                 if (IsOutputSuspended?.Invoke(target.OutputId) == true) continue;
+                var layout = RazerChromaStandardService.SupportsCustomFrames(target.ProductId)
+                    ? layoutForDevice?.Invoke(target) : null;
+                if (RazerChromaStandardService.SupportsCustomFrames(target.ProductId) &&
+                    layout is not { DeviceRows: 1, DeviceColumns: 3 }) continue;
                 _outputs.TryGetValue(target.DevicePath, out var output);
                 if (output is not null && output.Source is not StudioWorldDeviceFrameSource &&
                     _world?.Canvas?.HasDevice(target.DevicePath) != true)
                     output.WorldGeneration = worldGeneration;
                 if (output is null ||
                     output.Connection != target ||
+                    output.Layout != layout ||
                     output.WorldGeneration != worldGeneration)
                 {
                     var previous = output;
-                    var source = _world?.CreateSource(target.DevicePath, 1, 1, 1, 1, null)
-                        ?? new StudioDeviceFrameSource(1, 1, _inputProvider);
+                    var rows = layout?.MatrixRows ?? 1;
+                    var columns = layout?.MatrixColumns ?? 1;
+                    var deviceRows = layout?.DeviceRows ?? 1;
+                    var deviceColumns = layout?.DeviceColumns ?? 1;
+                    var source = _world?.CreateSource(target.DevicePath, rows, columns, deviceRows, deviceColumns, layout)
+                        ?? new StudioDeviceFrameSource(rows, columns, deviceRows, deviceColumns, layout, _inputProvider);
                     output = new DeviceOutput(source)
                     {
                         Connection = target,
+                        Layout = layout,
                         Service = _createService(target),
                         WorldGeneration = worldGeneration,
                     };
@@ -192,8 +207,10 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                     output.ClockStarted = true;
                 }
                 var colors = await output.Source.RenderAsync(elapsed, cancellationToken).ConfigureAwait(false);
+                var frame = layout is null ? null : colors.ToArray();
                 var color = colors.Count > 0 ? colors[0] : default;
-                if (output.Color == color) continue;
+                if (layout is null ? output.Color == color :
+                    output.Frame is { } previousFrame && previousFrame.AsSpan().SequenceEqual(frame)) continue;
                 if (output.Attempted && now - output.LastAttemptTimestamp < MinWriteIntervalMilliseconds)
                 {
                     continue;
@@ -213,10 +230,21 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                     }
 
                     output.Touched = true;
-                    await service.SetEffectAsync(
-                        RazerChromaEffect.Static,
-                        [color.Red, color.Green, color.Blue],
-                        cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (Volatile.Read(ref _stopped) != 0 || IsOutputSuspended?.Invoke(target.OutputId) == true) continue;
+                    if (layout is not null)
+                    {
+                        if (output.Frame is null)
+                            await service.SetCustomFrameModeAsync(cancellationToken).ConfigureAwait(false);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (Volatile.Read(ref _stopped) != 0 || IsOutputSuspended?.Invoke(target.OutputId) == true ||
+                            !_connections().Contains(target)) continue;
+                        await service.SetFrameAsync(colors, cancellationToken).ConfigureAwait(false);
+                        output.Frame = frame;
+                    }
+                    else
+                        await service.SetEffectAsync(RazerChromaEffect.Static,
+                            [color.Red, color.Green, color.Blue], cancellationToken).ConfigureAwait(false);
                     output.Color = color;
                 }
                 catch (Exception exception) when (IsWriteFailure(exception))
@@ -224,6 +252,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                     // One device dropping out must not skip the rest, and a failed write
                     // may have landed partially, so force the full colour again next tick.
                     output.Color = null;
+                    output.Frame = null;
                     WriteFailed?.Invoke(target.Name, exception);
                 }
             }
@@ -260,6 +289,7 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
         {
             if (!all && IsSelected(key)) continue;
             output.Color = null;
+            output.Frame = null;
             output.Attempted = false;
             if (!output.Touched)
             {
@@ -348,6 +378,8 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
         internal RazerChromaDeviceConnection? Connection { get; set; }
         internal RazerChromaStandardService? Service { get; set; }
         internal RazerRgb? Color { get; set; }
+        internal StudioLedLayout? Layout { get; init; }
+        internal RazerRgb[]? Frame { get; set; }
         internal long LastAttemptTimestamp { get; set; }
         internal bool Attempted { get; set; }
         internal long LayersVersion { get; set; } = -1;

@@ -14,7 +14,8 @@ public sealed partial class RazerChromaStandardService
     private async Task<byte> ReadLegacyBrightnessAsync(CancellationToken cancellationToken)
     {
         // rzDevice25 resolves AllRegion to the first advertised region for reads.
-        var region = _productId is { } productId && IsWirelessArgbProduct(productId)
+        var region = _productId is { } productId &&
+            (IsWirelessArgbProduct(productId) || SupportsCustomFrames(productId))
             ? await ResolveLegacyRegionAsync(cancellationToken).ConfigureAwait(false)
             : RazerLegacyChromaProtocol.ReadRegionId;
         return await ReadLegacyBrightnessAsync(region, cancellationToken).ConfigureAwait(false);
@@ -35,7 +36,7 @@ public sealed partial class RazerChromaStandardService
         // A global ARGB write changes all three independently configured ports.
         byte[] regions = _productId is { } productId && IsWirelessArgbProduct(productId)
             ? [26, 27, 28]
-            : [RazerLegacyChromaProtocol.ReadRegionId];
+            : [await ResolveBrightnessReadRegionAsync(cancellationToken).ConfigureAwait(false)];
         var previous = new Dictionary<byte, byte>();
         try
         {
@@ -102,4 +103,9 @@ public sealed partial class RazerChromaStandardService
             throw;
         }
     }
+
+    private Task<byte> ResolveBrightnessReadRegionAsync(CancellationToken cancellationToken) =>
+        _productId is { } productId && SupportsCustomFrames(productId)
+            ? ResolveLegacyRegionAsync(cancellationToken)
+            : Task.FromResult(RazerLegacyChromaProtocol.ReadRegionId);
 }
