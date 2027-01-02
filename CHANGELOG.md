@@ -29,6 +29,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **Lighting profile recovery**: a temporarily rejected effect, brightness or power command no longer permanently hides that control. A later attempt can retry; genuinely unsupported commands still stay disabled.
 - **Basilisk V3 Pro lighting**: restore hardware brightness controls for the original, 35K and Phantom Green editions, including Spectrum and Wave. Brightness changes no longer depend on software color scaling.
 - **Headset microphones**: adjusting volume no longer resends an unchanged or unavailable mute setting. Failed saves restore only the changed settings and preserve unset profile values. Known THX microphone enhancements stay visible but disabled after a failed read, with a refresh prompt.
 - **Headset wake recovery**: restoring display lighting no longer replays EQ or audio processing. Profile replay on load or reconnection uses the current power source and device profile selection.

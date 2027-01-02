@@ -596,7 +596,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     null,
                     zone, Brightness: EffectBrightness), cancellationToken);
             }
-            catch (NotSupportedException)
+            catch (NotSupportedException error) when (error.InnerException is not RazerCommandRejectedException)
             {
                 _unsupportedLighting.Add((zone, effect));
                 if (SelectedLightingEffect == effect)
@@ -615,7 +615,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 await _service.SetBrightnessAsync(Connection, brightness,
                     Connection.Definition.DefaultStorage, zone, cancellationToken);
             }
-            catch (NotSupportedException)
+            catch (NotSupportedException error) when (error.InnerException is not RazerCommandRejectedException)
             {
                 _unsupportedBrightnessWrites.Add(zone);
                 OnLightingSelectionChanged();
@@ -637,7 +637,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 await _service.SetLedStateAsync(Connection,
                     Connection.Definition.DefaultStorage, zone, enabledState, cancellationToken);
             }
-            catch (NotSupportedException)
+            catch (NotSupportedException error) when (error.InnerException is not RazerCommandRejectedException)
             {
                 _unsupportedLedStateWrites.Add(zone);
                 OnLightingSelectionChanged();
