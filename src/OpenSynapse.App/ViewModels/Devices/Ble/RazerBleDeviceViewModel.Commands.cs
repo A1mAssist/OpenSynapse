@@ -230,7 +230,7 @@ public sealed partial class RazerBleDeviceViewModel
                 NotifyDpiStageModeChanged();
                 return;
             }
-            if (connection == _dpiConnection && DpiRequiresRescan || HasDpiDraft() ||
+            if (HasDpiDraft() ||
                 _confirmedMouseDpiStages is null && !_retryDpiRead && SameDpiTarget ||
                 !force && Environment.TickCount64 < _nextDpiRefresh || visible?.Invoke() == false ||
                 ProfileOperationGate?.Wait(0) == false) return;
@@ -288,7 +288,7 @@ public sealed partial class RazerBleDeviceViewModel
             previous.Stages.SequenceEqual(table.Stages);
         var changed = !sameTarget || table?.ActiveStage != _confirmedMouseDpiStages?.ActiveStage || table is not null && !sameTable;
         _nextDpiRefresh = Environment.TickCount64 + 800;
-        if (poll && !changed && !_retryDpiRead && !tableFailed) return;
+        if (poll && !changed && !_retryDpiRead && !tableFailed && !DpiRequiresRescan) return;
         (int X, int Y)? live = null;
         try { live = await service.ReadLiveDpiAsync(profileId, token); }
         catch (Exception ex) when (ex is not OperationCanceledException && IsExpectedException(ex))
@@ -298,10 +298,10 @@ public sealed partial class RazerBleDeviceViewModel
         if (token.IsCancellationRequested || !ReferenceEquals(service, _service) || service.DpiConnection != connection ||
             service.DpiProfileId != profileId || !ReferenceEquals(document, _getProfile?.Invoke()) ||
             profile != document?.ActiveProfileName || poll && (IsBusy || HasDpiDraft() || visible?.Invoke() == false)) return;
-        var sent = table is null ? null : service.SentDpi(profileId, table);
-        var actual = live ?? sent ?? (!changed ? _confirmedMouseDpi : null);
+        var sent = table is null || DpiRequiresRescan ? null : service.SentDpi(profileId, table);
+        var actual = live ?? sent ?? (!changed && !DpiRequiresRescan ? _confirmedMouseDpi : null);
         var via = live.HasValue ? "read" : sent.HasValue ? "sent" : actual.HasValue ? "cached" : "stage";
-        if (actual is null && table is not null)
+        if (actual is null && table is not null && (!DpiRequiresRescan || service.DpiReadUnsupported))
         {
             var active = table.Stages[table.ActiveStage - 1];
             actual = (active.X, active.Y);
@@ -346,6 +346,7 @@ public sealed partial class RazerBleDeviceViewModel
                 else ApplyDpiStages(table);
                 DpiStagesVisibility = Visibility.Visible;
             }
+            if (DpiRequiresRescan && ErrorText == DpiStagesStatusText) ErrorText = error ?? string.Empty;
             if (!tableFailed && actual.HasValue) DpiRequiresRescan = false;
             DpiStagesStatusText = error ?? string.Empty;
         }

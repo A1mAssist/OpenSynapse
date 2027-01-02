@@ -19,7 +19,7 @@ public sealed partial class RazerBleDeviceViewModel
         private set
         {
             if (!SetField(ref _dpiRequiresRescan, value)) return;
-            OnPropertyChanged(nameof(CanEdit));
+            if (value) _service?.InvalidateDpiAcknowledgement();
             NotifyDpiStageModeChanged();
         }
     }
@@ -30,7 +30,7 @@ public sealed partial class RazerBleDeviceViewModel
         service.DpiConnection == _dpiConnection && _confirmedMouseDpiProfileId == service.DpiProfileId &&
         ReferenceEquals(_dpiStagesProfileDocument, _getProfile?.Invoke()) &&
         _dpiStagesProfileName == _getProfile?.Invoke().ActiveProfileName;
-    private bool HasDpiTarget => CanEdit && !_syncingDpi && _confirmedMouseDpi is not null && SameDpiTarget;
+    private bool HasDpiTarget => CanEdit && !DpiRequiresRescan && !_syncingDpi && _confirmedMouseDpi is not null && SameDpiTarget;
     public bool CanWriteDpi => HasDpiTarget && !_service!.DpiWriteUnsupported &&
         (_confirmedMouseDpiStages is not { Stages.Count: 1 } || CanEditDpiStages);
     public bool CanEditDpiStages => HasDpiTarget && _confirmedMouseDpiStages is not null &&
@@ -175,18 +175,20 @@ public sealed partial class RazerBleDeviceViewModel
             }
             catch (Exception error) when (IsExpectedException(error))
             {
-                ErrorText = error is OperationCanceledException ? AppStrings.Text("SettingAutoApplyCancelled") : error.Message;
                 if (TargetMatches())
                 {
+                    ErrorText = error is OperationCanceledException ? AppStrings.Text("SettingAutoApplyCancelled") : error.Message;
                     if (_confirmedMouseDpiStages is { } confirmed) ApplyDpiStages(confirmed);
                     if (_confirmedMouseDpi is { } actual) (DpiX, DpiY) = actual;
                     if (error is IOException { InnerException: AggregateException } || token.IsCancellationRequested)
                     {
                         DpiRequiresRescan = true;
-                        ErrorText += " " + AppStrings.Text("RazerHidProtocolRescanRequired");
+                        _retryDpiRead = true;
+                        _nextDpiRefresh = 0;
                     }
+                    DpiStagesStatusText = DpiRequiresRescan ? ErrorText : string.Empty;
+                    OperationStatusText = string.Empty;
                 }
-                DpiStagesStatusText = OperationStatusText = string.Empty;
                 return false;
             }
             finally { EndOperation(); }

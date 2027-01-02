@@ -129,7 +129,7 @@ public sealed partial class RazerBleDeviceViewModel : INotifyPropertyChanged, IA
     public string Identity => AppStrings.Text("BleIdentity");
     public string DeviceId => _device.Id;
     public string ProfileDeviceKey => $"ble:{_device.Id}";
-    public bool CanEdit => !IsBusy && !DpiRequiresRescan && !IsFirmwareMaintained && (IsLayla || !IsDisposed && _service is not null);
+    public bool CanEdit => !IsBusy && !IsFirmwareMaintained && (IsLayla || !IsDisposed && _service is not null);
 
     public string FirmwareText => _firmware ?? "—";
     public string SerialText => string.IsNullOrWhiteSpace(_serial) ? "—" : _serial;

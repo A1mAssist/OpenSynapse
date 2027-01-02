@@ -41,6 +41,8 @@ public sealed partial class RazerBleDeviceService
         _dpiVersion == DpiConnection && _sentDpi is { } sent && sent.Profile == profileId &&
         DpiStagesEqual(sent.Table, stages) ? sent.Value : null;
 
+    internal void InvalidateDpiAcknowledgement() => _sentDpi = null;
+
     private RazerBleProfileState ObserveDpiProfiles(RazerBleProfileState profiles)
     {
         _multipleDpiProfiles = profiles.Ids.Count > 1;
