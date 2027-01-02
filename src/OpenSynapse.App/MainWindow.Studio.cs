@@ -321,21 +321,21 @@ public sealed partial class MainWindow
             }
         }
 
-        // Class-0x10 devices (mice, lamps, docks) have no frame channel on either
-        // stack; the studio drives them through one representative colour.
+        // Most class-0x10 devices expose one colour; Naga keeps its manifest LED matrix.
         foreach (var chroma in _viewModel.Accessories.ChromaDevices)
         {
             var connection = chroma.Connection;
             if (connection.ProductId == StudioArgbDevice.ProductId ||
                 connection.Channel == RazerChromaChannel.None) continue;
+            var naga = connection.ProductId is 0x00E7 or 0x00E8;
             options.Add(new StudioDeviceOption(
                 connection.Name,
                 null,
                 connection.OutputId,
                 connection.ProductId,
-                1,
-                1,
-                IsSingleZone: true,
+                naga ? 7 : 1,
+                naga ? 5 : 1,
+                IsSingleZone: !naga,
                 Category: CategoryName(connection.Category)));
         }
 
