@@ -58,11 +58,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         try
         {
             OperationStatusText = AppStrings.Text("RazerHeadsetThxDownloading");
-            if (_thxController is { } controller)
-            {
-                _thxController = null;
-                await controller.DisposeAsync();
-            }
+            await ThxController.ResetEndpointAsync();
+            _thxController = null;
             _thxState = null;
             _thxStatus = await install();
             _diagnostic?.Invoke(
@@ -70,6 +67,8 @@ public sealed partial class RazerHeadsetAudioViewModel
                 $"error={_thxStatus.ErrorCode ?? "-"} reboot={_thxStatus.RebootRequired}");
             if (_thxStatus.Availability == ThxHeadsetAvailability.Available || _thxStatus.RebootRequired)
             {
+                OperationStatusText = AppStrings.Text("RazerHeadsetThxChecking");
+                NotifyThxStatus();
                 // Endpoint re-enumeration can outlast the installer; retry only native startup.
                 for (var attempt = 0; attempt < 3; attempt++)
                 {
@@ -83,7 +82,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 : ThxInstallError(_thxStatus.ErrorCode);
             // A silent installer that exits 0 without starting the service used to look
             // like a no-op: say what is still missing instead of resetting the card.
-            if (_thxStatus.Availability != ThxHeadsetAvailability.Available &&
+            if ((_thxStatus.Availability != ThxHeadsetAvailability.Available || _thxState is null) &&
                 string.IsNullOrEmpty(ErrorText))
             {
                 ErrorText = AppStrings.Text("RazerHeadsetThxIncomplete");

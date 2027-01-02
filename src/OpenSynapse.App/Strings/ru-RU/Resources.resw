@@ -5385,9 +5385,7 @@
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve">
     <value>Пространственное аудио THX</value>
   </data>
-  <data name="RazerHeadsetThxDescription.Text" xml:space="preserve">
-    <value>Для THX Spatial Audio требуются аудиосервисы и компоненты THX. Одна кнопка заполняет все недостающее. Требуются права администратора.</value>
-  </data>
+  <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>Устанавливает необходимые компоненты THX с правами администратора. OpenSynapse не включает эффекты при установке; сохранённые эффекты восстанавливаются при применении профиля.</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve">
     <value>Загрузите и установите компоненты THX</value>
   </data>
@@ -5439,9 +5437,10 @@
   <data name="RazerHeadsetThxInstallerLinkButton.Content" xml:space="preserve">
     <value>Загрузите установщик THX</value>
   </data>
-  <data name="RazerHeadsetThxReady" xml:space="preserve">
-    <value>Установлены компоненты THX.</value>
-  </data>
+  <data name="RazerHeadsetThxReady" xml:space="preserve"><value>Аудио THX готово к работе.</value></data>
+  <data name="RazerHeadsetThxChecking" xml:space="preserve"><value>Проверка аудио THX…</value></data>
+  <data name="RazerHeadsetThxProfileRestored" xml:space="preserve"><value>Сохранённые настройки аудио THX восстановлены.</value></data>
+  <data name="RazerHeadsetThxProfileRestoreFailed" xml:space="preserve"><value>Некоторые настройки аудио THX не удалось восстановить. Проверьте настройки и примените профиль ещё раз.</value></data>
   <data name="RazerHeadsetThxPartialRead" xml:space="preserve">
     <value>THX подключен. Настройки, которые не удалось прочитать, временно отключены. Обновите, чтобы повторить попытку.</value>
   </data>

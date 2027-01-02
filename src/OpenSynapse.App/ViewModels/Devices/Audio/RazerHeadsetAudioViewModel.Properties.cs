@@ -89,7 +89,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             _ when _thxStatus.Availability == ThxHeadsetAvailability.InstalledButInactive =>
                 AppStrings.Text("RazerHeadsetThxRejectedInstalled"),
             _ when _thxStatus.Availability == ThxHeadsetAvailability.Available =>
-                AppStrings.Text("RazerHeadsetThxReady"),
+                AppStrings.Text(_thxState is null ? "RazerHeadsetThxChecking" : "RazerHeadsetThxReady"),
             _ => string.Empty,
         };
 
@@ -102,7 +102,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     public Visibility ThxS3BaselineVisibility =>
         SupportsS3Baseline(_connection.ProductId) ? Visibility.Visible : Visibility.Collapsed;
 
-    public bool CanApplyThx => !IsBusy && _thxState is not null &&
+    public bool CanApplyThx => !IsBusy && _thxState is { CanEdit: true } &&
         _thxStatus.Availability == ThxHeadsetAvailability.Available;
 
     public bool CanApplyThxEqualizer => CanApplyThx && _thxState?.SelectedPresetId is not null;

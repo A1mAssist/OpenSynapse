@@ -639,7 +639,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 return false;
             }
             ApplyThxStatus(status);
-            if (!status.IsAvailable)
+            if (status.Availability != ThxAudioAvailability.Available || !status.State.CanEdit)
             {
                 _diagnostic?.Invoke($"thx write rejected error={status.Error} current={status.State.SelectedPresetId}");
                 _thxErrorText = ThxMessage(status.Error);
@@ -666,6 +666,20 @@ public sealed partial class RazerHeadsetAudioViewModel
             IsBusy = false;
             NotifyThxStatus();
         }
+    }
+
+    private void ApplyThxReplayResult(ProfileDeviceApplyResult result)
+    {
+        var items = result.Items.Where(item => item.Key.StartsWith("headset.thx", StringComparison.Ordinal)).ToArray();
+        if (items.Any(item => item.Status == ProfileSettingApplyStatus.Failed || item.Error is not null))
+        {
+            OperationStatusText = string.Empty;
+            if (string.IsNullOrEmpty(_thxErrorText))
+                _thxErrorText = AppStrings.Text("RazerHeadsetThxProfileRestoreFailed");
+        }
+        else if (items.Any(item => item.Status == ProfileSettingApplyStatus.Applied))
+            OperationStatusText = AppStrings.Text("RazerHeadsetThxProfileRestored");
+        NotifyThxStatus();
     }
 
     private void ApplyThxStatus(ThxAudioStatus status)

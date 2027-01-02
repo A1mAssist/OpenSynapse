@@ -3339,7 +3339,7 @@
   <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>逐灯控制需要 Razer 0F1F 驱动。OpenSynapse 会下载、校验并安装官方驱动；如有提示，请重启电脑后刷新。</value></data>
   <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>安装 ARGB 驱动</value></data>
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve"><value>THX Spatial Audio</value></data>
-  <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>THX Spatial Audio 需要 THX 音频服务和组件。点一次按钮会自动补齐缺少的部分；安装时需要管理员权限。</value></data>
+  <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>安装所需的 THX 组件，需要管理员权限。OpenSynapse 安装时不会主动开启音效；应用配置时会恢复该配置已保存的音效。</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve"><value>下载并安装 THX 组件</value></data>
   <data name="RazerHeadsetThxGameProfilesButton.Content" xml:space="preserve"><value>更新 THX 游戏配置</value></data>
   <data name="RazerHeadsetThxPatcherButton.Content" xml:space="preserve"><value>更新 THX Patcher</value></data>
@@ -3357,7 +3357,10 @@
   <data name="RazerHeadsetThxIncomplete" xml:space="preserve"><value>安装程序已结束，但 THX 服务仍未就绪。请重启后重试；仍然失败就重新点“下载并安装 THX 组件”。</value></data>
   <data name="RazerHeadsetThxRebootRequired" xml:space="preserve"><value>THX 组件已安装，需要重启电脑后生效。</value></data>
   <data name="RazerHeadsetThxInstallerLinkButton.Content" xml:space="preserve"><value>手动下载 THX 安装包</value></data>
-  <data name="RazerHeadsetThxReady" xml:space="preserve"><value>THX 组件已安装。</value></data>
+  <data name="RazerHeadsetThxReady" xml:space="preserve"><value>THX 音频已就绪。</value></data>
+  <data name="RazerHeadsetThxChecking" xml:space="preserve"><value>正在检查 THX 音频…</value></data>
+  <data name="RazerHeadsetThxProfileRestored" xml:space="preserve"><value>已恢复配置中保存的 THX 音效。</value></data>
+  <data name="RazerHeadsetThxProfileRestoreFailed" xml:space="preserve"><value>部分 THX 音效未能按配置恢复，请检查设置后重新应用配置。</value></data>
   <data name="RazerHeadsetThxPartialRead" xml:space="preserve"><value>THX 已连接，部分设置读取失败，已暂时禁用。请刷新后重试。</value></data>
   <data name="RazerHeadsetThxSpatialToggle.Header" xml:space="preserve"><value>音频模式</value></data>
   <data name="RazerHeadsetThxSpatialToggle.OnContent" xml:space="preserve"><value>空间音效</value></data>

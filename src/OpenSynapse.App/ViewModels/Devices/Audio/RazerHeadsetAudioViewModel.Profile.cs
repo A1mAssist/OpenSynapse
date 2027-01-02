@@ -79,9 +79,9 @@ public sealed partial class RazerHeadsetAudioViewModel
                 // when the device settings themselves use a 37/64-byte transport.
                 var applier = new HeadsetAudioProfileApplier(
                     _ => _connection, ApplyThxStatus, message => _diagnostic?.Invoke(message));
-                await applier.ApplyAsync(
+                ApplyThxReplayResult(await applier.ApplyAsync(
                     new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
-                    cancellationToken);
+                    cancellationToken));
                 ApplyState(await OpenService().ReadStateAsync(cancellationToken));
                 return;
             }
@@ -113,6 +113,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             var replay = await thxApplier.ApplyAsync(
                 new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
                 cancellationToken);
+            ApplyThxReplayResult(replay);
             foreach (var item in replay.Items.Where(item => item.Status == ProfileSettingApplyStatus.Failed))
                 _diagnostic?.Invoke($"profile pid={_connection.ProductId:X4} {item.Key} failed: {item.Error}");
             await ApplyPersistedTransportProfileAsync(resolved.Headset, cancellationToken);
@@ -135,6 +136,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         var result = await applier.ApplyAsync(
             new DeviceProfileApplyContext(document, descriptor, powerSource, resolved),
             cancellationToken);
+        ApplyThxReplayResult(result);
         if (IsProductFeature91Audio && result.Items.Any(item =>
                 item.Status is ProfileSettingApplyStatus.Applied or ProfileSettingApplyStatus.AppliedUnverified))
         {

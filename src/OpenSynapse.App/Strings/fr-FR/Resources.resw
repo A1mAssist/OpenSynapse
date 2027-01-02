@@ -2884,7 +2884,7 @@
   <data name="RazerArgbDriverDescription.Text" xml:space="preserve"><value>Le contrôle par LED nécessite le pilote Razer 0F1F. OpenSynapse télécharge, vérifie et installe le pilote officiel. Si demandé, redémarrez le PC, puis actualisez.</value></data>
   <data name="RazerArgbDriverButton.Content" xml:space="preserve"><value>Installer le pilote ARGB</value></data>
   <data name="RazerHeadsetThxTitle.Text" xml:space="preserve"><value>THX Spatial Audio</value></data>
-  <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>THX Spatial Audio nécessite le service et les composants audio THX. Un seul bouton installe tout ce qui manque ; des droits d’administrateur sont requis.</value></data>
+  <data name="RazerHeadsetThxDescription.Text" xml:space="preserve"><value>Installe les composants THX requis avec les droits administrateur. OpenSynapse n’active aucun effet pendant l’installation ; les effets enregistrés sont restaurés lors de l’application de leur profil.</value></data>
   <data name="RazerHeadsetThxInstallButton.Content" xml:space="preserve"><value>Télécharger et installer les composants THX</value></data>
   <data name="RazerHeadsetThxGameProfilesButton.Content" xml:space="preserve"><value>Mettre à jour les profils de jeu THX</value></data>
   <data name="RazerHeadsetThxPatcherButton.Content" xml:space="preserve"><value>Mettre à jour le patcheur THX</value></data>
@@ -2902,7 +2902,10 @@
   <data name="RazerHeadsetThxIncomplete" xml:space="preserve"><value>Le programme d’installation s’est terminé, mais le service THX n’est toujours pas prêt. Redémarrez et réessayez. Si cela échoue encore, cliquez à nouveau sur « Télécharger et installer les composants THX ».</value></data>
   <data name="RazerHeadsetThxRebootRequired" xml:space="preserve"><value>Les composants THX sont installés ; redémarrez Windows pour terminer.</value></data>
   <data name="RazerHeadsetThxInstallerLinkButton.Content" xml:space="preserve"><value>Télécharger le programme d’installation THX</value></data>
-  <data name="RazerHeadsetThxReady" xml:space="preserve"><value>Les composants THX sont installés.</value></data>
+  <data name="RazerHeadsetThxReady" xml:space="preserve"><value>L’audio THX est prêt.</value></data>
+  <data name="RazerHeadsetThxChecking" xml:space="preserve"><value>Vérification de l’audio THX…</value></data>
+  <data name="RazerHeadsetThxProfileRestored" xml:space="preserve"><value>Paramètres audio THX enregistrés restaurés.</value></data>
+  <data name="RazerHeadsetThxProfileRestoreFailed" xml:space="preserve"><value>Certains paramètres audio THX enregistrés n’ont pas pu être restaurés. Vérifiez les réglages, puis appliquez de nouveau le profil.</value></data>
   <data name="RazerHeadsetThxPartialRead" xml:space="preserve"><value>THX est connecté. Les paramètres qui n’ont pas pu être lus sont temporairement désactivés. Actualisez pour réessayer.</value></data>
   <data name="RazerHeadsetThxSpatialToggle.Header" xml:space="preserve"><value>Mode audio</value></data>
   <data name="RazerHeadsetThxSpatialToggle.OnContent" xml:space="preserve"><value>Spatial</value></data>
