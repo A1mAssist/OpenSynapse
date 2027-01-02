@@ -708,47 +708,57 @@ public sealed partial class RazerHeadsetAudioViewModel
             revertHardware,
             cancellationToken);
 
-    private async Task<bool> SaveHeadsetSettingAsync(
-        Action<HeadsetProfileSettings> edit,
-        Action<HeadsetProfileSettings> revert,
-        Action? revertUi,
-        Func<CancellationToken, Task>? revertHardware,
-        CancellationToken cancellationToken,
-        Action? onRevertHardwareFailed = null)
+    private async Task<bool> SaveHeadsetSettingAsync(Action<HeadsetProfileSettings> edit, Action<HeadsetProfileSettings> revert,
+        Action? revertUi, Func<CancellationToken, Task>? revertHardware,
+        CancellationToken cancellationToken, Action? onRevertHardwareFailed = null)
     {
         var contextChanged = _audioAutoApplyContextCurrent?.Invoke() == false;
         var settings = contextChanged || _getActiveProfile is null || _saveProfileAsync is null
             ? null : ResolveHeadsetProfileSettings();
-        if (!contextChanged && settings is null)
-        {
-            return true;
-        }
-
-        Exception? failure = contextChanged ? new OperationCanceledException() : null;
+        if (!contextChanged && settings is null) return true;
+        (Func<(bool? Enabled, int? Level)> Read, Action<bool?, int?> Write)[] enhancements = settings is null ? [] :
+        [
+            (() => (settings.ThxNormalizationEnabled, settings.ThxNormalizationLevel),
+                (enabled, level) => (settings.ThxNormalizationEnabled, settings.ThxNormalizationLevel) = (enabled, level)),
+            (() => (settings.ThxVoiceClarityEnabled, settings.ThxVoiceClarityLevel),
+                (enabled, level) => (settings.ThxVoiceClarityEnabled, settings.ThxVoiceClarityLevel) = (enabled, level)),
+            (() => (settings.ThxBassBoostEnabled, settings.ThxBassBoostLevel),
+                (enabled, level) => (settings.ThxBassBoostEnabled, settings.ThxBassBoostLevel) = (enabled, level)),
+            (() => (settings.ThxSidetoneEnabled, settings.ThxSidetoneLevel),
+                (enabled, level) => (settings.ThxSidetoneEnabled, settings.ThxSidetoneLevel) = (enabled, level)),
+            (() => (settings.ThxCaptureNormalizationEnabled, settings.ThxCaptureNormalizationLevel),
+                (enabled, level) => (settings.ThxCaptureNormalizationEnabled, settings.ThxCaptureNormalizationLevel) = (enabled, level)),
+            (() => (settings.ThxCaptureVocalClarityEnabled, settings.ThxCaptureVocalClarityLevel),
+                (enabled, level) => (settings.ThxCaptureVocalClarityEnabled, settings.ThxCaptureVocalClarityLevel) = (enabled, level)),
+            (() => (settings.ThxCaptureNoiseReductionEnabled, settings.ThxCaptureNoiseReductionLevel),
+                (enabled, level) => (settings.ThxCaptureNoiseReductionEnabled, settings.ThxCaptureNoiseReductionLevel) = (enabled, level)),
+            (() => (settings.ThxCaptureVoiceGateEnabled, settings.ThxCaptureVoiceGateLevel),
+                (enabled, level) => (settings.ThxCaptureVoiceGateEnabled, settings.ThxCaptureVoiceGateLevel) = (enabled, level)),
+        ];
+        var original = enhancements.Select(item => item.Read()).ToArray();
+        (bool? Enabled, int? Level)[]? edited = null;
+        Exception failure;
         try
         {
-            if (!contextChanged)
-            {
-                edit(settings!);
-                if (!await _saveProfileAsync!(cancellationToken))
-                    failure = new IOException("The headset profile could not be saved.");
-            }
+            if (contextChanged) throw new OperationCanceledException();
+            edit(settings!);
+            edited = enhancements.Select(item => item.Read()).ToArray();
+            if (await _saveProfileAsync!(cancellationToken)) return true;
+            failure = new IOException("The headset profile could not be saved.");
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { failure = new OperationCanceledException(cancellationToken); }
+        catch (Exception exception) { failure = exception; }
+        if (settings is not null)
         {
-            failure = new OperationCanceledException(cancellationToken);
+            var current = enhancements.Select(item => item.Read()).ToArray();
+            edited ??= current;
+            revert(settings);
+            // Hardware rollback values must not become profile overrides or undo unrelated edits.
+            for (var index = 0; index < enhancements.Length; index++)
+                enhancements[index].Write(
+                    original[index].Enabled != edited[index].Enabled ? original[index].Enabled : current[index].Enabled,
+                    original[index].Level != edited[index].Level ? original[index].Level : current[index].Level);
         }
-        catch (Exception exception)
-        {
-            failure = exception;
-        }
-
-        if (failure is null)
-        {
-            return true;
-        }
-
-        if (settings is not null) revert(settings);
         revertUi?.Invoke();
         if (revertHardware is not null)
         {
@@ -757,20 +767,11 @@ public sealed partial class RazerHeadsetAudioViewModel
                 await revertHardware(CancellationToken.None);
                 _confirmAudioRollback?.Invoke();
             }
-            catch
-            {
-                onRevertHardwareFailed?.Invoke();
-                // The save failure is what the user must see; a failed hardware
-                // rollback must not replace it.
-            }
+            // A failed hardware rollback must not replace the save failure.
+            catch { onRevertHardwareFailed?.Invoke(); }
         }
-
         OperationStatusText = string.Empty;
-        if (failure is OperationCanceledException)
-        {
-            throw failure;
-        }
-
+        if (failure is OperationCanceledException) throw failure;
         ErrorText = AppStrings.Text("RazerHidSettingProfileSaveFailed");
         return false;
     }
