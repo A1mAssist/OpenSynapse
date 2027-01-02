@@ -16,18 +16,18 @@
 
 OpenSynapse reads connected devices first, then exposes only the controls resolved for that exact USB device and HID endpoint. It recognizes 389 device IDs across mice, keyboards, laptops, headsets, speakers, microphones, mouse pads, monitors, accessories, and network lighting.
 
-> Current release `v1.8.3` · Windows 11 x64
+> Current release `v1.8.4` · Windows 11 x64
 
 **[Code signing policy](CODE_SIGNING_POLICY.md)** — Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Privacy policy](PRIVACY.md) for local data and network requests.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, or read it in [简体中文](CHANGELOG.zh-CN.md).
 
-### Highlights in 1.8.3
+### Changes in 1.8.4
 
-- See the active DPI on mice that report only a stage table, switch stages on supported models, and keep the display in sync across button presses, reconnects and profile changes.
-- Use software Rapid Trigger and dual-stage input on Huntsman V2 Analog, and assign Joro Fn shortcuts to cycle onboard profiles.
-- Control the cooling pad with its physical buttons and add its strip to Lighting Studio. Blade now applies saved manual fan curves on selection and spends less time waiting for Intel XTU.
-- Restore THX spatial audio after wake or headset reconnection and improve battery text on compact transparent taskbars.
+- Recover DPI and keyboard settings after temporary failures without disabling unrelated controls.
+- Keep headset EQ banks tied to their physical slots and expose supported microphone controls independently of THX.
+- Use multi-zone Naga V3 Pro and Basilisk V4 Pro lighting, with safer profile saving and shutdown recovery.
+- Load device-page sections on demand, customize the interface font and use the shared installation and removal wizard.
 
 ## What it supports
 
@@ -86,7 +86,7 @@ Profiles, logs, and device manifests live in `%LOCALAPPDATA%\A1mAssist\OpenSynap
 
 Exit Razer Synapse before scanning devices so both applications do not contend for the same HID endpoint. OpenSynapse reports access failures and does not terminate Synapse itself.
 
-Version 1.8.3 is **unsigned**. Windows may show an unknown-publisher warning. See the [code signing policy](CODE_SIGNING_POLICY.md).
+Check the release download page for its signing status. Local beta packages are unsigned. See the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Uninstall
 

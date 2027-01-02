@@ -6,6 +6,8 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ## [Unreleased]
 
+## [1.8.4] - 2027-01-02
+
 ### Added
 
 - **Interface font**: choose an installed font under Settings → General or import TTF, OTF or TTC files into your Windows user font library. Changes apply immediately and persist across restarts.
@@ -30,6 +32,10 @@ All notable user-visible changes to OpenSynapse are documented here.
 
 ### Fixed
 
+- **DPI and keyboard recovery**: temporary read failures no longer permanently remove supported controls. Uncertain DPI, polling-rate or gaming-mode writes suspend only the affected setting until a confirmed read restores it. Bluetooth recovery discards stale write acknowledgements without disabling unrelated settings. Matching HID replies with an unsettled checksum are read again within the existing retry budget, without repeating writes.
+- **Multi-zone mouse lighting**: Naga V3 Pro uses its three physical lighting zones and Basilisk V4 Pro uses all seven. Studio preserves linked output identities when sending frames and restoring effects.
+- **Headset EQ and THX**: physical EQ banks retain their onboard-slot ownership. Failed multi-bank replay restores previous curves and selections. THX writes are checked against readback; installing components is kept separate from initialization and profile replay. Supported microphone controls remain available without THX.
+- **OLED and lighting edits**: display operations return to the UI thread. Chroma edits save to the captured device profile and power source rather than whichever profile is selected after a write completes.
 - **Lighting profile recovery**: a temporarily rejected effect, brightness or power command no longer permanently hides that control. A later attempt can retry; genuinely unsupported commands still stay disabled.
 - **Basilisk V3 Pro lighting**: restore hardware brightness controls for the original, 35K and Phantom Green editions, including Spectrum and Wave. Brightness changes no longer depend on software color scaling.
 - **Older device brightness**: restore omitted inherited brightness capabilities for Mamba Chroma (wired and wireless), Tartarus V2, Firefly (2013), Razer Core and Chroma Mug Holder, without granting undeclared controls to other devices.

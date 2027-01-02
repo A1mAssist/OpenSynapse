@@ -16,18 +16,18 @@
 
 OpenSynapse 会先识别已经连接的设备，再按具体 USB 设备和 HID 端点显示能够确认的控制项。当前可识别 389 个设备 ID，覆盖鼠标、键盘、笔记本、耳机、音箱、麦克风、鼠标垫、显示器、配件和网络灯光。
 
-> 当前版本 `v1.8.3` · Windows 11 x64
+> 当前版本 `v1.8.4` · Windows 11 x64
 
 **[代码签名政策（Code signing policy）](CODE_SIGNING_POLICY.md)** — 代码签名由 [SignPath.io](https://signpath.io) 免费提供，证书由 [SignPath Foundation](https://signpath.org) 签发。本机数据与联网请求说明见[隐私政策](PRIVACY.md)。
 
 完整版本记录见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，英文版见 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1.8.3 主要更新
+### 1.8.4 更新内容
 
-- 仅支持读取档位表的鼠标也能显示当前 DPI；支持写入的型号可直接切换档位。改善实体按键切换、重连和配置回放时的同步。
-- 猎魂光蛛 V2 模拟光轴恢复软件快速触发与双段触发；Joro 可将 Fn 组合键绑定到板载配置循环。
-- 压风散热器支持实体键自动接管，灯带可加入灯光工作室。灵刃选择手动曲线即应用，减少 Intel XTU 超时造成的等待。
-- 改善耳机唤醒和重连后的 THX 空间音频恢复，修复窄任务栏透明背景下的电量文字渲染。
+- DPI 与键盘设置在临时失败后可恢复，不再连带禁用其他功能。
+- 耳机 EQ bank 跟随实际板载槽位，支持的麦克风功能不再依赖 THX。
+- 那伽梵蛇 V3 Pro、巴蛇 V4 Pro 支持多灯区输出，完善灯光配置保存与关机恢复。
+- 设备页按需加载，支持自定义界面字体，安装与卸载统一使用新向导。
 
 ## 支持范围
 
@@ -86,7 +86,7 @@ MSI 服务以 `LocalSystem` 运行，使用 `Program Files` 内受保护的应�
 
 扫描设备前请先退出 Razer Synapse，避免两个程序争用同一个 HID 端点。OpenSynapse 会报告访问失败，不会自行结束雷云进程。
 
-1.8.3 **未签名**，Windows 可能提示发布者未知。详见[代码签名政策](CODE_SIGNING_POLICY.md)。
+各版本的签名状态见下载页面，本地 beta 测试包未签名。详见[代码签名政策](CODE_SIGNING_POLICY.md)。
 
 ### 卸载
 

@@ -1,6 +1,6 @@
 # Code signing policy
 
-Last updated: December 23, 2026.
+Last updated: January 2, 2027.
 
 This policy covers Windows binaries and installers published by [OpenSynapse](https://github.com/A1mAssist/OpenSynapse).
 
@@ -8,7 +8,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 ## Signing status
 
-OpenSynapse has been accepted into the SignPath Foundation program and test signing has succeeded. The last recorded certificate check, on December 5, 2026, showed the production certificate as pending. Production signing requires SignPath's setup review and certificate provisioning. Test certificates are self-signed and do not provide Windows publisher trust.
+OpenSynapse has been accepted into the SignPath Foundation program and test signing has succeeded. The certificate check on January 2, 2027 returned `CsrPending` for the production certificate. Version 1.8.4 is unsigned. Production signing requires SignPath's setup review and certificate provisioning. Test certificates are self-signed and do not provide Windows publisher trust.
 
 Check the signing status on the download page for each release. On a production-signed file, Windows must show a valid signature from **SignPath Foundation**, with a timestamp.
 
