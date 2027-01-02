@@ -315,17 +315,22 @@ public sealed partial class RazerChromaViewModel
     [ProfileSetting("chroma.wireless-argb", DeviceCategory.Lighting)]
     public async Task ApplyWirelessArgbAsync(CancellationToken cancellationToken = default)
     {
+        var target = CaptureLightingEdit();
         if (_wirelessArgbConnection is not { } connection ||
             _wirelessArgb is not { } service ||
-            !BeginOperation())
+            !CanWriteLighting(target) || !BeginOperation())
         {
             return;
         }
 
         var previousLayoutIndex = _selectedWirelessArgbLayoutIndex;
+        if (_wirelessArgbAdvancedSupported) SyncWirelessLayoutFromPorts();
+        var layout = BuildWirelessProfileLayout();
         var previousCounts = _wirelessCounts
             .Select(counts => counts.ToArray())
             .ToArray();
+        var frames = _wirelessArgbAdvancedSupported
+            ? BuildWirelessFrames(previousLayoutIndex, previousCounts[previousLayoutIndex]) : null;
         var previousColors = _wirelessColors
             .Select(layout => layout.Select(port => port.ToArray()).ToArray())
             .ToArray();
@@ -342,52 +347,49 @@ public sealed partial class RazerChromaViewModel
         {
             try
             {
-                previousEffect = await OpenService().ReadStateAsync(cancellationToken).ConfigureAwait(false);
+                previousEffect = await OpenService().ReadStateAsync(cancellationToken);
             }
             catch (Exception exception) when (IsExpectedException(exception))
             {
                 _diagnostic?.Invoke($"wireless-argb previous effect unavailable: {exception.Message}");
             }
 
+            if (!CanWriteLighting(target)) return;
             if (_wirelessArgbAdvancedSupported)
             {
-                SyncWirelessLayoutFromPorts();
-                var counts = _wirelessCounts[_selectedWirelessArgbLayoutIndex].ToArray();
-                var frames = BuildWirelessFrames(_selectedWirelessArgbLayoutIndex, counts);
-                await OpenService().SetCustomFrameModeAsync(cancellationToken).ConfigureAwait(false);
+                var counts = previousCounts[previousLayoutIndex];
+                await OpenService().SetCustomFrameModeAsync(cancellationToken);
                 wroteCustomMode = true;
+                if (!CanWriteLighting(target)) return;
                 layoutWriteAttempted = true;
-                await service.ApplyLayoutAsync(connection, counts, frames, cancellationToken)
-                    .ConfigureAwait(false);
+                await service.ApplyLayoutAsync(connection, counts, frames!, cancellationToken);
             }
             else
             {
-                await OpenService().SetCustomFrameModeAsync(cancellationToken).ConfigureAwait(false);
+                await OpenService().SetCustomFrameModeAsync(cancellationToken);
                 wroteCustomMode = true;
+                if (!CanWriteLighting(target)) return;
                 simpleWriteAttempted = true;
                 foreach (var port in WirelessArgbPorts)
                 {
+                    if (!CanWriteLighting(target)) return;
+                    var color = previousSimpleColors[port.Index];
                     await service.SetPortColorAsync(
                         connection,
                         port.Index,
-                        new RazerHidColor(port.Color.R, port.Color.G, port.Color.B),
-                        cancellationToken).ConfigureAwait(false);
+                        new RazerHidColor(color.R, color.G, color.B), cancellationToken);
                 }
             }
 
-            var layout = BuildWirelessProfileLayout();
-            if (!await PeripheralProfileStore.SaveAsync(
-                    _getProfile?.Invoke(),
-                    _saveProfile,
-                    ProfileDeviceKey,
+            if (!await SaveLightingAsync(target,
                     device =>
                     {
                         device.Chroma ??= new ChromaProfileSettings();
                         device.Chroma.WirelessArgb ??= new ChromaWirelessArgbProfileSettings();
                         device.Chroma.WirelessArgb.CustomFrameActive = true;
                         device.Chroma.WirelessArgb.IsStripMode =
-                            _selectedWirelessArgbLayoutIndex == WirelessStripLayout;
-                        if (_selectedWirelessArgbLayoutIndex == WirelessStripLayout)
+                            previousLayoutIndex == WirelessStripLayout;
+                        if (previousLayoutIndex == WirelessStripLayout)
                         {
                             device.Chroma.WirelessArgb.Strip = layout;
                         }
@@ -396,12 +398,13 @@ public sealed partial class RazerChromaViewModel
                             device.Chroma.WirelessArgb.Fan = layout;
                         }
                     },
-                    cancellationToken).ConfigureAwait(false))
+                    cancellationToken))
             {
                 throw new InvalidOperationException(
                     AppStrings.Text("RazerHidSettingProfileSaveFailed"));
             }
 
+            if (!target.IsCurrent()) return;
             if (!_wirelessArgbAdvancedSupported)
             {
                 _lastValidWirelessSimpleColors = WirelessArgbPorts
@@ -412,31 +415,9 @@ public sealed partial class RazerChromaViewModel
             ErrorText = string.Empty;
             OperationStatusText = AppStrings.Text("BlackSharkSaved");
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            if (layoutWriteAttempted || simpleWriteAttempted)
-            {
-                await RestoreWirelessSnapshotAsync(
-                    connection,
-                    service,
-                    previousLayoutIndex,
-                    previousCounts,
-                    previousColors,
-                    previousInitialized,
-                    previousValidLayout,
-                    previousSimpleColors,
-                    previousValidSimpleColors,
-                    previousEffect).ConfigureAwait(false);
-            }
-            else if (wroteCustomMode)
-            {
-                await RestoreWirelessEffectAsync(previousEffect).ConfigureAwait(false);
-            }
-
-            OperationStatusText = string.Empty;
-        }
         catch (Exception exception) when (exception is OperationCanceledException || IsExpectedException(exception))
         {
+            if (!target.IsCurrent()) return;
             if (layoutWriteAttempted || simpleWriteAttempted)
             {
                 await RestoreWirelessSnapshotAsync(
@@ -449,15 +430,19 @@ public sealed partial class RazerChromaViewModel
                     previousValidLayout,
                     previousSimpleColors,
                     previousValidSimpleColors,
-                    previousEffect).ConfigureAwait(false);
+                    previousEffect, target.IsCurrent);
             }
             else if (wroteCustomMode)
             {
-                await RestoreWirelessEffectAsync(previousEffect).ConfigureAwait(false);
+                await RestoreWirelessEffectAsync(previousEffect, target.IsCurrent);
             }
 
-            ErrorText = exception.Message;
-            OperationStatusText = string.Empty;
+            if (target.IsCurrent())
+            {
+                ErrorText = exception is OperationCanceledException && cancellationToken.IsCancellationRequested
+                    ? string.Empty : exception.Message;
+                OperationStatusText = string.Empty;
+            }
         }
         finally
         {
@@ -1003,8 +988,9 @@ public sealed partial class RazerChromaViewModel
         RazerWirelessArgbLayout? previousValidLayout,
         Color[] previousSimpleColors,
         Color[]? previousValidSimpleColors,
-        RazerChromaStandardState? previousEffect)
+        RazerChromaStandardState? previousEffect, Func<bool>? isCurrent = null)
     {
+        if (isCurrent?.Invoke() == false) return;
         try
         {
             if (_wirelessArgbAdvancedSupported)
@@ -1019,7 +1005,7 @@ public sealed partial class RazerChromaViewModel
                                 connection,
                                 previousValidLayout.LedCounts,
                                 previousValidLayout.Frames,
-                                CancellationToken.None).ConfigureAwait(false);
+                                CancellationToken.None);
                         }
                         catch (Exception exception) when (
                             exception is OperationCanceledException || IsExpectedException(exception))
@@ -1036,7 +1022,7 @@ public sealed partial class RazerChromaViewModel
                 }
                 finally
                 {
-                    await RestoreWirelessEffectAsync(previousEffect).ConfigureAwait(false);
+                    await RestoreWirelessEffectAsync(previousEffect, isCurrent);
                 }
             }
             else
@@ -1049,7 +1035,7 @@ public sealed partial class RazerChromaViewModel
                             connection,
                             service,
                             restoreColors,
-                            CancellationToken.None).ConfigureAwait(false);
+                            CancellationToken.None, isCurrent);
                         _lastValidWirelessSimpleColors = restoreColors.ToArray();
                     }
                     else
@@ -1060,7 +1046,7 @@ public sealed partial class RazerChromaViewModel
                 }
                 finally
                 {
-                    await RestoreWirelessEffectAsync(previousEffect).ConfigureAwait(false);
+                    await RestoreWirelessEffectAsync(previousEffect, isCurrent);
                 }
             }
         }
@@ -1071,7 +1057,7 @@ public sealed partial class RazerChromaViewModel
         }
         finally
         {
-            RestoreWirelessUiSnapshot(
+            if (isCurrent?.Invoke() != false) RestoreWirelessUiSnapshot(
                 previousLayoutIndex,
                 previousCounts,
                 previousColors,
@@ -1162,7 +1148,7 @@ public sealed partial class RazerChromaViewModel
         RazerWirelessArgbConnection connection,
         RazerWirelessArgbService service,
         IReadOnlyList<Color> colors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<bool>? isCurrent = null)
     {
         if (colors.Count != RazerWirelessArgbProtocol.PortCount)
         {
@@ -1171,6 +1157,7 @@ public sealed partial class RazerChromaViewModel
 
         for (var port = 0; port < colors.Count; port++)
         {
+            if (isCurrent?.Invoke() == false) return;
             var color = colors[port];
             await service.SetPortColorAsync(
                 connection,
@@ -1245,9 +1232,9 @@ public sealed partial class RazerChromaViewModel
         return true;
     }
 
-    private async Task RestoreWirelessEffectAsync(RazerChromaStandardState? previousEffect)
+    private async Task RestoreWirelessEffectAsync(RazerChromaStandardState? previousEffect, Func<bool>? isCurrent = null)
     {
-        if (previousEffect?.Effect is not { } effect ||
+        if (isCurrent?.Invoke() == false || previousEffect?.Effect is not { } effect ||
             effect == RazerChromaEffect.CustomFrame)
         {
             return;

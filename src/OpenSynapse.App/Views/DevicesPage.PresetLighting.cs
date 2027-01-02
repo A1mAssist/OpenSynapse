@@ -76,10 +76,12 @@ public sealed partial class DevicesPage
                 break;
             case "chroma":
                 new PresetLightingEdit<RazerChromaViewModel>(queue, () => Model()?.Accessories.SelectedChroma,
-                    device => device.ApplyEffectAsync(Lifetime), Suspend, _ => _deviceSelectionRevision)
+                    device => device.ApplyEffectAsync(Lifetime),
+                    device => device.CanTakeOverLighting ? Suspend(device) : Task.CompletedTask,
+                    device => (_deviceSelectionRevision, device.LightingAutoApplyContext))
                     .Bind(ChromaLightingEffect, ChromaPrimaryColor, ChromaSecondaryColor);
                 new PresetLightingEdit<RazerChromaViewModel>(queue, () => Model()?.Accessories.SelectedChroma,
-                    device => device.ApplyBrightnessAsync(Lifetime), scope: _ => _deviceSelectionRevision).Bind(ChromaLightingBrightness);
+                    device => device.ApplyBrightnessAsync(Lifetime), scope: device => (_deviceSelectionRevision, device.LightingAutoApplyContext)).Bind(ChromaLightingBrightness);
                 break;
             case "awbleheadset":
                 new PresetLightingEdit<RazerAwBleHeadsetViewModel>(queue, () => Model()?.SelectedAwBleHeadset,

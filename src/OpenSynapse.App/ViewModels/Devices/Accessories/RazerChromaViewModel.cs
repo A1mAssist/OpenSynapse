@@ -400,6 +400,9 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
     public async Task ApplyBrightnessAsync(CancellationToken cancellationToken = default)
     {
         if (IsBusy) return;
+        var target = CaptureLightingEdit();
+        if (!CanWriteLighting(target)) return;
+        var desired = (int)Math.Round(Brightness);
         var previousUi = Brightness;
         byte? previousHardware = null;
         try
@@ -414,7 +417,6 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
         {
         }
 
-        var desired = (int)Math.Round(Brightness);
         await RunWriteAsync(
             (service, token) => service.SetBrightnessAsync((byte)desired, token),
             cancellationToken,
@@ -426,12 +428,15 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
             previousHardware is { } previous
                 ? (service, token) => service.SetBrightnessAsync(previous, token)
                 : null,
-            () => Brightness = previousUi);
+            () => Brightness = previousUi, target);
     }
 
     [ProfileSetting("chroma.effect", DeviceCategory.Lighting)]
     public async Task ApplyEffectAsync(CancellationToken cancellationToken = default)
     {
+        if (IsBusy) return;
+        var target = CaptureLightingEdit();
+        if (!CanWriteLighting(target)) return;
         var previousIndex = SelectedLightingEffectIndex;
         var previousPrimary = PrimaryColor;
         var previousSecondary = SecondaryColor;
@@ -440,8 +445,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
         {
             try
             {
-                previousWirelessState = await OpenService().ReadStateAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                previousWirelessState = await OpenService().ReadStateAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -453,12 +457,12 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
             }
         }
 
-        var effect = Effects[SelectedLightingEffectIndex];
+        var effect = Effects[previousIndex];
         var colors = effect switch
         {
-            RazerChromaEffect.Static => new byte[] { PrimaryColor.R, PrimaryColor.G, PrimaryColor.B },
+            RazerChromaEffect.Static => new byte[] { previousPrimary.R, previousPrimary.G, previousPrimary.B },
             RazerChromaEffect.Breathing or RazerChromaEffect.Starlight =>
-                [PrimaryColor.R, PrimaryColor.G, PrimaryColor.B, SecondaryColor.R, SecondaryColor.G, SecondaryColor.B],
+                [previousPrimary.R, previousPrimary.G, previousPrimary.B, previousSecondary.R, previousSecondary.G, previousSecondary.B],
             _ => [],
         };
 
@@ -485,8 +489,8 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
             {
                 device.Chroma ??= new ChromaProfileSettings();
                 device.Chroma.Effect = effect.ToString();
-                device.Chroma.PrimaryColor = ToHex(PrimaryColor);
-                device.Chroma.SecondaryColor = ToHex(SecondaryColor);
+                device.Chroma.PrimaryColor = ToHex(previousPrimary);
+                device.Chroma.SecondaryColor = ToHex(previousSecondary);
                 if (RazerChromaStandardService.IsWirelessArgbProduct(_connection.ProductId) &&
                     device.Chroma.WirelessArgb is { } wirelessArgb)
                 {
@@ -499,7 +503,7 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
                 SelectedLightingEffectIndex = previousIndex;
                 PrimaryColor = previousPrimary;
                 SecondaryColor = previousSecondary;
-            });
+            }, target);
 
         byte[] PreviousColors() => Effects[previousIndex] switch
         {
@@ -536,11 +540,15 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
     public async Task ApplyArgbFrameAsync(CancellationToken cancellationToken = default)
     {
         if (_specialLighting is null || _argbConnection is not { } connection) return;
-        if (!BeginOperation()) return;
-        var port = _selectedArgbPortIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var document = _getProfile?.Invoke();
+        var target = CaptureLightingEdit();
+        if (!CanWriteLighting(target) || !BeginOperation()) return;
+        var portIndex = (byte)_selectedArgbPortIndex;
+        var port = portIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var colors = _argbPortColors[portIndex][.._argbLedCount]
+            .Select(color => new RazerHidColor(color.R, color.G, color.B)).ToArray();
+        var document = target.ResolveProfile();
         var previousFrame = document is not null &&
-            document.Devices.TryGetValue(ProfileDeviceKey, out var previousDevice)
+            document.Devices.TryGetValue(target.DeviceKey, out var previousDevice)
             ? previousDevice.Chroma?.ArgbFrames?.GetValueOrDefault(port)
             : null;
         try
@@ -556,19 +564,14 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
                 _diagnostic?.Invoke($"chroma custom frame mode: {exception.Message}");
             }
 
-            var colors = _argbPortColors[_selectedArgbPortIndex][.._argbLedCount]
-                .Select(color => new RazerHidColor(color.R, color.G, color.B))
-                .ToArray();
+            if (!CanWriteLighting(target)) return;
             await _specialLighting.SetArgbFrameAsync(
                 connection,
-                (byte)_selectedArgbPortIndex,
+                portIndex,
                 colors,
                 cancellationToken);
             var encoded = EncodeArgbFrame(colors);
-            if (!await PeripheralProfileStore.SaveAsync(
-                    _getProfile?.Invoke(),
-                    _saveProfile,
-                    ProfileDeviceKey,
+            if (!await SaveLightingAsync(target,
                     device =>
                     {
                         device.Chroma ??= new ChromaProfileSettings();
@@ -578,21 +581,28 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
                     },
                     cancellationToken))
             {
-                await RestoreArgbFrameAsync(connection, (byte)_selectedArgbPortIndex, previousFrame);
+                if (!target.IsCurrent()) return;
+                await RestoreArgbFrameAsync(connection, portIndex, previousFrame);
                 throw new InvalidOperationException(
                     AppStrings.Text("RazerHidSettingProfileSaveFailed"));
             }
 
-            ErrorText = string.Empty;
-            OperationStatusText = AppStrings.Text("BlackSharkSaved");
+            if (target.IsCurrent())
+            {
+                ErrorText = string.Empty;
+                OperationStatusText = AppStrings.Text("BlackSharkSaved");
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception exception) when (IsExpectedException(exception))
         {
-            ErrorText = exception.Message;
-            OperationStatusText = string.Empty;
+            if (target.IsCurrent())
+            {
+                ErrorText = exception.Message;
+                OperationStatusText = string.Empty;
+            }
         }
         finally
         {
@@ -645,58 +655,6 @@ public sealed partial class RazerChromaViewModel : INotifyPropertyChanged, IAsyn
 
     private RazerChromaStandardService OpenService() => new(new RazerFeatureTransport(), _connection.DevicePath, TimeSpan.FromMilliseconds(20), _diagnostic, _connection.Channel, _connection.ProductId);
 
-    private async Task RunWriteAsync(
-        Func<RazerChromaStandardService, CancellationToken, Task> write,
-        CancellationToken cancellationToken,
-        Action<DeviceProfileSettings>? mutateProfile = null,
-        Func<RazerChromaStandardService, CancellationToken, Task>? rollbackHardware = null,
-        Action? rollbackUi = null)
-    {
-        if (!BeginOperation()) return;
-        try
-        {
-            await write(OpenService(), cancellationToken);
-            if (mutateProfile is not null &&
-                !await PeripheralProfileStore.SaveAsync(
-                    _getProfile?.Invoke(),
-                    _saveProfile,
-                    ProfileDeviceKey,
-                    mutateProfile,
-                    cancellationToken))
-            {
-                rollbackUi?.Invoke();
-                if (rollbackHardware is not null)
-                {
-                    try
-                    {
-                        await rollbackHardware(OpenService(), CancellationToken.None);
-                    }
-                    catch (Exception exception) when (IsExpectedException(exception))
-                    {
-                        // The save failure is the actionable error; a restore failure only loses the old look.
-                    }
-                }
-
-                throw new InvalidOperationException(
-                    AppStrings.Text("RazerHidSettingProfileSaveFailed"));
-            }
-
-            ErrorText = string.Empty;
-            OperationStatusText = AppStrings.Text("BlackSharkSaved");
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception) when (IsExpectedException(exception))
-        {
-            ErrorText = exception.Message;
-            OperationStatusText = string.Empty;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
 
     private bool BeginOperation()
     {
