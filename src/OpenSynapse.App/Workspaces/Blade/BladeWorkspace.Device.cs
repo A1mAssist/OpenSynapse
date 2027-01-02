@@ -75,20 +75,10 @@ public sealed partial class BladeWorkspace
         await RevertHyperBoostAfterPadLossAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// A HyperBoost entry that needed the pad must not keep running unmanaged once the
-    /// pad stops answering: either roll back to the previous mode, or — when the user
-    /// accepted pad-less HyperBoost — hand the airflow back to the laptop fans.
-    /// This runs inside the refresh gate, so the write can go straight to the reader.
-    /// </summary>
+    // The refresh gate owns this write: pin laptop fans after pad loss or leave HyperBoost.
     private async Task RevertHyperBoostAfterPadLossAsync(CancellationToken cancellationToken)
     {
-        if (_blade._confirmedBladePerformanceModeIndex < 0 ||
-            _blade.PerformanceModes[_blade._confirmedBladePerformanceModeIndex] !=
-                BladePerformanceMode.Hyperboost)
-        {
-            return;
-        }
+        if (_blade.ConfirmedPerformanceMode != BladePerformanceMode.Hyperboost) return;
 
         if (PadlessHyperBoostAllowed)
         {
