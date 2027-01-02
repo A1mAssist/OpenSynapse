@@ -468,43 +468,57 @@ public sealed partial class BladeWorkspace
                 BladeModelCapabilities.RequiresAutomaticFanControl(
                     _blade._bladeProductId, fromMode);
             CompletePerformanceModeUi(version, actual, visible: IsSelectedPerformancePowerActive);
+            // The mode already changed: finish independent recovery steps before reporting failures.
+            var failures = new List<Exception>();
+            async Task RestoreAsync(Func<Task> restore)
+            {
+                try { await restore(); }
+                catch (Exception error) when (RuntimeErrors.IsExpected(error)) { failures.Add(error); }
+            }
             if (!BladeModelCapabilities.RequiresAutomaticFanControl(
                     _blade._bladeProductId, actual))
             {
-                await _fan().ReapplyAfterPerformanceModeChangeAsync(cancellationToken);
+                await RestoreAsync(() => _fan().ReapplyAfterPerformanceModeChangeAsync(cancellationToken));
             }
-            await ReapplyCustomMaxFanAsync(actual, cancellationToken);
+            await RestoreAsync(() => ReapplyCustomMaxFanAsync(actual, cancellationToken));
             var clearedFan = ClearFixedFanWhenLeavingCustom(actual, target);
             // The EC applies the mode's own levels when the fan write touches the mode
             // byte, so the profile's Custom levels must be the last write of the switch.
-            await ReapplyCustomPowerLevelsAsync(cancellationToken);
-            try
+            await RestoreAsync(() => ReapplyCustomPowerLevelsAsync(cancellationToken));
+            await RestoreAsync(async () =>
             {
-                await BladePerformanceProfileEdit.SaveModeAsync(target, (byte)actual, SaveProfileAsync,
-                    cancellationToken, AppStrings.Text("Text_CC12A6F5"));
-            }
-            catch
-            {
-                (target.FanMode, target.FanTargetRpm, target.FanCurve) = previousFan;
-                RequestDeviceRefresh();
-                throw;
-            }
-            if (clearedFan && ReferenceEquals(target, EditablePerformanceProfile)) _fan().ClearPendingMode();
+                try
+                {
+                    await BladePerformanceProfileEdit.SaveModeAsync(target, (byte)actual, SaveProfileAsync,
+                        cancellationToken, AppStrings.Text("Text_CC12A6F5"));
+                }
+                catch
+                {
+                    (target.FanMode, target.FanTargetRpm, target.FanCurve) = previousFan;
+                    RequestDeviceRefresh();
+                    throw;
+                }
+                if (clearedFan && ReferenceEquals(target, EditablePerformanceProfile)) _fan().ClearPendingMode();
+            });
             if (leavingHyperBoost && BladeDescriptor is { } resumedBlade &&
                 !BladeModelCapabilities.RequiresAutomaticFanControl(
                     _blade._bladeProductId, actual))
             {
                 // The runtime was suspended when HyperBoost took ownership; restore the
                 // profile's saved fixed speed or curve now that the preset has left.
-                var resumed = await _fan().ApplyProfileAsync(
-                    resumedBlade, CurrentPowerSource, cancellationToken,
-                    effectivePerformanceMode: actual);
-                if (resumed.Error is not null) throw new InvalidOperationException(resumed.Error);
+                await RestoreAsync(async () =>
+                {
+                    var resumed = await _fan().ApplyProfileAsync(
+                        resumedBlade, CurrentPowerSource, cancellationToken,
+                        effectivePerformanceMode: actual);
+                    if (resumed.Error is not null) throw new InvalidOperationException(resumed.Error);
+                });
             }
             if (source != PerformanceRequest.Cycle) RequestDeviceRefresh();
-            applied = actual == requested;
-            if (applied && version == PerformanceModeEditVersion)
+            if (actual == requested && version == PerformanceModeEditVersion)
                 PerformanceModeChangedByUser?.Invoke(actual);
+            if (failures.Count > 0) throw new AggregateException(failures);
+            applied = actual == requested;
         }, cancellationToken, () => RestorePerformanceModeUi(version));
         return applied;
     }
@@ -701,7 +715,8 @@ public sealed partial class BladeWorkspace
         BladePerformanceMode actual,
         CancellationToken cancellationToken)
     {
-        if (actual != BladePerformanceMode.Custom || !_blade.SupportsMaxFan) return;
+        if (actual != BladePerformanceMode.Custom || !_blade.SupportsMaxFan ||
+            PowerModeRejected || LastTelemetry is not { BladeHidContended: false, BladeMaxFanMode: not null }) return;
         var profile = ResolvedPerformanceProfile(CurrentPowerSource);
         var manualFan = profile.ResolvedFanControlMode is
             BladeFanControlMode.Curve or BladeFanControlMode.Fixed;
