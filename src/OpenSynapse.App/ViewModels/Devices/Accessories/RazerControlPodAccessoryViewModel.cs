@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using OpenSynapse.Core.Profiles;
 using OpenSynapse.Windows.Devices;
@@ -16,6 +17,7 @@ public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyC
     private readonly ushort _productId;
     private readonly Action<string>? _diagnostic;
     private readonly Func<CancellationToken, Task<IRazerOledService?>> _connect;
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
     private IRazerOledService? _service;
     private bool _isConnected;
     private bool _isBusy;
@@ -279,13 +281,16 @@ public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyC
         AppStrings.Text("AccessoryControlPodDirectionInverted"),
     ];
 
-    internal async Task RefreshAsync(CancellationToken cancellationToken = default)
+    internal Task RefreshAsync(CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => RefreshCoreAsync(cancellationToken));
+
+    private async Task RefreshCoreAsync(CancellationToken cancellationToken)
     {
         if (IsBusy) return;
         IsBusy = true;
         try
         {
-            _service ??= await _connect(cancellationToken).ConfigureAwait(false);
+            _service ??= await _connect(cancellationToken);
             if (_service is null)
             {
                 _isConnected = false;
@@ -294,7 +299,7 @@ public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyC
                 return;
             }
 
-            var state = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(false);
+            var state = await _service.ReadStateAsync(cancellationToken);
             _hasBrightness = state.Brightness is >= 0 and <= 100;
             _hasDirection = state.RollerDirection is 0 or 1;
             _hasLowBattery = state.LowBatteryPercent is >= 0 and <= 100;
@@ -319,7 +324,7 @@ public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyC
             if (_hasHomeItem) _homeScreenActiveItem = state.HomeScreenActiveItem!.Value;
             _loadedState = state;
             ApplyKrakenOptions(state);
-            await RefreshAdvancedAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshAdvancedAsync(cancellationToken);
             _isConnected = _hasBrightness || _hasDirection || _hasLowBattery ||
                 _hasLanguage || _hasTimeToHome || _hasTimeToDim ||
                 _hasScreensaver || _hasHomeItem || HasAdvancedState;
@@ -341,11 +346,22 @@ public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyC
     }
 
     [NotProfileScoped]
-    internal async Task ApplyAsync(CancellationToken cancellationToken = default)
-    {
-        if (!CanEdit || _service is null || _loadedState is null) return;
-        await ApplyOledTransactionAsync(cancellationToken).ConfigureAwait(false);
-    }
+    internal Task ApplyAsync(CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => !CanEdit || _service is null || _loadedState is null
+            ? Task.CompletedTask : ApplyOledTransactionCoreAsync(cancellationToken));
+
+    [NotProfileScoped]
+    internal Task ApplyOledTransactionAsync(CancellationToken cancellationToken) =>
+        RunOnUiThreadAsync(() => ApplyOledTransactionCoreAsync(cancellationToken));
+
+    [NotProfileScoped]
+    internal Task ApplyPersistedProfileAsync(
+        HeadsetProfileSettings settings,
+        CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => ApplyPersistedProfileCoreAsync(settings, cancellationToken));
+
+    internal Task PublishSystemInformationAsync(CancellationToken cancellationToken = default) =>
+        RunOnUiThreadAsync(() => PublishSystemInformationCoreAsync(cancellationToken));
 
     private void ApplyKrakenOptions(RazerControlPodState state)
     {
@@ -431,6 +447,22 @@ public sealed partial class RazerControlPodAccessoryViewModel : INotifyPropertyC
         exception is IOException or InvalidDataException or InvalidOperationException or
             NotSupportedException or TimeoutException or UnauthorizedAccessException or
             System.ComponentModel.Win32Exception or ArgumentException;
+
+    private Task RunOnUiThreadAsync(Func<Task> action)
+    {
+        if (_dispatcher is null || _dispatcher.HasThreadAccess) return action();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Complete only after the operation's cancellation recovery and UI cleanup finish.
+        if (!_dispatcher.TryEnqueue(async () =>
+        {
+            try { await action(); completion.TrySetResult(); }
+            catch (OperationCanceledException exception) { completion.TrySetCanceled(exception.CancellationToken); }
+            catch (Exception exception) { completion.TrySetException(exception); }
+        }))
+            completion.TrySetException(new InvalidOperationException(
+                "The OLED UI dispatcher is unavailable."));
+        return completion.Task;
+    }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new(propertyName));

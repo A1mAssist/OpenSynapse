@@ -311,7 +311,7 @@ public sealed partial class RazerControlPodAccessoryViewModel
         }
         try
         {
-            var state = await _service.ReadAdvancedStateAsync(cancellationToken).ConfigureAwait(false);
+            var state = await _service.ReadAdvancedStateAsync(cancellationToken);
             if (state.HomeScreenParameter is { Length: > 0 } raw)
             {
                 try
@@ -758,8 +758,7 @@ public sealed partial class RazerControlPodAccessoryViewModel
         }
     }
 
-    [NotProfileScoped]
-    internal async Task ApplyOledTransactionAsync(CancellationToken cancellationToken)
+    private async Task ApplyOledTransactionCoreAsync(CancellationToken cancellationToken)
     {
         if (!_isKraken || _service is null) return;
         IsBusy = true;
@@ -771,21 +770,20 @@ public sealed partial class RazerControlPodAccessoryViewModel
         var writesStarted = false;
         try
         {
-            previousBasic = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(false);
-            previousAdvanced = await _service.ReadAdvancedStateAsync(cancellationToken).ConfigureAwait(false);
+            previousBasic = await _service.ReadStateAsync(cancellationToken);
+            previousAdvanced = await _service.ReadAdvancedStateAsync(cancellationToken);
             previousUi = CaptureHardwareSnapshot(previousBasic, previousAdvanced);
             target = CaptureCurrentSelections();
             homePayload = PrepareTarget(target, previousBasic, previousAdvanced);
             writesStarted = true;
-            await WriteBasicChangesAsync(previousBasic, target, cancellationToken).ConfigureAwait(false);
-            await WriteAdvancedChangesAsync(previousAdvanced, target, homePayload, cancellationToken)
-                .ConfigureAwait(false);
+            await WriteBasicChangesAsync(previousBasic, target, cancellationToken);
+            await WriteAdvancedChangesAsync(previousAdvanced, target, homePayload, cancellationToken);
             if (PersistSettings is not null)
             {
                 var saved = await PersistSettings(
                     settings => settings.KrakenOled =
                         OledProfileSettings.Merge(settings.KrakenOled, target),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken);
                 if (!saved) throw new IOException(AppStrings.Text("RazerHidSettingProfileSaveFailed"));
             }
             _loadedState = MergeBasicState(previousBasic, target);
@@ -799,16 +797,14 @@ public sealed partial class RazerControlPodAccessoryViewModel
         {
             if (writesStarted && previousBasic is not null && previousAdvanced is not null &&
                 target is not null)
-                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload)
-                    .ConfigureAwait(false);
+                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload);
             if (previousUi is not null) RestoreUi(previousUi, previousBasic, previousAdvanced);
         }
         catch (Exception exception) when (IsExpected(exception))
         {
             if (writesStarted && previousBasic is not null && previousAdvanced is not null &&
                 target is not null)
-                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload)
-                    .ConfigureAwait(false);
+                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload);
             if (previousUi is not null) RestoreUi(previousUi, previousBasic, previousAdvanced);
             ErrorText = exception.Message;
             StatusText = string.Empty;
@@ -836,10 +832,8 @@ public sealed partial class RazerControlPodAccessoryViewModel
         OnPropertyChanged(string.Empty);
     }
 
-    [NotProfileScoped]
-    internal async Task ApplyPersistedProfileAsync(
-        HeadsetProfileSettings settings,
-        CancellationToken cancellationToken = default)
+    private async Task ApplyPersistedProfileCoreAsync(
+        HeadsetProfileSettings settings, CancellationToken cancellationToken)
     {
         if (!_isKraken || _service is null || settings.KrakenOled is not { } saved) return;
         IsBusy = true;
@@ -852,14 +846,13 @@ public sealed partial class RazerControlPodAccessoryViewModel
         var succeeded = false;
         try
         {
-            previousBasic = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(false);
-            previousAdvanced = await _service.ReadAdvancedStateAsync(cancellationToken).ConfigureAwait(false);
+            previousBasic = await _service.ReadStateAsync(cancellationToken);
+            previousAdvanced = await _service.ReadAdvancedStateAsync(cancellationToken);
             previousUi = CaptureHardwareSnapshot(previousBasic, previousAdvanced);
             homePayload = PrepareTarget(target, previousBasic, previousAdvanced);
             writesStarted = true;
-            await WriteBasicChangesAsync(previousBasic, target, cancellationToken).ConfigureAwait(false);
-            await WriteAdvancedChangesAsync(previousAdvanced, target, homePayload, cancellationToken)
-                .ConfigureAwait(false);
+            await WriteBasicChangesAsync(previousBasic, target, cancellationToken);
+            await WriteAdvancedChangesAsync(previousAdvanced, target, homePayload, cancellationToken);
             _loadedState = MergeBasicState(previousBasic, target);
             ApplyKrakenOptions(_loadedState);
             LoadBasicUi(target);
@@ -870,16 +863,14 @@ public sealed partial class RazerControlPodAccessoryViewModel
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             if (writesStarted && previousBasic is not null && previousAdvanced is not null)
-                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload)
-                    .ConfigureAwait(false);
+                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload);
             if (previousUi is not null) RestoreUi(previousUi, previousBasic, previousAdvanced);
             throw;
         }
         catch (Exception exception) when (IsExpected(exception))
         {
             if (writesStarted && previousBasic is not null && previousAdvanced is not null)
-                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload)
-                    .ConfigureAwait(false);
+                await RestoreHardwareAsync(previousBasic, previousAdvanced, target, homePayload);
             if (previousUi is not null) RestoreUi(previousUi, previousBasic, previousAdvanced);
             ErrorText = exception.Message;
         }
@@ -891,7 +882,7 @@ public sealed partial class RazerControlPodAccessoryViewModel
         if (succeeded)
         {
             _advancedError = string.Empty;
-            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshAsync(cancellationToken);
         }
     }
 
@@ -922,18 +913,18 @@ public sealed partial class RazerControlPodAccessoryViewModel
         if (settings.HomeScreenActiveItem is { } active) HomeScreenActiveItem = active;
     }
 
-    internal async Task PublishSystemInformationAsync(CancellationToken cancellationToken = default)
+    private async Task PublishSystemInformationCoreAsync(CancellationToken cancellationToken)
     {
         if (!_isKraken || _service is null || PerformanceMonitor is null || !CanEdit) return;
         IsBusy = true;
         try
         {
-            var snapshot = await PerformanceMonitor.SampleAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = await PerformanceMonitor.SampleAsync(cancellationToken);
             var temperatureUnit = (byte)AdvancedSystemInfoTemperatureFormatIndex;
             var timeFormat = OledDisplayOptions.ToTimeFormatWire(AdvancedSystemInfoTimeFormatIndex);
             var payload = RazerOledProfileCodec.BuildSystemInformation(
                 snapshot, laptopBatteryPercent: null, temperatureUnit, (byte)timeFormat);
-            await _service.SetSystemInformationAsync(payload, cancellationToken).ConfigureAwait(false);
+            await _service.SetSystemInformationAsync(payload, cancellationToken);
             StatusText = AppStrings.Text("BlackSharkSaved");
             ErrorText = string.Empty;
         }
