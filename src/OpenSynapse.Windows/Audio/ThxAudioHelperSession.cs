@@ -81,7 +81,7 @@ internal sealed class ThxAudioHelperSession
                 _ => false,
             };
             return ThxHeadsetHelperSession.CompleteOperation(accepted, request.Operation,
-                ReadState(profile, endpoint, device));
+                ReadState(profile, endpoint, device), request.Enabled);
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or InvalidDataException or ArgumentException or JsonException)

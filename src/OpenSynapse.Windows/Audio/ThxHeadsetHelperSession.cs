@@ -52,7 +52,7 @@ internal sealed class ThxHeadsetHelperSession
                 _ => false,
             };
             return CompleteOperation(accepted, request.Operation,
-                ReadState(profile, request.ContainerId));
+                ReadState(profile, request.ContainerId), request.Enabled);
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or InvalidDataException or ArgumentException or JsonException)
@@ -61,11 +61,16 @@ internal sealed class ThxHeadsetHelperSession
         }
     }
 
-    internal static ThxAudioHelperResponse CompleteOperation(bool accepted, string operation, ThxAudioState state) =>
-        new(ThxAudioHelperProtocol.Version, true,
+    internal static ThxAudioHelperResponse CompleteOperation(
+        bool accepted, string operation, ThxAudioState state, bool? enabled = null)
+    {
+        if (operation == "setEqualizer")
+            accepted &= state.CanEdit && state.EqualizerEnabled == enabled;
+        return new(ThxAudioHelperProtocol.Version, true,
             new ThxAudioStatus(
                 accepted ? ThxAudioAvailability.Available : ThxAudioAvailability.OperationRejected,
                 accepted ? null : $"ThxOperationRejected:{operation}", state), null);
+    }
 
     private void EnsureClient(ThxHeadsetProfile profile, string? containerId)
     {
@@ -141,7 +146,7 @@ internal sealed class ThxHeadsetHelperSession
         // V3 has no separate EQ switch; the selected preset owns it.
         if (profile.NativeVersion == ThxNativeVersion.V3)
         {
-            return true;
+            return value;
         }
 
         var current = ThxVendorJson.ParseBoolean(_v4!.GetProperty(_v4Device!, EqualizerPropertyId));
