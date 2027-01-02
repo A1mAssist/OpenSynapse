@@ -4,8 +4,14 @@ namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerChromaStandardService
 {
-    // These USB identities advertise the same 1x3 frame in their official manifest.
-    public static bool SupportsCustomFrames(ushort productId) => productId is 0x00E7 or 0x00E8;
+    // Official rzDevice25 manifests use 0F:03 rows with model-specific physical LED counts.
+    public static int CustomFrameLedCount(ushort productId) => productId switch
+    {
+        0x00E2 or 0x00E3 => 7,
+        0x00E7 or 0x00E8 => 3,
+        _ => 0,
+    };
+    public static bool SupportsCustomFrames(ushort productId) => CustomFrameLedCount(productId) > 0;
 
     public async Task SetFrameAsync(
         IReadOnlyList<RazerRgb> colors,
@@ -15,7 +21,8 @@ public sealed partial class RazerChromaStandardService
             _channel != RazerChromaChannel.LegacyBrightness)
             throw new NotSupportedException("This Chroma channel has no verified frame writer.");
         ArgumentNullException.ThrowIfNull(colors);
-        if (colors.Count != 3) throw new ArgumentException("The device requires three LEDs.", nameof(colors));
+        if (colors.Count != CustomFrameLedCount(productId))
+            throw new ArgumentException("The frame must match the device's physical LED count.", nameof(colors));
         cancellationToken.ThrowIfCancellationRequested();
         if (LightingHardwareControlDisabled) return;
         // Frame rows are write-only; waiting for a query reply stalls wireless devices.

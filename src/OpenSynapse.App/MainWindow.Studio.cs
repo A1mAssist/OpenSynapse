@@ -321,21 +321,21 @@ public sealed partial class MainWindow
             }
         }
 
-        // Most class-0x10 devices expose one colour; Naga keeps its manifest LED matrix.
+        // Verified frame writers retain their official manifest's sampling matrix.
         foreach (var chroma in _viewModel.Accessories.ChromaDevices)
         {
             var connection = chroma.Connection;
             if (connection.ProductId == StudioArgbDevice.ProductId ||
                 connection.Channel == RazerChromaChannel.None) continue;
-            var naga = connection.ProductId is 0x00E7 or 0x00E8;
+            var matrix = RazerChromaStandardService.SupportsCustomFrames(connection.ProductId);
             options.Add(new StudioDeviceOption(
                 connection.Name,
                 null,
                 connection.OutputId,
                 connection.ProductId,
-                naga ? 7 : 1,
-                naga ? 5 : 1,
-                IsSingleZone: !naga,
+                matrix ? 7 : 1,
+                matrix ? 5 : 1,
+                IsSingleZone: !matrix,
                 Category: CategoryName(connection.Category)));
         }
 

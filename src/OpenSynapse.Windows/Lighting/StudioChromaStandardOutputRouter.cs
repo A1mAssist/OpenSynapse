@@ -161,7 +161,8 @@ public sealed class StudioChromaStandardOutputRouter : IAsyncDisposable
                 var layout = RazerChromaStandardService.SupportsCustomFrames(target.ProductId)
                     ? layoutForDevice?.Invoke(target) : null;
                 if (RazerChromaStandardService.SupportsCustomFrames(target.ProductId) &&
-                    layout is not { DeviceRows: 1, DeviceColumns: 3 }) continue;
+                    (layout is not { DeviceRows: 1 } ||
+                     layout.DeviceColumns != RazerChromaStandardService.CustomFrameLedCount(target.ProductId))) continue;
                 _outputs.TryGetValue(target.OutputId, out var output);
                 if (output is not null && output.Source is not StudioWorldDeviceFrameSource &&
                     _world?.Canvas?.HasDevice(target.OutputId) != true)
