@@ -273,6 +273,17 @@ public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged,
             Math.Clamp(value, 0, AutoPowerOffMinutes.Length - 1));
     }
 
+    private static bool HasReadableState(RazerApBleState state) => state is not
+    {
+        BatteryPercent: null, Charging: null, Firmware: null, Serial: null,
+        ConnectionStatus: null, AncMode: null, AncLevel: null, Volume: null,
+        Sidetone: null, EqPreset: null, GameMode: null, ThxSpatial: null,
+        Multipoint: null, Dnd: null, ChromaBrightness: null, ChromaEffect: null,
+        AutoPowerOffSeconds: null, Controls.Count: 0, MicEqPreset: null,
+        EqBands: not { Length: > 0 }, MicEqBands: not { Length: > 0 },
+        Wearing: not { Length: > 0 }, ChromaPayload: not { Length: > 0 },
+    };
+
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         if (_disposed || _isBusy)
@@ -297,14 +308,7 @@ public sealed partial class RazerApBleHeadsetViewModel : INotifyPropertyChanged,
             if (_disposed) return;
             var state = await _service.ReadStateAsync(cancellationToken).ConfigureAwait(true);
             if (_disposed) return;
-            if (state is
-                {
-                    BatteryPercent: null, Charging: null, Firmware: null, Serial: null,
-                    ConnectionStatus: null, AncMode: null, AncLevel: null, Volume: null,
-                    Sidetone: null, EqPreset: null, GameMode: null, ThxSpatial: null,
-                    Multipoint: null, Dnd: null, ChromaBrightness: null, ChromaEffect: null,
-                    AutoPowerOffSeconds: null,
-                })
+            if (!HasReadableState(state))
                 throw new InvalidOperationException("The Razer audio BLE device did not return any readable state.");
             Apply(state);
             await ApplyPersistedProfileCoreAsync(OpenSynapse.Core.Sensors.PowerSourceKind.Unknown, cancellationToken);
