@@ -31,6 +31,7 @@ All notable user-visible changes to OpenSynapse are documented here.
 ### Fixed
 
 - **Cooling pad power state**: the pad's physical power key now switches its controls to a powered-off state even though its controller still answers HID reads. Power-state reports are decoded from the device mapping, and the driver-mode input reader stays active while the USB interface remains present, so a quick power-off and power-on is recognized instead of leaving the pad stuck as powered off.
+- **Blade Max Fan**: returning to Custom after switching through another performance mode now restores the saved Max Fan setting instead of leaving the EC Max Fan bit cleared. Manual fan curves and fixed speeds still keep Max Fan off. Replay requires a verified Max Fan reading; a replay failure is reported without skipping Custom levels, mode saving or CPU power recovery.
 - **Headset microphones**: adjusting volume no longer resends an unchanged or unavailable mute setting. Failed saves restore only the changed settings and preserve unset profile values. Known THX microphone enhancements stay visible but disabled after a failed read, with a refresh prompt.
 - **Headset wake recovery**: restoring display lighting no longer replays EQ or audio processing. Profile replay on load or reconnection uses the current power source and device profile selection.
 - **Macro import and export**: use a desktop file picker that also supports elevated windows. File dialog errors now appear on the macro page, and repeated clicks cannot open overlapping dialogs.

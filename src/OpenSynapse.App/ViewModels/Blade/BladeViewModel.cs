@@ -340,6 +340,9 @@ internal sealed class BladeViewModel
         _hasBladeMaxFan = true;
     }
 
+    internal void ConfirmMaxFan(BladeMaxFanMode mode) =>
+        _confirmedBladeMaxFanEnabled = mode == BladeMaxFanMode.Enabled;
+
     internal void ClearMaxFan()
     {
         _bladeMaxFanText = "--";
