@@ -380,6 +380,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         get
         {
             var capabilities = new List<HeadsetCapability>(MxicCapabilities);
+            if (UsesSystemMicrophone) capabilities.Add(HeadsetCapability.MicVolume);
             if (RazerMxicHeadsetProtocol.SupportsSidetone(_connection.ProductId))
             {
                 capabilities.Add(HeadsetCapability.MicMonitoring);

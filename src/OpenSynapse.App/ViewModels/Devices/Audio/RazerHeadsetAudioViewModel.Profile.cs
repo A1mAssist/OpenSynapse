@@ -275,6 +275,9 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             await AttemptAsync("headset.microphone", token => WriteMicMuteAsync(muted, token));
         }
+        if (UsesSystemMicrophone && _hasMicVolume && profile.MicrophoneVolumePercent is { } systemVolume)
+            await AttemptAsync("headset.microphone-volume",
+                token => WriteMicVolumeAsync((byte)Math.Clamp(systemVolume, 0, 100), token));
 
         if (IsSimpleServiceAudio && _simpleServiceAudio is not null)
         {

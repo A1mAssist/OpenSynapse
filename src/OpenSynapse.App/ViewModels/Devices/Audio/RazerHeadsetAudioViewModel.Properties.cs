@@ -264,7 +264,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     public Visibility BassVisibility => _hasBass ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility MicCardVisibility =>
-        _hasMicMuted || _hasMicVolume ? Visibility.Visible : Visibility.Collapsed;
+        _hasMicMuted || _hasMicVolume || MicDspVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MicMuteVisibility => _hasMicMuted ? Visibility.Visible : Visibility.Collapsed;
 
     public bool MicMuted
@@ -284,8 +284,12 @@ public sealed partial class RazerHeadsetAudioViewModel
     }
 
     public string MicVolumeText => $"{Math.Round(MicVolume)}";
+    private bool UsesSystemMicrophone => IsMxic && RazerMxicHeadsetService.UsesSystemMicrophone(_connection.ProductId);
+    private bool CanWriteMicrophoneVolume => IsSimpleServiceAudio || UsesSystemMicrophone || IsFeature91 ||
+        (IsProtocol25 && RazerProtocol25FeatureProtocol.SupportsHidMicVolume(_connection.ProductId)) ||
+        _connection.Transport == RazerHeadsetAudioTransport.CamyT1;
     public Visibility MicVolumeVisibility =>
-        (IsFeature91 || IsProtocol25 || IsSimpleServiceAudio) && _hasMicVolume
+        CanWriteMicrophoneVolume && _hasMicVolume
             ? Visibility.Visible
             : Visibility.Collapsed;
 

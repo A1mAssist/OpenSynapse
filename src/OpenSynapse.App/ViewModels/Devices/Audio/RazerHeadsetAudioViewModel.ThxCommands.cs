@@ -767,7 +767,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         (_thxCaptureVoiceGateEnabled, _thxCaptureVoiceGateLevel) = state.CaptureVoiceGate is { } captureVoiceGate
             ? (captureVoiceGate.Enabled, captureVoiceGate.LevelPercent)
             : ConfirmedAudioValue(HeadsetAudioSetting.ThxCaptureVoiceGate, (_thxCaptureVoiceGateEnabled, _thxCaptureVoiceGateLevel));
-        if (state.CaptureEqualizerBands is { Count: 10 } captureBands)
+        if (!IsValkyrie && !IsGip && state.CaptureEqualizerBands is { Count: 10 } captureBands)
         {
             ApplyThxMicEqBands(captureBands);
         }

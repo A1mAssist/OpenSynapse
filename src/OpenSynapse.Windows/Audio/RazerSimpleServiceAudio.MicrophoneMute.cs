@@ -8,7 +8,13 @@ internal interface IRazerSystemMicrophoneMute
     Task SetMuteAsync(bool muted, CancellationToken cancellationToken);
 }
 
-public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSystemMicrophoneMute
+internal interface IRazerSystemMicrophoneVolume
+{
+    Task<byte> ReadVolumeAsync(CancellationToken cancellationToken);
+    Task SetVolumeAsync(byte volumePercent, CancellationToken cancellationToken);
+}
+
+public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSystemMicrophoneMute, IRazerSystemMicrophoneVolume
 {
     // 0555 enables isUsingSystemMute in its device bundle. Unlike 059F's Simple
     // Service endpoints, its recording endpoint does not require a "- Chat" name.
@@ -33,6 +39,25 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSystemMicroph
                 cancellationToken);
             return true;
         }, cancellationToken), cancellationToken);
+
+    Task<byte> IRazerSystemMicrophoneVolume.ReadVolumeAsync(CancellationToken cancellationToken) =>
+        Task.Run(() => WithMicrophoneMuteEndpoint(ReadMicrophoneVolume, cancellationToken), cancellationToken);
+
+    Task IRazerSystemMicrophoneVolume.SetVolumeAsync(byte volumePercent, CancellationToken cancellationToken) =>
+        Task.Run(() => WithMicrophoneMuteEndpoint(volume =>
+        {
+            ApplyMicrophoneValue((byte)Math.Min(volumePercent, (byte)100),
+                () => ReadMicrophoneVolume(volume),
+                value => Marshal.ThrowExceptionForHR(volume.SetMasterVolumeLevelScalar(value / 100f, 0)),
+                (actual, expected) => Math.Abs(actual - expected) <= 1, "volume", cancellationToken);
+            return true;
+        }, cancellationToken), cancellationToken);
+
+    private static byte ReadMicrophoneVolume(IAudioEndpointVolume volume)
+    {
+        Marshal.ThrowExceptionForHR(volume.GetMasterVolumeLevelScalar(out var scalar));
+        return (byte)Math.Clamp((int)Math.Round(scalar * 100), 0, 100);
+    }
 
     private T WithMicrophoneMuteEndpoint<T>(
         Func<IAudioEndpointVolume, T> action, CancellationToken cancellationToken)
@@ -71,19 +96,23 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSystemMicroph
     }
 
     internal static void ApplyMicrophoneMute(
-        bool muted, Func<bool> read, Action<bool> write, CancellationToken cancellationToken)
+        bool muted, Func<bool> read, Action<bool> write, CancellationToken cancellationToken) =>
+        ApplyMicrophoneValue(muted, read, write, (actual, expected) => actual == expected, "mute", cancellationToken);
+
+    internal static void ApplyMicrophoneValue<T>(T target, Func<T> read, Action<T> write,
+        Func<T, T, bool> matches, string setting, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var previous = read();
-        if (previous == muted) return;
+        if (matches(previous, target)) return;
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            write(muted);
+            write(target);
             cancellationToken.ThrowIfCancellationRequested();
-            if (read() != muted)
+            if (!matches(read(), target))
                 throw new InvalidOperationException(
-                    "The headset microphone endpoint did not retain the requested mute state.");
+                    $"The headset microphone endpoint did not retain the requested {setting} state.");
             cancellationToken.ThrowIfCancellationRequested();
         }
         catch (Exception original)
@@ -92,13 +121,13 @@ public sealed partial class WindowsRazerSimpleServiceAudio : IRazerSystemMicroph
             try
             {
                 write(previous);
-                if (read() != previous)
-                    throw new InvalidOperationException("The previous microphone mute state was not restored.");
+                if (!matches(read(), previous))
+                    throw new InvalidOperationException($"The previous microphone {setting} state was not restored.");
             }
             catch (Exception restore)
             {
                 throw new InvalidOperationException(
-                    "The microphone mute update failed and its previous state could not be restored.",
+                    $"The microphone {setting} update failed and its previous state could not be restored.",
                     new AggregateException(original, restore));
             }
             throw;

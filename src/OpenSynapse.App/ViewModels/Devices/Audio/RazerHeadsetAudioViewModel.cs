@@ -685,6 +685,7 @@ public sealed partial class RazerHeadsetAudioViewModel : INotifyPropertyChanged,
         OnPropertyChanged(nameof(AdvancedAudioVisibility));
         OnPropertyChanged(nameof(MicProcessingVisibility));
         OnPropertyChanged(nameof(MicDspVisibility));
+        OnPropertyChanged(nameof(MicCardVisibility));
         if (state.MicVolume is byte volume)
         {
             MicVolume = volume;

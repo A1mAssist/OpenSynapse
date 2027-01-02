@@ -285,9 +285,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         var targetMuted = MicMuted;
         var targetVolume = (byte)Math.Round(MicVolume);
         var writesMute = _hasMicMuted && targetMuted != previousMuted;
-        var writesVolume = _hasMicVolume && targetVolume != (byte)Math.Round(previousVolume) && (IsFeature91 ||
-            (IsProtocol25 && RazerProtocol25FeatureProtocol.SupportsHidMicVolume(_connection.ProductId)) ||
-            _connection.Transport == RazerHeadsetAudioTransport.CamyT1);
+        var writesVolume = _hasMicVolume && CanWriteMicrophoneVolume && targetVolume != (byte)Math.Round(previousVolume);
         if (!writesMute && !writesVolume) return;
         var settingsBefore = ResolveHeadsetProfileSettings();
         var savedMuted = settingsBefore?.MicrophoneMute;
@@ -297,7 +295,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             if (writesMute) await WriteMicMuteAsync(targetMuted, token);
             try
             {
-                if (writesVolume) await OpenService().SetMicVolumeAsync(targetVolume, token);
+                if (writesVolume) await WriteMicVolumeAsync(targetVolume, token);
             }
             catch
             {
@@ -344,7 +342,7 @@ public sealed partial class RazerHeadsetAudioViewModel
                 }
                 finally
                 {
-                    if (writesVolume) await OpenService().SetMicVolumeAsync((byte)Math.Round(previousVolume), token);
+                    if (writesVolume) await WriteMicVolumeAsync((byte)Math.Round(previousVolume), token);
                 }
             },
             cancellationToken);

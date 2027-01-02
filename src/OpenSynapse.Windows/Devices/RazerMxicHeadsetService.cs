@@ -64,6 +64,8 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
         RazerMxicHeadsetProtocol.IsSupported(productId) ||
         RazerProtocol40HeadsetProtocol.IsSupported(productId);
 
+    public static bool UsesSystemMicrophone(ushort productId) => RazerMxicWire.For(productId).SystemMute;
+
     private byte ReportId => RazerMxicWire.For(_productId).Feature?.Profile.Frame.ReportId ??
         (_dialect == MxicDialect.MabelT1 ? RazerMxicHeadsetProtocol.MabelT1ReportId : RazerMxicHeadsetProtocol.ReportId);
 
@@ -263,6 +265,16 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
                 errors,
                 cancellationToken).ConfigureAwait(false);
         }
+        byte? micVolume = null;
+        if (_systemMicrophoneMute is IRazerSystemMicrophoneVolume microphone)
+        {
+            try { micVolume = await microphone.ReadVolumeAsync(cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (IsExpected(exception))
+            {
+                errors.Add($"microphone volume: {exception.Message}");
+                _diagnostic?.Invoke($"mxic read system microphone volume failed: {exception.Message}");
+            }
+        }
         var (sidetoneOk, sidetone, ancOk, ancState, ancLevel) =
             await ReadSidetoneAndAncAsync(errors, cancellationToken).ConfigureAwait(false);
         var dnd = await ReadAudioDndAsync(errors, cancellationToken).ConfigureAwait(false);
@@ -275,7 +287,7 @@ public sealed partial class RazerMxicHeadsetService : IRazerHeadsetControlServic
             EqBands: bands.Ok ? bands.Value : null,
             Bass: null,
             MicMuted: micMute.Ok ? micMute.Value : null,
-            MicVolume: null,
+            MicVolume: micVolume,
             AudioSource: null,
             NoiseSuppression: null,
             AncState: ancOk ? ancState : null,

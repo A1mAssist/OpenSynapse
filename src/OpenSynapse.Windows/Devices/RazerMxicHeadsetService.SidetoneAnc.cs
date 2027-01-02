@@ -1,9 +1,15 @@
+using OpenSynapse.Windows.Audio;
 using OpenSynapse.Windows.Protocols;
 
 namespace OpenSynapse.Windows.Devices;
 
 public sealed partial class RazerMxicHeadsetService
 {
+    public Task SetMicVolumeAsync(byte volumePercent, CancellationToken cancellationToken = default) =>
+        _systemMicrophoneMute is IRazerSystemMicrophoneVolume microphone
+            ? microphone.SetVolumeAsync(volumePercent, cancellationToken)
+            : throw new NotSupportedException("This headset does not expose system microphone volume.");
+
     public async Task<bool?> TryReadWirelessConnectionAsync(CancellationToken cancellationToken = default)
     {
         if (_dialect != MxicDialect.Legacy ||

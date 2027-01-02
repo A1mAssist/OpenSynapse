@@ -13,6 +13,17 @@ public sealed partial class RazerHeadsetAudioViewModel
             _diagnostic, _connection.Transport, _connection.ProductId,
             outputReportByteLength: _connection.OutputReportByteLength);
 
+    private async Task WriteMicVolumeAsync(byte volume, CancellationToken token)
+    {
+        if (UsesSystemMicrophone)
+        {
+            await using var service = new RazerMxicHeadsetService(
+                _connection.ProductId, _connection.DevicePath, _diagnostic, _connection.ContainerId);
+            await service.SetMicVolumeAsync(volume, token);
+        }
+        else await OpenService().SetMicVolumeAsync(volume, token);
+    }
+
     private RazerNxpHeadsetService OpenNxpService() => new(_connection.DevicePath, _diagnostic);
 
     private async Task<RazerHeadsetAudioState> ReadNxpStateAsync(CancellationToken cancellationToken)
