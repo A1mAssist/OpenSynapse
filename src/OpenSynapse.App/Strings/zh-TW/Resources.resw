@@ -6707,4 +6707,6 @@
   <data name="SynapseImportDevice" xml:space="preserve"><value>{0}：請只連接一台對應型號的裝置（PID {1}），重新整理後再試。</value></data>
   <data name="SynapseImportLimit" xml:space="preserve"><value>每次最多選取 32 個檔案、共 128 個設定檔，單一檔案不得超過 8 MB。</value></data>
   <data name="BladeCpuBoostMaxOption" xml:space="preserve"><value>最大</value></data>
+  <data name="PerformanceCycleKeepHyperboost.Header" xml:space="preserve"><value>雷蛇壓風散熱器不可用時，保留Hyperboost</value></data>
+  <data name="CoolingPadStatusPoweredOff" xml:space="preserve"><value>已關機</value></data>
 </root>

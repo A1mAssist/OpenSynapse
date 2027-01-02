@@ -214,10 +214,13 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
         Profile.Profiles.TryGetValue(Profile.ActiveProfileName, out var profile)
             ? profile
             : throw new InvalidOperationException("The active profile is missing from the profile catalog.");
-    public Visibility HyperboostOptionVisibility =>
+    public Visibility HyperboostSupportedVisibility =>
         _blade.PerformanceModes.Contains(BladePerformanceMode.Hyperboost)
             ? Visibility.Visible
             : Visibility.Collapsed;
+
+    public Visibility HyperboostOptionVisibility =>
+        HyperboostOffered ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// True when HyperBoost is offered without a Razer Cooling Pad. The user accepts
@@ -289,13 +292,15 @@ public sealed partial class BladeWorkspace : INotifyPropertyChanged, IAsyncDispo
     public string PerformanceModeText { get => _blade._bladePerformanceModeText; private set => SetField(ref _blade._bladePerformanceModeText, value); }
     public IReadOnlyList<BladePerformanceModeCardViewModel> PerformanceModeCards =>
         _performanceModeCards ??= _blade.PerformanceModes
-            .Select((mode, index) => new BladePerformanceModeCardViewModel(
-                mode,
-                index,
-                AppStrings.Text(BladePerformanceModeTextKey(mode, _blade._bladeProductId)),
-                AppStrings.Text(BladePerformanceModeDescriptionKey(mode)),
-                BladePerformanceModeGlyph(mode),
-                index == PerformanceModeIndex))
+            .Select((mode, index) => (mode, index))
+            .Where(item => item.mode != BladePerformanceMode.Hyperboost || HyperboostOffered)
+            .Select(item => new BladePerformanceModeCardViewModel(
+                item.mode,
+                item.index,
+                AppStrings.Text(BladePerformanceModeTextKey(item.mode, _blade._bladeProductId)),
+                AppStrings.Text(BladePerformanceModeDescriptionKey(item.mode)),
+                BladePerformanceModeGlyph(item.mode),
+                item.index == PerformanceModeIndex))
             .ToArray();
 
     private void RefreshPerformanceModeCardSelection()

@@ -146,6 +146,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             () => Devices.FirstOrDefault(device => DeviceProtocolFamilies.IsBlade(device.ProtocolFamily)),
             GetDeviceSerialAsync,
             () => CoolingPad);
+        CoolingPad.PadPowerStateChanged += Blade.OnCoolingPadPowerStateChanged;
         RazerDrivers = new RazerDriverWorkspace(_diagnosticLog);
         Display = new DisplayWorkspace(
             internalDisplayController,

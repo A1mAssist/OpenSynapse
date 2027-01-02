@@ -131,6 +131,7 @@ public sealed partial class MainViewModel
         {
             hidService.HostMappingInput -= Macros.HandleDeviceMappingInput;
         }
+        CoolingPad.PadPowerStateChanged -= Blade.OnCoolingPadPowerStateChanged;
         await CoolingPad.DisposeAsync().ConfigureAwait(true);
         await Macros.DisposeAsync().ConfigureAwait(true);
         _hue?.Dispose();

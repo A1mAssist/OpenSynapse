@@ -704,7 +704,7 @@ public sealed partial class RefreshWorkspace : INotifyPropertyChanged
                     _powerSourceProvider.IsPluggedIn, telemetry.BladeAdapterPower);
                 var stopError = powerState == evidence.Kind ?
                     await _bladeProfileReplay.PrepareFansAsync(Profile, blade, telemetry, evidence,
-                        _blade.CoolingPadConnected, _blade.PadlessHyperBoostAccepted) : null;
+                        _blade.CoolingPadConnected, _blade.PadlessHyperBoostAllowed) : null;
                 if (stopError is not null) profileOutputErrors.Add(AppStrings.FormatText("FanControlError", stopError));
             }
             if (applyDisplayProfile && StudioLightingActive?.Invoke() != true)

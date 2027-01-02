@@ -46,23 +46,19 @@ public sealed partial class BladeWorkspace
         var pad = _coolingPad();
         var ready = pad?.IsReady ??
             await RazerCoolingPad.IsConnectedAsync(cancellationToken);
+        _coolingPadPresenceKnown = true;
         if (ready)
         {
             _coolingPadMissedRefreshes = 0;
-            if (_bladeCoolingPadConnected)
-            {
-                return;
-            }
-
             _bladeCoolingPadConnected = true;
-            OnPropertyChanged(nameof(HyperboostOptionVisibility));
-            OnPropertyChanged(nameof(HyperboostNeedsCoolingPadWarning));
+            await SyncHyperboostPolicyAsync();
             return;
         }
 
         _coolingPadMissedRefreshes++;
         if (!_bladeCoolingPadConnected)
         {
+            await SyncHyperboostPolicyAsync();
             return;
         }
 
@@ -70,92 +66,41 @@ public sealed partial class BladeWorkspace
         // gets a second refresh: a single HID timeout must not switch the performance mode.
         if (pad is not null && pad.IsConnected && _coolingPadMissedRefreshes < 2)
         {
+            await SyncHyperboostPolicyAsync();
             return;
         }
 
         _bladeCoolingPadConnected = false;
-        OnPropertyChanged(nameof(HyperboostOptionVisibility));
-        OnPropertyChanged(nameof(HyperboostNeedsCoolingPadWarning));
+        await SyncHyperboostPolicyAsync();
         await RevertHyperBoostAfterPadLossAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// A HyperBoost entry that needed the pad must not keep running unmanaged once the
-    /// pad stops answering: either roll back to the previous mode, or — when the user
-    /// accepted pad-less HyperBoost — hand the airflow back to the laptop fans.
-    /// This runs inside the refresh gate, so the write can go straight to the reader.
-    /// </summary>
+    // The refresh gate owns this write: pin laptop fans after pad loss or leave HyperBoost.
     private async Task RevertHyperBoostAfterPadLossAsync(CancellationToken cancellationToken)
     {
-        if (_blade._confirmedBladePerformanceModeIndex < 0 ||
-            _blade.PerformanceModes[_blade._confirmedBladePerformanceModeIndex] !=
-                BladePerformanceMode.Hyperboost)
-        {
-            return;
-        }
+        if (_blade.ConfirmedPerformanceMode != BladePerformanceMode.Hyperboost) return;
 
-        if (_padlessHyperBoostAccepted)
+        if (PadlessHyperBoostAllowed)
         {
-            // HyperBoost started with the pad attached, so the Max Fan pin was never set.
-            // Re-sending the mode pad-less is what pins the laptop fans on models with
-            // that bit; on the others the EC preset curve already owns them.
-            if (!_blade.SupportsMaxFan)
-            {
-                return;
-            }
-
+            if (!_blade.SupportsMaxFan) return;
             try
             {
+                // The mode was entered with the pad; re-enter pad-less to pin the laptop fans.
                 SetPerformanceMode(await _deviceTelemetryReader.SetBladePerformanceModeAsync(
-                    ActiveDescriptors,
-                    BladePerformanceMode.Hyperboost,
-                    cancellationToken,
-                    coolingPadConnected: false));
+                    ActiveDescriptors, BladePerformanceMode.Hyperboost, cancellationToken, coolingPadConnected: false));
+                return;
             }
             catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
             {
-                _diagnosticLog.TryWrite(
-                    "blade-performance",
+                _diagnosticLog.TryWrite("blade-performance",
                     $"HyperBoost could not pin the laptop fans after the pad left: {exception.Message}");
             }
-
-            return;
         }
-
-        var modes = _blade.PerformanceModes;
-        var target = modes.Contains(_blade.LastNonHyperboostMode)
-            ? _blade.LastNonHyperboostMode
-            : modes.Contains(BladePerformanceMode.Performance)
-                ? BladePerformanceMode.Performance
-                : BladePerformanceMode.Balanced;
-        try
-        {
-            SetPerformanceMode(await _deviceTelemetryReader.SetBladePerformanceModeAsync(
-                ActiveDescriptors, target, cancellationToken, coolingPadConnected: false));
-            // Keep the profile in step, or every refresh would try HyperBoost again and
-            // rewrite the same fallback mode.
-            await BladePerformanceProfileEdit.SaveModeAsync(
-                EditablePerformanceProfile, (byte)target, SaveProfileAsync, cancellationToken,
-                AppStrings.Text("Text_CC12A6F5"));
-            _diagnosticLog.TryWrite(
-                "blade-performance",
-                $"HyperBoost left for {target}: the cooling pad stopped answering.");
-        }
-        catch (Exception exception) when (RuntimeErrors.IsExpected(exception))
-        {
-            _diagnosticLog.TryWrite(
-                "blade-performance",
-                $"HyperBoost fallback to {target} failed: {exception.Message}");
-            SetDeviceOperationError(AppStrings.FormatText(
-                "LabeledError",
-                AppStrings.Text("BladeHyperboostCoolingPadLost"),
-                exception.Message));
-        }
+        await PreparePadLossCustomPreferenceAsync();
+        _ = RevertHyperboostToCustomAfterPadLossAsync();
     }
 
     internal bool CoolingPadConnected => _bladeCoolingPadConnected;
-
-    internal bool PadlessHyperBoostAccepted => _padlessHyperBoostAccepted;
 
     internal void UpdateDevice(DeviceDescriptor? blade, string statusText)
     {
@@ -252,9 +197,11 @@ public sealed partial class BladeWorkspace
             !StringComparer.Ordinal.Equals(mappingPreset, _activeBladeMappingPreset);
         _activeSnapTapEnabled = snapTap;
         _activeBladeMappingPreset = mappingPreset;
+        SyncKeepHyperboostWhenCoolingPadUnavailableSetting();
         RefreshLightingEditor();
         RefreshPerformanceEditor();
         OnPropertyChanged(nameof(PerformanceCycleModes));
+        NotifyHyperboostAvailabilityChanged();
         if (bladeInputChanged)
         {
             _ = InputProfileChanged?.Invoke();
@@ -263,13 +210,27 @@ public sealed partial class BladeWorkspace
 
     internal async Task<bool> SavePerformanceCycleModesAsync(
         IEnumerable<BladePerformanceMode> modes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool fallbackWhenUnavailable = true)
     {
         var available = _blade.PerformanceModes;
         var selected = modes.Where(available.Contains).ToHashSet();
         if (selected.Count == 0)
         {
             return false;
+        }
+
+        if (selected.Contains(BladePerformanceMode.Hyperboost) &&
+            !_bladePerformanceCycleModes.Contains(BladePerformanceMode.Hyperboost) &&
+            HyperboostNeedsCoolingPadWarning && !_padlessHyperBoostAccepted)
+        {
+            if (!await ConfirmPadlessHyperBoostAsync())
+            {
+                _diagnosticLog.TryWrite("blade-performance",
+                    "HyperBoost cycle entry declined: the cooling-pad disclaimer was dismissed.");
+                return false;
+            }
+            _padlessHyperBoostAccepted = true;
         }
 
         var shortcuts = GetActiveProfile().Shortcuts;
@@ -281,6 +242,13 @@ public sealed partial class BladeWorkspace
         if (await SaveProfileAsync(cancellationToken))
         {
             OnPropertyChanged(nameof(PerformanceCycleModes));
+            NotifyHyperboostAvailabilityChanged();
+            if (fallbackWhenUnavailable && !HyperboostOffered &&
+                _blade.ConfirmedPerformanceMode == BladePerformanceMode.Hyperboost)
+            {
+                await PreparePadLossCustomPreferenceAsync();
+                _ = RevertHyperboostToCustomAfterPadLossAsync();
+            }
             return true;
         }
 
@@ -324,9 +292,7 @@ public sealed partial class BladeWorkspace
     /// cannot be shown from the tray menu.
     /// </summary>
     internal bool CanOfferPerformanceModeFromTray(BladePerformanceMode mode) =>
-        mode != BladePerformanceMode.Hyperboost ||
-        (BladeModelCapabilities.IsHyperBoostAvailable(_blade._bladeProductId) &&
-         (!HyperboostNeedsCoolingPadWarning || _padlessHyperBoostAccepted));
+        mode != BladePerformanceMode.Hyperboost || HyperboostOffered;
 
     public bool CanApplyPerformanceModeFromTray(BladePerformanceMode mode) =>
         CanOfferPerformanceModeFromTray(mode) &&
