@@ -30,6 +30,8 @@ public sealed partial class RazerHeadsetAudioViewModel
             MicEqBands.Select(band => band.Level).ToArray());
         var previousPreset = _gipMicPreset;
         var levels = MicEqBands.Select(band => band.Level).ToArray();
+        var settingsBefore = ResolveHeadsetProfileSettings();
+        var stored = (Bands: settingsBefore?.MicEqBands, Tenths: settingsBefore?.MicEqBandsTenths, Preset: settingsBefore?.MicEqPreset);
         if (!await RunWriteCoreAsync(token => WriteMicEqAsync(null, levels, token), cancellationToken))
         {
             return;
@@ -38,8 +40,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         await SaveHeadsetSettingAsync(
             settings => { settings.MicEqBands = ToBandMap(levels); settings.MicEqBandsTenths = IsGip ? ToBandMap(levels.Select(v => v * 10)) : null;
                 if (IsGip && _gipMicPreset is { } presetValue) settings.MicEqPreset = presetValue.ToString("X2"); },
-            settings => { settings.MicEqBands = ToBandMap(previous); settings.MicEqBandsTenths = IsGip ? ToBandMap(previous.Select(v => v * 10)) : null;
-                if (IsGip && previousPreset is { } presetValue) settings.MicEqPreset = presetValue.ToString("X2"); },
+            settings => { settings.MicEqBands = stored.Bands; settings.MicEqBandsTenths = stored.Tenths;
+                if (IsGip) settings.MicEqPreset = stored.Preset; },
             () =>
             {
                 for (var index = 0; index < previous.Length && index < MicEqBands.Count; index++)

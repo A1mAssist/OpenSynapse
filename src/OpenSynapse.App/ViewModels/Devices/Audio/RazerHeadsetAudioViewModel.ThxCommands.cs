@@ -14,6 +14,7 @@ public sealed partial class RazerHeadsetAudioViewModel
     {
         var desired = ThxSpatialEnabled;
         var previous = _thxState?.SpatialEnabled ?? !desired;
+        var storedSpatial = ResolveHeadsetProfileSettings()?.ThxSpatialEnabled;
         if (!await RunThxAsync(
                 (controller, token) => HeadsetAudioProfileApplier.ApplySpatialWithOdessaFirmwareEqAsync(
                     controller, _connection, desired, _diagnostic, token),
@@ -25,7 +26,7 @@ public sealed partial class RazerHeadsetAudioViewModel
 
         await SaveHeadsetSettingAsync(
             settings => settings.ThxSpatialEnabled = ThxSpatialEnabled,
-            settings => settings.ThxSpatialEnabled = previous,
+            settings => settings.ThxSpatialEnabled = storedSpatial,
             () => SetThxSpatialDraft(previous),
             async token => ApplyThxStatus(await HeadsetAudioProfileApplier.ApplySpatialWithOdessaFirmwareEqAsync(
                 ThxController, _connection, previous, _diagnostic, token)),
@@ -46,7 +47,8 @@ public sealed partial class RazerHeadsetAudioViewModel
         var previousPreset = previousThx.Presets.ElementAtOrDefault(previousIndex);
         var firmwareTarget = FirmwarePresetForThxPreset(preset);
         var previousFirmwareIndex = ConfirmedAudioValue(HeadsetAudioSetting.EqPreset, SelectedEqPresetIndex);
-        var settingsBefore = firmwareTarget is null ? null : ResolveHeadsetProfileSettings();
+        var settingsBefore = ResolveHeadsetProfileSettings();
+        var storedThxPreset = settingsBefore?.ThxPreset;
         var storedEqPreset = settingsBefore?.EqPreset;
         var storedEqBands = settingsBefore?.EqBands;
         var storedEqBanks = settingsBefore?.EqBandsByPreset;
@@ -110,7 +112,7 @@ public sealed partial class RazerHeadsetAudioViewModel
         {
             await SaveHeadsetSettingAsync(
                 settings => settings.ThxPreset = preset.Id,
-                settings => settings.ThxPreset = previousPreset?.Id,
+                settings => settings.ThxPreset = storedThxPreset,
                 () => SelectedThxPresetIndex = previousIndex,
                 async token =>
                 {
@@ -141,7 +143,7 @@ public sealed partial class RazerHeadsetAudioViewModel
             },
             settings =>
             {
-                settings.ThxPreset = previousPreset?.Id;
+                settings.ThxPreset = storedThxPreset;
                 settings.EqPreset = storedEqPreset;
                 settings.EqBands = storedEqBands;
                 settings.EqBandsByPreset = storedEqBanks;
