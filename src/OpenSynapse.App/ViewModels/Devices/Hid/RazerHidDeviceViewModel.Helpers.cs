@@ -209,12 +209,20 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         _operationSucceeded = false;
         _operationStatusOverride = null;
         OnPropertyChanged(nameof(OperationStatusText));
+        if (exception is AggregateException dpiFailure &&
+            capability is RazerHidBackendCapability.DpiWrite or RazerHidBackendCapability.DpiStagesWrite)
+        {
+            InvalidateDpiAfterRollback();
+            if (IsDpiTransportFailure(dpiFailure)) MarkRequiresRescan();
+            else ErrorText = LocalizeProtocolError(dpiFailure.InnerExceptions[0], capability);
+            return;
+        }
         if (RazerHidDeviceService.IsWirelessLinkDownFailure(exception))
         {
             ErrorText = AppStrings.Text("RazerHidDeviceWirelessIdle");
             return;
         }
-        if (exception is RazerEndpointContentionException or RazerDeviceTimeoutException or RazerReportMismatchException)
+        if (exception is RazerEndpointContentionException or RazerDeviceTimeoutException or RazerReportMismatchException or RazerHidReadPendingException)
         {
             // A missing or overwritten reply doesn't revoke a supported capability.
             ErrorText = LocalizeProtocolError(exception, capability);
@@ -235,7 +243,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         {
             if (settingSave.RollbackFailed && capability is RazerHidBackendCapability.DpiWrite or RazerHidBackendCapability.DpiStagesWrite)
                 InvalidateDpiAfterRollback();
-            ErrorText = AppStrings.Text(settingSave.RollbackFailed
+            ErrorText = AppStrings.Text(RequiresRescan ? "RazerHidProtocolRescanRequired" : settingSave.RollbackFailed
                 ? "RazerHidSettingProfileSaveRollbackFailed"
                 : "RazerHidSettingProfileSaveFailed");
             return;
@@ -247,6 +255,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         }
         ErrorText = LocalizeProtocolError(exception, capability);
     }
+
+    private static bool IsDpiTransportFailure(Exception error) => error is AggregateException aggregate
+        ? aggregate.InnerExceptions.Any(IsDpiTransportFailure)
+        : error is (IOException and not RazerHidReadPendingException) or Win32Exception or UnauthorizedAccessException or COMException;
 
     private void MarkRequiresRescan()
     {

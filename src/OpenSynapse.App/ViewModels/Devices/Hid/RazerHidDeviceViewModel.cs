@@ -482,7 +482,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
             NotifyDpiStageModeChanged();
         }
     }
-    public bool CanWriteDpiStages => CanWrite && DpiAccess.CanEditTable && DpiIdle && _confirmedMouseDpiStages is not null;
+    public bool CanWriteDpiStages => !_dpiRecoveryRequired && CanWrite && DpiAccess.CanEditTable && DpiIdle && _confirmedMouseDpiStages is not null;
     private bool CanEditDpiStages => CanWrite && DpiAccess.CanEditTable &&
         DpiStages.Count is >= 1 and <= 5 &&
         ActiveDpiStage >= 1 && ActiveDpiStage <= DpiStages.Count &&

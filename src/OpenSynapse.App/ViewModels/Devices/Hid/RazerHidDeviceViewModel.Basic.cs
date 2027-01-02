@@ -42,10 +42,10 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             if (state.PollingRate is { } polling) SelectedPollingRate = polling;
             LoadFullscreenPollingState();
             LoadInGamePollingState();
-            _freshDeviceDpi = state is { DpiX: > 0, DpiY: > 0 } && !HasDpiDraft();
+            _freshDeviceDpi = !_dpiRecoveryRequired && state is { DpiX: > 0, DpiY: > 0 } && !HasDpiDraft();
             if (state is { DpiX: { } x, DpiY: { } y } && _freshDeviceDpi)
                 SetCurrentDpi(new(x, y, DpiSource.Device));
-            else if (AcknowledgedDpi is { } dpi && !HasDpiDraft())
+            else if (!_dpiRecoveryRequired && AcknowledgedDpi is { } dpi && !HasDpiDraft())
                 SetCurrentDpi(new(dpi.X, dpi.Y, DpiSource.Acknowledged));
             if (_currentDpi is not null && (_confirmedMouseDpiStages is not null || !Has(RazerHidBackendCapability.DpiStagesRead)))
                 LogDpiState();

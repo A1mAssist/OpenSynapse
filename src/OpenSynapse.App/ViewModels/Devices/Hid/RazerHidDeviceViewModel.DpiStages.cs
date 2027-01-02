@@ -13,6 +13,7 @@ public sealed partial class RazerHidDeviceViewModel : IMouseDpiStageEditor
     private readonly record struct CurrentDpi(int X, int Y, DpiSource Source);
     private CurrentDpi? _currentDpi;
     private bool _freshDeviceDpi;
+    private bool _dpiRecoveryRequired;
     private (byte Slot, byte? Active, int? Count, CurrentDpi? Value, bool? DriverMode)? _lastDpiLog;
 
     private void LogDpiState(string? error = null)
@@ -53,7 +54,7 @@ public sealed partial class RazerHidDeviceViewModel : IMouseDpiStageEditor
         !_service.IsCalibrationLinkDown(Connection) && _service.GetCalibrationConnectionGeneration(Connection) == generation;
     private (int X, int Y)? AcknowledgedDpi => Connection.GetAcknowledgedDpi(ActiveOnboardProfileId == 0 ? (byte)1 : ActiveOnboardProfileId);
     private HidDpiAccess DpiAccess => new(Connection.EffectiveCapabilities, _unsupported);
-    public bool CanWriteDpi => CanWrite && DpiAccess.CanSetCurrent && DpiIdle;
+    public bool CanWriteDpi => !_dpiRecoveryRequired && CanWrite && DpiAccess.CanSetCurrent && DpiIdle;
     public bool CanWriteDpiY => CanWriteDpi && Connection.Definition.SupportsIndependentDpi;
     private bool CanEditDpi => CanWriteDpi && DpiX >= 100 && DpiY >= 100 && DpiX <= MaximumDpi && DpiY <= MaximumDpi;
     internal bool CanSwitchDpiStage => CanWriteDpiStages && CanWriteDpi && CanEditDpiStages;
