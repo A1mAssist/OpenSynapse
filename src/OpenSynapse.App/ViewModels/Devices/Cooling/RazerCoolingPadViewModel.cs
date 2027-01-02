@@ -135,11 +135,10 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         IsBusy = true;
         try
         {
-            if (!_isPadPoweredOn) return;
             await _curveTask;
             if (_disposed) return;
             SyncFanOwnership();
-            if (_service is null)
+            if (_service is null || !_isPadPoweredOn)
             {
                 await ConnectAndReadAsync(cancellationToken);
             }
@@ -158,7 +157,7 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
                 }
             }
             await SyncButtonsAsync(refresh: true, cancellationToken);
-            if (readFanSample && !_disposed && IsConnected && _service is { } service)
+            if (readFanSample && !_disposed && _isPadPoweredOn && IsConnected && _service is { } service)
             {
                 await service.LogFanSampleAsync(cancellationToken);
             }
@@ -194,6 +193,11 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
         }
 
         if (_disposed) return;
+        var sameEndpoint = service is not null && _service is { } previous &&
+            StringComparer.OrdinalIgnoreCase.Equals(previous.DevicePath, service.DevicePath) &&
+            StringComparer.OrdinalIgnoreCase.Equals(previous.PhysicalDeviceKey, service.PhysicalDeviceKey);
+        // A powered-off controller can still answer reads; only re-enumerate until it powers on.
+        if (!_isPadPoweredOn && sameEndpoint) return;
         if (_service != service) _service?.RetireLighting();
         if (service is null)
         {
@@ -218,6 +222,11 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
             OnPropertyChanged(nameof(LightingVisibility));
         }
         Volatile.Write(ref _service, service);
+        if (!sameEndpoint)
+        {
+            _isPadPoweredOn = true;
+            NotifyPowerStateChanged();
+        }
         SetConnected(true);
         SyncFanOwnership();
         try
@@ -446,7 +455,6 @@ public sealed partial class RazerCoolingPadViewModel : INotifyPropertyChanged, I
 
     private void SetConnected(bool connected)
     {
-        _isPadPoweredOn = true;
         if (!SetField(ref _isConnected, connected, nameof(IsConnected)))
         {
             return;
