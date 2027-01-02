@@ -398,9 +398,9 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged, IA
         }
     }
     public bool CanWritePolling => CanUse(RazerHidBackendCapability.PollingRateWrite) &&
-        PollingOptions.Count > 0 && !IsPollingBusy;
+        PollingOptions.Count > 0 && !IsPollingBusy && !_pollingRecoveryRequired;
     public bool CanEditPolling => CanUse(RazerHidBackendCapability.PollingRateWrite) &&
-        PollingOptions.Contains(SelectedPollingRate);
+        PollingOptions.Contains(SelectedPollingRate) && !_pollingRecoveryRequired;
 
     // Communication failures disable supported DPI controls instead of removing them.
     public Visibility DpiVisibility => VisibleWhen(

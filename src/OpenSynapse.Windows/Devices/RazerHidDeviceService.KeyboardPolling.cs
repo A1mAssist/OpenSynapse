@@ -45,7 +45,7 @@ public sealed partial class RazerHidDeviceService
             }
             catch (Exception recovery)
             {
-                throw new IOException("The keyboard polling write failed and could not be restored.",
+                throw new InvalidOperationException("The keyboard polling write failed and could not be restored.",
                     new AggregateException(failure, recovery));
             }
             throw;

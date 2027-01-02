@@ -100,6 +100,9 @@ public sealed partial class RazerHidDeviceViewModel
                     }
                     catch (Exception restoreException)
                     {
+                        _gameModeKnown = false;
+                        _confirmedGameMode = null;
+                        OnPropertyChanged(nameof(GameModeText));
                         throw new InvalidOperationException(
                             "Game-mode update failed and the previous state could not be restored.",
                             new AggregateException(updateException, restoreException));

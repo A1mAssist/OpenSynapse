@@ -15,19 +15,29 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
 {
     private long _nextDpiRefresh;
     private bool _dpiRefreshing;
+    private bool _pollingRecoveryRequired;
 
     [ProfileSetting("input.polling-rate", DeviceCategory.Unknown, powerScoped: true)]
     public Task ApplyPollingAsync(CancellationToken cancellationToken = default)
     {
         _service.LogSkippedControl(Connection.Definition.ProductId,
             $"apply polling rate requested: selected={SelectedPollingRate}, canWrite={CanWritePolling}, canEdit={CanEditPolling}, busy={IsPollingBusy}, options=[{string.Join(",", PollingOptions)}]");
+        if (!CanWritePolling) return Task.CompletedTask;
         return RunWriteAsync(RazerHidBackendCapability.PollingRateWrite,
             () => IsPollingBusy, value => IsPollingBusy = value,
             async () =>
             {
                 if (!PollingOptions.Contains(SelectedPollingRate)) throw new ArgumentOutOfRangeException(nameof(SelectedPollingRate));
                 var requested = SelectedPollingRate;
-                var reported = await _service.SetPollingRateAsync(Connection, requested, cancellationToken);
+                int? reported;
+                try { reported = await _service.SetPollingRateAsync(Connection, requested, cancellationToken); }
+                catch (InvalidOperationException error) when (IsKeyboard && error.InnerException is AggregateException)
+                {
+                    _pollingRecoveryRequired = true;
+                    SelectedPollingRate = 0;
+                    UpdateBasic(state => state with { PollingRate = null });
+                    throw;
+                }
                 if (reported is not { } rate)
                 {
                     // Missing readback is retryable, not evidence that polling-rate control is unsupported.
@@ -128,7 +138,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                             if (restored is { } value && value != (old.X, old.Y))
                                 throw new RazerReportMismatchException("DPI rollback did not match.");
                         }
-                        catch (Exception error) when (IsDpiTransportFailure(error)) { MarkRequiresRescan(); throw; }
+                        catch (Exception error) when (IsTransportFailure(error)) { MarkRequiresRescan(); throw; }
                     }, token, profile, dpiKey);
                 if (SameDpiLink(generation)) SetCurrentDpi(new(x, y, reported is null ? DpiSource.Acknowledged : DpiSource.Device));
             }, lifetime.Token), lifetime.Token);
@@ -354,7 +364,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                         await WriteDpiStagesAndDpiAsync(writer, previous,
                             sync && previousDpi is { } old ? (old.X, old.Y) : null, _dpiLifetime.Token);
                     }
-                    catch (Exception error) when (IsDpiTransportFailure(error)) { MarkRequiresRescan(); throw; }
+                    catch (Exception error) when (IsTransportFailure(error)) { MarkRequiresRescan(); throw; }
                 }
             }, lifetime.Token), lifetime.Token);
         if (!_operationSucceeded && SameDpiLink(generation) && _confirmedMouseDpiStages == previous)

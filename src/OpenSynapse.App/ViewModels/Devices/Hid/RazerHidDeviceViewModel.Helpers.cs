@@ -68,7 +68,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             capabilities.CanWriteState && !_unsupportedLedStateWrites.Contains(zone);
     }
 
-
     private bool Has(RazerHidBackendCapability capability) =>
         !RequiresRescan && Connection.EffectiveCapabilities.Contains(capability) && !_unsupported.Contains(capability);
 
@@ -213,7 +212,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             capability is RazerHidBackendCapability.DpiWrite or RazerHidBackendCapability.DpiStagesWrite)
         {
             InvalidateDpiAfterRollback();
-            if (IsDpiTransportFailure(dpiFailure)) MarkRequiresRescan();
+            if (IsTransportFailure(dpiFailure)) MarkRequiresRescan();
             else ErrorText = LocalizeProtocolError(dpiFailure.InnerExceptions[0], capability);
             return;
         }
@@ -228,7 +227,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
             ErrorText = LocalizeProtocolError(exception, capability);
             return;
         }
-        if (exception is (NotSupportedException or InvalidDataException or InvalidOperationException) &&
+        if (exception is NotSupportedException { InnerException: not RazerCommandRejectedException } &&
             capability is { } unsupported)
         {
             _unsupported.Add(unsupported);
@@ -248,7 +247,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                 : "RazerHidSettingProfileSaveFailed");
             return;
         }
-        if (exception is IOException or Win32Exception or UnauthorizedAccessException)
+        if (IsTransportFailure(exception))
         {
             MarkRequiresRescan();
             return;
@@ -256,9 +255,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         ErrorText = LocalizeProtocolError(exception, capability);
     }
 
-    private static bool IsDpiTransportFailure(Exception error) => error is AggregateException aggregate
-        ? aggregate.InnerExceptions.Any(IsDpiTransportFailure)
-        : error is (IOException and not RazerHidReadPendingException) or Win32Exception or UnauthorizedAccessException or COMException;
+    private static bool IsTransportFailure(Exception error) => error is AggregateException aggregate
+        ? aggregate.InnerExceptions.Any(IsTransportFailure)
+        : error.InnerException is AggregateException rollback ? IsTransportFailure(rollback)
+        : error is (IOException and not RazerHidReadPendingException) or Win32Exception or UnauthorizedAccessException or COMException ||
+            error.InnerException is { } inner && IsTransportFailure(inner);
 
     private void MarkRequiresRescan()
     {
@@ -268,8 +269,7 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Optional cards must not turn a transport hiccup into a device-wide pause. The main
-    /// state read already proved the endpoint answers; only an unsupported reply removes a capability.
+    /// Optional failures stay local; only an unsupported reply removes a capability.
     /// </summary>
     private void HandleOptionalFailure(Exception exception, RazerHidBackendCapability capability)
     {
@@ -375,6 +375,8 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedInGamePollingWiredRateIndex));
         OnPropertyChanged(nameof(SelectedInGamePollingWirelessRateIndex));
         OnPropertyChanged(nameof(PollingRateText));
+        OnPropertyChanged(nameof(CanEditPolling));
+        OnPropertyChanged(nameof(CanWritePolling));
         OnPropertyChanged(nameof(DpiText));
         NotifyDpiStageModeChanged();
         OnPropertyChanged(nameof(IdleTimeoutText));
@@ -633,7 +635,6 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
         NotifyCalibrationChanged();
         OnLightingSelectionChanged();
     }
-
     private static RazerHidColor ToRazerHidColor(Color color) => new(color.R, color.G, color.B);
     private static Color ToColor(RazerHidColor color) => Color.FromArgb(255, color.Red, color.Green, color.Blue);
 

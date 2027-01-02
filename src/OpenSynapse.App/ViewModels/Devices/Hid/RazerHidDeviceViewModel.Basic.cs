@@ -39,7 +39,11 @@ public sealed partial class RazerHidDeviceViewModel : INotifyPropertyChanged
                     ClearSensorRotation();
             }
             RefreshPollingOptions();
-            if (state.PollingRate is { } polling) SelectedPollingRate = polling;
+            if (state.PollingRate is { } polling)
+            {
+                _pollingRecoveryRequired = false;
+                SelectedPollingRate = polling;
+            }
             LoadFullscreenPollingState();
             LoadInGamePollingState();
             _freshDeviceDpi = !_dpiRecoveryRequired && state is { DpiX: > 0, DpiY: > 0 } && !HasDpiDraft();
